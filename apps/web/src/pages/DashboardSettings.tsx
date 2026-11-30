@@ -1112,6 +1112,16 @@ export const DashboardSettings = () => {
                       </button>
                     </div>
                   </div>
+                  <div className="mt-4 pt-3 border-t border-indigo-200/60 dark:border-indigo-900/40 flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-[11px] text-text-secondary">Kelola akun login NISN wali murid & cetak kartu akses.</p>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/dashboard/students?openParentAccounts=1')}
+                      className="px-3 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold transition-colors"
+                    >
+                      Kelola Akun Orang Tua →
+                    </button>
+                  </div>
                 </div>
 
                 <div className="space-y-5">

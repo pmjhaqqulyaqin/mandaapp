@@ -10,7 +10,7 @@ import {
   Users, Search, Settings2, RefreshCw, FileSpreadsheet, Download,
   UserPlus, Edit2, Trash2, ChevronLeft, ChevronRight, Loader2,
   CheckCircle2, GraduationCap, AlertCircle, UserCog, ArrowUpRight, X, QrCode, Printer, Eye,
-  ClipboardCheck
+  ClipboardCheck, KeyRound
 } from 'lucide-react';
 import { DataTableToolbar } from '../components/DataTableToolbar';
 
@@ -22,6 +22,7 @@ import { AddStudentModal } from './students/AddStudentModal';
 import { UpdateStatusModal } from './students/UpdateStatusModal';
 import { BulkPromotionModal } from './students/BulkPromotionModal';
 import { PrintQRPortal } from './parent/PrintQRPortal';
+import { ParentAccountsModal } from './parent/ParentAccountsModal';
 import { ClassMapelModal } from './students/ClassMapelModal';
 
 type Tab = 'students' | 'classes';
@@ -101,6 +102,11 @@ export const DashboardStudents = () => {
   const [isClassMapelModalOpen, setIsClassMapelModalOpen] = useState(false);
   const [qrPrintOpen, setQrPrintOpen] = useState(false);
   const [qrPrintStudents, setQrPrintStudents] = useState<any[]>([]);
+  const [parentAccountsOpen, setParentAccountsOpen] = useState(() => {
+    const params = new URLSearchParams(location.search);
+    return params.get('openParentAccounts') === '1';
+  });
+  const [parentAccountsRefresh, setParentAccountsRefresh] = useState(0);
 
   // Persist filters
   useEffect(() => { sessionStorage.setItem('sm_search', searchQuery); }, [searchQuery]);
@@ -267,6 +273,10 @@ export const DashboardStudents = () => {
             <Button size="sm" className="flex items-center gap-1.5 text-xs"
               onClick={() => { setEditStudent(null); setAddStudentOpen(true); }}>
               <UserPlus size={14} /> Tambah Siswa
+            </Button>
+            <Button variant="outline" size="sm" className="flex items-center gap-1.5 text-xs"
+              onClick={() => setParentAccountsOpen(true)}>
+              <KeyRound size={14} className="text-teal-600" /> Akun Orang Tua
             </Button>
             <Button variant="outline" size="sm" className="flex items-center gap-1.5 text-xs"
               onClick={() => {
@@ -499,7 +509,22 @@ export const DashboardStudents = () => {
         selectedStudents={filtered.filter(s => selectedStudentIds.includes(s.id))} classes={classesList}
         apiClient={apiClient} onSuccess={() => { fetchAll(); setSelectedStudentIds([]); }} />
       <ClassMapelModal isOpen={isClassMapelModalOpen} onClose={() => setIsClassMapelModalOpen(false)} classes={classesList} />
-      <PrintQRPortal isOpen={qrPrintOpen} onClose={() => setQrPrintOpen(false)} students={qrPrintStudents} />
+      <PrintQRPortal
+        isOpen={qrPrintOpen}
+        onClose={() => setQrPrintOpen(false)}
+        students={qrPrintStudents}
+        onAccountsGenerated={() => setParentAccountsRefresh((n) => n + 1)}
+      />
+      <ParentAccountsModal
+        isOpen={parentAccountsOpen}
+        onClose={() => setParentAccountsOpen(false)}
+        classes={classesList}
+        refreshSignal={parentAccountsRefresh}
+        onOpenPrintQR={(targetStudents) => {
+          setQrPrintStudents(targetStudents);
+          setQrPrintOpen(true);
+        }}
+      />
 
       {/* Floating Action Bar */}
       {selectedStudentIds.length > 0 && activeTab === 'students' && (

@@ -1002,6 +1002,7 @@ export const parentLinks = pgTable("parent_links", {
   phone: varchar("phone", { length: 50 }),
   notificationEmail: boolean("notification_email").default(true),
   notificationWa: boolean("notification_wa").default(false),
+  initialPassword: varchar("initial_password", { length: 50 }),
   createdAt: timestamp("created_at").defaultNow(),
 });
 

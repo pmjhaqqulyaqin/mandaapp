@@ -385,7 +385,7 @@ export const LoginPage = () => {
                     <ArrowRight className="w-4 h-4" />
                   </button>
                   <button
-                    onClick={() => setShowLoginForm(true)}
+                    onClick={() => navigate('/portal-ortu/login')}
                     className="inline-flex h-12 w-full sm:w-auto items-center justify-center gap-2.5 rounded-xl bg-white border border-teal-200 px-6 text-sm font-extrabold text-slate-800 shadow-sm hover:bg-teal-50/50 hover:border-teal-300 hover:scale-[1.01] active:scale-[0.99] transition-all duration-200"
                   >
                     <Users className="w-5 h-5 text-teal-700" />
@@ -496,14 +496,23 @@ export const LoginPage = () => {
                     {isOffline ? 'Google (perlu internet)' : 'Masuk dengan Google'}
                   </button>
 
-                  {/* Back to landing button */}
-                  <button
-                    type="button"
-                    onClick={() => { setShowLoginForm(false); setError(''); }}
-                    className="w-full text-center text-xs font-bold text-slate-400 hover:text-teal-700 transition-colors pt-1"
-                  >
-                    ← Kembali
-                  </button>
+                  {/* Back / Parent portal switch */}
+                  <div className="flex items-center justify-between pt-1">
+                    <button
+                      type="button"
+                      onClick={() => { setShowLoginForm(false); setError(''); }}
+                      className="text-xs font-bold text-slate-400 hover:text-teal-700 transition-colors"
+                    >
+                      ← Kembali
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/portal-ortu/login')}
+                      className="text-xs font-bold text-teal-700 hover:text-teal-900 transition-colors"
+                    >
+                      Login Orang Tua (NISN) →
+                    </button>
+                  </div>
                 </div>
               )}
 

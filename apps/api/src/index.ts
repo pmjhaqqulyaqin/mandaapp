@@ -114,6 +114,7 @@ const authLimiter = rateLimit({
   validate: { trustProxy: false },
 });
 app.use('/api/auth', authLimiter);
+app.use('/api/parent-portal/login', authLimiter);
 
 // Rate limit for self-update endpoints (public, modifies student data)
 const selfUpdateLimiter = rateLimit({
@@ -697,9 +698,11 @@ async function runAutoMigration() {
         phone VARCHAR(50),
         notification_email BOOLEAN DEFAULT true,
         notification_wa BOOLEAN DEFAULT false,
+        initial_password VARCHAR(50),
         created_at TIMESTAMP DEFAULT now()
       );
     `);
+    await db.execute(sql`ALTER TABLE parent_links ADD COLUMN IF NOT EXISTS initial_password VARCHAR(50);`);
     logger.info("Parent portal tables ready.");
 
     // ─── KBM (Pembagian Tugas Mengajar) tables ──────────────────

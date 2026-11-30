@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { authClient } from '../lib/auth-client';
+import { API_BASE_URL } from '../lib/api';
 import { cacheCredentials, offlineLogin, clearCachedCredentials } from '../lib/offlineAuth';
 
 export type UserRole = 
@@ -31,6 +32,7 @@ interface AuthContextType {
   user: User | null;
   isAuthenticated: boolean;
   login: (email: string, password: string) => Promise<void>;
+  loginParent: (nisn: string, password: string, rememberMe?: boolean) => Promise<void>;
   logout: () => Promise<void>;
   refreshSession: () => Promise<void>;
   isLoading: boolean;
@@ -331,6 +333,69 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const loginParent = useCallback(async (nisn: string, password: string, rememberMe = true) => {
+    const trimmedNisn = nisn.trim();
+    setIsLoading(true);
+
+    if (!navigator.onLine) {
+      try {
+        const result = await offlineLogin(trimmedNisn, password);
+        if (result.success) {
+          setUser(result.user);
+          persistUser(result.user);
+          return;
+        }
+        throw new Error(`OFFLINE_${result.reason.toUpperCase()}`);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10000);
+
+    try {
+      let response: Response;
+      try {
+        response = await fetch(`${API_BASE_URL}/parent-portal/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ nisn: trimmedNisn, password, rememberMe }),
+          signal: controller.signal,
+        });
+      } catch (networkErr: any) {
+        const offResult = await offlineLogin(trimmedNisn, password);
+        if (offResult.success) {
+          setUser(offResult.user);
+          persistUser(offResult.user);
+          return;
+        }
+        throw new Error(`OFFLINE_${offResult.reason.toUpperCase()}`);
+      } finally {
+        clearTimeout(timeoutId);
+      }
+
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(payload?.error || payload?.message || 'NISN atau password salah.');
+      }
+
+      if (payload?.user) {
+        const parsedUser = parseUser(payload.user);
+        setUser(parsedUser);
+        await persistUser(parsedUser);
+        if (rememberMe) {
+          try {
+            await cacheCredentials(trimmedNisn, password, parsedUser);
+          } catch {}
+        }
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
   const logout = useCallback(async () => {
     try {
       await authClient.signOut();
@@ -383,6 +448,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       user, 
       isAuthenticated: !!user, 
       login, 
+      loginParent,
       logout, 
       refreshSession,
       isLoading,

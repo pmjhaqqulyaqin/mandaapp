@@ -134,6 +134,7 @@ const DashboardAttendance = React.lazy(() => import('./pages/attendance/Dashboar
 const DashboardJurnal = React.lazy(() => import('./pages/jurnal/DashboardJurnal').then(m => ({ default: m.DashboardJurnal })));
 const DashboardKBM = React.lazy(() => import('./pages/kbm/DashboardKBM').then(m => ({ default: m.DashboardKBM })));
 const ParentPortal = React.lazy(() => import('./pages/parent/ParentPortal').then(m => ({ default: m.ParentPortal })));
+const ParentLoginPage = React.lazy(() => import('./pages/parent/ParentLoginPage').then(m => ({ default: m.ParentLoginPage })));
 const BatchPrintPage = React.lazy(() => import('./pages/BatchPrintPage').then(m => ({ default: m.BatchPrintPage })));
 const PrintAcademicCalendar = React.lazy(() => import('./pages/PrintAcademicCalendar').then(m => ({ default: m.PrintAcademicCalendar })));
 const PrintKartuPeserta = React.lazy(() => import('./pages/exams/print/PrintKartuPeserta').then(m => ({ default: m.PrintKartuPeserta })));
@@ -215,6 +216,7 @@ function App() {
             <Route path="/update-data-siswa" element={<MaintenanceGuard><PublicSelfUpdatePage /></MaintenanceGuard>} />
             
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/portal-ortu/login" element={<ParentLoginPage />} />
             <Route path="/portal-ortu" element={
               <ProtectedRoute allowedRoles={['orang_tua']}>
                 <ParentPortal />

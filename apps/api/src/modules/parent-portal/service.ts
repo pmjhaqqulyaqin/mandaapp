@@ -1,6 +1,18 @@
+import crypto from "crypto";
 import { db } from "../../db";
-import { parentLinks, studentProfiles, classes, attendanceRecords, jurnalEntries, classSchedules, user, employees, siteSettings, masterSubjects } from "../../db/schema";
-import { eq, and, desc, count, sql, gte, lte, or } from "drizzle-orm";
+import { parentLinks, studentProfiles, classes, attendanceRecords, jurnalEntries, classSchedules, user, account, session, employees, siteSettings, masterSubjects, auditLogs } from "../../db/schema";
+import { eq, and, desc, asc, count, sql, gte, lte, or, inArray, ilike } from "drizzle-orm";
+import { auth } from "../auth";
+import { hashPassword, verifyPassword } from "better-auth/crypto";
+import { fromNodeHeaders } from "better-auth/node";
+
+export class ParentPortalError extends Error {
+  statusCode: number;
+  constructor(statusCode: number, message: string) {
+    super(message);
+    this.statusCode = statusCode;
+  }
+}
 
 export class ParentPortalService {
 
@@ -326,5 +338,719 @@ export class ParentPortalService {
         eq(parentLinks.notificationEmail, true),
       ));
     return links;
+  }
+
+  // ─── Helpers: Auth & Credential Management ────────────────────
+
+  private static generateInitialPassword(): string {
+    return crypto.randomInt(10000000, 100000000).toString();
+  }
+
+  private static buildSyntheticEmail(nisn: string): string {
+    const cleaned = nisn.trim().toLowerCase().replace(/[^a-z0-9._-]/g, "");
+    return `wali.${cleaned}@orangtua.mandualotim.sch.id`;
+  }
+
+  private static async upsertCredentialAccount(userId: string, hashedPassword: string) {
+    const existingAccount = await db
+      .select({ id: account.id })
+      .from(account)
+      .where(and(eq(account.userId, userId), eq(account.providerId, "credential")))
+      .limit(1);
+
+    if (existingAccount[0]) {
+      await db
+        .update(account)
+        .set({ password: hashedPassword, updatedAt: new Date() })
+        .where(eq(account.id, existingAccount[0].id));
+    } else {
+      await db.insert(account).values({
+        id: crypto.randomUUID(),
+        accountId: userId,
+        providerId: "credential",
+        userId,
+        password: hashedPassword,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+    }
+  }
+
+  /**
+   * Parent login using child's NISN (or registered parent email fallback) + password.
+   * Issues native BetterAuth session cookies via auth.api.signInEmail.
+   */
+  static async loginByNisn(
+    identifier: string,
+    password: string,
+    rawHeaders: Record<string, string | string[] | undefined>,
+    rememberMe = true
+  ) {
+    const trimmed = (identifier || "").trim();
+    if (!trimmed || !password) {
+      throw new ParentPortalError(400, "Username (NISN) dan password wajib diisi.");
+    }
+
+    let matchedStudent: { id: string; fullName: string | null; nisn: string; className: string | null } | null = null;
+    let candidateUsers: Array<{
+      id: string;
+      email: string;
+      name: string;
+      role: string | null;
+      banned: boolean | null;
+      banReason: string | null;
+      banExpires: Date | null;
+    }> = [];
+
+    if (!trimmed.toUpperCase().startsWith("TEMP")) {
+      const [student] = await db
+        .select({
+          id: studentProfiles.id,
+          fullName: studentProfiles.fullName,
+          nisn: studentProfiles.nisn,
+          className: studentProfiles.className,
+        })
+        .from(studentProfiles)
+        .where(eq(studentProfiles.nisn, trimmed))
+        .limit(1);
+
+      if (student) {
+        matchedStudent = student;
+        const linked = await db
+          .select({
+            id: user.id,
+            email: user.email,
+            name: user.name,
+            role: user.role,
+            banned: user.banned,
+            banReason: user.banReason,
+            banExpires: user.banExpires,
+          })
+          .from(parentLinks)
+          .innerJoin(user, eq(parentLinks.userId, user.id))
+          .where(and(eq(parentLinks.studentId, student.id), eq(user.role, "orang_tua")));
+
+        if (linked.length === 0) {
+          throw new ParentPortalError(
+            401,
+            "Akun portal untuk NISN ini belum dibuat. Hubungi Admin/Operator madrasah untuk mengaktifkan akun."
+          );
+        }
+        candidateUsers = linked;
+      }
+    }
+
+    if (candidateUsers.length === 0 && trimmed.includes("@")) {
+      const [emailUser] = await db
+        .select({
+          id: user.id,
+          email: user.email,
+          name: user.name,
+          role: user.role,
+          banned: user.banned,
+          banReason: user.banReason,
+          banExpires: user.banExpires,
+        })
+        .from(user)
+        .where(and(eq(user.email, trimmed.toLowerCase()), eq(user.role, "orang_tua")))
+        .limit(1);
+
+      if (emailUser) {
+        candidateUsers = [emailUser];
+        const [firstLink] = await db
+          .select({
+            id: studentProfiles.id,
+            fullName: studentProfiles.fullName,
+            nisn: studentProfiles.nisn,
+            className: studentProfiles.className,
+          })
+          .from(parentLinks)
+          .innerJoin(studentProfiles, eq(parentLinks.studentId, studentProfiles.id))
+          .where(eq(parentLinks.userId, emailUser.id))
+          .limit(1);
+        if (firstLink) matchedStudent = firstLink;
+      }
+    }
+
+    if (candidateUsers.length === 0) {
+      throw new ParentPortalError(401, "NISN siswa tidak ditemukan. Periksa kembali NISN anak Anda.");
+    }
+
+    const candidateIds = candidateUsers.map((u) => u.id);
+    const credAccounts = await db
+      .select({ userId: account.userId, password: account.password })
+      .from(account)
+      .where(and(inArray(account.userId, candidateIds), eq(account.providerId, "credential")));
+
+    let verifiedUser: (typeof candidateUsers)[number] | null = null;
+    for (const candidate of candidateUsers) {
+      const acc = credAccounts.find((a) => a.userId === candidate.id);
+      if (!acc?.password) continue;
+      const isMatch = await verifyPassword({ hash: acc.password, password });
+      if (isMatch) {
+        verifiedUser = candidate;
+        break;
+      }
+    }
+
+    if (!verifiedUser) {
+      throw new ParentPortalError(401, "NISN atau password yang Anda masukkan salah.");
+    }
+
+    if (verifiedUser.banned) {
+      const stillBanned =
+        !verifiedUser.banExpires || new Date(verifiedUser.banExpires).getTime() > Date.now();
+      if (stillBanned) {
+        throw new ParentPortalError(
+          403,
+          verifiedUser.banReason
+            ? `Akun Anda diblokir: ${verifiedUser.banReason}`
+            : "Akun Anda telah diblokir. Silakan hubungi administrator."
+        );
+      }
+    }
+
+    const signInResult = await (auth.api as any).signInEmail({
+      body: {
+        email: verifiedUser.email,
+        password,
+        rememberMe,
+      },
+      headers: fromNodeHeaders(rawHeaders as any),
+      returnHeaders: true,
+    });
+
+    // Audit log (best effort)
+    try {
+      await db.insert(auditLogs).values({
+        userId: verifiedUser.id,
+        action: "login",
+        targetType: "parent_portal",
+        targetId: matchedStudent?.id || verifiedUser.id,
+        details: JSON.stringify({ nisn: matchedStudent?.nisn || trimmed, method: "nisn" }),
+      });
+    } catch {}
+
+    return {
+      headers: signInResult.headers as Headers,
+      user: signInResult.response?.user,
+      token: signInResult.response?.token,
+      redirect: false,
+      student: matchedStudent,
+    };
+  }
+
+  /**
+   * Allow authenticated parent to update their password and clear printable initialPassword.
+   */
+  static async changeOwnPassword(userId: string, currentPassword: string, newPassword: string) {
+    if (!currentPassword || !newPassword) {
+      throw new ParentPortalError(400, "Password lama dan password baru wajib diisi.");
+    }
+    if (newPassword.length < 8) {
+      throw new ParentPortalError(400, "Password baru minimal 8 karakter.");
+    }
+
+    const [cred] = await db
+      .select({ id: account.id, password: account.password })
+      .from(account)
+      .where(and(eq(account.userId, userId), eq(account.providerId, "credential")))
+      .limit(1);
+
+    if (!cred?.password) {
+      throw new ParentPortalError(400, "Akun belum memiliki password lokal.");
+    }
+
+    const isMatch = await verifyPassword({ hash: cred.password, password: currentPassword });
+    if (!isMatch) {
+      throw new ParentPortalError(401, "Password saat ini salah.");
+    }
+
+    const hashed = await hashPassword(newPassword);
+    await this.upsertCredentialAccount(userId, hashed);
+    await db
+      .update(parentLinks)
+      .set({ initialPassword: null })
+      .where(eq(parentLinks.userId, userId));
+
+    return { success: true };
+  }
+
+  // ─── Admin: Bulk Provisioning & Account Management ───────────
+
+  /**
+   * Bulk-generate orang_tua accounts for students without existing parent links.
+   */
+  static async bulkGenerateAccounts(
+    options: { studentIds?: string[]; classId?: string; generateAllActive?: boolean },
+    actorUserId?: string
+  ) {
+    let targetStudents: Array<{
+      id: string;
+      fullName: string | null;
+      nis: string | null;
+      nisn: string;
+      classId: string | null;
+      className: string | null;
+      status: string | null;
+    }> = [];
+
+    if (options.studentIds && options.studentIds.length > 0) {
+      targetStudents = await db
+        .select({
+          id: studentProfiles.id,
+          fullName: studentProfiles.fullName,
+          nis: studentProfiles.nis,
+          nisn: studentProfiles.nisn,
+          classId: studentProfiles.classId,
+          className: studentProfiles.className,
+          status: studentProfiles.status,
+        })
+        .from(studentProfiles)
+        .where(inArray(studentProfiles.id, options.studentIds));
+    } else if (options.classId) {
+      targetStudents = await db
+        .select({
+          id: studentProfiles.id,
+          fullName: studentProfiles.fullName,
+          nis: studentProfiles.nis,
+          nisn: studentProfiles.nisn,
+          classId: studentProfiles.classId,
+          className: studentProfiles.className,
+          status: studentProfiles.status,
+        })
+        .from(studentProfiles)
+        .where(
+          and(
+            eq(studentProfiles.classId, options.classId),
+            or(
+              eq(sql`LOWER(COALESCE(${studentProfiles.status}, 'aktif'))`, "aktif"),
+              eq(sql`LOWER(COALESCE(${studentProfiles.status}, 'aktif'))`, "active")
+            )
+          )
+        );
+    } else if (options.generateAllActive) {
+      targetStudents = await db
+        .select({
+          id: studentProfiles.id,
+          fullName: studentProfiles.fullName,
+          nis: studentProfiles.nis,
+          nisn: studentProfiles.nisn,
+          classId: studentProfiles.classId,
+          className: studentProfiles.className,
+          status: studentProfiles.status,
+        })
+        .from(studentProfiles)
+        .where(
+          or(
+            eq(sql`LOWER(COALESCE(${studentProfiles.status}, 'aktif'))`, "aktif"),
+            eq(sql`LOWER(COALESCE(${studentProfiles.status}, 'aktif'))`, "active")
+          )
+        );
+    } else {
+      throw new ParentPortalError(400, "Pilih siswa, kelas, atau generate semua siswa aktif.");
+    }
+
+    if (targetStudents.length === 0) {
+      return { totalProcessed: 0, createdCount: 0, skippedCount: 0, created: [], skipped: [] };
+    }
+
+    const studentIds = targetStudents.map((s) => s.id);
+    const [classRows, existingLinks] = await Promise.all([
+      db.select({ id: classes.id, name: classes.name }).from(classes),
+      db
+        .select({
+          linkId: parentLinks.id,
+          studentId: parentLinks.studentId,
+          userId: parentLinks.userId,
+          initialPassword: parentLinks.initialPassword,
+          parentEmail: user.email,
+          parentName: user.name,
+          role: user.role,
+        })
+        .from(parentLinks)
+        .innerJoin(user, eq(parentLinks.userId, user.id))
+        .where(inArray(parentLinks.studentId, studentIds)),
+    ]);
+
+    const classMap = new Map(classRows.map((c) => [c.id, c.name]));
+    const linksByStudent = new Map<string, (typeof existingLinks)[number]>();
+    for (const l of existingLinks) {
+      if (!linksByStudent.has(l.studentId)) {
+        linksByStudent.set(l.studentId, l);
+      }
+    }
+
+    const candidateEmails = targetStudents
+      .filter((s) => s.nisn && !s.nisn.trim().toUpperCase().startsWith("TEMP"))
+      .map((s) => this.buildSyntheticEmail(s.nisn));
+
+    const existingEmailUsers =
+      candidateEmails.length > 0
+        ? await db
+            .select({ id: user.id, email: user.email })
+            .from(user)
+            .where(inArray(user.email, candidateEmails))
+        : [];
+    const userByEmail = new Map(existingEmailUsers.map((u) => [u.email.toLowerCase(), u.id]));
+
+    const created: any[] = [];
+    const skipped: any[] = [];
+
+    for (const s of targetStudents) {
+      const nisnTrimmed = (s.nisn || "").trim();
+      const resolvedClass = (s.classId && classMap.get(s.classId)) || s.className || "-";
+
+      if (!nisnTrimmed || nisnTrimmed.toUpperCase().startsWith("TEMP")) {
+        skipped.push({
+          studentId: s.id,
+          fullName: s.fullName || "-",
+          nisn: s.nisn || "-",
+          className: resolvedClass,
+          reason: "NISN belum valid / kosong",
+        });
+        continue;
+      }
+
+      const existing = linksByStudent.get(s.id);
+      if (existing) {
+        skipped.push({
+          studentId: s.id,
+          fullName: s.fullName || "-",
+          nisn: nisnTrimmed,
+          className: resolvedClass,
+          reason: "Akun orang tua sudah ada",
+          linkId: existing.linkId,
+          initialPassword: existing.initialPassword || null,
+        });
+        continue;
+      }
+
+      const initialPassword = this.generateInitialPassword();
+      const email = this.buildSyntheticEmail(nisnTrimmed);
+      const parentName = `Wali ${s.fullName || nisnTrimmed}`;
+
+      let userId = userByEmail.get(email.toLowerCase());
+      if (userId) {
+        await db
+          .update(user)
+          .set({ role: "orang_tua", name: parentName, emailVerified: true, updatedAt: new Date() })
+          .where(eq(user.id, userId));
+        const hashed = await hashPassword(initialPassword);
+        await this.upsertCredentialAccount(userId, hashed);
+      } else {
+        const res = await (auth.api as any).createUser({
+          body: {
+            email,
+            password: initialPassword,
+            name: parentName,
+            role: "orang_tua",
+            data: { emailVerified: true },
+          },
+        });
+        userId = res?.user?.id;
+        if (!userId) {
+          skipped.push({
+            studentId: s.id,
+            fullName: s.fullName || "-",
+            nisn: nisnTrimmed,
+            className: resolvedClass,
+            reason: "Gagal membuat user di sistem auth",
+          });
+          continue;
+        }
+        userByEmail.set(email.toLowerCase(), userId);
+      }
+
+      const [link] = await db
+        .insert(parentLinks)
+        .values({
+          userId,
+          studentId: s.id,
+          relation: "wali",
+          initialPassword,
+        })
+        .returning();
+
+      created.push({
+        studentId: s.id,
+        fullName: s.fullName || "-",
+        nis: s.nis || "-",
+        nisn: nisnTrimmed,
+        className: resolvedClass,
+        username: nisnTrimmed,
+        password: initialPassword,
+        parentEmail: email,
+        linkId: link.id,
+        userId,
+      });
+    }
+
+    if (actorUserId && created.length > 0) {
+      try {
+        await db.insert(auditLogs).values({
+          userId: actorUserId,
+          action: "create_user",
+          targetType: "parent_portal",
+          targetId: options.classId || "bulk",
+          details: JSON.stringify({ createdCount: created.length, skippedCount: skipped.length }),
+        });
+      } catch {}
+    }
+
+    return {
+      totalProcessed: targetStudents.length,
+      createdCount: created.length,
+      skippedCount: skipped.length,
+      created,
+      skipped,
+    };
+  }
+
+  /**
+   * List students with their parent portal account & printable initialPassword status.
+   */
+  static async getParentAccounts(filters?: {
+    classId?: string;
+    search?: string;
+    studentIds?: string[];
+    onlyWithAccount?: boolean;
+  }) {
+    const conditions: any[] = [];
+    if (filters?.studentIds && filters.studentIds.length > 0) {
+      conditions.push(inArray(studentProfiles.id, filters.studentIds));
+    }
+    if (filters?.classId) {
+      conditions.push(eq(studentProfiles.classId, filters.classId));
+    }
+    if (filters?.search && filters.search.trim()) {
+      const q = `%${filters.search.trim()}%`;
+      conditions.push(
+        or(
+          ilike(studentProfiles.fullName, q),
+          ilike(studentProfiles.nisn, q),
+          ilike(studentProfiles.nis, q)
+        )
+      );
+    }
+
+    const students = await db
+      .select({
+        id: studentProfiles.id,
+        fullName: studentProfiles.fullName,
+        nis: studentProfiles.nis,
+        nisn: studentProfiles.nisn,
+        classId: studentProfiles.classId,
+        className: studentProfiles.className,
+        resolvedClassName: classes.name,
+        status: studentProfiles.status,
+      })
+      .from(studentProfiles)
+      .leftJoin(classes, eq(studentProfiles.classId, classes.id))
+      .where(conditions.length > 0 ? and(...conditions) : undefined)
+      .orderBy(asc(classes.name), asc(studentProfiles.fullName));
+
+    if (students.length === 0) return [];
+
+    const studentIds = students.map((s) => s.id);
+    const links = await db
+      .select({
+        linkId: parentLinks.id,
+        studentId: parentLinks.studentId,
+        userId: parentLinks.userId,
+        relation: parentLinks.relation,
+        phone: parentLinks.phone,
+        initialPassword: parentLinks.initialPassword,
+        createdAt: parentLinks.createdAt,
+        userName: user.name,
+        userEmail: user.email,
+        userRole: user.role,
+        banned: user.banned,
+      })
+      .from(parentLinks)
+      .innerJoin(user, eq(parentLinks.userId, user.id))
+      .where(inArray(parentLinks.studentId, studentIds))
+      .orderBy(desc(parentLinks.createdAt));
+
+    const linksByStudent = new Map<string, typeof links>();
+    for (const l of links) {
+      const arr = linksByStudent.get(l.studentId) || [];
+      arr.push(l);
+      linksByStudent.set(l.studentId, arr);
+    }
+
+    const rows = students.map((s) => {
+      const studentLinks = linksByStudent.get(s.id) || [];
+      // Prefer link with initialPassword or synthetic wali email
+      const primary =
+        studentLinks.find((l) => Boolean(l.initialPassword)) ||
+        studentLinks.find((l) => l.userEmail?.startsWith("wali.")) ||
+        studentLinks[0] ||
+        null;
+
+      return {
+        studentId: s.id,
+        fullName: s.fullName || "-",
+        nis: s.nis || "-",
+        nisn: s.nisn,
+        classId: s.classId,
+        className: s.resolvedClassName || s.className || "-",
+        status: s.status || "Aktif",
+        hasAccount: Boolean(primary),
+        linkId: primary?.linkId || null,
+        userId: primary?.userId || null,
+        parentName: primary?.userName || null,
+        parentEmail: primary?.userEmail || null,
+        initialPassword: primary?.initialPassword || null,
+        passwordChanged: Boolean(primary && !primary.initialPassword),
+        banned: Boolean(primary?.banned),
+        linkCreatedAt: primary?.createdAt || null,
+        totalLinks: studentLinks.length,
+      };
+    });
+
+    return filters?.onlyWithAccount ? rows.filter((r) => r.hasAccount) : rows;
+  }
+
+  /**
+   * Reset a parent portal account password (auto-generated or custom) and store initialPassword for printing.
+   */
+  static async resetParentPassword(
+    params: { linkId?: string; studentId?: string; customPassword?: string },
+    actorUserId?: string
+  ) {
+    let linkRow:
+      | {
+          linkId: string;
+          userId: string;
+          studentId: string;
+          nisn: string;
+          fullName: string | null;
+        }
+      | undefined;
+
+    if (params.linkId) {
+      const [row] = await db
+        .select({
+          linkId: parentLinks.id,
+          userId: parentLinks.userId,
+          studentId: parentLinks.studentId,
+          nisn: studentProfiles.nisn,
+          fullName: studentProfiles.fullName,
+        })
+        .from(parentLinks)
+        .innerJoin(studentProfiles, eq(parentLinks.studentId, studentProfiles.id))
+        .where(eq(parentLinks.id, params.linkId))
+        .limit(1);
+      linkRow = row;
+    } else if (params.studentId) {
+      const [row] = await db
+        .select({
+          linkId: parentLinks.id,
+          userId: parentLinks.userId,
+          studentId: parentLinks.studentId,
+          nisn: studentProfiles.nisn,
+          fullName: studentProfiles.fullName,
+        })
+        .from(parentLinks)
+        .innerJoin(studentProfiles, eq(parentLinks.studentId, studentProfiles.id))
+        .where(eq(parentLinks.studentId, params.studentId))
+        .orderBy(desc(parentLinks.createdAt))
+        .limit(1);
+      linkRow = row;
+    }
+
+    if (!linkRow) {
+      throw new ParentPortalError(404, "Akun portal orang tua untuk siswa ini belum ditemukan.");
+    }
+
+    const newPassword = params.customPassword ? params.customPassword.trim() : this.generateInitialPassword();
+    if (newPassword.length < 8) {
+      throw new ParentPortalError(400, "Password minimal 8 karakter.");
+    }
+
+    const hashed = await hashPassword(newPassword);
+    await this.upsertCredentialAccount(linkRow.userId, hashed);
+    await db
+      .update(parentLinks)
+      .set({ initialPassword: newPassword })
+      .where(eq(parentLinks.id, linkRow.linkId));
+
+    // Invalidate existing sessions for security
+    await db.delete(session).where(eq(session.userId, linkRow.userId));
+
+    if (actorUserId) {
+      try {
+        await db.insert(auditLogs).values({
+          userId: actorUserId,
+          action: "reset_password",
+          targetType: "parent_portal",
+          targetId: linkRow.userId,
+          details: JSON.stringify({ studentId: linkRow.studentId, nisn: linkRow.nisn }),
+        });
+      } catch {}
+    }
+
+    return {
+      linkId: linkRow.linkId,
+      studentId: linkRow.studentId,
+      userId: linkRow.userId,
+      nisn: linkRow.nisn,
+      fullName: linkRow.fullName || "-",
+      newPassword,
+    };
+  }
+
+  /**
+   * Delete a parent portal link (and remove synthetic parent user if no remaining links).
+   */
+  static async deleteParentAccount(linkId: string, actorUserId?: string) {
+    const [linkRow] = await db
+      .select({
+        id: parentLinks.id,
+        userId: parentLinks.userId,
+        studentId: parentLinks.studentId,
+        userEmail: user.email,
+      })
+      .from(parentLinks)
+      .innerJoin(user, eq(parentLinks.userId, user.id))
+      .where(eq(parentLinks.id, linkId))
+      .limit(1);
+
+    if (!linkRow) {
+      throw new ParentPortalError(404, "Tautan akun orang tua tidak ditemukan.");
+    }
+
+    await db.delete(parentLinks).where(eq(parentLinks.id, linkId));
+
+    const remaining = await db
+      .select({ id: parentLinks.id })
+      .from(parentLinks)
+      .where(eq(parentLinks.userId, linkRow.userId))
+      .limit(1);
+
+    if (
+      remaining.length === 0 &&
+      linkRow.userEmail?.endsWith("@orangtua.mandualotim.sch.id")
+    ) {
+      await db.update(auditLogs).set({ userId: null }).where(eq(auditLogs.userId, linkRow.userId));
+      await db.delete(session).where(eq(session.userId, linkRow.userId));
+      await db.delete(account).where(eq(account.userId, linkRow.userId));
+      await db.delete(user).where(eq(user.id, linkRow.userId));
+    }
+
+    if (actorUserId) {
+      try {
+        await db.insert(auditLogs).values({
+          userId: actorUserId,
+          action: "delete_user",
+          targetType: "parent_portal",
+          targetId: linkRow.userId,
+          details: JSON.stringify({ linkId, studentId: linkRow.studentId }),
+        });
+      } catch {}
+    }
+
+    return { success: true };
   }
 }
