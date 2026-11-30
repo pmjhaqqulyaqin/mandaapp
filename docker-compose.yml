@@ -61,16 +61,5 @@ services:
     depends_on:
       - api
 
-  web-public:
-    build:
-      context: .
-      dockerfile: apps/web-public/Dockerfile
-    container_name: mandaapp_web_public
-    restart: always
-    ports:
-      - "3081:80"
-    depends_on:
-      - api
-
 volumes:
   pgdata:

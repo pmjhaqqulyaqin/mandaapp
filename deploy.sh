@@ -38,16 +38,17 @@ else
 fi
 echo ""
 
-# 3. Build API, App Web, and Public Website (SKIP database!)
-echo "🔨 [3/6] Rebuild image API, App Web, dan Website Publik..."
+# 3. Build API + App Web (SKIP database!)
+# Website Publik (mandualotim.sch.id) sudah dipindah ke repo mandiri /root/mandaweb
+echo "🔨 [3/6] Rebuild image API dan App Web..."
 echo "    -> Membersihkan cache builder (mencegah error dist not found)..."
 docker builder prune -f
-docker compose build api web web-public
+docker compose build api web
 echo ""
 
-# 4. Restart API, App Web, and Public Website (database tetap jalan!)
-echo "♻️  [4/6] Restart API, App Web, dan Website Publik (Database TIDAK disentuh)..."
-docker compose up -d api web web-public
+# 4. Restart API + App Web (database tetap jalan!)
+echo "♻️  [4/6] Restart API dan App Web (Database TIDAK disentuh)..."
+docker compose up -d api web
 echo ""
 
 # 5. Setup automated daily backup (cron)
@@ -75,7 +76,6 @@ sleep 5
 # Check if containers are running
 API_STATUS=$(docker inspect --format='{{.State.Status}}' mandaapp_api 2>/dev/null || echo "not found")
 WEB_STATUS=$(docker inspect --format='{{.State.Status}}' mandaapp_web 2>/dev/null || echo "not found")
-WEB_PUBLIC_STATUS=$(docker inspect --format='{{.State.Status}}' mandaapp_web_public 2>/dev/null || echo "not found")
 DB_STATUS=$(docker inspect --format='{{.State.Status}}' mandaapp_db 2>/dev/null || echo "not found")
 
 echo ""
@@ -85,11 +85,12 @@ echo "├───────────────────────�
 printf "│  🗄️  Database (postgres)   : %-15s │\n" "$DB_STATUS"
 printf "│  ⚙️  API (backend)         : %-15s │\n" "$API_STATUS"
 printf "│  📱 App Web (app.)        : %-15s │\n" "$WEB_STATUS"
-printf "│  🌐 Public Site (web)     : %-15s │\n" "$WEB_PUBLIC_STATUS"
 echo "└─────────────────────────────────────────────┘"
 echo ""
+echo "ℹ️  Website Publik (mandualotim.sch.id) di-deploy terpisah via /root/mandaweb"
+echo ""
 
-if [ "$API_STATUS" = "running" ] && [ "$WEB_STATUS" = "running" ] && [ "$WEB_PUBLIC_STATUS" = "running" ]; then
+if [ "$API_STATUS" = "running" ] && [ "$WEB_STATUS" = "running" ]; then
   echo "✅ Deploy berhasil! Mandaapp sudah live."
   echo ""
   echo "📋 Post-deploy summary:"
