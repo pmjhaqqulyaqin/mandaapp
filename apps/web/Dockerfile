@@ -11,6 +11,14 @@ COPY apps/web ./apps/web
 # Install dependencies
 RUN npm install
 
+# Build-time URL defaults for MANDAAP app (overridable via docker-compose build args)
+ARG VITE_API_URL=https://app.mandualotim.sch.id/api
+ARG VITE_WEBSITE_URL=https://mandualotim.sch.id
+ARG VITE_APP_URL=https://app.mandualotim.sch.id
+ENV VITE_API_URL=${VITE_API_URL}
+ENV VITE_WEBSITE_URL=${VITE_WEBSITE_URL}
+ENV VITE_APP_URL=${VITE_APP_URL}
+
 # Build the web app
 RUN npm run build -w @mandaapp/web
 

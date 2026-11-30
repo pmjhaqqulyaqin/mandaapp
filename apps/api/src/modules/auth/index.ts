@@ -46,9 +46,13 @@ export const auth = betterAuth({
     enabled: true,
   },
   baseURL: (() => {
-    const rawUrl = process.env.BETTER_AUTH_URL || "http://localhost:3001";
+    const defaultBaseUrl =
+      process.env.NODE_ENV === "production"
+        ? (process.env.APP_URL || "https://app.mandualotim.sch.id")
+        : "http://localhost:3001";
+    const rawUrl = process.env.BETTER_AUTH_URL || defaultBaseUrl;
     // baseURL must include the /api/auth path
-    const base = rawUrl.replace(/\/$/, "").replace(/\/api\/auth$/, "");
+    const base = rawUrl.replace(/\/+$/, "").replace(/\/api\/auth$/, "");
     const finalUrl = base + "/api/auth";
     console.log(`[AUTH CONFIG] Final baseURL: ${finalUrl}`);
     return finalUrl;
@@ -62,19 +66,31 @@ export const auth = betterAuth({
     },
   },
   onAPIError: {
-    errorURL: (process.env.APP_URL || process.env.FRONTEND_URL || "http://localhost:5173").replace(/\/$/, "") + "/login",
+    errorURL:
+      (
+        process.env.APP_URL ||
+        process.env.FRONTEND_URL ||
+        (process.env.NODE_ENV === "production"
+          ? "https://app.mandualotim.sch.id"
+          : "http://localhost:5173")
+      ).replace(/\/+$/, "") + "/login",
   },
-  trustedOrigins: [
-    "https://mandaapp-web-theta.vercel.app",
-    "https://mandualotim.sch.id",
-    "http://mandualotim.sch.id",
-    "https://app.mandualotim.sch.id",
-    "http://app.mandualotim.sch.id",
-    "http://localhost:5173",
-    "http://localhost:5174",
-    (process.env.FRONTEND_URL || "").replace(/\/$/, ""),
-    (process.env.APP_URL || "").replace(/\/$/, ""),
-  ].filter(Boolean),
+  trustedOrigins: Array.from(
+    new Set(
+      [
+        "https://mandaapp-web-theta.vercel.app",
+        "https://mandualotim.sch.id",
+        "http://mandualotim.sch.id",
+        "https://app.mandualotim.sch.id",
+        "http://app.mandualotim.sch.id",
+        "http://localhost:5173",
+        "http://localhost:5174",
+        (process.env.FRONTEND_URL || "").replace(/\/+$/, ""),
+        (process.env.APP_URL || "").replace(/\/+$/, ""),
+        (process.env.BETTER_AUTH_URL || "").replace(/\/+$/, "").replace(/\/api\/auth$/, ""),
+      ].filter(Boolean)
+    )
+  ),
   user: {
     additionalFields: {
       role: {

@@ -9,7 +9,7 @@ if (apiBase && !apiBase.startsWith('http')) {
     apiBase = `https://${apiBase}`;
 }
 
-const authBase = apiBase.replace(/\/api$/, "");
+const authBase = apiBase.replace(/\/+$/, "").replace(/\/api$/, "");
 
 export const authClient = createAuthClient({
     baseURL: authBase,

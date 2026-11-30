@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { cacheApiResponse, getCachedApiResponse } from './apiCache';
 
-export const API_BASE_URL = import.meta.env.VITE_API_URL || (typeof window !== 'undefined' ? `${window.location.origin}/api` : "http://localhost:3001/api");
+export const API_BASE_URL = (import.meta.env.VITE_API_URL || (typeof window !== 'undefined' ? `${window.location.origin}/api` : "http://localhost:3001/api")).replace(/\/+$/, "");
 
 interface ApiRequestOptions extends RequestInit {
   data?: unknown;

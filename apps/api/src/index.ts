@@ -137,8 +137,9 @@ app.use('/api/integrations/v1', syncLimiter);
 app.use(cors({
   origin: (origin, callback) => {
     const allowedOrigins = [
-      process.env.FRONTEND_URL,
-      process.env.APP_URL,
+      process.env.FRONTEND_URL?.replace(/\/+$/, ''),
+      process.env.APP_URL?.replace(/\/+$/, ''),
+      process.env.BETTER_AUTH_URL?.replace(/\/+$/, '').replace(/\/api\/auth$/, ''),
       'http://localhost:5173',
       'http://localhost:5174',
       'https://mandualotim.sch.id',

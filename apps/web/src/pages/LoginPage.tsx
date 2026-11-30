@@ -265,12 +265,16 @@ export const LoginPage = () => {
   }, [email, password, login, location.state, navigate]);
 
   const handleGoogleLogin = useCallback(async () => {
+    setError('');
     try {
       const { signIn } = await import('../lib/auth-client');
-      await signIn.social({
+      const res = await signIn.social({
         provider: 'google',
         callbackURL: window.location.origin + '/select-role',
       });
+      if (res?.error) {
+        setError(res.error.message || res.error.statusText || 'Gagal memulai login Google. Silakan coba lagi.');
+      }
     } catch (err: any) {
       setError(err?.message || 'Gagal memulai login Google. Silakan coba lagi.');
     }
