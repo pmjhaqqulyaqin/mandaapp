@@ -4,7 +4,7 @@ import { Trash2, ArrowLeft, Mail, Send, ShieldCheck, Archive, Clock } from 'luci
 
 const SCHOOL_NAME = 'MAN 2 Lombok Timur';
 const APP_NAME = 'MANDAAPP';
-const ADMIN_EMAIL = 'man2lotim@kemenag.go.id';
+const ADMIN_EMAIL = 'man2lotim@gmail.com';
 const LAST_UPDATED = '1 Desember 2026';
 
 const MAILTO_LINK = `mailto:${ADMIN_EMAIL}?subject=${encodeURIComponent(`Permintaan Penghapusan Data ${APP_NAME}`)}&body=${encodeURIComponent(`Yth. Admin ${APP_NAME},
