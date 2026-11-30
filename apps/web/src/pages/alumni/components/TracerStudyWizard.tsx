@@ -112,7 +112,7 @@ export const TracerStudyWizard: React.FC<WizardProps> = ({ onClose, isOpen }) =>
       
       // Use standard fetch for FormData since apiClient might stringify it
       const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
-      const response = await fetch(`${API_URL}/api/tracer/upload-bukti`, {
+      const response = await fetch(`${API_URL}/tracer/upload-bukti`, {
         method: 'POST',
         body: formDataUpload
       });

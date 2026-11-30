@@ -5,8 +5,8 @@ import { Search, MapPin, Award, GraduationCap } from 'lucide-react';
 import { TracerStudyWizard } from './components/TracerStudyWizard';
 
 // Use standard fetch to the backend (since it's a public endpoint)
+const API_URL = import.meta.env.VITE_API_URL || (typeof window !== 'undefined' ? `${window.location.origin}/api` : 'http://localhost:3001/api');
 const fetchPublicAlumni = async () => {
-  const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
   const res = await fetch(`${API_URL}/students/public-alumni`);
   if (!res.ok) throw new Error('Failed to fetch alumni');
   return res.json();
