@@ -5,10 +5,10 @@ const config: CapacitorConfig = {
   appName: 'MAN 2 LOTIM',
   webDir: 'dist',
   server: {
-    // Load from production server — makes API calls same-origin (no CORS issues)
-    url: 'https://mandualotim.sch.id',
+    // Load from production app server — makes API calls same-origin (no CORS issues)
+    url: 'https://app.mandualotim.sch.id',
     androidScheme: 'https',
-    allowNavigation: ['mandualotim.sch.id', '*.mandualotim.sch.id'],
+    allowNavigation: ['mandualotim.sch.id', '*.mandualotim.sch.id', 'app.mandualotim.sch.id'],
   },
   android: {
     buildOptions: {

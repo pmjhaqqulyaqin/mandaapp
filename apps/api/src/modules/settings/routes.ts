@@ -37,6 +37,7 @@ const upload = multer({
 
 // Public (frontend needs settings to render) — PERF-07: cached 5 minutes
 router.get("/", apiCache(300, 'settings'), SettingsController.getAll);
+router.get("/public", apiCache(300, 'settings'), SettingsController.getPublic);
 router.get("/serve-favicon", SettingsController.serveFavicon);
 router.get("/:group", apiCache(300, 'settings'), SettingsController.getByGroup);
 

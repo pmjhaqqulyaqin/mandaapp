@@ -1,32 +1,93 @@
 import React, { Suspense, useEffect } from 'react';
-import { BrowserRouter, MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
+import { BrowserRouter, MemoryRouter, Routes, Route, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
 
 // Core contexts and components that shouldn't be lazy loaded
-import { AuthProvider } from './contexts/AuthContext';
+import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { MaintenanceGuard } from './components/MaintenanceGuard';
 import { useFavicon } from './hooks/useFavicon';
-import { FloatingActionButton } from '@mandaapp/ui/src/components/FloatingActionButton';
 import { ScrollToTopButton } from '@mandaapp/ui/src/components/ScrollToTopButton';
 import { Toaster, toast } from 'sonner';
 import { PwaInstallPrompt } from './components/PwaInstallPrompt';
+import { WEBSITE_URL } from './lib/domainConfig';
 
 /**
- * Only render FAB on public-facing pages (landing, news, gallery, ppdb, etc.)
- * Hide it on dashboard, login, portal, select-role, and print pages.
+ * AppRootRedirect: "/" on the APP subdomain.
+ * - Authenticated → /dashboard, /portal-ortu, or /select-role
+ * - Unauthenticated on web → redirect to /login
+ * - Unauthenticated on Capacitor native → show LandingPage
  */
-function ConditionalFAB() {
+function AppRootRedirect() {
+  const { isAuthenticated, user, isLoading } = useAuth();
+  const navigate = useNavigate();
+  const isNative = Capacitor.isNativePlatform();
+
+  useEffect(() => {
+    if (isLoading) return;
+    if (isAuthenticated && user) {
+      const dest =
+        user.role === 'orang_tua'
+          ? '/portal-ortu'
+          : !user.role || user.role === 'student'
+            ? '/select-role'
+            : '/dashboard';
+      navigate(dest, { replace: true });
+    } else if (!isNative) {
+      navigate('/login', { replace: true });
+    }
+  }, [isAuthenticated, user, isLoading, isNative, navigate]);
+
+  if (!isLoading && (!isAuthenticated || !user) && isNative) {
+    return <MaintenanceGuard><LandingPage /></MaintenanceGuard>;
+  }
+
+  return (
+    <div className="flex h-screen w-full items-center justify-center bg-gray-50 dark:bg-[#0a0a0a]">
+      <div className="w-10 h-10 rounded-full border-4 border-emerald-500 border-t-transparent animate-spin" />
+    </div>
+  );
+}
+
+/**
+ * WebsiteRedirect: Redirects public CMS/content routes to the public website.
+ * On Capacitor native (APK), renders the provided native fallback element.
+ */
+function WebsiteRedirect({ nativeElement }: { nativeElement: React.ReactNode }) {
   const location = useLocation();
-  const path = location.pathname;
+  const isNative = Capacitor.isNativePlatform();
 
-  // Non-public paths where FAB should NOT appear
-  const hiddenPrefixes = ['/dashboard', '/login', '/select-role', '/portal-ortu'];
-  const shouldHide = hiddenPrefixes.some(prefix => path.startsWith(prefix));
+  useEffect(() => {
+    if (!isNative) {
+      window.location.replace(`${WEBSITE_URL}${location.pathname}${location.search}${location.hash}`);
+    }
+  }, [isNative, location]);
 
-  if (shouldHide) return null;
-  return <FloatingActionButton />;
+  if (isNative) {
+    return <>{nativeElement}</>;
+  }
+
+  return (
+    <div className="flex h-screen w-full items-center justify-center bg-gray-50 dark:bg-[#0a0a0a]">
+      <div className="text-center">
+        <div className="w-8 h-8 border-3 border-emerald-500 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+        <p className="text-sm text-gray-500">Mengalihkan ke website...</p>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * DynamicPageOrWebsiteRedirect: Keeps /page/cetak-kartu-pelajar on APP
+ * (Decision A.4 Option A) while redirecting other CMS /page/:slug to WEBSITE.
+ */
+function DynamicPageOrWebsiteRedirect() {
+  const { slug } = useParams<{ slug: string }>();
+  if (Capacitor.isNativePlatform() || slug === 'cetak-kartu-pelajar') {
+    return <MaintenanceGuard><DynamicPage /></MaintenanceGuard>;
+  }
+  return <WebsiteRedirect nativeElement={<MaintenanceGuard><DynamicPage /></MaintenanceGuard>} />;
 }
 
 // Lazy loading all pages
@@ -49,7 +110,7 @@ const DashboardUsers = React.lazy(() => import('./pages/DashboardUsers').then(m 
 const DashboardPages = React.lazy(() => import('./pages/dashboard/DashboardPages').then(m => ({ default: m.DashboardPages })));
 const DashboardMenus = React.lazy(() => import('./pages/dashboard/DashboardMenus').then(m => ({ default: m.DashboardMenus })));
 const DashboardServices = React.lazy(() => import('./pages/dashboard/DashboardServices').then(m => ({ default: m.DashboardServices })));
-const DashboardStudents = React.lazy(() => import('./pages/DashboardStudents').then(m => ({ default: m.default || (m as any).DashboardStudents })));
+const DashboardStudents = React.lazy(() => import('./pages/DashboardStudents').then(m => ({ default: m.DashboardStudents })));
 const DashboardAlumniLayout = React.lazy(() => import('./pages/alumni/DashboardAlumniLayout').then(m => ({ default: m.DashboardAlumniLayout })));
 const DashboardMutasiLayout = React.lazy(() => import('./pages/mutasi/DashboardMutasiLayout').then(m => ({ default: m.DashboardMutasiLayout })));
 const StudentDetailPage = React.lazy(() => import('./pages/students/StudentDetailPage'));
@@ -133,11 +194,11 @@ function App() {
       <Router>
         <Suspense fallback={<PageSpinner />}>
           <Routes>
-            <Route path="/" element={<MaintenanceGuard><LandingPage /></MaintenanceGuard>} />
-            <Route path="/news" element={<MaintenanceGuard><NewsPage /></MaintenanceGuard>} />
-            <Route path="/news/:id" element={<MaintenanceGuard><NewsDetailPage /></MaintenanceGuard>} />
-            <Route path="/gallery" element={<MaintenanceGuard><GalleryPage /></MaintenanceGuard>} />
-            <Route path="/page/:slug" element={<MaintenanceGuard><DynamicPage /></MaintenanceGuard>} />
+            <Route path="/" element={<AppRootRedirect />} />
+            <Route path="/news" element={<WebsiteRedirect nativeElement={<MaintenanceGuard><NewsPage /></MaintenanceGuard>} />} />
+            <Route path="/news/:id" element={<WebsiteRedirect nativeElement={<MaintenanceGuard><NewsDetailPage /></MaintenanceGuard>} />} />
+            <Route path="/gallery" element={<WebsiteRedirect nativeElement={<MaintenanceGuard><GalleryPage /></MaintenanceGuard>} />} />
+            <Route path="/page/:slug" element={<DynamicPageOrWebsiteRedirect />} />
             <Route path="/services/:slug" element={<MaintenanceGuard><ServicePageRoute /></MaintenanceGuard>} />
             
             {/* Public PPDB/PMB routes */}
@@ -247,12 +308,12 @@ function App() {
               <Route path="contacts" element={<DashboardContacts />} />
               <Route path="settings/*" element={<ProtectedRoute allowedRoles={['admin','kepala_madrasah']}><DashboardSettings /></ProtectedRoute>} />
               <Route path="users/*" element={<ProtectedRoute allowedRoles={['admin']}><DashboardUsers /></ProtectedRoute>} />
-              <Route path="subjects" element={<ProtectedRoute requireAdmin><DashboardSubjects /></ProtectedRoute>} />
-              <Route path="students" element={<ProtectedRoute requireAdmin><DashboardStudents /></ProtectedRoute>} />
-              <Route path="students/classes" element={<ProtectedRoute requireAdmin><DashboardStudents /></ProtectedRoute>} />
-              <Route path="students/:id" element={<ProtectedRoute requireAdmin><StudentDetailPage /></ProtectedRoute>} />
-              <Route path="alumni/*" element={<ProtectedRoute requireAdmin><DashboardAlumniLayout /></ProtectedRoute>} />
-              <Route path="mutasi/*" element={<ProtectedRoute requireAdmin><DashboardMutasiLayout /></ProtectedRoute>} />
+              <Route path="subjects" element={<ProtectedRoute allowedRoles={['admin','kepala_madrasah','wakil_kepala','kepala_tu','pegawai_tu','operator']}><DashboardSubjects /></ProtectedRoute>} />
+              <Route path="students" element={<ProtectedRoute allowedRoles={['admin','kepala_madrasah','wakil_kepala','kepala_tu','pegawai_tu','operator']}><DashboardStudents /></ProtectedRoute>} />
+              <Route path="students/classes" element={<ProtectedRoute allowedRoles={['admin','kepala_madrasah','wakil_kepala','kepala_tu','pegawai_tu','operator']}><DashboardStudents /></ProtectedRoute>} />
+              <Route path="students/:id" element={<ProtectedRoute allowedRoles={['admin','kepala_madrasah','wakil_kepala','kepala_tu','pegawai_tu','operator']}><StudentDetailPage /></ProtectedRoute>} />
+              <Route path="alumni/*" element={<ProtectedRoute allowedRoles={['admin','kepala_madrasah','wakil_kepala','kepala_tu','pegawai_tu','operator']}><DashboardAlumniLayout /></ProtectedRoute>} />
+              <Route path="mutasi/*" element={<ProtectedRoute allowedRoles={['admin','kepala_madrasah','wakil_kepala','kepala_tu','pegawai_tu','operator']}><DashboardMutasiLayout /></ProtectedRoute>} />
               <Route path="buku-induk" element={<DashboardStudents />} />
               <Route path="ijazah/*" element={<DashboardIjazah />} />
               <Route path="nis/*" element={<DashboardNIS />} />
@@ -278,7 +339,6 @@ function App() {
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
         </Suspense>
-        <ConditionalFAB />
         <ScrollToTopButton />
         <Toaster richColors position="top-center" toastOptions={{ className: 'text-sm', style: { maxWidth: '92vw' } }} />
         <PwaInstallPrompt />

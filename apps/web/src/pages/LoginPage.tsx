@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
+import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useSiteSettings } from '../hooks/api/useSettings';
 import { API_BASE_URL } from '../lib/api';
 import { hasCachedCredentials } from '../lib/offlineAuth';
+import { WEBSITE_URL } from '../lib/domainConfig';
 
 const SERVER_BASE = API_BASE_URL.replace(/\/api$/, '');
 
@@ -255,11 +256,11 @@ export const LoginPage = () => {
         </form>
 
         <div className="absolute top-4 left-4">
-           <Link to="/" className="text-white opacity-80 hover:opacity-100 transition-opacity" aria-label="Kembali ke beranda">
+           <a href={WEBSITE_URL} className="text-white opacity-80 hover:opacity-100 transition-opacity" aria-label="Kembali ke beranda">
             <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
             </svg>
-          </Link>
+          </a>
         </div>
 
         {/* Version & offline status indicator */}

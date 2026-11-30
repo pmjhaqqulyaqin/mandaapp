@@ -42,7 +42,7 @@ services:
       - SMTP_PORT=${SMTP_PORT}
       - SMTP_USER=${SMTP_USER}
       - SMTP_PASS=${SMTP_PASS}
-      - APP_URL=${APP_URL:-https://mandualotim.sch.id}
+      - APP_URL=${APP_URL:-https://app.mandualotim.sch.id}
       - WA_FONNTE_TOKEN=${WA_FONNTE_TOKEN}
     depends_on:
       postgres:
@@ -58,6 +58,17 @@ services:
     restart: always
     ports:
       - "3080:80"
+    depends_on:
+      - api
+
+  web-public:
+    build:
+      context: .
+      dockerfile: apps/web-public/Dockerfile
+    container_name: mandaapp_web_public
+    restart: always
+    ports:
+      - "3081:80"
     depends_on:
       - api
 

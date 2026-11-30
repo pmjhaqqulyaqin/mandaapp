@@ -159,7 +159,7 @@ const SURVEY_LAYANAN_FIELDS: FormField[] = [
       'Layanan Pengajuan Izin Magang',
       'Layanan Pengaduan Masyarakat'
     ],
-    helpText: <span>Pilih salah satu jenis layanan yang paling sering digunakan pada Sistem Aplikasi Layanan Satu Pintu MAN 2 Lombok Timur (SALAM MANDA) yang dapat diakses melalui tautan <a href="https://mandualotim.sch.id/" target="_blank" rel="noreferrer" className="text-blue-500 hover:underline">https://mandualotim.sch.id/</a></span> 
+    helpText: <span>Pilih salah satu jenis layanan yang paling sering digunakan pada Sistem Aplikasi Layanan Satu Pintu MAN 2 Lombok Timur (SALAM MANDA) yang dapat diakses melalui tautan <a href="https://app.mandualotim.sch.id/" target="_blank" rel="noreferrer" className="text-blue-500 hover:underline">https://app.mandualotim.sch.id/</a></span> 
   },
 
   // === Lembar Angket Survey ===

@@ -1,0 +1,91 @@
+import { Helmet } from 'react-helmet-async';
+import { useSiteSettings } from '../hooks/api/useSettings';
+import { API_BASE_URL } from '../lib/api';
+
+interface SEOProps {
+  title?: string;
+  description?: string;
+  keywords?: string;
+  url?: string;
+  imageUrl?: string;
+  isArticle?: boolean;
+}
+
+const SERVER_BASE = API_BASE_URL.replace(/\/api$/, '');
+
+export const SEO = ({ title, description, keywords, url, imageUrl, isArticle = false }: SEOProps) => {
+  const { get } = useSiteSettings();
+
+  const siteName = get('school_name') || 'MAN 2 Lombok Timur';
+  const defaultTitle = `${siteName} - Madrasah Berprestasi`;
+  const finalTitle = title ? `${title} - ${siteName}` : defaultTitle;
+
+  const defaultDesc = `Website resmi ${siteName}, madrasah berprestasi di bawah naungan Kementerian Agama Kabupaten Lombok Timur. Berlokasi strategis di kecamatan Wanasaba.`;
+  const finalDesc = description || defaultDesc;
+
+  const defaultKeywords = 'MAN 2 Lombok Timur, Lombok Timur, Madrasah di Lombok Timur, Madrasah berprestasi, Kementerian Agama Kabupaten Lombok Timur, Wanasaba, man 2 lotim, manda';
+  const finalKeywords = keywords ? `${keywords}, ${defaultKeywords}` : defaultKeywords;
+
+  const finalUrl = url || (typeof window !== 'undefined' ? window.location.href : 'https://mandualotim.sch.id');
+  const logoUrlRaw = get('logo_url');
+  const resolvedLogo = logoUrlRaw ? (logoUrlRaw.startsWith('/') ? `${SERVER_BASE}${logoUrlRaw}` : logoUrlRaw) : '';
+  const finalImage = imageUrl || resolvedLogo || '/hero-bg.png';
+  const address = get('address') || 'Wanasaba, Beririjarak';
+
+  const schemaOrgJSONLD = isArticle
+    ? {
+        '@context': 'https://schema.org',
+        '@type': 'NewsArticle',
+        headline: title || finalTitle,
+        image: [finalImage],
+        author: [{ '@type': 'Person', name: 'Admin MAN 2' }],
+        publisher: {
+          '@type': 'EducationalOrganization',
+          name: siteName,
+          logo: { '@type': 'ImageObject', url: resolvedLogo },
+        },
+        mainEntityOfPage: { '@type': 'WebPage', '@id': finalUrl },
+      }
+    : {
+        '@context': 'https://schema.org',
+        '@type': 'EducationalOrganization',
+        name: siteName,
+        url: 'https://mandualotim.sch.id',
+        logo: resolvedLogo,
+        description: finalDesc,
+        address: {
+          '@type': 'PostalAddress',
+          streetAddress: address,
+          addressLocality: 'Wanasaba',
+          addressRegion: 'Lombok Timur',
+          addressCountry: 'ID',
+        },
+        sameAs: [
+          get('facebook_url') || '',
+          get('instagram_url') || '',
+          get('twitter_url') || '',
+          get('youtube_url') || '',
+          get('tiktok_url') || '',
+        ].filter(Boolean),
+      };
+
+  return (
+    <Helmet>
+      <title>{finalTitle}</title>
+      <meta name="description" content={finalDesc} />
+      <meta name="keywords" content={finalKeywords} />
+      <meta property="og:type" content={isArticle ? 'article' : 'website'} />
+      <meta property="og:url" content={finalUrl} />
+      <meta property="og:title" content={finalTitle} />
+      <meta property="og:description" content={finalDesc} />
+      <meta property="og:image" content={finalImage} />
+      <meta property="og:site_name" content={siteName} />
+      <meta property="twitter:card" content="summary_large_image" />
+      <meta property="twitter:url" content={finalUrl} />
+      <meta property="twitter:title" content={finalTitle} />
+      <meta property="twitter:description" content={finalDesc} />
+      <meta property="twitter:image" content={finalImage} />
+      <script type="application/ld+json">{JSON.stringify(schemaOrgJSONLD)}</script>
+    </Helmet>
+  );
+};

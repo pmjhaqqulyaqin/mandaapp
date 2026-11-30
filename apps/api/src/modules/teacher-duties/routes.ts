@@ -1,7 +1,9 @@
 import { Router, Request, Response } from 'express';
 import { getMasterDutyTypes, createMasterDutyType, updateMasterDutyType, deleteMasterDutyType, getTeacherDuties, createTeacherDuty, updateTeacherDuty, deleteTeacherDuty } from "./controller";
+import { requireStaff } from "../auth/middleware";
 
 export const teacherDutiesRouter = Router();
+teacherDutiesRouter.use(requireStaff);
 
 // ─── MASTER DUTY TYPES ───
 

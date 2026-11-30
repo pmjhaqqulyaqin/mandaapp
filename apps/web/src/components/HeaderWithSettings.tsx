@@ -3,6 +3,8 @@ import { useSiteSettings } from '../hooks/api/useSettings';
 import { useNavigate } from 'react-router-dom';
 import { API_BASE_URL } from '../lib/api';
 import { useMenus } from '../hooks/api/useMenus';
+import { Capacitor } from '@capacitor/core';
+import { WEBSITE_URL, resolveAppOrWebsiteUrl } from '../lib/domainConfig';
 
 const SERVER_BASE = API_BASE_URL.replace(/\/api$/, '');
 
@@ -21,7 +23,12 @@ export const HeaderWithSettings = () => {
 
   const handleSearch = (query: string) => {
     if (query.trim()) {
-      navigate(`/news?search=${encodeURIComponent(query)}`);
+      const target = `/news?search=${encodeURIComponent(query)}`;
+      if (Capacitor.isNativePlatform()) {
+        navigate(target);
+      } else {
+        window.location.href = `${WEBSITE_URL}${target}`;
+      }
     }
   };
 
@@ -68,6 +75,9 @@ export const HeaderWithSettings = () => {
       dynamicMenus={dynamicMenuTree}
       mapUrl={mapUrl}
       isLoading={settingsLoading || queryAllMenus.isLoading}
+      loginUrl="/login"
+      loginLabel="Login"
+      resolveMenuUrl={resolveAppOrWebsiteUrl}
     />
   );
 };

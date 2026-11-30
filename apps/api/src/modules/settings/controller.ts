@@ -1,7 +1,55 @@
 import { Request, Response } from "express";
 import { SettingsService } from "./service";
+import { invalidateCache } from "../../middlewares/cache";
 import fs from "fs";
 import path from "path";
+
+const PUBLIC_SETTING_KEYS = new Set([
+  "school_name",
+  "school_subtitle",
+  "address",
+  "postal_code",
+  "district_city",
+  "province",
+  "phone",
+  "email",
+  "npsn",
+  "nsm",
+  "accreditation",
+  "year_established",
+  "logo_url",
+  "favicon_url",
+  "facebook_url",
+  "instagram_url",
+  "twitter_url",
+  "youtube_url",
+  "tiktok_url",
+  "whatsapp_number",
+  "telegram_url",
+  "latitude",
+  "longitude",
+  "map_embed_url",
+  "related_websites",
+  "site_description",
+  "meta_keywords",
+  "footer_credit_text",
+  "primary_color",
+  "items_per_page",
+  "maintenance_mode",
+  "maintenance_title",
+  "maintenance_message",
+  "maintenance_estimate",
+  "maintenance_contact_text",
+  "maintenance_contact_url",
+  "allow_guest_contact",
+  "hero_animation_enabled",
+  "hero_slider_duration",
+  "hero_image_1",
+  "hero_image_2",
+  "hero_image_3",
+  "hero_image_4",
+  "hero_background_url",
+]);
 
 export class SettingsController {
   /**
@@ -46,6 +94,16 @@ export class SettingsController {
     }
   }
 
+  static async getPublic(req: Request, res: Response) {
+    try {
+      const settings = await SettingsService.getAll();
+      const publicSettings = settings.filter((s: any) => PUBLIC_SETTING_KEYS.has(s.key));
+      res.json(publicSettings);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch public settings" });
+    }
+  }
+
   static async getAll(req: Request, res: Response) {
     try {
       const settings = await SettingsService.getAll();
@@ -71,6 +129,7 @@ export class SettingsController {
         return res.status(400).json({ error: "Settings must be an array" });
       }
       const results = await SettingsService.bulkUpsert(settings);
+      invalidateCache('settings');
       res.json(results);
     } catch (error: any) {
       console.error("Settings update error:", error);
@@ -93,6 +152,7 @@ export class SettingsController {
 
       // Save the Base64 data to settings
       await SettingsService.upsert("logo_url", dataUri, "logo");
+      invalidateCache('settings');
 
       // Cleanup: delete the temporary file
       try {
@@ -123,6 +183,7 @@ export class SettingsController {
 
       // Save the Base64 data to settings
       await SettingsService.upsert("favicon_url", dataUri, "system");
+      invalidateCache('settings');
 
       // Cleanup: delete the temporary file
       try {

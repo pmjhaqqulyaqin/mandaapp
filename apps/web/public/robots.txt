@@ -1,7 +1,2 @@
 User-agent: *
-Allow: /
-Sitemap: https://mandualotim.sch.id/sitemap.xml
-
-# Ensure favicon is crawlable
-User-agent: Googlebot
-Allow: /api/settings/serve-favicon
+Disallow: /

@@ -2,8 +2,10 @@ import { Router } from "express";
 import { eq, desc, and, gte, lte, sql, ilike, or } from "drizzle-orm";
 import { db } from "../../db";
 import { mutationRecords, studentProfiles } from "../../db/schema";
+import { requireStaff } from "../auth/middleware";
 
 const router = Router();
+router.use(requireStaff);
 
 // Manual validation helper (zod not available in this project)
 function validateMutationData(body: any, partial = false) {
@@ -166,7 +168,7 @@ router.get("/recent", async (req, res) => {
 router.post("/", async (req, res) => {
   try {
     const data = validateMutationData(req.body);
-    const userId = (req as any).user?.id || null; // Assume user is attached to req by auth middleware
+    const userId = req.authUser?.id || null;
 
     const [record] = await db
       .insert(mutationRecords)

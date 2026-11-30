@@ -7,7 +7,7 @@ import {
 export const AlumniSettings = () => {
   const [publicDirEnabled, setPublicDirEnabled] = useState(true);
   const [copied, setCopied] = useState(false);
-  const publicUrl = "https://mandualotim.sch.id/alumni-public";
+  const publicUrl = "https://app.mandualotim.sch.id/alumni-public";
 
   const handleCopy = () => {
     navigator.clipboard.writeText(publicUrl);

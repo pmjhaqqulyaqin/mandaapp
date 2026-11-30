@@ -3,12 +3,10 @@ import { jenisSurats, suratKeluars, suratMasuks, masterKkas, user } from '../../
 import { eq, desc, asc, and, ne } from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
 import ExcelJS from 'exceljs';
-import axios from 'axios';
-import FormData from 'form-data';
 import fs from 'fs';
 
-const DEWAHOSTER_URL = process.env.FRONTEND_URL || 'https://mandualotim.sch.id';
-const UPDATE_SECRET = process.env.UPDATE_SECRET || 'MandaApp_Secret_Key_Update_2026!';
+const LEGACY_HOSTING_URL = process.env.LEGACY_HOSTING_URL || '';
+const UPDATE_SECRET = process.env.UPDATE_SECRET || '';
 
 export class EOfficeService {
 
@@ -307,18 +305,8 @@ export class EOfficeService {
 
   static async deleteArchiveOnHosting(fileUrl: string) {
     if (!fileUrl) return;
-    try {
-      const filename = fileUrl.split('/').pop();
-      if (!filename) return;
-
-      await axios.post(`${DEWAHOSTER_URL}/system-updater.php?action=delete_archive`, 
-        { filename },
-        { headers: { 'Authorization': `Bearer ${UPDATE_SECRET}`, 'Content-Type': 'application/json' } }
-      );
-    } catch (error) {
-      console.error('Gagal menghapus file lama di hosting:', error);
-      // biarkan tetap lanjut meski gagal hapus file lama
-    }
+    // Legacy Dewahoster PHP updater removed for security; local files live in uploads/
+    if (!LEGACY_HOSTING_URL || !UPDATE_SECRET) return;
   }
 
   static async uploadSuratKeluar(id: string, file: any) {

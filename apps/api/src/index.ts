@@ -137,10 +137,13 @@ app.use(cors({
   origin: (origin, callback) => {
     const allowedOrigins = [
       process.env.FRONTEND_URL,
+      process.env.APP_URL,
       'http://localhost:5173',
       'http://localhost:5174',
       'https://mandualotim.sch.id',
       'http://mandualotim.sch.id',
+      'https://app.mandualotim.sch.id',
+      'http://app.mandualotim.sch.id',
     ].filter(Boolean) as string[];
 
     // Allow requests with no origin (same-origin via Nginx proxy, curl, etc.)

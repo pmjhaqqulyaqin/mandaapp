@@ -1,14 +1,14 @@
 {
-  "name": "MAN 2 Lombok Timur - Madrasah Berprestasi",
-  "short_name": "MAN 2 Lotim",
-  "description": "Website resmi MAN 2 Lombok Timur, madrasah berprestasi di bawah naungan Kementerian Agama Kabupaten Lombok Timur.",
+  "name": "MANDAAP - Aplikasi Manajemen MAN 2 Lombok Timur",
+  "short_name": "MANDAAP",
+  "description": "Aplikasi manajemen akademik, administrasi, operasional, dan layanan digital internal MAN 2 Lombok Timur.",
   "start_url": "/dashboard",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
   "theme_color": "#1a2332",
   "background_color": "#1a2332",
-  "categories": ["education"],
+  "categories": ["education", "productivity"],
   "lang": "id",
   "dir": "ltr",
   "icons": [
@@ -34,15 +34,15 @@
   "screenshots": [],
   "shortcuts": [
     {
-      "name": "Berita Terbaru",
-      "short_name": "Berita",
-      "url": "/news",
+      "name": "Dashboard MANDAAP",
+      "short_name": "Dashboard",
+      "url": "/dashboard",
       "icons": [{ "src": "/pwa-icon-192x192.png", "sizes": "192x192" }]
     },
     {
-      "name": "Galeri Foto",
-      "short_name": "Galeri",
-      "url": "/gallery",
+      "name": "Portal Orang Tua",
+      "short_name": "Portal Ortu",
+      "url": "/portal-ortu",
       "icons": [{ "src": "/pwa-icon-192x192.png", "sizes": "192x192" }]
     }
   ]

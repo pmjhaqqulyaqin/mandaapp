@@ -337,7 +337,7 @@ export const PPDBDaftarUlangPage = () => {
 
       // ========== QR CODE (compact) ==========
       const validationCode = detail?.validationCode || 'AUTH-VLD-2026-M2LT-0000000000-0000';
-      const verificationUrl = `https://mandualotim.sch.id/ppdb/verifikasi?code=${validationCode}`;
+      const verificationUrl = `https://app.mandualotim.sch.id/ppdb/verifikasi?code=${validationCode}`;
 
       const qrDataUrl = await QRCode.toDataURL(verificationUrl, {
         width: 180,
@@ -372,7 +372,7 @@ export const PPDBDaftarUlangPage = () => {
       y += 5;
 
       // ========== DAFTAR ULANG LINK ==========
-      const daftarUlangUrl = `https://mandualotim.sch.id/ppdb/daftar-ulang?no=${encodeURIComponent(noPend)}`;
+      const daftarUlangUrl = `https://app.mandualotim.sch.id/ppdb/daftar-ulang?no=${encodeURIComponent(noPend)}`;
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(7);
       doc.setTextColor(80, 100, 90);

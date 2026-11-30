@@ -29,12 +29,12 @@ export const NotFoundPage = () => {
             Kembali
           </button>
           <Link
-            to="/"
+            to="/dashboard"
             className="px-5 py-2.5 bg-primary text-white rounded-lg text-sm font-medium hover:bg-primary-hover transition-colors flex items-center gap-2"
-            aria-label="Kembali ke beranda"
+            aria-label="Kembali ke dashboard"
           >
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-            Beranda
+            Dashboard
           </Link>
         </div>
       </div>

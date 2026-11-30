@@ -54,7 +54,7 @@ export class ExamService {
     try {
       let downloadUrl = urlOrPath;
       if (downloadUrl.startsWith('/')) {
-        const baseUrl = process.env.FRONTEND_URL || process.env.BETTER_AUTH_URL || '';
+        const baseUrl = process.env.APP_URL || process.env.FRONTEND_URL || process.env.BETTER_AUTH_URL || '';
         if (baseUrl) downloadUrl = baseUrl.replace(/\/$/, '') + downloadUrl;
       }
       if (downloadUrl.startsWith('http')) {

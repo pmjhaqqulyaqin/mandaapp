@@ -10,10 +10,13 @@ import logger from '../../lib/logger';
 // Allowed origins for CORS on file serving (mirrors main CORS config)
 const ALLOWED_FILE_ORIGINS = [
   process.env.FRONTEND_URL,
+  process.env.APP_URL,
   'http://localhost:5173',
   'http://localhost:5174',
   'https://mandualotim.sch.id',
   'http://mandualotim.sch.id',
+  'https://app.mandualotim.sch.id',
+  'http://app.mandualotim.sch.id',
 ].filter(Boolean) as string[];
 
 export const serveFileHandler = async (req: Request, res: Response) => {

@@ -18,7 +18,15 @@ export interface HeaderProps {
   mapUrl?: string;
   /** Whether the header content is loading */
   isLoading?: boolean;
+  /** Custom destination for the Login button (can be external subdomain URL) */
+  loginUrl?: string;
+  /** Custom label for the Login button */
+  loginLabel?: string;
+  /** Optional URL resolver for CMS menu links across separated domains */
+  resolveMenuUrl?: (url: string) => string;
 }
+
+const isExternalHref = (url: string) => /^(https?:\/\/|mailto:|tel:)/i.test(url);
 
 const API_BASE_URL = (import.meta as any).env?.VITE_API_URL || 'http://localhost:3001/api';
 const SERVER_BASE = API_BASE_URL.replace(/\/api$/, '');
@@ -40,7 +48,11 @@ export const Header = ({
   dynamicMenus = [],
   mapUrl,
   isLoading = false,
+  loginUrl = '/login',
+  loginLabel = 'Login',
+  resolveMenuUrl,
 }: HeaderProps) => {
+  const resolveLink = (url: string) => (resolveMenuUrl ? resolveMenuUrl(url) : url);
   const location = useLocation();
   const isHomePage = location.pathname === '/';
   
@@ -291,32 +303,10 @@ export const Header = ({
             className="header-desktop-nav"
           >
             {dynamicMenus && dynamicMenus.length > 0 ? (
-              dynamicMenus.map((menuItem) => (
-                <div key={menuItem.id} className="relative group">
-                  <Link
-                    to={menuItem.url}
-                    onClick={(e) => {
-                      if (menuItem.url === '/') {
-                        if (isHomePage) {
-                          e.preventDefault();
-                          window.scrollTo({ top: 0, behavior: 'smooth' });
-                        }
-                      } else if (menuItem.url.startsWith('#')) {
-                        // handled naturally or optionally smooth scrolled
-                      }
-                    }}
-                    className="text-gray-700 dark:text-gray-300 hover:bg-green-50 hover:text-green-700 dark:hover:bg-green-900/30 dark:hover:text-green-400 transition-colors"
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '5px',
-                      padding: '5px 10px',
-                      borderRadius: '6px',
-                      fontSize: '12.5px',
-                      fontWeight: 500,
-                      textDecoration: 'none',
-                    }}
-                  >
+              dynamicMenus.map((menuItem) => {
+                const resolvedMenuUrl = resolveLink(menuItem.url || '/');
+                const menuLinkContent = (
+                  <>
                     {menuItem.icon && (
                       <span style={{ display: 'flex', alignItems: 'center', opacity: 0.8 }}>
                         {renderIcon(menuItem.icon)}
@@ -328,31 +318,80 @@ export const Header = ({
                         <polyline points="6 9 12 15 18 9"></polyline>
                       </svg>
                     )}
-                  </Link>
+                  </>
+                );
+                const menuClass = "text-gray-700 dark:text-gray-300 hover:bg-green-50 hover:text-green-700 dark:hover:bg-green-900/30 dark:hover:text-green-400 transition-colors";
+                const menuStyle = {
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  padding: '5px 10px',
+                  borderRadius: '6px',
+                  fontSize: '12.5px',
+                  fontWeight: 500,
+                  textDecoration: 'none',
+                };
+                return (
+                <div key={menuItem.id} className="relative group">
+                  {isExternalHref(resolvedMenuUrl) ? (
+                    <a
+                      href={resolvedMenuUrl}
+                      className={menuClass}
+                      style={menuStyle}
+                    >
+                      {menuLinkContent}
+                    </a>
+                  ) : (
+                    <Link
+                      to={resolvedMenuUrl}
+                      onClick={(e) => {
+                        if (resolvedMenuUrl === '/') {
+                          if (isHomePage) {
+                            e.preventDefault();
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                          }
+                        }
+                      }}
+                      className={menuClass}
+                      style={menuStyle}
+                    >
+                      {menuLinkContent}
+                    </Link>
+                  )}
                   
                   {/* Dropdown Menu */}
                   {menuItem.children && menuItem.children.length > 0 && (
                     <div className="absolute top-full left-0 mt-0.5 w-44 bg-white dark:bg-[#1a1a1a] border border-gray-100 dark:border-gray-800 rounded-lg shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 transform translate-y-2 group-hover:translate-y-0 z-50">
                       <div className="p-1.5 flex flex-col gap-0.5">
-                        {menuItem.children.map((child: any) => (
-                          <Link
-                            key={child.id}
-                            to={child.url}
-                            className="text-xs text-gray-700 dark:text-gray-300 hover:bg-green-50 hover:text-green-700 dark:hover:bg-green-900/30 dark:hover:text-green-400 px-2.5 py-1.5 rounded-md transition-colors flex items-center gap-2"
-                          >
-                            {child.icon && (
-                              <span className="opacity-70">
-                                {renderIcon(child.icon)}
-                              </span>
-                            )}
-                            {child.label}
-                          </Link>
-                        ))}
+                        {menuItem.children.map((child: any) => {
+                          const resolvedChildUrl = resolveLink(child.url || '/');
+                          const childContent = (
+                            <>
+                              {child.icon && (
+                                <span className="opacity-70">
+                                  {renderIcon(child.icon)}
+                                </span>
+                              )}
+                              {child.label}
+                            </>
+                          );
+                          const childClass = "text-xs text-gray-700 dark:text-gray-300 hover:bg-green-50 hover:text-green-700 dark:hover:bg-green-900/30 dark:hover:text-green-400 px-2.5 py-1.5 rounded-md transition-colors flex items-center gap-2";
+                          return isExternalHref(resolvedChildUrl) ? (
+                            <a key={child.id} href={resolvedChildUrl} className={childClass}>
+                              {childContent}
+                            </a>
+                          ) : (
+                            <Link key={child.id} to={resolvedChildUrl} className={childClass}>
+                              {childContent}
+                            </Link>
+                          );
+                        })}
                       </div>
                     </div>
                   )}
                 </div>
-              ))
+                );
+              })
             ) : (
               // Fallback if no dynamic menus are loaded yet or DB is empty
               navItems.map((item) => (
@@ -479,36 +518,69 @@ export const Header = ({
             </div>
 
             {/* Login Button */}
-            <Link
-              to="/login"
-              style={{
-                height: '34px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                padding: '0 16px',
-                borderRadius: '6px',
-                background: '#0f7b5f',
-                color: '#fff',
-                fontSize: '12.5px',
-                fontWeight: 600,
-                textDecoration: 'none',
-                transition: 'background 200ms, box-shadow 200ms',
-                boxShadow: '0 1px 3px rgba(15, 123, 95, 0.3)',
-                flexShrink: 0,
-                minWidth: '80px',
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.background = '#0c6a51';
-                e.currentTarget.style.boxShadow = '0 4px 12px rgba(15, 123, 95, 0.4)';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.background = '#0f7b5f';
-                e.currentTarget.style.boxShadow = '0 1px 3px rgba(15, 123, 95, 0.3)';
-              }}
-            >
-              Login
-            </Link>
+            {isExternalHref(loginUrl) ? (
+              <a
+                href={loginUrl}
+                style={{
+                  height: '34px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: '0 16px',
+                  borderRadius: '6px',
+                  background: '#0f7b5f',
+                  color: '#fff',
+                  fontSize: '12.5px',
+                  fontWeight: 600,
+                  textDecoration: 'none',
+                  transition: 'background 200ms, box-shadow 200ms',
+                  boxShadow: '0 1px 3px rgba(15, 123, 95, 0.3)',
+                  flexShrink: 0,
+                  minWidth: '80px',
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.background = '#0c6a51';
+                  e.currentTarget.style.boxShadow = '0 4px 12px rgba(15, 123, 95, 0.4)';
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.background = '#0f7b5f';
+                  e.currentTarget.style.boxShadow = '0 1px 3px rgba(15, 123, 95, 0.3)';
+                }}
+              >
+                {loginLabel}
+              </a>
+            ) : (
+              <Link
+                to={loginUrl}
+                style={{
+                  height: '34px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: '0 16px',
+                  borderRadius: '6px',
+                  background: '#0f7b5f',
+                  color: '#fff',
+                  fontSize: '12.5px',
+                  fontWeight: 600,
+                  textDecoration: 'none',
+                  transition: 'background 200ms, box-shadow 200ms',
+                  boxShadow: '0 1px 3px rgba(15, 123, 95, 0.3)',
+                  flexShrink: 0,
+                  minWidth: '80px',
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.background = '#0c6a51';
+                  e.currentTarget.style.boxShadow = '0 4px 12px rgba(15, 123, 95, 0.4)';
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.background = '#0f7b5f';
+                  e.currentTarget.style.boxShadow = '0 1px 3px rgba(15, 123, 95, 0.3)';
+                }}
+              >
+                {loginLabel}
+              </Link>
+            )}
           </div>
 
           {/* Mobile hamburger */}
@@ -599,28 +671,47 @@ export const Header = ({
                           <polyline points="6 9 12 15 18 9"></polyline>
                         </svg>
                       </button>
-                    ) : (
-                      <Link
-                        to={menuItem.url}
-                        onClick={() => setMobileMenuOpen(false)}
-                        className="hover:bg-green-50/50 dark:hover:bg-white/5 active:scale-[0.98] transition-all duration-200"
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '8px',
-                          padding: '10px 12px',
-                          borderRadius: '10px',
-                          fontSize: '13.5px',
-                          fontWeight: 500,
-                          color: '#374151',
-                          textDecoration: 'none',
-                          border: '1px solid transparent',
-                        }}
-                      >
-                        {menuItem.icon && <span style={{ opacity: 0.8 }} className="text-green-600 dark:text-green-400">{renderIcon(menuItem.icon)}</span>}
-                        <span className="dark:text-gray-200">{menuItem.label}</span>
-                      </Link>
-                    )}
+                    ) : (() => {
+                      const resolvedMenuUrl = resolveLink(menuItem.url || '/');
+                      const mobileItemClass = "hover:bg-green-50/50 dark:hover:bg-white/5 active:scale-[0.98] transition-all duration-200";
+                      const mobileItemStyle = {
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        padding: '10px 12px',
+                        borderRadius: '10px',
+                        fontSize: '13.5px',
+                        fontWeight: 500,
+                        color: '#374151',
+                        textDecoration: 'none',
+                        border: '1px solid transparent',
+                      };
+                      const mobileItemInner = (
+                        <>
+                          {menuItem.icon && <span style={{ opacity: 0.8 }} className="text-green-600 dark:text-green-400">{renderIcon(menuItem.icon)}</span>}
+                          <span className="dark:text-gray-200">{menuItem.label}</span>
+                        </>
+                      );
+                      return isExternalHref(resolvedMenuUrl) ? (
+                        <a
+                          href={resolvedMenuUrl}
+                          onClick={() => setMobileMenuOpen(false)}
+                          className={mobileItemClass}
+                          style={mobileItemStyle}
+                        >
+                          {mobileItemInner}
+                        </a>
+                      ) : (
+                        <Link
+                          to={resolvedMenuUrl}
+                          onClick={() => setMobileMenuOpen(false)}
+                          className={mobileItemClass}
+                          style={mobileItemStyle}
+                        >
+                          {mobileItemInner}
+                        </Link>
+                      );
+                    })()}
 
                     {/* Submenu Accordion */}
                     {hasChildren && (
@@ -637,32 +728,52 @@ export const Header = ({
                           {/* Sleek left futuristic line */}
                           <div className="absolute left-[24px] top-2 bottom-4 w-[2px] bg-gradient-to-b from-green-500/40 via-green-500/10 to-transparent rounded-full"></div>
                           
-                          {menuItem.children.map((child: any, index: number) => (
-                            <Link
-                              key={child.id}
-                              to={child.url}
-                              onClick={() => setMobileMenuOpen(false)}
-                              className="text-gray-600 dark:text-gray-400 hover:text-green-700 dark:hover:text-green-400 hover:bg-green-50/80 dark:hover:bg-green-900/20 transition-all duration-300"
-                              style={{ 
-                                textDecoration: 'none',
-                                padding: '8px 12px',
-                                borderRadius: '8px',
-                                fontSize: '13px',
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '10px',
-                                transform: isExpanded ? 'translateX(0)' : 'translateX(-12px)',
-                                transitionDelay: isExpanded ? `${Math.min(index * 30, 200)}ms` : '0ms'
-                              }}
-                            >
-                              {child.icon ? (
-                                <span className="opacity-70 scale-90">{renderIcon(child.icon)}</span>
-                              ) : (
-                                <div className="w-[5px] h-[5px] rounded-full bg-current opacity-40"></div>
-                              )}
-                              <span>{child.label}</span>
-                            </Link>
-                          ))}
+                          {menuItem.children.map((child: any, index: number) => {
+                            const resolvedChildUrl = resolveLink(child.url || '/');
+                            const childClass = "text-gray-600 dark:text-gray-400 hover:text-green-700 dark:hover:text-green-400 hover:bg-green-50/80 dark:hover:bg-green-900/20 transition-all duration-300";
+                            const childStyle = { 
+                              textDecoration: 'none',
+                              padding: '8px 12px',
+                              borderRadius: '8px',
+                              fontSize: '13px',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '10px',
+                              transform: isExpanded ? 'translateX(0)' : 'translateX(-12px)',
+                              transitionDelay: isExpanded ? `${Math.min(index * 30, 200)}ms` : '0ms'
+                            };
+                            const childInner = (
+                              <>
+                                {child.icon ? (
+                                  <span className="opacity-70 scale-90">{renderIcon(child.icon)}</span>
+                                ) : (
+                                  <div className="w-[5px] h-[5px] rounded-full bg-current opacity-40"></div>
+                                )}
+                                <span>{child.label}</span>
+                              </>
+                            );
+                            return isExternalHref(resolvedChildUrl) ? (
+                              <a
+                                key={child.id}
+                                href={resolvedChildUrl}
+                                onClick={() => setMobileMenuOpen(false)}
+                                className={childClass}
+                                style={childStyle}
+                              >
+                                {childInner}
+                              </a>
+                            ) : (
+                              <Link
+                                key={child.id}
+                                to={resolvedChildUrl}
+                                onClick={() => setMobileMenuOpen(false)}
+                                className={childClass}
+                                style={childStyle}
+                              >
+                                {childInner}
+                              </Link>
+                            );
+                          })}
                         </div>
                       </div>
                     )}
@@ -693,26 +804,49 @@ export const Header = ({
                 </Link>
               ))
             )}
-            <Link
-              to="/login"
-              onClick={() => setMobileMenuOpen(false)}
-              className="active:scale-[0.98] transition-all duration-200"
-              style={{
-                display: 'block',
-                marginTop: '12px',
-                padding: '10px 14px',
-                borderRadius: '10px',
-                background: 'linear-gradient(135deg, #0f7b5f 0%, #0d6b52 100%)',
-                boxShadow: '0 4px 12px rgba(15, 123, 95, 0.25)',
-                color: '#fff',
-                fontSize: '13.5px',
-                fontWeight: 600,
-                textDecoration: 'none',
-                textAlign: 'center',
-              }}
-            >
-              Login
-            </Link>
+            {isExternalHref(loginUrl) ? (
+              <a
+                href={loginUrl}
+                onClick={() => setMobileMenuOpen(false)}
+                className="active:scale-[0.98] transition-all duration-200"
+                style={{
+                  display: 'block',
+                  marginTop: '12px',
+                  padding: '10px 14px',
+                  borderRadius: '10px',
+                  background: 'linear-gradient(135deg, #0f7b5f 0%, #0d6b52 100%)',
+                  boxShadow: '0 4px 12px rgba(15, 123, 95, 0.25)',
+                  color: '#fff',
+                  fontSize: '13.5px',
+                  fontWeight: 600,
+                  textDecoration: 'none',
+                  textAlign: 'center',
+                }}
+              >
+                {loginLabel}
+              </a>
+            ) : (
+              <Link
+                to={loginUrl}
+                onClick={() => setMobileMenuOpen(false)}
+                className="active:scale-[0.98] transition-all duration-200"
+                style={{
+                  display: 'block',
+                  marginTop: '12px',
+                  padding: '10px 14px',
+                  borderRadius: '10px',
+                  background: 'linear-gradient(135deg, #0f7b5f 0%, #0d6b52 100%)',
+                  boxShadow: '0 4px 12px rgba(15, 123, 95, 0.25)',
+                  color: '#fff',
+                  fontSize: '13.5px',
+                  fontWeight: 600,
+                  textDecoration: 'none',
+                  textAlign: 'center',
+                }}
+              >
+                {loginLabel}
+              </Link>
+            )}
           </div>
         </div>
       </nav>

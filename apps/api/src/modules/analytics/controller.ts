@@ -2,6 +2,16 @@ import { Request, Response } from "express";
 import { AnalyticsService } from "./service";
 
 export class AnalyticsController {
+  static async getPublicStats(req: Request, res: Response) {
+    try {
+      const stats = await AnalyticsService.getPublicStats();
+      return res.json(stats);
+    } catch (error: any) {
+      console.error("[ANALYTICS] Public stats error:", error);
+      return res.status(500).json({ error: "Gagal mengambil statistik publik" });
+    }
+  }
+
   static async getSummary(req: Request, res: Response) {
     try {
       const summary = await AnalyticsService.getSummary();

@@ -62,15 +62,18 @@ export const auth = betterAuth({
     },
   },
   onAPIError: {
-    errorURL: (process.env.FRONTEND_URL || "http://localhost:5173") + "/login",
+    errorURL: (process.env.APP_URL || process.env.FRONTEND_URL || "http://localhost:5173").replace(/\/$/, "") + "/login",
   },
   trustedOrigins: [
     "https://mandaapp-web-theta.vercel.app",
     "https://mandualotim.sch.id",
     "http://mandualotim.sch.id",
+    "https://app.mandualotim.sch.id",
+    "http://app.mandualotim.sch.id",
     "http://localhost:5173",
     "http://localhost:5174",
     (process.env.FRONTEND_URL || "").replace(/\/$/, ""),
+    (process.env.APP_URL || "").replace(/\/$/, ""),
   ].filter(Boolean),
   user: {
     additionalFields: {
