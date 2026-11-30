@@ -155,6 +155,8 @@ const PublicSelfUpdatePage = React.lazy(() => import('./pages/PublicSelfUpdatePa
 const IntegrationsPage = React.lazy(() => import('./pages/integrations/IntegrationsPage').then(m => ({ default: m.IntegrationsPage })));
 const WaSettingsPage = React.lazy(() => import('./pages/wa/WaSettingsPage').then(m => ({ default: m.WaSettingsPage })));
 const DashboardRapor = React.lazy(() => import('./pages/rapor/DashboardRapor').then(m => ({ default: m.DashboardRapor })));
+const PrivacyPolicyPage = React.lazy(() => import('./pages/PrivacyPolicyPage').then(m => ({ default: m.PrivacyPolicyPage })));
+const DataDeletionPage = React.lazy(() => import('./pages/DataDeletionPage').then(m => ({ default: m.DataDeletionPage })));
 const NotFoundPage = React.lazy(() => import('./pages/NotFoundPage').then(m => ({ default: m.NotFoundPage })));
 
 // Loading fallback component
@@ -215,6 +217,10 @@ function App() {
             {/* Self-Service Student Data Update */}
             <Route path="/update-data-siswa" element={<MaintenanceGuard><PublicSelfUpdatePage /></MaintenanceGuard>} />
             
+            {/* Legal / Policy pages */}
+            <Route path="/privacy" element={<PrivacyPolicyPage />} />
+            <Route path="/data-deletion" element={<DataDeletionPage />} />
+
             <Route path="/login" element={<LoginPage />} />
             <Route path="/portal-ortu/login" element={<ParentLoginPage />} />
             <Route path="/portal-ortu" element={
