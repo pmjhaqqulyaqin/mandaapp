@@ -5,6 +5,7 @@ import { useSiteSettings } from '../hooks/api/useSettings';
 import { API_BASE_URL } from '../lib/api';
 import { hasCachedCredentials } from '../lib/offlineAuth';
 import { WEBSITE_URL } from '../lib/domainConfig';
+import { FeaturesDetailDrawer } from '../components/FeaturesDetailDrawer';
 import {
   LogIn,
   ArrowRight,
@@ -168,6 +169,7 @@ export const LoginPage = () => {
   const [rememberMe, setRememberMe] = useState(false);
   const [showForgotInfo, setShowForgotInfo] = useState(false);
   const [showLoginForm, setShowLoginForm] = useState(false);
+  const [showFeaturesDrawer, setShowFeaturesDrawer] = useState(false);
 
   const { login, isLoading: authLoading, isAuthenticated, user } = useAuth();
   const navigate = useNavigate();
@@ -544,13 +546,14 @@ export const LoginPage = () => {
 
               {/* ── Bottom actions ── */}
               <div className="flex flex-row items-center justify-between lg:justify-start gap-4 sm:gap-6 text-xs font-bold text-slate-500 pt-3 border-t border-slate-100 w-full max-w-md mx-auto lg:mx-0">
-                <a
-                  href={WEBSITE_URL}
-                  className="inline-flex items-center gap-1 text-teal-800 transition-colors hover:text-teal-950"
+                <button
+                  type="button"
+                  onClick={() => setShowFeaturesDrawer(true)}
+                  className="inline-flex items-center gap-1 text-teal-800 transition-colors hover:text-teal-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2 rounded"
                 >
-                  Kunjungi Website
+                  Lihat Detail Layanan
                   <ChevronRight className="w-3.5 h-3.5" />
-                </a>
+                </button>
                 <div className="flex items-center gap-1.5 text-emerald-700">
                   <ShieldCheck className="w-4 h-4" />
                   Koneksi Aman
@@ -567,6 +570,8 @@ export const LoginPage = () => {
         <footer className="relative z-30 shrink-0 py-2.5 sm:py-3 border-t border-slate-100 text-center text-[10px] font-bold text-slate-400">
           © {new Date().getFullYear()} {schoolName}.
           <span className="mx-2" aria-hidden="true">•</span>
+          <a href={WEBSITE_URL} className="transition-colors hover:text-teal-700">Website</a>
+          <span className="mx-2" aria-hidden="true">•</span>
           <a href={`${WEBSITE_URL}/privacy`} className="transition-colors hover:text-teal-700">Kebijakan Privasi</a>
           <span className="mx-2" aria-hidden="true">•</span>
           <a href={`${WEBSITE_URL}/data-deletion`} className="transition-colors hover:text-teal-700">Penghapusan Data</a>
@@ -577,6 +582,13 @@ export const LoginPage = () => {
           </span>
         </footer>
       </div>
+
+      {/* ── Slide-over Detail Fitur & Layanan Drawer ── */}
+      <FeaturesDetailDrawer
+        isOpen={showFeaturesDrawer}
+        onClose={() => setShowFeaturesDrawer(false)}
+        schoolName={schoolName}
+      />
     </>
   );
 };
