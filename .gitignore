@@ -47,3 +47,11 @@ apps/api/tmp_extract/
 # Runtime data
 logs/
 backups/
+
+# Android Release Keystores & Artifacts
+*.keystore
+*.jks
+keystore.properties
+apps/web/android/keystore/
+apps/web/android/app/release/
+/release/

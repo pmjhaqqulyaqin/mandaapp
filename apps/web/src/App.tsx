@@ -19,6 +19,29 @@ import { WEBSITE_URL } from './lib/domainConfig';
  * - Unauthenticated on web → redirect to /login
  * - Unauthenticated on Capacitor native → show LandingPage
  */
+function NativeBackHandler() {
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    const win = window as Window & { __onAndroidBackPressed?: () => boolean };
+    win.__onAndroidBackPressed = () => {
+      const rootPaths = ['/', '/login', '/dashboard', '/portal-ortu', '/portal-ortu/login'];
+      if (!rootPaths.includes(location.pathname)) {
+        navigate(-1);
+        return true;
+      }
+      return false;
+    };
+    return () => {
+      delete win.__onAndroidBackPressed;
+    };
+  }, [location.pathname, navigate]);
+
+  return null;
+}
+
 function AppRootRedirect() {
   const { isAuthenticated, user, isLoading } = useAuth();
   const navigate = useNavigate();
@@ -173,10 +196,17 @@ function App() {
   useFavicon();
 
   useEffect(() => {
-    // Di Capacitor (Android APK), matikan fitur print langsung
+    // Di Capacitor (Android APK), arahkan window.print() ke native Android PrintManager jika tersedia
     if (Capacitor.isNativePlatform()) {
       const originalPrint = window.print;
       window.print = function() {
+        const nativeBridge = (window as Window & {
+          AndroidNativeBridge?: { printCurrentPage?: () => void };
+        }).AndroidNativeBridge;
+        if (nativeBridge && typeof nativeBridge.printCurrentPage === 'function') {
+          nativeBridge.printCurrentPage();
+          return;
+        }
         toast.info('Fitur cetak langsung belum didukung di versi aplikasi ini. Silakan ekspor halaman ini sebagai PDF lalu cetak, atau gunakan browser Desktop.', {
           duration: 6000,
         });
@@ -195,6 +225,7 @@ function App() {
     <ErrorBoundary>
     <AuthProvider>
       <Router>
+        <NativeBackHandler />
         <Suspense fallback={<PageSpinner />}>
           <Routes>
             <Route path="/" element={<AppRootRedirect />} />

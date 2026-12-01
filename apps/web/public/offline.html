@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Tidak Ada Koneksi - MANDALOTIM App</title>
+  <style>
+    :root {
+      color-scheme: light;
+    }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: linear-gradient(160deg, #f0fdf9 0%, #f8fafc 55%, #ecfdf5 100%);
+      color: #0f172a;
+    }
+    .card {
+      width: 100%;
+      max-width: 400px;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 20px;
+      padding: 32px 24px;
+      text-align: center;
+      box-shadow: 0 20px 40px -15px rgba(15, 23, 42, 0.08);
+    }
+    .icon-wrap {
+      width: 72px;
+      height: 72px;
+      margin: 0 auto 20px;
+      border-radius: 20px;
+      background: #1a2332;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 10px 25px -8px rgba(26, 35, 50, 0.45);
+    }
+    .badge {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: #fef2f2;
+      color: #dc2626;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      margin-bottom: 12px;
+    }
+    h1 {
+      font-size: 20px;
+      font-weight: 700;
+      color: #0f172a;
+      margin-bottom: 10px;
+    }
+    p {
+      font-size: 14px;
+      line-height: 1.6;
+      color: #475569;
+      margin-bottom: 24px;
+    }
+    .btn {
+      width: 100%;
+      appearance: none;
+      border: none;
+      border-radius: 12px;
+      padding: 13px 18px;
+      font-size: 15px;
+      font-weight: 600;
+      color: #ffffff;
+      background: #0f766e;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: background 0.15s ease, transform 0.1s ease;
+    }
+    .btn:active {
+      transform: scale(0.98);
+      background: #0d625b;
+    }
+    .status {
+      margin-top: 16px;
+      font-size: 12px;
+      color: #64748b;
+    }
+    .brand {
+      margin-top: 24px;
+      padding-top: 16px;
+      border-top: 1px solid #f1f5f9;
+      font-size: 12px;
+      font-weight: 600;
+      color: #0f766e;
+      letter-spacing: 0.03em;
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="icon-wrap" aria-hidden="true">
+      <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="2" y1="2" x2="22" y2="22"></line>
+        <path d="M8.5 16.5a5 5 0 0 1 7 0"></path>
+        <path d="M2 8.82a15 15 0 0 1 4.17-2.65"></path>
+        <path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76"></path>
+        <path d="M16.85 11.25a10 10 0 0 1 2.22 1.68"></path>
+        <path d="M5 13a10 10 0 0 1 5.24-2.76"></path>
+        <line x1="12" y1="20" x2="12.01" y2="20"></line>
+      </svg>
+    </div>
+    <span class="badge">OFFLINE</span>
+    <h1>Koneksi Internet Terputus</h1>
+    <p>
+      Tidak dapat terhubung ke server <strong>MANDALOTIM App</strong>.
+      Pastikan Wi-Fi atau data seluler Anda aktif, lalu coba hubungkan kembali.
+    </p>
+    <button type="button" class="btn" id="retryBtn" onclick="retryConnection()">
+      Coba Hubungkan Lagi
+    </button>
+    <div class="status" id="statusText">Menunggu jaringan tersedia...</div>
+    <div class="brand">MAN 2 LOMBOK TIMUR</div>
+  </main>
+  <script>
+    var TARGET_URL = 'https://app.mandualotim.sch.id/';
+    function retryConnection() {
+      var btn = document.getElementById('retryBtn');
+      var status = document.getElementById('statusText');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Menghubungkan...';
+      }
+      if (status) {
+        status.textContent = 'Memuat ulang MANDALOTIM App...';
+      }
+      window.location.replace(TARGET_URL);
+    }
+    window.addEventListener('online', function () {
+      var status = document.getElementById('statusText');
+      if (status) status.textContent = 'Jaringan terdeteksi, menghubungkan ulang...';
+      setTimeout(retryConnection, 500);
+    });
+  </script>
+</body>
+</html>

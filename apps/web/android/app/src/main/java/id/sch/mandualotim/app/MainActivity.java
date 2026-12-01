@@ -1,20 +1,307 @@
 package id.sch.mandualotim.app;
 
+import android.app.DownloadManager;
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.print.PrintAttributes;
+import android.print.PrintDocumentAdapter;
+import android.print.PrintManager;
+import android.provider.MediaStore;
+import android.util.Base64;
+import android.view.View;
+import android.view.Window;
+import android.webkit.CookieManager;
+import android.webkit.DownloadListener;
+import android.webkit.JavascriptInterface;
+import android.webkit.URLUtil;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.widget.Toast;
+
+import androidx.activity.OnBackPressedCallback;
+import androidx.core.content.FileProvider;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
+
 import com.getcapacitor.BridgeActivity;
 
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
+
 public class MainActivity extends BridgeActivity {
+    private long lastBackPressTime = 0L;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        // Enable pinch-to-zoom in WebView
-        WebView webView = getBridge().getWebView();
+        setupEdgeToEdgeInsets();
+
+        WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+        if (webView != null) {
+            configureWebView(webView);
+            setupDownloadListener(webView);
+            webView.addJavascriptInterface(new AndroidNativeBridge(webView), "AndroidNativeBridge");
+        }
+
+        setupBackNavigation(webView);
+    }
+
+    private void setupEdgeToEdgeInsets() {
+        Window window = getWindow();
+        WindowCompat.setDecorFitsSystemWindows(window, false);
+
+        View decorView = window.getDecorView();
+        WindowInsetsControllerCompat controller = new WindowInsetsControllerCompat(window, decorView);
+        controller.setAppearanceLightStatusBars(false);
+        controller.setAppearanceLightNavigationBars(false);
+
+        View contentView = findViewById(android.R.id.content);
+        if (contentView != null) {
+            contentView.setBackgroundColor(Color.parseColor("#0a241d"));
+            ViewCompat.setOnApplyWindowInsetsListener(contentView, (v, windowInsets) -> {
+                Insets insets = windowInsets.getInsets(
+                    WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.ime()
+                );
+                v.setPadding(insets.left, insets.top, insets.right, insets.bottom);
+                return WindowInsetsCompat.CONSUMED;
+            });
+            ViewCompat.requestApplyInsets(contentView);
+        }
+    }
+
+    private void configureWebView(WebView webView) {
         WebSettings settings = webView.getSettings();
         settings.setBuiltInZoomControls(true);
         settings.setDisplayZoomControls(false); // Hide +/- buttons, keep pinch gesture
         settings.setSupportZoom(true);
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setDatabaseEnabled(true);
+
+        CookieManager cookieManager = CookieManager.getInstance();
+        cookieManager.setAcceptCookie(true);
+        cookieManager.setAcceptThirdPartyCookies(webView, true);
+    }
+
+    private void setupBackNavigation(WebView webView) {
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (webView == null) {
+                    handleExitPrompt();
+                    return;
+                }
+                webView.evaluateJavascript(
+                    "(function(){try{return typeof window.__onAndroidBackPressed==='function'?Boolean(window.__onAndroidBackPressed()):false;}catch(e){return false;}})()",
+                    result -> {
+                        if ("true".equals(result)) {
+                            return;
+                        }
+                        if (webView.canGoBack()) {
+                            webView.goBack();
+                        } else {
+                            handleExitPrompt();
+                        }
+                    }
+                );
+            }
+        });
+    }
+
+    private void handleExitPrompt() {
+        long now = System.currentTimeMillis();
+        if (now - lastBackPressTime < 2000L) {
+            finish();
+        } else {
+            lastBackPressTime = now;
+            Toast.makeText(this, "Tekan kembali sekali lagi untuk keluar", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void setupDownloadListener(WebView webView) {
+        webView.setDownloadListener(new DownloadListener() {
+            @Override
+            public void onDownloadStart(String url, String userAgent, String contentDisposition, String mimetype, long contentLength) {
+                if (url == null || url.isEmpty()) {
+                    return;
+                }
+                String fileName = sanitizeFileName(URLUtil.guessFileName(url, contentDisposition, mimetype));
+                String resolvedMime = (mimetype != null && !mimetype.isEmpty()) ? mimetype : "application/octet-stream";
+
+                if (url.startsWith("http://") || url.startsWith("https://")) {
+                    downloadHttpFile(url, userAgent, fileName, resolvedMime);
+                } else if (url.startsWith("data:")) {
+                    saveBase64ToDownloads(url, fileName, resolvedMime);
+                } else if (url.startsWith("blob:")) {
+                    String js = "(function(){"
+                        + "fetch(" + JSONObject.quote(url) + ")"
+                        + ".then(function(r){return r.blob();})"
+                        + ".then(function(b){"
+                        + "var reader=new FileReader();"
+                        + "reader.onloadend=function(){"
+                        + "if(window.AndroidNativeBridge&&reader.result){"
+                        + "window.AndroidNativeBridge.saveBase64File(reader.result," + JSONObject.quote(fileName) + "," + JSONObject.quote(resolvedMime) + ");"
+                        + "}"
+                        + "};"
+                        + "reader.readAsDataURL(b);"
+                        + "})"
+                        + ".catch(function(){});"
+                        + "})();";
+                    webView.post(() -> webView.evaluateJavascript(js, null));
+                }
+            }
+        });
+    }
+
+    private void downloadHttpFile(String url, String userAgent, String fileName, String mimeType) {
+        try {
+            DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
+            request.setMimeType(mimeType);
+            String cookies = CookieManager.getInstance().getCookie(url);
+            if (cookies != null && !cookies.isEmpty()) {
+                request.addRequestHeader("Cookie", cookies);
+            }
+            if (userAgent != null && !userAgent.isEmpty()) {
+                request.addRequestHeader("User-Agent", userAgent);
+            }
+            request.setTitle(fileName);
+            request.setDescription("Mengunduh file dari MANDALOTIM App...");
+            request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName);
+            } else {
+                request.setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, fileName);
+            }
+
+            DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+            if (dm != null) {
+                dm.enqueue(request);
+                Toast.makeText(this, "Mengunduh " + fileName + "...", Toast.LENGTH_SHORT).show();
+            }
+        } catch (Exception e) {
+            Toast.makeText(this, "Gagal mengunduh file", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void saveBase64ToDownloads(String base64OrDataUrl, String filename, String mimeType) {
+        try {
+            String data = base64OrDataUrl;
+            String resolvedMime = (mimeType != null && !mimeType.isEmpty()) ? mimeType : "application/octet-stream";
+
+            if (data.startsWith("data:")) {
+                int commaIdx = data.indexOf(',');
+                if (commaIdx > 0) {
+                    String header = data.substring(5, commaIdx);
+                    int semiIdx = header.indexOf(';');
+                    if (semiIdx > 0) {
+                        resolvedMime = header.substring(0, semiIdx);
+                    }
+                    data = data.substring(commaIdx + 1);
+                }
+            }
+
+            byte[] fileBytes = Base64.decode(data, Base64.DEFAULT);
+            String safeName = sanitizeFileName(filename);
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.Downloads.DISPLAY_NAME, safeName);
+                values.put(MediaStore.Downloads.MIME_TYPE, resolvedMime);
+                values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                values.put(MediaStore.Downloads.IS_PENDING, 1);
+
+                ContentResolver resolver = getContentResolver();
+                Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                if (uri != null) {
+                    try (OutputStream out = resolver.openOutputStream(uri)) {
+                        if (out != null) {
+                            out.write(fileBytes);
+                        }
+                    }
+                    values.clear();
+                    values.put(MediaStore.Downloads.IS_PENDING, 0);
+                    resolver.update(uri, values, null, null);
+                    runOnUiThread(() -> Toast.makeText(this, "Tersimpan di Download: " + safeName, Toast.LENGTH_LONG).show());
+                }
+            } else {
+                File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                if (dir != null && (dir.exists() || dir.mkdirs())) {
+                    File outFile = new File(dir, safeName);
+                    try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                        fos.write(fileBytes);
+                    }
+                    Uri contentUri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", outFile);
+                    Intent viewIntent = new Intent(Intent.ACTION_VIEW);
+                    viewIntent.setDataAndType(contentUri, resolvedMime);
+                    viewIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    runOnUiThread(() -> {
+                        Toast.makeText(this, "File siap dibuka: " + safeName, Toast.LENGTH_LONG).show();
+                        try {
+                            startActivity(Intent.createChooser(viewIntent, "Buka " + safeName));
+                        } catch (Exception ignored) {
+                            // No handler app available for this mime type
+                        }
+                    });
+                }
+            }
+        } catch (Exception e) {
+            runOnUiThread(() -> Toast.makeText(this, "Gagal menyimpan file", Toast.LENGTH_SHORT).show());
+        }
+    }
+
+    private String sanitizeFileName(String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            return "mandalotim-download-" + System.currentTimeMillis();
+        }
+        return raw.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
+    }
+
+    public class AndroidNativeBridge {
+        private final WebView webView;
+
+        AndroidNativeBridge(WebView webView) {
+            this.webView = webView;
+        }
+
+        @JavascriptInterface
+        public void printCurrentPage() {
+            runOnUiThread(() -> {
+                try {
+                    PrintManager printManager = (PrintManager) getSystemService(Context.PRINT_SERVICE);
+                    if (printManager == null) {
+                        Toast.makeText(MainActivity.this, "Layanan cetak tidak tersedia", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    String pageTitle = webView.getTitle();
+                    String jobName = (pageTitle != null && !pageTitle.trim().isEmpty())
+                        ? pageTitle.trim()
+                        : "MANDALOTIM App - Dokumen";
+                    PrintDocumentAdapter printAdapter = webView.createPrintDocumentAdapter(jobName);
+                    printManager.print(jobName, printAdapter, new PrintAttributes.Builder().build());
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this, "Gagal membuka dialog cetak", Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void saveBase64File(String base64OrDataUrl, String filename, String mimeType) {
+            saveBase64ToDownloads(base64OrDataUrl, filename, mimeType);
+        }
     }
 }

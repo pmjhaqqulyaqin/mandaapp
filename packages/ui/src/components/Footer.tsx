@@ -12,6 +12,7 @@ export interface FooterProps {
   youtubeUrl?: string;
   relatedWebsites?: { label: string; url: string }[];
   footerCreditText?: string;
+  appVersion?: string;
 }
 
 export const Footer = ({
@@ -26,6 +27,7 @@ export const Footer = ({
   youtubeUrl,
   relatedWebsites,
   footerCreditText = 'Humas Mandalotim',
+  appVersion,
 }: FooterProps) => {
   const defaultLinks = [
     { label: 'Perpustakaan Digital', url: '#' },
@@ -132,6 +134,11 @@ export const Footer = ({
           <p className="text-xs leading-5 text-text-secondary mt-0.5">
             Powered by <span className="font-semibold text-text-primary dark:text-text-darkPrimary">{footerCreditText}</span> Created by <span className="text-green-500">❤</span>
           </p>
+          {appVersion && (
+            <p className="mt-1.5 inline-flex items-center px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/60 text-[11px] font-mono font-semibold text-emerald-700 dark:text-emerald-300">
+              {appVersion}
+            </p>
+          )}
         </div>
       </div>
     </footer>

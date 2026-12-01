@@ -530,7 +530,7 @@ export const LoginPage = () => {
                   </p>
                 </div>
                 <a
-                  href="https://play.google.com/store/apps/details?id=com.mandaapp.app"
+                  href="https://play.google.com/store/apps/details?id=id.sch.mandualotim.app"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex shrink-0 rounded-lg transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-4"
@@ -553,9 +553,14 @@ export const LoginPage = () => {
                   Lihat Detail Layanan
                   <ChevronRight className="w-3.5 h-3.5" />
                 </button>
-                <div className="flex items-center gap-1.5 text-emerald-700">
-                  <ShieldCheck className="w-4 h-4" />
-                  Koneksi Aman
+                <div className="flex items-center gap-2 text-emerald-700">
+                  <div className="flex items-center gap-1.5">
+                    <ShieldCheck className="w-4 h-4" />
+                    Koneksi Aman
+                  </div>
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-teal-50 border border-teal-200 text-teal-800 font-mono text-[10px] font-bold">
+                    v1.0.0
+                  </span>
                 </div>
               </div>
             </div>
@@ -575,7 +580,7 @@ export const LoginPage = () => {
           {/* Version & status */}
           <span className="mx-2" aria-hidden="true">•</span>
           <span className="text-slate-300 font-mono select-all">
-            v8 | {isOffline ? '⚫ offline' : '🟢 online'} | cache: {hasOfflineLogin ? '✅' : '❌'}
+            v1.0.0 | {isOffline ? '⚫ offline' : '🟢 online'} | cache: {hasOfflineLogin ? '✅' : '❌'}
           </span>
         </footer>
       </div>
