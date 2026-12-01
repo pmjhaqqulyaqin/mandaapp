@@ -25,7 +25,6 @@ function isChunkLoadError(error: Error): boolean {
     msg.includes('dynamically imported module') ||
     msg.includes('loading module') ||
     msg.includes('importing a module') ||
-    msg.includes('failed to fetch') ||
     name === 'chunkerror' ||
     name === 'chunkloaderror'
   );

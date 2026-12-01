@@ -6,27 +6,44 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
 import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
 import android.print.PrintManager;
 import android.provider.MediaStore;
 import android.util.Base64;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.Window;
 import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
 import android.webkit.JavascriptInterface;
 import android.webkit.URLUtil;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.browser.customtabs.CustomTabColorSchemeParams;
+import androidx.browser.customtabs.CustomTabsClient;
 import androidx.browser.customtabs.CustomTabsIntent;
 import androidx.core.content.FileProvider;
 import androidx.core.graphics.Insets;
@@ -36,6 +53,7 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.BridgeWebViewClient;
 
 import org.json.JSONObject;
 
@@ -45,17 +63,24 @@ import java.io.OutputStream;
 
 public class MainActivity extends BridgeActivity {
     private static final String APP_ORIGIN = "https://app.mandualotim.sch.id";
+    private static final String OFFLINE_ASSET_URL = "file:///android_asset/public/offline.html";
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private long lastBackPressTime = 0L;
+    private long splashStartTimeMs = 0L;
+    private boolean hasLoadedAppOnce = false;
+    private View splashOverlay = null;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
         setupEdgeToEdgeInsets();
+        setupSplashOverlay();
 
         WebView webView = getBridge() != null ? getBridge().getWebView() : null;
         if (webView != null) {
             configureWebView(webView);
+            configureWebViewClient(webView);
             setupDownloadListener(webView);
             webView.addJavascriptInterface(new AndroidNativeBridge(webView), "AndroidNativeBridge");
         }
@@ -76,6 +101,153 @@ public class MainActivity extends BridgeActivity {
     public void onPause() {
         super.onPause();
         CookieManager.getInstance().flush();
+    }
+
+    private int dpToPx(int dp) {
+        return Math.round(TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            dp,
+            getResources().getDisplayMetrics()
+        ));
+    }
+
+    private void setupSplashOverlay() {
+        ViewGroup contentRoot = findViewById(android.R.id.content);
+        if (contentRoot == null) {
+            return;
+        }
+        splashStartTimeMs = System.currentTimeMillis();
+
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setGravity(Gravity.CENTER);
+        container.setBackgroundColor(Color.parseColor("#0a241d"));
+        container.setClickable(true);
+        container.setFocusable(true);
+
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.mipmap.ic_launcher);
+        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        int logoPx = dpToPx(136);
+        LinearLayout.LayoutParams logoParams = new LinearLayout.LayoutParams(logoPx, logoPx);
+        container.addView(logo, logoParams);
+
+        TextView versionText = new TextView(this);
+        versionText.setText("v1.0.1");
+        versionText.setTextColor(Color.parseColor("#bbf7d0"));
+        versionText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        versionText.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        versionText.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams verParams = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        verParams.topMargin = dpToPx(14);
+        container.addView(versionText, verParams);
+
+        FrameLayout.LayoutParams overlayParams = new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        );
+        contentRoot.addView(container, overlayParams);
+        splashOverlay = container;
+
+        // Safety timeout so splash never blocks slow networks
+        mainHandler.postDelayed(this::dismissSplashOverlay, 2800L);
+    }
+
+    private void dismissSplashOverlay() {
+        if (splashOverlay == null) {
+            return;
+        }
+        long elapsed = System.currentTimeMillis() - splashStartTimeMs;
+        long waitMs = Math.max(0L, 1100L - elapsed);
+
+        mainHandler.postDelayed(() -> {
+            if (splashOverlay == null) {
+                return;
+            }
+            final View target = splashOverlay;
+            splashOverlay = null;
+            target.animate()
+                .alpha(0f)
+                .setDuration(250L)
+                .withEndAction(() -> {
+                    ViewGroup parent = (ViewGroup) target.getParent();
+                    if (parent != null) {
+                        parent.removeView(target);
+                    }
+                })
+                .start();
+        }, waitMs);
+    }
+
+    private boolean isNetworkConnected() {
+        ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+        if (cm == null) {
+            return false;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            Network active = cm.getActiveNetwork();
+            if (active == null) return false;
+            NetworkCapabilities caps = cm.getNetworkCapabilities(active);
+            return caps != null && (
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                || caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+                || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+            );
+        }
+        android.net.NetworkInfo info = cm.getActiveNetworkInfo();
+        return info != null && info.isConnected();
+    }
+
+    private void configureWebViewClient(WebView webView) {
+        if (getBridge() == null) {
+            return;
+        }
+        getBridge().setWebViewClient(new BridgeWebViewClient(getBridge()) {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri url = request != null ? request.getUrl() : null;
+                if (url != null) {
+                    String host = url.getHost();
+                    String path = url.getPath();
+                    if ("accounts.google.com".equalsIgnoreCase(host)
+                        || (APP_ORIGIN.equalsIgnoreCase(url.getScheme() + "://" + host)
+                            && "/api/native-auth/google".equals(path))) {
+                        launchAuthCustomTab(APP_ORIGIN + "/api/native-auth/google");
+                        return true;
+                    }
+                }
+                return super.shouldOverrideUrlLoading(view, request);
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                if (url != null && url.startsWith(APP_ORIGIN)) {
+                    hasLoadedAppOnce = true;
+                    dismissSplashOverlay();
+                } else if (url != null && url.equals(OFFLINE_ASSET_URL)) {
+                    dismissSplashOverlay();
+                }
+            }
+
+            @Override
+            public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse errorResponse) {
+                super.onReceivedHttpError(view, request, errorResponse);
+                // Do not replace the active SPA screen on sub-resource or transient HTTP errors
+            }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                super.onReceivedError(view, request, error);
+                if (request != null && request.isForMainFrame() && !hasLoadedAppOnce && !isNetworkConnected()) {
+                    dismissSplashOverlay();
+                    view.loadUrl(OFFLINE_ASSET_URL);
+                }
+            }
+        });
     }
 
     private void handleAuthDeepLink(Intent intent, WebView webView, boolean isColdStart) {
@@ -122,6 +294,36 @@ public class MainActivity extends BridgeActivity {
                 webView.loadUrl(fallbackLoadUrl);
             }
         }));
+    }
+
+    private void launchAuthCustomTab(String url) {
+        if (url == null || !url.startsWith("https://")) {
+            return;
+        }
+        runOnUiThread(() -> {
+            Uri uri = Uri.parse(url);
+            try {
+                CustomTabColorSchemeParams colorParams = new CustomTabColorSchemeParams.Builder()
+                    .setToolbarColor(Color.parseColor("#0a241d"))
+                    .build();
+                CustomTabsIntent customTabsIntent = new CustomTabsIntent.Builder()
+                    .setDefaultColorSchemeParams(colorParams)
+                    .setShowTitle(true)
+                    .setUrlBarHidingEnabled(true)
+                    .build();
+                String customTabsPkg = CustomTabsClient.getPackageName(MainActivity.this, null);
+                if (customTabsPkg != null && !customTabsPkg.isEmpty()) {
+                    customTabsIntent.intent.setPackage(customTabsPkg);
+                }
+                customTabsIntent.launchUrl(MainActivity.this, uri);
+            } catch (Exception e) {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                } catch (Exception ignored) {
+                    Toast.makeText(MainActivity.this, "Tidak ada browser untuk membuka login Google", Toast.LENGTH_SHORT).show();
+                }
+            }
+        });
     }
 
     private void setupEdgeToEdgeInsets() {
@@ -344,29 +546,7 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public void openAuthUrl(String url) {
-            if (url == null || !url.startsWith("https://")) {
-                return;
-            }
-            runOnUiThread(() -> {
-                Uri uri = Uri.parse(url);
-                try {
-                    CustomTabColorSchemeParams colorParams = new CustomTabColorSchemeParams.Builder()
-                        .setToolbarColor(Color.parseColor("#0a241d"))
-                        .build();
-                    CustomTabsIntent customTabsIntent = new CustomTabsIntent.Builder()
-                        .setDefaultColorSchemeParams(colorParams)
-                        .setShowTitle(true)
-                        .setUrlBarHidingEnabled(true)
-                        .build();
-                    customTabsIntent.launchUrl(MainActivity.this, uri);
-                } catch (Exception e) {
-                    try {
-                        startActivity(new Intent(Intent.ACTION_VIEW, uri));
-                    } catch (Exception ignored) {
-                        Toast.makeText(MainActivity.this, "Tidak ada browser untuk membuka login Google", Toast.LENGTH_SHORT).show();
-                    }
-                }
-            });
+            launchAuthCustomTab(url);
         }
 
         @JavascriptInterface

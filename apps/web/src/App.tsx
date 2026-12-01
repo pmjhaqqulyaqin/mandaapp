@@ -118,75 +118,96 @@ function DynamicPageOrWebsiteRedirect() {
   return <WebsiteRedirect nativeElement={<MaintenanceGuard><DynamicPage /></MaintenanceGuard>} />;
 }
 
+// Resilient lazy import helper — retries transient network dips instead of forcing full reload
+function lazyWithRetry<T extends React.ComponentType<any>>(
+  factory: () => Promise<{ default: T }>,
+  retries = 3
+): React.LazyExoticComponent<T> {
+  return React.lazy(async () => {
+    let lastError: unknown;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      try {
+        return await factory();
+      } catch (err) {
+        lastError = err;
+        if (attempt < retries) {
+          await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
+        }
+      }
+    }
+    throw lastError;
+  });
+}
+
 // Lazy loading all pages
-const LandingPage = React.lazy(() => import('./pages/LandingPage').then(m => ({ default: m.LandingPage })));
-const LoginPage = React.lazy(() => import('./pages/LoginPage').then(m => ({ default: m.LoginPage })));
-const NativeAuthCompletePage = React.lazy(() => import('./pages/NativeAuthCompletePage').then(m => ({ default: m.NativeAuthCompletePage })));
-const NewsPage = React.lazy(() => import('./pages/NewsPage').then(m => ({ default: m.NewsPage })));
-const NewsDetailPage = React.lazy(() => import('./pages/NewsDetailPage').then(m => ({ default: m.NewsDetailPage })));
-const GalleryPage = React.lazy(() => import('./pages/GalleryPage').then(m => ({ default: m.GalleryPage })));
-const DynamicPage = React.lazy(() => import('./pages/DynamicPage').then(m => ({ default: m.DynamicPage })));
-const DashboardLayout = React.lazy(() => import('./layouts/DashboardLayout').then(m => ({ default: m.DashboardLayout })));
-const DashboardOverview = React.lazy(() => import('./pages/DashboardOverview').then(m => ({ default: m.DashboardOverview })));
-const DashboardNews = React.lazy(() => import('./pages/DashboardNews').then(m => ({ default: m.DashboardNews })));
-const DashboardCalendar = React.lazy(() => import('./pages/DashboardCalendar').then(m => ({ default: m.DashboardCalendar })));
-const TeacherDutiesPage = React.lazy(() => import('./pages/TeacherDutiesPage').then(m => ({ default: m.TeacherDutiesPage })));
-const DashboardStudentCard = React.lazy(() => import('./pages/DashboardStudentCard').then(m => ({ default: m.DashboardStudentCard })));
-const DashboardGallery = React.lazy(() => import('./pages/DashboardGallery').then(m => ({ default: m.DashboardGallery })));
-const DashboardContacts = React.lazy(() => import('./pages/DashboardContacts').then(m => ({ default: m.DashboardContacts })));
-const DashboardSettings = React.lazy(() => import('./pages/DashboardSettings').then(m => ({ default: m.DashboardSettings })));
-const DashboardUsers = React.lazy(() => import('./pages/DashboardUsers').then(m => ({ default: m.DashboardUsers })));
-const DashboardPages = React.lazy(() => import('./pages/dashboard/DashboardPages').then(m => ({ default: m.DashboardPages })));
-const DashboardMenus = React.lazy(() => import('./pages/dashboard/DashboardMenus').then(m => ({ default: m.DashboardMenus })));
-const DashboardServices = React.lazy(() => import('./pages/dashboard/DashboardServices').then(m => ({ default: m.DashboardServices })));
-const DashboardStudents = React.lazy(() => import('./pages/DashboardStudents').then(m => ({ default: m.DashboardStudents })));
-const DashboardAlumniLayout = React.lazy(() => import('./pages/alumni/DashboardAlumniLayout').then(m => ({ default: m.DashboardAlumniLayout })));
-const DashboardMutasiLayout = React.lazy(() => import('./pages/mutasi/DashboardMutasiLayout').then(m => ({ default: m.DashboardMutasiLayout })));
-const StudentDetailPage = React.lazy(() => import('./pages/students/StudentDetailPage'));
-const DashboardIjazah = React.lazy(() => import('./pages/ijazah/DashboardIjazah').then(m => ({ default: m.DashboardIjazah })));
-const DashboardNIS = React.lazy(() => import('./pages/DashboardNIS').then(m => ({ default: m.DashboardNIS })));
-const DashboardEmployees = React.lazy(() => import('./pages/DashboardEmployees').then(m => ({ default: m.DashboardEmployees })));
-const SelectRolePage = React.lazy(() => import('./pages/SelectRolePage').then(m => ({ default: m.SelectRolePage })));
-const ServicePageRoute = React.lazy(() => import('./pages/layanan/ServicePageRoute').then(m => ({ default: m.ServicePageRoute })));
-const EOfficePage = React.lazy(() => import('./pages/eoffice/EOfficePage').then(m => ({ default: m.EOfficePage })));
-const ExamManagementPage = React.lazy(() => import('./pages/exams/ExamManagementPage').then(m => ({ default: m.ExamManagementPage })));
-const PPDBInfoPage = React.lazy(() => import('./pages/ppdb/PPDBInfoPage').then(m => ({ default: m.PPDBInfoPage })));
-const PPDBFormPage = React.lazy(() => import('./pages/ppdb/PPDBFormPage').then(m => ({ default: m.PPDBFormPage })));
-const PPDBAdminPage = React.lazy(() => import('./pages/ppdb/PPDBAdminPage').then(m => ({ default: m.PPDBAdminPage })));
-const PPDBPenilaianPage = React.lazy(() => import('./pages/ppdb/PPDBPenilaianPage').then(m => ({ default: m.PPDBPenilaianPage })));
-const PPDBDaftarUlangPage = React.lazy(() => import('./pages/ppdb/PPDBDaftarUlangPage').then(m => ({ default: m.PPDBDaftarUlangPage })));
-const PPDBVerifikasiPage = React.lazy(() => import('./pages/ppdb/PPDBVerifikasiPage').then(m => ({ default: m.PPDBVerifikasiPage })));
-const SystemUpdateCenter = React.lazy(() => import('./pages/dashboard/SystemUpdateCenter').then(m => ({ default: m.SystemUpdateCenter })));
-const PublicScannerPage = React.lazy(() => import('./pages/attendance/PublicScannerPage').then(m => ({ default: m.PublicScannerPage })));
-const PublicAlumniDirectory = React.lazy(() => import('./pages/alumni/PublicAlumniDirectory').then(m => ({ default: m.PublicAlumniDirectory })));
-const DashboardAttendance = React.lazy(() => import('./pages/attendance/DashboardAttendance').then(m => ({ default: m.DashboardAttendance })));
-const DashboardJurnal = React.lazy(() => import('./pages/jurnal/DashboardJurnal').then(m => ({ default: m.DashboardJurnal })));
-const DashboardKBM = React.lazy(() => import('./pages/kbm/DashboardKBM').then(m => ({ default: m.DashboardKBM })));
-const ParentPortal = React.lazy(() => import('./pages/parent/ParentPortal').then(m => ({ default: m.ParentPortal })));
-const ParentLoginPage = React.lazy(() => import('./pages/parent/ParentLoginPage').then(m => ({ default: m.ParentLoginPage })));
-const BatchPrintPage = React.lazy(() => import('./pages/BatchPrintPage').then(m => ({ default: m.BatchPrintPage })));
-const PrintAcademicCalendar = React.lazy(() => import('./pages/PrintAcademicCalendar').then(m => ({ default: m.PrintAcademicCalendar })));
-const PrintKartuPeserta = React.lazy(() => import('./pages/exams/print/PrintKartuPeserta').then(m => ({ default: m.PrintKartuPeserta })));
-const PrintKartuLogin = React.lazy(() => import('./pages/exams/print/PrintKartuLogin').then(m => ({ default: m.PrintKartuLogin })));
-const PrintIdCardPegawai = React.lazy(() => import('./pages/exams/print/PrintIdCardPegawai').then(m => ({ default: m.PrintIdCardPegawai })));
-const PrintBeritaAcaraMapel = React.lazy(() => import('./pages/exams/print/PrintBeritaAcaraMapel').then(m => ({ default: m.PrintBeritaAcaraMapel })));
-const PrintBeritaAcaraSekolah = React.lazy(() => import('./pages/exams/print/PrintBeritaAcaraSekolah').then(m => ({ default: m.PrintBeritaAcaraSekolah })));
-const PrintPaktaIntegritas = React.lazy(() => import('./pages/exams/print/PrintPaktaIntegritas').then(m => ({ default: m.PrintPaktaIntegritas })));
-const PrintDaftarHadirPeserta = React.lazy(() => import('./pages/exams/print/PrintDaftarHadirPeserta').then(m => ({ default: m.PrintDaftarHadirPeserta })));
-const PrintFormatNilai = React.lazy(() => import('./pages/exams/print/PrintFormatNilai').then(m => ({ default: m.PrintFormatNilai })));
-const PrintDenahDuduk = React.lazy(() => import('./pages/exams/print/PrintDenahDuduk').then(m => ({ default: m.PrintDenahDuduk })));
-const PrintBuktiKelulusan = React.lazy(() => import('./pages/ppdb/print/PrintBuktiKelulusan').then(m => ({ default: m.PrintBuktiKelulusan })));
-const PrintDetailPeserta = React.lazy(() => import('./pages/ppdb/print/PrintDetailPeserta').then(m => ({ default: m.PrintDetailPeserta })));
-const DashboardSubjects = React.lazy(() => import('./pages/subjects/DashboardSubjects').then(m => ({ default: m.DashboardSubjects })));
-const DashboardAnnouncements = React.lazy(() => import('./pages/DashboardAnnouncements'));
-const DashboardDownloads = React.lazy(() => import('./pages/DashboardDownloads').then(m => ({ default: m.DashboardDownloads })));
-const PublicSelfUpdatePage = React.lazy(() => import('./pages/PublicSelfUpdatePage').then(m => ({ default: m.PublicSelfUpdatePage || m.default })));
-const IntegrationsPage = React.lazy(() => import('./pages/integrations/IntegrationsPage').then(m => ({ default: m.IntegrationsPage })));
-const WaSettingsPage = React.lazy(() => import('./pages/wa/WaSettingsPage').then(m => ({ default: m.WaSettingsPage })));
-const DashboardRapor = React.lazy(() => import('./pages/rapor/DashboardRapor').then(m => ({ default: m.DashboardRapor })));
-const PrivacyPolicyPage = React.lazy(() => import('./pages/PrivacyPolicyPage').then(m => ({ default: m.PrivacyPolicyPage })));
-const DataDeletionPage = React.lazy(() => import('./pages/DataDeletionPage').then(m => ({ default: m.DataDeletionPage })));
-const NotFoundPage = React.lazy(() => import('./pages/NotFoundPage').then(m => ({ default: m.NotFoundPage })));
+const LandingPage = lazyWithRetry(() => import('./pages/LandingPage').then(m => ({ default: m.LandingPage })));
+const LoginPage = lazyWithRetry(() => import('./pages/LoginPage').then(m => ({ default: m.LoginPage })));
+const NativeAuthCompletePage = lazyWithRetry(() => import('./pages/NativeAuthCompletePage').then(m => ({ default: m.NativeAuthCompletePage })));
+const NewsPage = lazyWithRetry(() => import('./pages/NewsPage').then(m => ({ default: m.NewsPage })));
+const NewsDetailPage = lazyWithRetry(() => import('./pages/NewsDetailPage').then(m => ({ default: m.NewsDetailPage })));
+const GalleryPage = lazyWithRetry(() => import('./pages/GalleryPage').then(m => ({ default: m.GalleryPage })));
+const DynamicPage = lazyWithRetry(() => import('./pages/DynamicPage').then(m => ({ default: m.DynamicPage })));
+const DashboardLayout = lazyWithRetry(() => import('./layouts/DashboardLayout').then(m => ({ default: m.DashboardLayout })));
+const DashboardOverview = lazyWithRetry(() => import('./pages/DashboardOverview').then(m => ({ default: m.DashboardOverview })));
+const DashboardNews = lazyWithRetry(() => import('./pages/DashboardNews').then(m => ({ default: m.DashboardNews })));
+const DashboardCalendar = lazyWithRetry(() => import('./pages/DashboardCalendar').then(m => ({ default: m.DashboardCalendar })));
+const TeacherDutiesPage = lazyWithRetry(() => import('./pages/TeacherDutiesPage').then(m => ({ default: m.TeacherDutiesPage })));
+const DashboardStudentCard = lazyWithRetry(() => import('./pages/DashboardStudentCard').then(m => ({ default: m.DashboardStudentCard })));
+const DashboardGallery = lazyWithRetry(() => import('./pages/DashboardGallery').then(m => ({ default: m.DashboardGallery })));
+const DashboardContacts = lazyWithRetry(() => import('./pages/DashboardContacts').then(m => ({ default: m.DashboardContacts })));
+const DashboardSettings = lazyWithRetry(() => import('./pages/DashboardSettings').then(m => ({ default: m.DashboardSettings })));
+const DashboardUsers = lazyWithRetry(() => import('./pages/DashboardUsers').then(m => ({ default: m.DashboardUsers })));
+const DashboardPages = lazyWithRetry(() => import('./pages/dashboard/DashboardPages').then(m => ({ default: m.DashboardPages })));
+const DashboardMenus = lazyWithRetry(() => import('./pages/dashboard/DashboardMenus').then(m => ({ default: m.DashboardMenus })));
+const DashboardServices = lazyWithRetry(() => import('./pages/dashboard/DashboardServices').then(m => ({ default: m.DashboardServices })));
+const DashboardStudents = lazyWithRetry(() => import('./pages/DashboardStudents').then(m => ({ default: m.DashboardStudents })));
+const DashboardAlumniLayout = lazyWithRetry(() => import('./pages/alumni/DashboardAlumniLayout').then(m => ({ default: m.DashboardAlumniLayout })));
+const DashboardMutasiLayout = lazyWithRetry(() => import('./pages/mutasi/DashboardMutasiLayout').then(m => ({ default: m.DashboardMutasiLayout })));
+const StudentDetailPage = lazyWithRetry(() => import('./pages/students/StudentDetailPage'));
+const DashboardIjazah = lazyWithRetry(() => import('./pages/ijazah/DashboardIjazah').then(m => ({ default: m.DashboardIjazah })));
+const DashboardNIS = lazyWithRetry(() => import('./pages/DashboardNIS').then(m => ({ default: m.DashboardNIS })));
+const DashboardEmployees = lazyWithRetry(() => import('./pages/DashboardEmployees').then(m => ({ default: m.DashboardEmployees })));
+const SelectRolePage = lazyWithRetry(() => import('./pages/SelectRolePage').then(m => ({ default: m.SelectRolePage })));
+const ServicePageRoute = lazyWithRetry(() => import('./pages/layanan/ServicePageRoute').then(m => ({ default: m.ServicePageRoute })));
+const EOfficePage = lazyWithRetry(() => import('./pages/eoffice/EOfficePage').then(m => ({ default: m.EOfficePage })));
+const ExamManagementPage = lazyWithRetry(() => import('./pages/exams/ExamManagementPage').then(m => ({ default: m.ExamManagementPage })));
+const PPDBInfoPage = lazyWithRetry(() => import('./pages/ppdb/PPDBInfoPage').then(m => ({ default: m.PPDBInfoPage })));
+const PPDBFormPage = lazyWithRetry(() => import('./pages/ppdb/PPDBFormPage').then(m => ({ default: m.PPDBFormPage })));
+const PPDBAdminPage = lazyWithRetry(() => import('./pages/ppdb/PPDBAdminPage').then(m => ({ default: m.PPDBAdminPage })));
+const PPDBPenilaianPage = lazyWithRetry(() => import('./pages/ppdb/PPDBPenilaianPage').then(m => ({ default: m.PPDBPenilaianPage })));
+const PPDBDaftarUlangPage = lazyWithRetry(() => import('./pages/ppdb/PPDBDaftarUlangPage').then(m => ({ default: m.PPDBDaftarUlangPage })));
+const PPDBVerifikasiPage = lazyWithRetry(() => import('./pages/ppdb/PPDBVerifikasiPage').then(m => ({ default: m.PPDBVerifikasiPage })));
+const SystemUpdateCenter = lazyWithRetry(() => import('./pages/dashboard/SystemUpdateCenter').then(m => ({ default: m.SystemUpdateCenter })));
+const PublicScannerPage = lazyWithRetry(() => import('./pages/attendance/PublicScannerPage').then(m => ({ default: m.PublicScannerPage })));
+const PublicAlumniDirectory = lazyWithRetry(() => import('./pages/alumni/PublicAlumniDirectory').then(m => ({ default: m.PublicAlumniDirectory })));
+const DashboardAttendance = lazyWithRetry(() => import('./pages/attendance/DashboardAttendance').then(m => ({ default: m.DashboardAttendance })));
+const DashboardJurnal = lazyWithRetry(() => import('./pages/jurnal/DashboardJurnal').then(m => ({ default: m.DashboardJurnal })));
+const DashboardKBM = lazyWithRetry(() => import('./pages/kbm/DashboardKBM').then(m => ({ default: m.DashboardKBM })));
+const ParentPortal = lazyWithRetry(() => import('./pages/parent/ParentPortal').then(m => ({ default: m.ParentPortal })));
+const ParentLoginPage = lazyWithRetry(() => import('./pages/parent/ParentLoginPage').then(m => ({ default: m.ParentLoginPage })));
+const BatchPrintPage = lazyWithRetry(() => import('./pages/BatchPrintPage').then(m => ({ default: m.BatchPrintPage })));
+const PrintAcademicCalendar = lazyWithRetry(() => import('./pages/PrintAcademicCalendar').then(m => ({ default: m.PrintAcademicCalendar })));
+const PrintKartuPeserta = lazyWithRetry(() => import('./pages/exams/print/PrintKartuPeserta').then(m => ({ default: m.PrintKartuPeserta })));
+const PrintKartuLogin = lazyWithRetry(() => import('./pages/exams/print/PrintKartuLogin').then(m => ({ default: m.PrintKartuLogin })));
+const PrintIdCardPegawai = lazyWithRetry(() => import('./pages/exams/print/PrintIdCardPegawai').then(m => ({ default: m.PrintIdCardPegawai })));
+const PrintBeritaAcaraMapel = lazyWithRetry(() => import('./pages/exams/print/PrintBeritaAcaraMapel').then(m => ({ default: m.PrintBeritaAcaraMapel })));
+const PrintBeritaAcaraSekolah = lazyWithRetry(() => import('./pages/exams/print/PrintBeritaAcaraSekolah').then(m => ({ default: m.PrintBeritaAcaraSekolah })));
+const PrintPaktaIntegritas = lazyWithRetry(() => import('./pages/exams/print/PrintPaktaIntegritas').then(m => ({ default: m.PrintPaktaIntegritas })));
+const PrintDaftarHadirPeserta = lazyWithRetry(() => import('./pages/exams/print/PrintDaftarHadirPeserta').then(m => ({ default: m.PrintDaftarHadirPeserta })));
+const PrintFormatNilai = lazyWithRetry(() => import('./pages/exams/print/PrintFormatNilai').then(m => ({ default: m.PrintFormatNilai })));
+const PrintDenahDuduk = lazyWithRetry(() => import('./pages/exams/print/PrintDenahDuduk').then(m => ({ default: m.PrintDenahDuduk })));
+const PrintBuktiKelulusan = lazyWithRetry(() => import('./pages/ppdb/print/PrintBuktiKelulusan').then(m => ({ default: m.PrintBuktiKelulusan })));
+const PrintDetailPeserta = lazyWithRetry(() => import('./pages/ppdb/print/PrintDetailPeserta').then(m => ({ default: m.PrintDetailPeserta })));
+const DashboardSubjects = lazyWithRetry(() => import('./pages/subjects/DashboardSubjects').then(m => ({ default: m.DashboardSubjects })));
+const DashboardAnnouncements = lazyWithRetry(() => import('./pages/DashboardAnnouncements'));
+const DashboardDownloads = lazyWithRetry(() => import('./pages/DashboardDownloads').then(m => ({ default: m.DashboardDownloads })));
+const PublicSelfUpdatePage = lazyWithRetry(() => import('./pages/PublicSelfUpdatePage').then(m => ({ default: m.PublicSelfUpdatePage || m.default })));
+const IntegrationsPage = lazyWithRetry(() => import('./pages/integrations/IntegrationsPage').then(m => ({ default: m.IntegrationsPage })));
+const WaSettingsPage = lazyWithRetry(() => import('./pages/wa/WaSettingsPage').then(m => ({ default: m.WaSettingsPage })));
+const DashboardRapor = lazyWithRetry(() => import('./pages/rapor/DashboardRapor').then(m => ({ default: m.DashboardRapor })));
+const PrivacyPolicyPage = lazyWithRetry(() => import('./pages/PrivacyPolicyPage').then(m => ({ default: m.PrivacyPolicyPage })));
+const DataDeletionPage = lazyWithRetry(() => import('./pages/DataDeletionPage').then(m => ({ default: m.DataDeletionPage })));
+const NotFoundPage = lazyWithRetry(() => import('./pages/NotFoundPage').then(m => ({ default: m.NotFoundPage })));
 
 // Loading fallback component
 const PageSpinner = () => (

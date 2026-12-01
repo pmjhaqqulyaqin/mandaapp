@@ -3,6 +3,7 @@ import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-do
 import { useAuth } from '../../contexts/AuthContext';
 import { useSiteSettings } from '../../hooks/api/useSettings';
 import { API_BASE_URL } from '../../lib/api';
+import { hasCachedCredentials } from '../../lib/offlineAuth';
 import {
   UserSquare2,
   Lock,
@@ -37,6 +38,7 @@ export const ParentLoginPage = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showHelpModal, setShowHelpModal] = useState(false);
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
+  const [hasOfflineLogin, setHasOfflineLogin] = useState(false);
 
   const { loginParent, isLoading: authLoading, isAuthenticated, user } = useAuth();
   const navigate = useNavigate();
@@ -69,6 +71,7 @@ export const ParentLoginPage = () => {
     const goOffline = () => setIsOffline(true);
     window.addEventListener('online', goOnline);
     window.addEventListener('offline', goOffline);
+    hasCachedCredentials().then(setHasOfflineLogin);
     return () => {
       window.removeEventListener('online', goOnline);
       window.removeEventListener('offline', goOffline);
@@ -325,6 +328,13 @@ export const ParentLoginPage = () => {
                 <Link to="/data-deletion" className="hover:text-teal-700 transition-colors">
                   Penghapusan Data
                 </Link>
+              </div>
+
+              {/* Online & Cache Status Checklist */}
+              <div className="pt-1 flex items-center justify-center gap-2 text-[10px] font-mono font-semibold text-slate-400">
+                <span>{isOffline ? '⚫ offline' : '🟢 online'}</span>
+                <span aria-hidden="true">|</span>
+                <span>cache: {hasOfflineLogin ? '✅' : '❌'}</span>
               </div>
             </form>
           </section>

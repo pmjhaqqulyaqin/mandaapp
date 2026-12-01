@@ -124,14 +124,6 @@ export const LandingPage = () => {
   return (
     <div className="flex flex-col min-h-screen">
       <SEO />
-      {isNative && (
-        <div className="bg-emerald-950 text-emerald-100 text-[11px] font-semibold py-1.5 px-4 flex items-center justify-between border-b border-emerald-800/60">
-          <span>MANDALOTIM App • MAN 2 Lombok Timur</span>
-          <span className="px-2 py-0.5 rounded-full bg-emerald-800/80 text-emerald-200 font-mono text-[10px] font-bold">
-            v1.0.1
-          </span>
-        </div>
-      )}
       <HeaderWithSettings />
       <main className="flex-1">
         <AnnouncementPopup />
@@ -158,7 +150,7 @@ export const LandingPage = () => {
           />
         </Suspense>
       </main>
-      <FooterWithSettings appVersion={isNative ? 'MANDALOTIM App v1.0.1' : undefined} />
+      <FooterWithSettings />
     </div>
   );
 };

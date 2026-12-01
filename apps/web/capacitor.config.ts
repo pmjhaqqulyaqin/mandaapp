@@ -10,7 +10,6 @@ const config: CapacitorConfig = {
     url: 'https://app.mandualotim.sch.id',
     androidScheme: 'https',
     cleartext: false,
-    errorPath: 'offline.html',
     allowNavigation: ['mandualotim.sch.id', '*.mandualotim.sch.id', 'app.mandualotim.sch.id'],
   },
   android: {
