@@ -3,6 +3,7 @@ import {
   getAuditLogsHandler,
   getRolesHandler,
   selectOwnRoleHandler,
+  getSetupStatusHandler,
   setupAccountHandler,
   getRoleMenuPermissionsHandler,
   updateRoleMenuPermissionsHandler,
@@ -15,7 +16,8 @@ import { requireAuth, requireAdmin, requireStaff } from "../auth/middleware";
 
 const router = Router();
 
-// Authenticated (any logged-in user can select their own role)
+// Authenticated (any logged-in user can select their own role / set password)
+router.get("/setup-status", requireAuth(), getSetupStatusHandler);
 router.post("/select-role", requireAuth(), selectOwnRoleHandler);
 router.post("/setup-account", requireAuth(), setupAccountHandler);
 

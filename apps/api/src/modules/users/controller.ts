@@ -1,9 +1,10 @@
 import { Request, Response } from "express";
 import { getAuditLogs, logAuditEvent } from "./service";
 import { auth } from "../auth";
+import { fromNodeHeaders } from "better-auth/node";
 import { db } from "../../db";
 import { user, employees, studentProfiles, auditLogs, pages, suratKeluars, suratMasuks, schoolEvents, nisActivityLogs, nisBatches, ppdbTesConfig, classSchedules, session, account } from "../../db/schema";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { SettingsService } from "../settings/service";
 
 // All available menu keys
@@ -114,52 +115,120 @@ export async function selectOwnRoleHandler(req: Request, res: Response) {
 // Combined: set role + create credential password (for Google OAuth users)
 const SETUP_SELECTABLE_ROLES = ["guru", "student", "orang_tua"];
 
+export async function getSetupStatusHandler(req: Request, res: Response) {
+  try {
+    const userId = req.authUser?.id;
+    if (!userId) {
+      return res.status(401).json({ error: "Tidak terautentikasi" });
+    }
+
+    const [dbUser] = await db
+      .select({ id: user.id, role: user.role })
+      .from(user)
+      .where(eq(user.id, userId))
+      .limit(1);
+
+    const accounts = await db
+      .select({
+        providerId: account.providerId,
+        password: account.password,
+      })
+      .from(account)
+      .where(eq(account.userId, userId));
+
+    const hasPassword = accounts.some(
+      (a) => a.providerId === "credential" && Boolean(a.password)
+    );
+
+    res.json({
+      role: dbUser?.role || "student",
+      hasPassword,
+    });
+  } catch (error) {
+    console.error("Error fetching setup status:", error);
+    res.status(500).json({ error: "Gagal memeriksa status akun" });
+  }
+}
+
 export async function setupAccountHandler(req: Request, res: Response) {
   try {
-    const session = await auth.api.getSession({ headers: req.headers as any });
-    if (!session?.user) {
+    const headers = fromNodeHeaders(req.headers);
+    const sessionData = await auth.api.getSession({ headers });
+    const userId = req.authUser?.id || sessionData?.user?.id;
+    if (!userId) {
       return res.status(401).json({ error: "Tidak terautentikasi" });
     }
 
     const { role, password } = req.body;
 
-    // Validate role
-    if (!role || !SETUP_SELECTABLE_ROLES.includes(role)) {
-      return res.status(400).json({ error: "Role tidak valid. Pilih guru, student, atau orang_tua." });
+    // Fetch current DB user & credential account state
+    const [dbUser] = await db
+      .select({ id: user.id, role: user.role })
+      .from(user)
+      .where(eq(user.id, userId))
+      .limit(1);
+
+    const currentRole = dbUser?.role || "student";
+    const isPrivilegedRole = !SETUP_SELECTABLE_ROLES.includes(currentRole);
+
+    // Preserve pre-assigned privileged staff/admin roles; otherwise validate selectable role
+    let targetRole = currentRole;
+    if (!isPrivilegedRole) {
+      if (!role || !SETUP_SELECTABLE_ROLES.includes(role)) {
+        return res.status(400).json({ error: "Role tidak valid. Pilih guru, student, atau orang_tua." });
+      }
+      targetRole = role;
     }
 
-    // Validate password
-    if (!password || password.length < 8) {
+    const [existingCred] = await db
+      .select({ id: account.id, password: account.password })
+      .from(account)
+      .where(and(eq(account.userId, userId), eq(account.providerId, "credential")))
+      .limit(1);
+
+    const hasPassword = Boolean(existingCred?.password);
+
+    // Password is required if user doesn't have a credential password yet
+    if (!hasPassword && (!password || typeof password !== "string" || password.length < 8)) {
       return res.status(400).json({ error: "Password minimal 8 karakter." });
     }
 
-    // 1. Set role
-    await db.update(user)
-      .set({ role })
-      .where(eq(user.id, session.user.id));
+    // 1. Update role if changed and allowed
+    if (targetRole !== currentRole) {
+      await db.update(user)
+        .set({ role: targetRole })
+        .where(eq(user.id, userId));
+    }
 
-    // 2. Set password (creates credential account if doesn't exist)
-    try {
-      await auth.api.setPassword({
-        body: { newPassword: password },
-        headers: req.headers as any,
-      });
-    } catch (pwErr: any) {
-      // If user already has a password, this might throw — that's ok
-      console.warn("[SETUP] setPassword warning:", pwErr?.message);
+    // 2. Set password if credential password hasn't been created yet
+    let passwordSet = hasPassword;
+    if (!hasPassword && password) {
+      try {
+        await auth.api.setPassword({
+          body: { newPassword: password },
+          headers,
+        });
+        passwordSet = true;
+      } catch (pwErr: any) {
+        const msg = String(pwErr?.message || pwErr?.body?.code || "");
+        if (!msg.includes("PASSWORD_ALREADY_SET")) {
+          throw pwErr;
+        }
+        passwordSet = true;
+      }
     }
 
     // 3. Audit log
     await logAuditEvent({
-      userId: session.user.id,
+      userId,
       action: "setup_account",
       targetType: "user",
-      targetId: session.user.id,
-      details: JSON.stringify({ role, hasPassword: true }),
+      targetId: userId,
+      details: JSON.stringify({ role: targetRole, hasPassword: passwordSet }),
       ipAddress: req.ip || undefined,
     });
 
-    res.json({ success: true, role });
+    res.json({ success: true, role: targetRole, hasPassword: passwordSet });
   } catch (error) {
     console.error("Error setting up account:", error);
     res.status(500).json({ error: "Gagal menyiapkan akun" });
