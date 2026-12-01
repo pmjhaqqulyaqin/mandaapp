@@ -1,7 +1,32 @@
 /// <reference types="vite/client" />
 import { cacheApiResponse, getCachedApiResponse } from './apiCache';
 
-export const API_BASE_URL = (import.meta.env.VITE_API_URL || (typeof window !== 'undefined' ? `${window.location.origin}/api` : "http://localhost:3001/api")).replace(/\/+$/, "");
+/**
+ * Resolves the API base URL.
+ * On *.mandualotim.sch.id over HTTP(S), always use same-origin /api so
+ * auth state cookies and session cookies remain on the exact active host.
+ */
+export function resolveApiBaseUrl(): string {
+  if (
+    typeof window !== 'undefined' &&
+    /^https?:$/.test(window.location.protocol) &&
+    (window.location.hostname === 'mandualotim.sch.id' || window.location.hostname.endsWith('.mandualotim.sch.id'))
+  ) {
+    return `${window.location.origin}/api`;
+  }
+
+  let base =
+    import.meta.env.VITE_API_URL ||
+    (typeof window !== 'undefined' ? `${window.location.origin}/api` : "http://localhost:3001/api");
+
+  if (base && !base.startsWith('http')) {
+    base = `https://${base}`;
+  }
+
+  return base.replace(/\/+$/, "");
+}
+
+export const API_BASE_URL = resolveApiBaseUrl();
 
 interface ApiRequestOptions extends RequestInit {
   data?: unknown;

@@ -1,15 +1,9 @@
 /// <reference types="vite/client" />
 import { createAuthClient } from "better-auth/react"
 import { adminClient } from "better-auth/client/plugins"
+import { API_BASE_URL } from "./api"
 
-let apiBase = import.meta.env.VITE_API_URL || (typeof window !== 'undefined' ? `${window.location.origin}/api` : "http://localhost:3001/api");
-
-// Ensure the URL has a protocol
-if (apiBase && !apiBase.startsWith('http')) {
-    apiBase = `https://${apiBase}`;
-}
-
-const authBase = apiBase.replace(/\/+$/, "").replace(/\/api$/, "");
+const authBase = API_BASE_URL.replace(/\/+$/, "").replace(/\/api$/, "");
 
 export const authClient = createAuthClient({
     baseURL: authBase,

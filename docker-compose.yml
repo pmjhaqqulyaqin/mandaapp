@@ -55,9 +55,10 @@ services:
       context: .
       dockerfile: apps/web/Dockerfile
       args:
-        - VITE_API_URL=${VITE_API_URL:-https://app.mandualotim.sch.id/api}
+        # Use app-specific env vars so stale root VITE_API_URL in VPS .env cannot break OAuth cookies
+        - VITE_API_URL=${VITE_APP_API_URL:-https://app.mandualotim.sch.id/api}
         - VITE_WEBSITE_URL=${VITE_WEBSITE_URL:-https://mandualotim.sch.id}
-        - VITE_APP_URL=${VITE_APP_URL:-https://app.mandualotim.sch.id}
+        - VITE_APP_URL=${VITE_APP_SUB_URL:-https://app.mandualotim.sch.id}
     container_name: mandaapp_web
     restart: always
     ports:
