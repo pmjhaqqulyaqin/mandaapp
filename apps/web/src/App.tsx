@@ -24,7 +24,10 @@ function NativeBackHandler() {
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
-    const win = window as Window & { __onAndroidBackPressed?: () => boolean };
+    const win = window as Window & {
+      __onAndroidBackPressed?: () => boolean;
+      __onNativeAuthCallback?: (code: string | null, error: string | null) => void;
+    };
     win.__onAndroidBackPressed = () => {
       const rootPaths = ['/', '/login', '/dashboard', '/portal-ortu', '/portal-ortu/login'];
       if (!rootPaths.includes(location.pathname)) {
@@ -33,8 +36,16 @@ function NativeBackHandler() {
       }
       return false;
     };
+    win.__onNativeAuthCallback = (code: string | null, error: string | null) => {
+      if (error) {
+        navigate(`/login?error=${encodeURIComponent(error)}`, { replace: true });
+      } else if (code) {
+        navigate(`/auth/native-complete?code=${encodeURIComponent(code)}`, { replace: true });
+      }
+    };
     return () => {
       delete win.__onAndroidBackPressed;
+      delete win.__onNativeAuthCallback;
     };
   }, [location.pathname, navigate]);
 
@@ -110,6 +121,7 @@ function DynamicPageOrWebsiteRedirect() {
 // Lazy loading all pages
 const LandingPage = React.lazy(() => import('./pages/LandingPage').then(m => ({ default: m.LandingPage })));
 const LoginPage = React.lazy(() => import('./pages/LoginPage').then(m => ({ default: m.LoginPage })));
+const NativeAuthCompletePage = React.lazy(() => import('./pages/NativeAuthCompletePage').then(m => ({ default: m.NativeAuthCompletePage })));
 const NewsPage = React.lazy(() => import('./pages/NewsPage').then(m => ({ default: m.NewsPage })));
 const NewsDetailPage = React.lazy(() => import('./pages/NewsDetailPage').then(m => ({ default: m.NewsDetailPage })));
 const GalleryPage = React.lazy(() => import('./pages/GalleryPage').then(m => ({ default: m.GalleryPage })));
@@ -213,16 +225,15 @@ function App() {
 
   // Capacitor native app needs MemoryRouter (no web server for history API routing)
   // Web uses BrowserRouter as normal
-  const Router = Capacitor.isNativePlatform() ? MemoryRouter : BrowserRouter;
+  const isNative = Capacitor.isNativePlatform();
+  const initialEntry = `${window.location.pathname}${window.location.search}${window.location.hash}` || '/';
 
-  return (
-    <ErrorBoundary>
-    <AuthProvider>
-      <Router>
-        <NativeBackHandler />
-        <Suspense fallback={<PageSpinner />}>
-          <Routes>
-            <Route path="/" element={<AppRootRedirect />} />
+  const routerContent = (
+    <>
+      <NativeBackHandler />
+      <Suspense fallback={<PageSpinner />}>
+        <Routes>
+          <Route path="/" element={<AppRootRedirect />} />
             <Route path="/news" element={<WebsiteRedirect nativeElement={<MaintenanceGuard><NewsPage /></MaintenanceGuard>} />} />
             <Route path="/news/:id" element={<WebsiteRedirect nativeElement={<MaintenanceGuard><NewsDetailPage /></MaintenanceGuard>} />} />
             <Route path="/gallery" element={<WebsiteRedirect nativeElement={<MaintenanceGuard><GalleryPage /></MaintenanceGuard>} />} />
@@ -247,6 +258,7 @@ function App() {
             <Route path="/data-deletion" element={<DataDeletionPage />} />
 
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/auth/native-complete" element={<NativeAuthCompletePage />} />
             <Route path="/portal-ortu/login" element={<ParentLoginPage />} />
             <Route path="/portal-ortu" element={
               <ProtectedRoute allowedRoles={['orang_tua']}>
@@ -375,8 +387,22 @@ function App() {
         <ScrollToTopButton />
         <Toaster richColors position="top-center" toastOptions={{ className: 'text-sm', style: { maxWidth: '92vw' } }} />
         <PwaInstallPrompt />
-      </Router>
-    </AuthProvider>
+    </>
+  );
+
+  return (
+    <ErrorBoundary>
+      <AuthProvider>
+        {isNative ? (
+          <MemoryRouter initialEntries={[initialEntry]}>
+            {routerContent}
+          </MemoryRouter>
+        ) : (
+          <BrowserRouter>
+            {routerContent}
+          </BrowserRouter>
+        )}
+      </AuthProvider>
     </ErrorBoundary>
   );
 }

@@ -11,6 +11,7 @@ import logger from './lib/logger';
 
 
 import { authHandler } from './modules/auth';
+import { nativeAuthRoutes } from './modules/auth/native';
 import { studentRoutes } from './modules/students/routes';
 import { newsRoutes } from './modules/news/routes';
 import { eofficeRouter } from './modules/eoffice/routes';
@@ -114,6 +115,7 @@ const authLimiter = rateLimit({
   validate: { trustProxy: false },
 });
 app.use('/api/auth', authLimiter);
+app.use('/api/native-auth', authLimiter);
 app.use('/api/parent-portal/login', authLimiter);
 
 // Rate limit for self-update endpoints (public, modifies student data)
@@ -230,6 +232,7 @@ app.use('/uploads', express.static(path.join(process.cwd(), 'uploads'), {
 
 // Auth handler
 app.all("/api/auth/*", authHandler);
+app.use("/api/native-auth", nativeAuthRoutes);
 
 // API Routes
 app.use("/api/students", studentRoutes);

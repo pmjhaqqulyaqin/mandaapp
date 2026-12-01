@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { useAuth } from '../contexts/AuthContext';
 import { useNavigate, useLocation, useSearchParams, Link } from 'react-router-dom';
 import { useSiteSettings } from '../hooks/api/useSettings';
@@ -268,6 +269,14 @@ export const LoginPage = () => {
   const handleGoogleLogin = useCallback(async () => {
     setError('');
     try {
+      const nativeBridge = (window as Window & {
+        AndroidNativeBridge?: { openAuthUrl?: (url: string) => void };
+      }).AndroidNativeBridge;
+      if (Capacitor.isNativePlatform() && nativeBridge && typeof nativeBridge.openAuthUrl === 'function') {
+        nativeBridge.openAuthUrl(`${window.location.origin}/api/native-auth/google`);
+        return;
+      }
+
       const { signIn } = await import('../lib/auth-client');
       const res = await signIn.social({
         provider: 'google',
@@ -559,7 +568,7 @@ export const LoginPage = () => {
                     Koneksi Aman
                   </div>
                   <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-teal-50 border border-teal-200 text-teal-800 font-mono text-[10px] font-bold">
-                    v1.0.0
+                    v1.0.1
                   </span>
                 </div>
               </div>
@@ -580,7 +589,7 @@ export const LoginPage = () => {
           {/* Version & status */}
           <span className="mx-2" aria-hidden="true">•</span>
           <span className="text-slate-300 font-mono select-all">
-            v1.0.0 | {isOffline ? '⚫ offline' : '🟢 online'} | cache: {hasOfflineLogin ? '✅' : '❌'}
+            v1.0.1 | {isOffline ? '⚫ offline' : '🟢 online'} | cache: {hasOfflineLogin ? '✅' : '❌'}
           </span>
         </footer>
       </div>

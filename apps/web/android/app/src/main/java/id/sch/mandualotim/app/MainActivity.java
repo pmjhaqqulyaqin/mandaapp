@@ -26,6 +26,8 @@ import android.webkit.WebView;
 import android.widget.Toast;
 
 import androidx.activity.OnBackPressedCallback;
+import androidx.browser.customtabs.CustomTabColorSchemeParams;
+import androidx.browser.customtabs.CustomTabsIntent;
 import androidx.core.content.FileProvider;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -42,6 +44,7 @@ import java.io.FileOutputStream;
 import java.io.OutputStream;
 
 public class MainActivity extends BridgeActivity {
+    private static final String APP_ORIGIN = "https://app.mandualotim.sch.id";
     private long lastBackPressTime = 0L;
 
     @Override
@@ -58,6 +61,67 @@ public class MainActivity extends BridgeActivity {
         }
 
         setupBackNavigation(webView);
+        handleAuthDeepLink(getIntent(), webView, true);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+        handleAuthDeepLink(intent, webView, false);
+    }
+
+    @Override
+    public void onPause() {
+        super.onPause();
+        CookieManager.getInstance().flush();
+    }
+
+    private void handleAuthDeepLink(Intent intent, WebView webView, boolean isColdStart) {
+        if (intent == null || webView == null) {
+            return;
+        }
+        Uri data = intent.getData();
+        if (data == null) {
+            return;
+        }
+        if (!getString(R.string.custom_url_scheme).equals(data.getScheme()) || !"auth-callback".equals(data.getHost())) {
+            return;
+        }
+
+        String code = data.getQueryParameter("code");
+        String error = data.getQueryParameter("error");
+
+        StringBuilder targetUrl = new StringBuilder(APP_ORIGIN).append("/auth/native-complete");
+        if (error != null && !error.isEmpty()) {
+            targetUrl.append("?error=").append(Uri.encode(error));
+        } else if (code != null && !code.isEmpty()) {
+            targetUrl.append("?code=").append(Uri.encode(code));
+        } else {
+            targetUrl.append("?error=no_code");
+        }
+
+        final String fallbackLoadUrl = targetUrl.toString();
+        intent.setData(null);
+
+        if (isColdStart) {
+            webView.post(() -> webView.loadUrl(fallbackLoadUrl));
+            return;
+        }
+
+        String jsCall = "(function(){try{"
+            + "if(typeof window.__onNativeAuthCallback==='function'){"
+            + "window.__onNativeAuthCallback(" + JSONObject.quote(code) + "," + JSONObject.quote(error) + ");"
+            + "return 'handled';"
+            + "}"
+            + "}catch(e){}return 'missing';})()";
+
+        webView.post(() -> webView.evaluateJavascript(jsCall, result -> {
+            if (!"\"handled\"".equals(result)) {
+                webView.loadUrl(fallbackLoadUrl);
+            }
+        }));
     }
 
     private void setupEdgeToEdgeInsets() {
@@ -276,6 +340,33 @@ public class MainActivity extends BridgeActivity {
 
         AndroidNativeBridge(WebView webView) {
             this.webView = webView;
+        }
+
+        @JavascriptInterface
+        public void openAuthUrl(String url) {
+            if (url == null || !url.startsWith("https://")) {
+                return;
+            }
+            runOnUiThread(() -> {
+                Uri uri = Uri.parse(url);
+                try {
+                    CustomTabColorSchemeParams colorParams = new CustomTabColorSchemeParams.Builder()
+                        .setToolbarColor(Color.parseColor("#0a241d"))
+                        .build();
+                    CustomTabsIntent customTabsIntent = new CustomTabsIntent.Builder()
+                        .setDefaultColorSchemeParams(colorParams)
+                        .setShowTitle(true)
+                        .setUrlBarHidingEnabled(true)
+                        .build();
+                    customTabsIntent.launchUrl(MainActivity.this, uri);
+                } catch (Exception e) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                    } catch (Exception ignored) {
+                        Toast.makeText(MainActivity.this, "Tidak ada browser untuk membuka login Google", Toast.LENGTH_SHORT).show();
+                    }
+                }
+            });
         }
 
         @JavascriptInterface
