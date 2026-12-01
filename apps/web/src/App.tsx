@@ -16,8 +16,7 @@ import { WEBSITE_URL } from './lib/domainConfig';
 /**
  * AppRootRedirect: "/" on the APP subdomain.
  * - Authenticated → /dashboard, /portal-ortu, or /select-role
- * - Unauthenticated on web → redirect to /login
- * - Unauthenticated on Capacitor native → show LandingPage
+ * - Unauthenticated (both web and Capacitor native APK) → redirect to /login
  */
 function NativeBackHandler() {
   const navigate = useNavigate();
@@ -45,7 +44,6 @@ function NativeBackHandler() {
 function AppRootRedirect() {
   const { isAuthenticated, user, isLoading } = useAuth();
   const navigate = useNavigate();
-  const isNative = Capacitor.isNativePlatform();
 
   useEffect(() => {
     if (isLoading) return;
@@ -57,14 +55,10 @@ function AppRootRedirect() {
             ? '/select-role'
             : '/dashboard';
       navigate(dest, { replace: true });
-    } else if (!isNative) {
+    } else {
       navigate('/login', { replace: true });
     }
-  }, [isAuthenticated, user, isLoading, isNative, navigate]);
-
-  if (!isLoading && (!isAuthenticated || !user) && isNative) {
-    return <MaintenanceGuard><LandingPage /></MaintenanceGuard>;
-  }
+  }, [isAuthenticated, user, isLoading, navigate]);
 
   return (
     <div className="flex h-screen w-full items-center justify-center bg-gray-50 dark:bg-[#0a0a0a]">
