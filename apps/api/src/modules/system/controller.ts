@@ -181,7 +181,7 @@ export const downloadBackup = async (req: Request, res: Response) => {
 
     res.setHeader('Content-Type', 'application/json');
     res.setHeader('Content-Length', backupNodeBuffer.length.toString());
-    res.setHeader('Content-Disposition', `attachment; filename="MandaApp_Backup_${dateStr}.json"`);
+    res.setHeader('Content-Disposition', `attachment; filename="MANDALOTIM_App_Backup_${dateStr}.json"`);
     res.end(backupNodeBuffer);
   } catch (error: any) {
     res.status(500).json({ error: 'Failed to generate backup', details: error.message });

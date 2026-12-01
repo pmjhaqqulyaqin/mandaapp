@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Trash2, ArrowLeft, Mail, Send, ShieldCheck, Archive, Clock } from 'lucide-react';
 
 const SCHOOL_NAME = 'MAN 2 Lombok Timur';
-const APP_NAME = 'MANDAAPP';
+const APP_NAME = 'MANDALOTIM App';
 const ADMIN_EMAIL = 'man2lotim@gmail.com';
 const LAST_UPDATED = '1 Desember 2026';
 

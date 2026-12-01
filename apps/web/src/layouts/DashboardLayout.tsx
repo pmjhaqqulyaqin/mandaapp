@@ -896,7 +896,7 @@ export const DashboardLayout = () => {
             <div className="animate-in fade-in zoom-in-95 duration-200">
               <div className="mb-5">
                 <h2 className="text-lg font-bold text-text-primary dark:text-text-darkPrimary mb-0.5">Eksplorasi Menu</h2>
-                <p className="text-xs text-text-secondary">Akses semua fitur SIMANDA</p>
+                <p className="text-xs text-text-secondary">Akses semua fitur MANDALOTIM App</p>
               </div>
               
               {menuSections.map(section => {

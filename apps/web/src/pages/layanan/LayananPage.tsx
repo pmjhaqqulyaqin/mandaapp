@@ -576,7 +576,7 @@ export const LayananPage = () => {
                   <div className="absolute -left-[9px] top-1 w-4 h-4 rounded-full bg-blue-500 shadow-[0_0_0_4px_white]" />
                   <div className="font-semibold text-gray-800">Ajuan Diterima</div>
                   <div className="text-sm text-gray-500 mt-1">
-                    Sistem Mandaapp telah menampung berkas pengajuan Anda.
+                    Sistem MANDALOTIM App telah menampung berkas pengajuan Anda.
                   </div>
                   <div className="text-xs text-gray-400 mt-1">
                     {new Date(trackResult.createdAt).toLocaleString('id-ID')}

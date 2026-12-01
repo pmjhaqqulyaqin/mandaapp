@@ -318,14 +318,14 @@ export const sendParentAttendanceEmail = async (
         Jika ada pertanyaan, silakan hubungi wali kelas atau pihak sekolah.
       </p>
       <p style="font-size: 12px; color: #94a3b8; margin-top: 30px; border-top: 1px solid #f0f0f0; padding-top: 20px; text-align: center;">
-        Ini adalah pesan otomatis dari sistem SIMANDA MAN 2 LOMBOK TIMUR.<br/>Harap tidak merespons email ini.
+        Ini adalah pesan otomatis dari sistem MANDALOTIM App MAN 2 LOMBOK TIMUR.<br/>Harap tidak merespons email ini.
       </p>
     </div>
   `;
 
   try {
     const info = await transporter.sendMail({
-      from: `"SIMANDA MAN 2 LOTIM" <${process.env.SMTP_USER}>`,
+      from: `"MANDALOTIM App" <${process.env.SMTP_USER}>`,
       to,
       subject: `[Kehadiran] ${studentName} - ${statusLabel} (${date})`,
       html: htmlContent

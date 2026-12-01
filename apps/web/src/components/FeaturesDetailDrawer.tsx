@@ -24,12 +24,12 @@ const TABS: { key: DrawerTab; label: string }[] = [
 function FeatureGridCard({ item }: { item: FeatureCardItem }) {
   const Icon = item.icon;
   return (
-    <div className="p-4 rounded-xl border border-slate-100 bg-slate-50 hover:border-teal-200 transition-colors">
-      <div className="h-10 w-10 rounded-lg bg-teal-50 text-teal-800 flex items-center justify-center mb-3">
-        <Icon className="h-5 w-5" />
+    <div className="p-4 md:p-3 rounded-xl border border-slate-100 bg-slate-50 hover:border-teal-200 transition-colors">
+      <div className="h-10 w-10 md:h-8 md:w-8 rounded-lg bg-teal-50 text-teal-800 flex items-center justify-center mb-3 md:mb-2">
+        <Icon className="h-5 w-5 md:h-4 md:w-4" />
       </div>
-      <h4 className="text-base font-extrabold text-slate-900 leading-snug">{item.title}</h4>
-      <p className="text-xs sm:text-sm font-medium leading-relaxed text-slate-600 mt-1.5">
+      <h4 className="text-base md:text-[13px] font-extrabold text-slate-900 leading-snug">{item.title}</h4>
+      <p className="text-xs sm:text-sm md:text-[11.5px] font-medium leading-relaxed md:leading-snug text-slate-600 mt-1.5 md:mt-1">
         {item.description}
       </p>
     </div>
@@ -118,31 +118,31 @@ export const FeaturesDetailDrawer: React.FC<FeaturesDetailDrawerProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby="features-drawer-title"
-        className="fixed inset-y-0 right-0 z-50 flex flex-col w-full sm:max-w-2xl h-full bg-white border-l border-teal-100 shadow-2xl p-0 features-drawer-panel"
+        className="fixed inset-y-0 right-0 z-50 flex flex-col w-full sm:max-w-2xl md:max-w-[580px] h-full bg-white border-l border-teal-100 shadow-2xl p-0 features-drawer-panel"
       >
         {/* Header */}
-        <div className="p-6 border-b border-slate-100 bg-teal-50/50 shrink-0 relative">
+        <div className="p-6 md:px-5 md:py-3.5 border-b border-slate-100 bg-teal-50/50 shrink-0 relative">
           <button
             type="button"
             onClick={onClose}
             aria-label="Tutup detail layanan"
-            className="absolute right-4 top-4 rounded-md p-1 text-slate-500 opacity-70 hover:opacity-100 hover:bg-teal-100/60 focus:outline-none focus:ring-2 focus:ring-teal-600 transition-all"
+            className="absolute right-4 top-4 md:right-3.5 md:top-3.5 rounded-md p-1 text-slate-500 opacity-70 hover:opacity-100 hover:bg-teal-100/60 focus:outline-none focus:ring-2 focus:ring-teal-600 transition-all"
           >
             <X className="h-4 w-4" />
           </button>
 
           <div className="pr-8">
-            <div className="flex items-center gap-2.5">
-              <BookOpenCheck className="h-6 w-6 text-teal-700 shrink-0" />
+            <div className="flex items-center gap-2.5 md:gap-2">
+              <BookOpenCheck className="h-6 w-6 md:h-5 md:w-5 text-teal-700 shrink-0" />
               <h2
                 id="features-drawer-title"
-                className="text-xl sm:text-2xl font-extrabold text-teal-950 tracking-tight"
+                className="text-xl sm:text-2xl md:text-lg font-extrabold text-teal-950 tracking-tight"
               >
                 Detail Fitur &amp; Layanan
               </h2>
             </div>
-            <p className="text-xs sm:text-sm font-medium text-slate-600 mt-1.5">
-              Eksplorasi seluruh modul operasional digital MANDAAP App untuk {formattedSchoolName}.
+            <p className="text-xs sm:text-sm md:text-xs font-medium text-slate-600 mt-1.5 md:mt-1">
+              Eksplorasi seluruh modul operasional digital MANDALOTIM App untuk {formattedSchoolName}.
             </p>
           </div>
 
@@ -150,7 +150,7 @@ export const FeaturesDetailDrawer: React.FC<FeaturesDetailDrawerProps> = ({
           <div
             role="tablist"
             aria-label="Kategori fitur"
-            className="flex gap-2 mt-5 p-1 bg-slate-100 rounded-xl"
+            className="flex gap-2 md:gap-1.5 mt-5 md:mt-3.5 p-1 bg-slate-100 rounded-xl"
           >
             {TABS.map((tab) => {
               const isActive = activeTab === tab.key;
@@ -161,7 +161,7 @@ export const FeaturesDetailDrawer: React.FC<FeaturesDetailDrawerProps> = ({
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => handleTabChange(tab.key)}
-                  className={`flex-1 py-2 px-2 sm:px-3 rounded-lg text-xs sm:text-sm font-bold transition-all ${isActive
+                  className={`flex-1 py-2 md:py-1.5 px-2 sm:px-3 md:px-2.5 rounded-lg text-xs sm:text-sm md:text-xs font-bold transition-all ${isActive
                       ? 'bg-teal-700 text-white shadow-sm'
                       : 'text-slate-600 hover:text-teal-900 hover:bg-white/50'
                     }`}
@@ -176,14 +176,14 @@ export const FeaturesDetailDrawer: React.FC<FeaturesDetailDrawerProps> = ({
         {/* Scrollable Content */}
         <div
           ref={scrollContainerRef}
-          className="flex-1 overflow-y-auto p-6 space-y-6 features-drawer-scroll"
+          className="flex-1 overflow-y-auto p-6 md:p-4 space-y-6 md:space-y-4 features-drawer-scroll"
         >
           {activeTab === 'pegawai' && (
-            <div className="space-y-4">
-              <h3 className="text-sm font-bold uppercase tracking-wider text-teal-800">
+            <div className="space-y-4 md:space-y-3">
+              <h3 className="text-sm md:text-[11px] font-bold uppercase tracking-wider text-teal-800">
                 MEJA KERJA STAF &amp; GURU
               </h3>
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-4 md:gap-2.5 sm:grid-cols-2">
                 {STAFF_FEATURES.map((item) => (
                   <FeatureGridCard key={item.title} item={item} />
                 ))}
@@ -192,20 +192,20 @@ export const FeaturesDetailDrawer: React.FC<FeaturesDetailDrawerProps> = ({
           )}
 
           {activeTab === 'wali' && (
-            <div className="space-y-4">
-              <h3 className="text-sm font-bold uppercase tracking-wider text-teal-800">
+            <div className="space-y-4 md:space-y-3">
+              <h3 className="text-sm md:text-[11px] font-bold uppercase tracking-wider text-teal-800">
                 AKSES ORANG TUA / WALI MURID
               </h3>
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-4 md:gap-2.5 sm:grid-cols-2">
                 {PARENT_FEATURES.map((item) => (
                   <FeatureGridCard key={item.title} item={item} />
                 ))}
               </div>
 
               {/* Bottom Callout Box */}
-              <div className="p-4 rounded-xl border border-teal-100 bg-teal-50/50 flex gap-3 items-center">
-                <ShieldCheck className="h-6 w-6 text-teal-700 shrink-0" />
-                <p className="text-xs font-semibold text-teal-950 leading-relaxed">
+              <div className="p-4 md:p-3 rounded-xl border border-teal-100 bg-teal-50/50 flex gap-3 md:gap-2.5 items-center">
+                <ShieldCheck className="h-6 w-6 md:h-5 md:w-5 text-teal-700 shrink-0" />
+                <p className="text-xs md:text-[11px] font-semibold text-teal-950 leading-relaxed md:leading-snug">
                   Orang tua dapat memantau nilai, status kehadiran, jurnal kelas, pelanggaran poin,
                   dan info tagihan sekolah anak secara real-time.
                 </p>
@@ -214,28 +214,28 @@ export const FeaturesDetailDrawer: React.FC<FeaturesDetailDrawerProps> = ({
           )}
 
           {activeTab === 'modul' && (
-            <div className="space-y-4">
+            <div className="space-y-4 md:space-y-3">
               <div>
-                <h3 className="text-sm font-bold uppercase tracking-wider text-teal-800">
+                <h3 className="text-sm md:text-[11px] font-bold uppercase tracking-wider text-teal-800">
                   SELURUH MODUL &amp; MENU UTAMA
                 </h3>
-                <p className="text-xs font-medium text-slate-500 mt-1">
+                <p className="text-xs md:text-[11px] font-medium text-slate-500 mt-1 md:mt-0.5">
                   Klik pada kelompok modul di bawah untuk melihat detail fitur di dalamnya:
                 </p>
               </div>
 
-              <div className="space-y-3">
+              <div className="space-y-3 md:space-y-2">
                 {MODULE_GROUPS.map((group) => (
                   <details
                     key={group.id}
-                    className="group rounded-xl border border-slate-200 bg-slate-50 open:bg-white open:border-teal-200 p-4 shadow-sm transition-colors"
+                    className="group rounded-xl border border-slate-200 bg-slate-50 open:bg-white open:border-teal-200 p-4 md:p-3 shadow-sm transition-colors"
                   >
                     <summary className="flex items-center justify-between gap-3 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
                       <div className="min-w-0">
-                        <h4 className="text-base font-extrabold text-slate-900 leading-snug">
+                        <h4 className="text-base md:text-[13px] font-extrabold text-slate-900 leading-snug">
                           {group.title}
                         </h4>
-                        <p className="text-xs font-medium text-slate-500 mt-0.5 leading-relaxed">
+                        <p className="text-xs md:text-[11px] font-medium text-slate-500 mt-0.5 leading-relaxed md:leading-snug">
                           {group.subtitle}
                         </p>
                       </div>
@@ -247,22 +247,22 @@ export const FeaturesDetailDrawer: React.FC<FeaturesDetailDrawerProps> = ({
                       </div>
                     </summary>
 
-                    <div className="mt-4 pt-4 border-t border-slate-100 space-y-3">
+                    <div className="mt-4 md:mt-2.5 pt-4 md:pt-2.5 border-t border-slate-100 space-y-3 md:space-y-1.5">
                       {group.modules.map((mod) => {
                         const ModIcon = mod.icon;
                         return (
                           <div
                             key={mod.title}
-                            className="flex items-start gap-3 rounded-lg bg-slate-50/70 hover:bg-teal-50/30 border border-slate-100 p-3 transition-colors"
+                            className="flex items-start gap-3 md:gap-2.5 rounded-lg bg-slate-50/70 hover:bg-teal-50/30 border border-slate-100 p-3 md:p-2 transition-colors"
                           >
-                            <div className="h-8 w-8 rounded-lg bg-white border border-slate-200 text-teal-700 flex items-center justify-center shrink-0">
-                              <ModIcon className="h-4 w-4" />
+                            <div className="h-8 w-8 md:h-7 md:w-7 rounded-lg bg-white border border-slate-200 text-teal-700 flex items-center justify-center shrink-0">
+                              <ModIcon className="h-4 w-4 md:h-3.5 md:w-3.5" />
                             </div>
                             <div className="min-w-0">
-                              <h5 className="text-sm font-bold text-slate-900 leading-snug">
+                              <h5 className="text-sm md:text-xs font-bold text-slate-900 leading-snug">
                                 {mod.title}
                               </h5>
-                              <p className="text-xs font-medium text-slate-600 leading-relaxed mt-0.5">
+                              <p className="text-xs md:text-[11px] font-medium text-slate-600 leading-relaxed md:leading-snug mt-0.5">
                                 {mod.description}
                               </p>
                             </div>
@@ -278,7 +278,7 @@ export const FeaturesDetailDrawer: React.FC<FeaturesDetailDrawerProps> = ({
         </div>
 
         {/* Sticky Footer */}
-        <div className="p-4 border-t border-slate-100 bg-slate-50 text-center text-[10px] sm:text-xs font-bold text-slate-500 shrink-0">
+        <div className="p-4 md:py-2.5 md:px-4 border-t border-slate-100 bg-slate-50 text-center text-[10px] sm:text-xs md:text-[11px] font-bold text-slate-500 shrink-0">
           {formattedSchoolName} — Tertib, Cepat, Terukur
         </div>
       </aside>

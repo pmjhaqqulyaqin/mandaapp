@@ -634,7 +634,7 @@ const SurveyDashboard = ({
         ` : ''}
 
         <div class="footer">
-          Dokumen ini digenerate otomatis oleh Sistem E-PTSP Mandaapp<br>
+          Dokumen ini digenerate otomatis oleh Sistem E-PTSP MANDALOTIM App<br>
           © ${new Date().getFullYear()} MAN 2 Lombok Timur
         </div>
       </body>

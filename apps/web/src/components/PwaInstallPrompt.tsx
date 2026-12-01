@@ -209,7 +209,7 @@ export function PwaInstallPrompt() {
                 lineHeight: 1.3,
               }}
             >
-              Install MAN 2 Lotim
+              Install MANDALOTIM App
             </div>
             <div
               style={{

@@ -262,7 +262,7 @@ export const DashboardNews = () => {
                   <span style="font-size: 24px;">📄</span>
                   <div>
                     <div style="font-weight: 700; color: #1e293b; font-size: 14px; line-height: 1.2;">${fileName}</div>
-                    <div style="font-size: 12px; color: #64748b; margin-top: 2px;">Dokumen Resmi Mandaapp (Blob Viewer READY)</div>
+                    <div style="font-size: 12px; color: #64748b; margin-top: 2px;">Dokumen Resmi MANDALOTIM App (Blob Viewer READY)</div>
                   </div>
                 </div>
                 <div style="display: flex; gap: 8px;">

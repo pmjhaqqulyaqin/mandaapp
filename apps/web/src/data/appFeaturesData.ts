@@ -226,21 +226,21 @@ export const MODULE_GROUPS: ModuleGroupItem[] = [
   {
     id: 'pramubakti',
     title: 'Pramubakti',
-    subtitle: 'Kelompok modul dashboard pegawai MANDAAP App.',
+    subtitle: 'Kelompok modul dashboard pegawai MANDALOTIM App.',
     modules: [
       {
         title: 'Pelaporan Pramubakti',
-        description: 'Modul kerja MANDAAP App untuk mendukung operasional madrasah.',
+        description: 'Modul kerja MANDALOTIM App untuk mendukung operasional madrasah.',
         icon: ClipboardList,
       },
       {
         title: 'Monitoring Pramubakti',
-        description: 'Modul kerja MANDAAP App untuk mendukung operasional madrasah.',
+        description: 'Modul kerja MANDALOTIM App untuk mendukung operasional madrasah.',
         icon: Activity,
       },
       {
         title: 'Pengaturan Pramubakti',
-        description: 'Modul kerja MANDAAP App untuk mendukung operasional madrasah.',
+        description: 'Modul kerja MANDALOTIM App untuk mendukung operasional madrasah.',
         icon: Settings,
       },
     ],
@@ -294,7 +294,7 @@ export const MODULE_GROUPS: ModuleGroupItem[] = [
       },
       {
         title: 'Master Ekstrakurikuler',
-        description: 'Modul kerja MANDAAP App untuk mendukung operasional madrasah.',
+        description: 'Modul kerja MANDALOTIM App untuk mendukung operasional madrasah.',
         icon: Sparkles,
       },
       {
@@ -330,7 +330,7 @@ export const MODULE_GROUPS: ModuleGroupItem[] = [
       },
       {
         title: 'Catatan Siswa',
-        description: 'Modul kerja MANDAAP App untuk mendukung operasional madrasah.',
+        description: 'Modul kerja MANDALOTIM App untuk mendukung operasional madrasah.',
         icon: FileText,
       },
       {
@@ -377,7 +377,7 @@ export const MODULE_GROUPS: ModuleGroupItem[] = [
       },
       {
         title: 'Ekstrakurikuler',
-        description: 'Modul kerja MANDAAP App untuk mendukung operasional madrasah.',
+        description: 'Modul kerja MANDALOTIM App untuk mendukung operasional madrasah.',
         icon: Compass,
       },
     ],
@@ -385,7 +385,7 @@ export const MODULE_GROUPS: ModuleGroupItem[] = [
   {
     id: 'ujian-mutasi-ijazah-alumni',
     title: 'Ujian, Mutasi, Ijazah & Alumni',
-    subtitle: 'Manajemen ujian, kartu pelajar, pengolahan ijazah, data mutasi, dan alumni MANDAAP.',
+    subtitle: 'Manajemen ujian, kartu pelajar, pengolahan ijazah, data mutasi, dan alumni MANDALOTIM App.',
     modules: [
       {
         title: 'Manajemen Ujian',
@@ -456,7 +456,7 @@ export const MODULE_GROUPS: ModuleGroupItem[] = [
       },
       {
         title: 'Insight & Verifikasi Siswa',
-        description: 'Modul kerja MANDAAP App untuk mendukung operasional madrasah.',
+        description: 'Modul kerja MANDALOTIM App untuk mendukung operasional madrasah.',
         icon: TrendingUp,
       },
     ],
@@ -474,7 +474,7 @@ export const MODULE_GROUPS: ModuleGroupItem[] = [
       },
       {
         title: 'Audit Akses Agenda',
-        description: 'Modul kerja MANDAAP App untuk mendukung operasional madrasah.',
+        description: 'Modul kerja MANDALOTIM App untuk mendukung operasional madrasah.',
         icon: ShieldCheck,
       },
       {
@@ -547,7 +547,7 @@ export const MODULE_GROUPS: ModuleGroupItem[] = [
       },
       {
         title: 'Surat Peringatan (SP)',
-        description: 'Modul kerja MANDAAP App untuk mendukung operasional madrasah.',
+        description: 'Modul kerja MANDALOTIM App untuk mendukung operasional madrasah.',
         icon: Mail,
       },
       {
@@ -595,7 +595,7 @@ export const MODULE_GROUPS: ModuleGroupItem[] = [
       },
       {
         title: 'Cuti Guru',
-        description: 'Modul kerja MANDAAP App untuk mendukung operasional madrasah.',
+        description: 'Modul kerja MANDALOTIM App untuk mendukung operasional madrasah.',
         icon: Calendar,
       },
       {
@@ -606,7 +606,7 @@ export const MODULE_GROUPS: ModuleGroupItem[] = [
       },
       {
         title: 'Dokumentasi',
-        description: 'Modul kerja MANDAAP App untuk mendukung operasional madrasah.',
+        description: 'Modul kerja MANDALOTIM App untuk mendukung operasional madrasah.',
         icon: ImageIcon,
       },
       {
@@ -685,12 +685,12 @@ export const MODULE_GROUPS: ModuleGroupItem[] = [
     modules: [
       {
         title: 'Pengajuan & SPB',
-        description: 'Modul kerja MANDAAP App untuk mendukung operasional madrasah.',
+        description: 'Modul kerja MANDALOTIM App untuk mendukung operasional madrasah.',
         icon: FileText,
       },
       {
         title: 'RAPBM',
-        description: 'Modul kerja MANDAAP App untuk mendukung operasional madrasah.',
+        description: 'Modul kerja MANDALOTIM App untuk mendukung operasional madrasah.',
         icon: PieChart,
       },
       {
@@ -780,7 +780,7 @@ export const MODULE_GROUPS: ModuleGroupItem[] = [
       },
       {
         title: 'Log Aktivitas',
-        description: 'Modul kerja MANDAAP App untuk mendukung operasional madrasah.',
+        description: 'Modul kerja MANDALOTIM App untuk mendukung operasional madrasah.',
         icon: ScrollText,
       },
       {
@@ -809,7 +809,7 @@ export const MODULE_GROUPS: ModuleGroupItem[] = [
       },
       {
         title: 'Monitoring Login Ortu',
-        description: 'Modul kerja MANDAAP App untuk mendukung operasional madrasah.',
+        description: 'Modul kerja MANDALOTIM App untuk mendukung operasional madrasah.',
         icon: QrCode,
       },
     ],

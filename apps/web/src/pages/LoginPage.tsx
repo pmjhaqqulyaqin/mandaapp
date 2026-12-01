@@ -1,10 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
+import { useNavigate, useLocation, useSearchParams, Link } from 'react-router-dom';
 import { useSiteSettings } from '../hooks/api/useSettings';
 import { API_BASE_URL } from '../lib/api';
 import { hasCachedCredentials } from '../lib/offlineAuth';
-import { WEBSITE_URL } from '../lib/domainConfig';
 import { FeaturesDetailDrawer } from '../components/FeaturesDetailDrawer';
 import {
   LogIn,
@@ -85,7 +84,7 @@ function PhoneMockup({ logoUrl }: { logoUrl: string }) {
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-1.5">
               <img src={logoUrl} alt="" className="w-3.5 h-3.5 object-contain" />
-              <span className="text-[9px] font-black text-teal-950 tracking-tight">MANDAAP</span>
+              <span className="text-[8px] font-black text-teal-950 tracking-tight whitespace-nowrap">MANDALOTIM App</span>
             </div>
             <div className="flex items-center gap-1">
               <span className="relative flex h-1.5 w-1.5">
@@ -343,8 +342,8 @@ export const LoginPage = () => {
 
               {/* Title */}
               <div className="space-y-1.5 sm:space-y-2 w-full flex flex-col items-center lg:items-start">
-                <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight text-teal-950 whitespace-nowrap leading-none">
-                  MANDAAP <span className="text-slate-500 font-extrabold">App</span>
+                <h1 className="text-[32px] sm:text-5xl lg:text-[58px] xl:text-[64px] font-black tracking-tight text-teal-950 whitespace-nowrap leading-none">
+                  MANDALOTIM <span className="text-slate-500 font-extrabold">App</span>
                 </h1>
                 <div className="text-sm sm:text-base lg:text-xl min-h-[1.7em] leading-relaxed text-slate-600 font-semibold px-2 lg:px-0 pt-0.5">
                   <span className="text-teal-600 font-medium">{typedText}</span>
@@ -527,7 +526,7 @@ export const LoginPage = () => {
                 <div>
                   <p className="text-sm font-bold text-teal-950">Lebih praktis lewat aplikasi</p>
                   <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                    Download MANDAAP untuk Android.
+                    Download MANDALOTIM App untuk Android.
                   </p>
                 </div>
                 <a
@@ -537,9 +536,9 @@ export const LoginPage = () => {
                   className="inline-flex shrink-0 rounded-lg transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-4"
                 >
                   <img
-                    src="https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png"
+                    src="/google-play-badge.png"
                     alt="Get it on Google Play"
-                    className="h-[45px] w-auto"
+                    className="h-auto w-[176px] sm:w-[172px]"
                   />
                 </a>
               </div>
@@ -570,11 +569,9 @@ export const LoginPage = () => {
         <footer className="relative z-30 shrink-0 py-2.5 sm:py-3 border-t border-slate-100 text-center text-[10px] font-bold text-slate-400">
           © {new Date().getFullYear()} {schoolName}.
           <span className="mx-2" aria-hidden="true">•</span>
-          <a href={WEBSITE_URL} className="transition-colors hover:text-teal-700">Website</a>
+          <Link to="/privacy" className="transition-colors hover:text-teal-700">Kebijakan Privasi</Link>
           <span className="mx-2" aria-hidden="true">•</span>
-          <a href={`${WEBSITE_URL}/privacy`} className="transition-colors hover:text-teal-700">Kebijakan Privasi</a>
-          <span className="mx-2" aria-hidden="true">•</span>
-          <a href={`${WEBSITE_URL}/data-deletion`} className="transition-colors hover:text-teal-700">Penghapusan Data</a>
+          <Link to="/data-deletion" className="transition-colors hover:text-teal-700">Penghapusan Data</Link>
           {/* Version & status */}
           <span className="mx-2" aria-hidden="true">•</span>
           <span className="text-slate-300 font-mono select-all">

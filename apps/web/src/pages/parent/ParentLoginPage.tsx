@@ -3,7 +3,6 @@ import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-do
 import { useAuth } from '../../contexts/AuthContext';
 import { useSiteSettings } from '../../hooks/api/useSettings';
 import { API_BASE_URL } from '../../lib/api';
-import { WEBSITE_URL } from '../../lib/domainConfig';
 import {
   UserSquare2,
   Lock,
@@ -174,7 +173,7 @@ export const ParentLoginPage = () => {
                 </span>
                 <span className="min-w-0">
                   <span className="block text-sm font-extrabold leading-none tracking-tight text-teal-950">
-                    MANDAAP <span className="text-slate-500 font-bold">App</span>
+                    MANDALOTIM <span className="text-slate-500 font-bold">App</span>
                   </span>
                   <span className="block text-[9px] font-bold uppercase tracking-wider text-teal-700 mt-1 truncate">
                     {schoolName}
@@ -319,13 +318,13 @@ export const ParentLoginPage = () => {
 
               {/* Policy Footer Links */}
               <div className="flex items-center justify-center gap-2 border-t border-slate-100 pt-3 text-[10px] text-slate-400">
-                <a href={`${WEBSITE_URL}/privacy`} className="hover:text-teal-700 transition-colors">
+                <Link to="/privacy" className="hover:text-teal-700 transition-colors">
                   Kebijakan Privasi
-                </a>
+                </Link>
                 <span aria-hidden="true">•</span>
-                <a href={`${WEBSITE_URL}/data-deletion`} className="hover:text-teal-700 transition-colors">
+                <Link to="/data-deletion" className="hover:text-teal-700 transition-colors">
                   Penghapusan Data
-                </a>
+                </Link>
               </div>
             </form>
           </section>

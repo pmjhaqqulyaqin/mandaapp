@@ -32,7 +32,7 @@ export const PublicAlumniDirectory = () => {
       
       <header className="bg-white border-b border-gray-200 py-4 px-6 flex items-center justify-between shadow-sm">
         <div className="text-xl font-bold text-primary flex items-center gap-2">
-          <GraduationCap size={24} /> Alumni MandaApp
+          <GraduationCap size={24} /> Alumni MANDALOTIM App
         </div>
       </header>
 
@@ -129,7 +129,7 @@ export const PublicAlumniDirectory = () => {
       </main>
       
       <footer className="bg-white border-t border-gray-200 py-6 text-center text-sm text-gray-500 mt-auto">
-        &copy; {new Date().getFullYear()} MandaApp. Hak Cipta Dilindungi.
+        &copy; {new Date().getFullYear()} MANDALOTIM App. Hak Cipta Dilindungi.
       </footer>
     </div>
   );

@@ -194,7 +194,7 @@ export function IntegrationsPage() {
           <div>
             <h4 className="text-blue-900 font-medium">Panduan Integrasi (Untuk Programmer)</h4>
             <p className="text-sm text-blue-800 mt-1 mb-3">
-              Gunakan API Key di atas pada header <code className="bg-blue-100 px-1 rounded">x-api-key</code> saat melakukan request ke endpoint MandaApp.
+              Gunakan API Key di atas pada header <code className="bg-blue-100 px-1 rounded">x-api-key</code> saat melakukan request ke endpoint MANDALOTIM App.
             </p>
             <div className="grid md:grid-cols-2 gap-4">
               <div className="bg-white p-4 rounded-lg border border-blue-100 shadow-sm">

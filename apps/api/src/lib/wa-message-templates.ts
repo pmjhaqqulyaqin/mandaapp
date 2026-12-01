@@ -56,7 +56,7 @@ Berikut informasi kehadiran putra/putri Anda:
 {saran}
 
 ━━━━━━━━━━━━━━━━━━
-_Pesan otomatis dari SIMANDA_
+_Pesan otomatis dari MANDALOTIM App_
 _{nama_sekolah}_`;
 
 // ─── Template Cache ───────────────────────────────────────

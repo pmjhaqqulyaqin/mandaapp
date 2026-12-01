@@ -1,6 +1,6 @@
 {
-  "name": "MANDAAP - Aplikasi Manajemen MAN 2 Lombok Timur",
-  "short_name": "MANDAAP",
+  "name": "MANDALOTIM App - Aplikasi Manajemen MAN 2 Lombok Timur",
+  "short_name": "MANDALOTIM App",
   "description": "Aplikasi manajemen akademik, administrasi, operasional, dan layanan digital internal MAN 2 Lombok Timur.",
   "start_url": "/dashboard",
   "scope": "/",
@@ -34,7 +34,7 @@
   "screenshots": [],
   "shortcuts": [
     {
-      "name": "Dashboard MANDAAP",
+      "name": "Dashboard MANDALOTIM App",
       "short_name": "Dashboard",
       "url": "/dashboard",
       "icons": [{ "src": "/pwa-icon-192x192.png", "sizes": "192x192" }]

@@ -339,7 +339,7 @@ export const PublicScannerPage = () => {
         
         {/* Footer */}
         <div className="hidden md:block p-3 bg-slate-50 border-t border-slate-200 text-center text-[10px] text-slate-400 font-medium">
-          MandaApp Attendance System &copy; {new Date().getFullYear()}
+          MANDALOTIM App Attendance System &copy; {new Date().getFullYear()}
         </div>
       </div>
 

@@ -5,7 +5,7 @@ const links = [
   { id: 1, name: 'Kejuaraan', href: '/news?kategori=Akademik', icon: <Trophy className="w-6 h-6 md:w-7 md:h-7 text-text-primary dark:text-text-darkPrimary mb-1.5 md:mb-2" /> },
   { id: 2, name: 'Galeri', href: '/gallery', icon: <Dribbble className="w-6 h-6 md:w-7 md:h-7 text-text-primary dark:text-text-darkPrimary mb-1.5 md:mb-2" /> },
   { id: 3, name: 'Berita', href: '/news', icon: <Newspaper className="w-6 h-6 md:w-7 md:h-7 text-text-primary dark:text-text-darkPrimary mb-1.5 md:mb-2" /> },
-  { id: 4, name: 'Aplikasi MANDAAP', href: 'https://app.mandualotim.sch.id', external: true, icon: <Globe className="w-6 h-6 md:w-7 md:h-7 text-text-primary dark:text-text-darkPrimary mb-1.5 md:mb-2" /> },
+  { id: 4, name: 'MANDALOTIM App', href: 'https://app.mandualotim.sch.id', external: true, icon: <Globe className="w-6 h-6 md:w-7 md:h-7 text-text-primary dark:text-text-darkPrimary mb-1.5 md:mb-2" /> },
 ];
 
 const defaultStats: StatItem[] = [

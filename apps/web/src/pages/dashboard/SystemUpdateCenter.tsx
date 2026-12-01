@@ -151,7 +151,7 @@ export const SystemUpdateCenter = () => {
             Pusat Update Sistem
             <ShieldCheck className="w-6 h-6 text-primary" />
           </h1>
-          <p className="text-gray-500 dark:text-gray-400">Kelola pembaruan otomatis aplikasi MandaApp (Versi Docker VPS).</p>
+          <p className="text-gray-500 dark:text-gray-400">Kelola pembaruan otomatis aplikasi MANDALOTIM App (Versi Docker VPS).</p>
         </div>
         <div className="flex items-center gap-2">
           <Badge variant="outline" className="px-3 py-1 bg-emerald-50 dark:bg-emerald-900/10 text-emerald-600 border-emerald-200">
