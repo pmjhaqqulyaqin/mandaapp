@@ -29,7 +29,7 @@ function NativeBackHandler() {
       __onNativeAuthCallback?: (code: string | null, error: string | null) => void;
     };
     win.__onAndroidBackPressed = () => {
-      const rootPaths = ['/', '/login', '/dashboard', '/portal-ortu', '/portal-ortu/login'];
+      const rootPaths = ['/', '/dashboard', '/portal-ortu'];
       if (!rootPaths.includes(location.pathname)) {
         navigate(-1);
         return true;
@@ -66,10 +66,12 @@ function AppRootRedirect() {
             ? '/select-role'
             : '/dashboard';
       navigate(dest, { replace: true });
-    } else {
-      navigate('/login', { replace: true });
     }
   }, [isAuthenticated, user, isLoading, navigate]);
+
+  if (!isLoading && (!isAuthenticated || !user)) {
+    return <AppPortalHomePage />;
+  }
 
   return (
     <div className="flex h-screen w-full items-center justify-center bg-gray-50 dark:bg-[#0a0a0a]">
@@ -141,6 +143,7 @@ function lazyWithRetry<T extends React.ComponentType<any>>(
 
 // Lazy loading all pages
 const LandingPage = lazyWithRetry(() => import('./pages/LandingPage').then(m => ({ default: m.LandingPage })));
+const AppPortalHomePage = lazyWithRetry(() => import('./pages/AppPortalHomePage').then(m => ({ default: m.AppPortalHomePage })));
 const LoginPage = lazyWithRetry(() => import('./pages/LoginPage').then(m => ({ default: m.LoginPage })));
 const NativeAuthCompletePage = lazyWithRetry(() => import('./pages/NativeAuthCompletePage').then(m => ({ default: m.NativeAuthCompletePage })));
 const NewsPage = lazyWithRetry(() => import('./pages/NewsPage').then(m => ({ default: m.NewsPage })));

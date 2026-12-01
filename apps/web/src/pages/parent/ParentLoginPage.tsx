@@ -166,7 +166,7 @@ export const ParentLoginPage = () => {
           <section className="rounded-3xl border border-slate-200/60 bg-white p-6 shadow-md">
             {/* Brand Header */}
             <div className="mb-5 flex items-center justify-between gap-3 border-b border-slate-100 pb-4">
-              <Link to="/login" className="flex min-w-0 items-center gap-2.5 group">
+              <Link to="/" className="flex min-w-0 items-center gap-2.5 group">
                 <span className="relative h-8 w-8 shrink-0 flex items-center justify-center transition-transform group-hover:scale-105 duration-300">
                   <img
                     src={logoUrl}

@@ -5,16 +5,15 @@ import { useNavigate, useLocation, useSearchParams, Link } from 'react-router-do
 import { useSiteSettings } from '../hooks/api/useSettings';
 import { API_BASE_URL } from '../lib/api';
 import { hasCachedCredentials } from '../lib/offlineAuth';
-import { FeaturesDetailDrawer } from '../components/FeaturesDetailDrawer';
 import {
   Mail,
   Lock,
   Eye,
   EyeOff,
   Loader2,
+  ShieldCheck,
+  ArrowRight,
   Users,
-  Info,
-  ChevronRight,
 } from 'lucide-react';
 
 const SERVER_BASE = API_BASE_URL.replace(/\/api$/, '');
@@ -29,7 +28,6 @@ export const LoginPage = () => {
   const [hasOfflineLogin, setHasOfflineLogin] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [showForgotInfo, setShowForgotInfo] = useState(false);
-  const [showFeaturesDrawer, setShowFeaturesDrawer] = useState(false);
 
   const { login, isLoading: authLoading, isAuthenticated, user } = useAuth();
   const navigate = useNavigate();
@@ -43,7 +41,6 @@ export const LoginPage = () => {
     : '/new_logo_pwa.png';
 
   const schoolName = get('school_name') || 'MAN 2 LOMBOK TIMUR';
-  const isNative = Capacitor.isNativePlatform();
 
   // Auto-redirect if already authenticated
   useEffect(() => {
@@ -183,8 +180,8 @@ export const LoginPage = () => {
           <section className="rounded-3xl border border-slate-200/60 bg-white p-6 shadow-md">
             {/* Brand Header */}
             <div className="mb-5 flex items-center justify-between gap-3 border-b border-slate-100 pb-4">
-              <div className="flex min-w-0 items-center gap-2.5">
-                <span className="relative h-8 w-8 shrink-0 flex items-center justify-center">
+              <Link to="/" className="flex min-w-0 items-center gap-2.5 group">
+                <span className="relative h-8 w-8 shrink-0 flex items-center justify-center transition-transform group-hover:scale-105 duration-300">
                   <img
                     src={logoUrl}
                     alt={schoolName}
@@ -199,7 +196,7 @@ export const LoginPage = () => {
                     {schoolName}
                   </span>
                 </span>
-              </div>
+              </Link>
 
               <span className="shrink-0 rounded-lg bg-teal-50/90 border border-teal-100 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider text-teal-800">
                 LOGIN PEGAWAI
@@ -328,7 +325,10 @@ export const LoginPage = () => {
                     MEMPROSES...
                   </>
                 ) : (
-                  'MASUK PORTAL'
+                  <>
+                    Masuk Sistem
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </>
                 )}
               </button>
 
@@ -359,43 +359,29 @@ export const LoginPage = () => {
                 {isOffline ? 'Google (perlu internet)' : 'Masuk dengan Google'}
               </button>
 
-              {/* Detail Layanan */}
-              <button
-                type="button"
-                onClick={() => setShowFeaturesDrawer(true)}
-                className="flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-teal-200 bg-white px-3 text-[11px] font-bold text-teal-950 transition-all hover:bg-teal-50/50 hover:border-teal-400 shadow-sm"
-              >
-                <Info className="h-3.5 w-3.5 text-teal-600" />
-                Lihat Detail Layanan
-                <ChevronRight className="h-3.5 w-3.5 text-teal-600" />
-              </button>
+              {/* Access note */}
+              <div className="flex items-center justify-center gap-1.5 pt-1 text-[10px] text-slate-400">
+                <ShieldCheck className="h-3.5 w-3.5 text-teal-600 shrink-0" />
+                <span>Akses khusus pegawai {schoolName}</span>
+              </div>
 
-              {/* Switch to Parent Login */}
-              <Link
-                to="/portal-ortu/login"
-                className="flex items-center justify-center gap-1.5 pt-1 text-[11px] font-bold text-slate-500 transition-colors hover:text-teal-700"
-              >
-                <Users className="h-3.5 w-3.5 text-teal-700" />
-                Login Orang Tua / Wali
-              </Link>
-
-              {/* Play Store link (web browser only) */}
-              {!isNative && (
-                <div className="pt-1 flex justify-center">
-                  <a
-                    href="https://play.google.com/store/apps/details?id=id.sch.mandualotim.app"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex rounded-lg transition-opacity hover:opacity-80"
-                  >
-                    <img
-                      src="/google-play-badge.png"
-                      alt="Get it on Google Play"
-                      className="h-auto w-[132px]"
-                    />
-                  </a>
-                </div>
-              )}
+              {/* Navigation links */}
+              <div className="flex items-center justify-center gap-4 pt-0.5 text-[11px] font-bold">
+                <Link
+                  to="/"
+                  className="text-slate-600 transition-colors hover:text-teal-700"
+                >
+                  Kembali
+                </Link>
+                <span className="text-slate-200" aria-hidden="true">|</span>
+                <Link
+                  to="/portal-ortu/login"
+                  className="inline-flex items-center gap-1 text-teal-700 transition-colors hover:text-teal-900"
+                >
+                  <Users className="h-3.5 w-3.5" />
+                  Login Orang Tua
+                </Link>
+              </div>
 
               {/* Policy Footer Links */}
               <div className="flex items-center justify-center gap-2 border-t border-slate-100 pt-3 text-[10px] text-slate-400">
@@ -418,13 +404,6 @@ export const LoginPage = () => {
           </section>
         </main>
       </div>
-
-      {/* Slide-over Detail Fitur & Layanan Drawer */}
-      <FeaturesDetailDrawer
-        isOpen={showFeaturesDrawer}
-        onClose={() => setShowFeaturesDrawer(false)}
-        schoolName={schoolName}
-      />
     </>
   );
 };
