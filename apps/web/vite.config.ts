@@ -35,7 +35,7 @@ export default defineConfig({
   build: {
     modulePreload: false,
     cssCodeSplit: true,
-    assetsDir: '',
+    assetsDir: 'assets',
     rollupOptions: {
       output: {
         manualChunks: {
