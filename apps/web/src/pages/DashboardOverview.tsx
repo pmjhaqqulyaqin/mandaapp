@@ -1,4 +1,5 @@
-import { useState, useEffect, lazy, Suspense, useCallback } from 'react';
+import { useState, useEffect, Suspense, useCallback } from 'react';
+import { lazyWithRetry } from '../lib/lazyWithRetry';
 import { apiClient } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
 import { Breadcrumbs } from '@mandaapp/ui';
@@ -14,7 +15,7 @@ import {
 } from '../components/DashboardSkeleton';
 
 // Lazy-load heavy chart library — renders after data is ready
-const LazyCharts = lazy(() => import('./DashboardCharts'));
+const LazyCharts = lazyWithRetry(() => import('./DashboardCharts'));
 
 const COLORS = ['#10b981', '#f59e0b', '#3b82f6', '#ef4444', '#8b5cf6'];
 

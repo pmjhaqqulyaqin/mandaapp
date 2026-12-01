@@ -49,7 +49,12 @@
     <!-- PWA: Early capture of install prompt + Service Worker -->
     <script>
       // Detect if running inside Capacitor native app
-      var isNativeApp = window.location.protocol === 'capacitor:' || window.location.protocol === 'file:' || (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+      var isNativeApp =
+        window.location.protocol === 'capacitor:' ||
+        window.location.protocol === 'file:' ||
+        navigator.userAgent.indexOf('MANDALOTIM_APP_NATIVE') !== -1 ||
+        !!window.AndroidNativeBridge ||
+        !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 
       // ⚡ CRITICAL: Capture beforeinstallprompt BEFORE React loads.
       // This event can fire before React mounts, so we store it globally.

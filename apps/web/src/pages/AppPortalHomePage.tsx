@@ -302,12 +302,14 @@ export const AppPortalHomePage = () => {
           </div>
         </main>
 
-        <footer className="relative z-30 shrink-0 py-2.5 sm:py-3 border-t border-slate-100 text-center text-[10px] font-bold text-slate-400">
-          © {new Date().getFullYear()} {schoolName}.
-          <span className="mx-2" aria-hidden="true">•</span>
-          <Link to="/privacy" className="transition-colors hover:text-teal-700">Kebijakan Privasi</Link>
-          <span className="mx-2" aria-hidden="true">•</span>
-          <Link to="/data-deletion" className="transition-colors hover:text-teal-700">Penghapusan Data</Link>
+        <footer className="relative z-30 shrink-0 py-2.5 sm:py-3 px-4 border-t border-slate-100 text-center text-[10px] font-bold text-slate-400 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-0">
+          <span>© {new Date().getFullYear()} {schoolName}.</span>
+          <span className="hidden sm:inline mx-2" aria-hidden="true">•</span>
+          <span className="inline-flex items-center justify-center whitespace-nowrap">
+            <Link to="/privacy" className="transition-colors hover:text-teal-700">Kebijakan Privasi</Link>
+            <span className="mx-2" aria-hidden="true">•</span>
+            <Link to="/data-deletion" className="transition-colors hover:text-teal-700">Penghapusan Data</Link>
+          </span>
         </footer>
       </div>
 

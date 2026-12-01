@@ -25,6 +25,7 @@ function isChunkLoadError(error: Error): boolean {
     msg.includes('dynamically imported module') ||
     msg.includes('loading module') ||
     msg.includes('importing a module') ||
+    msg.includes('unable to preload css') ||
     name === 'chunkerror' ||
     name === 'chunkloaderror'
   );

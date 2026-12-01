@@ -11,6 +11,7 @@ import { useFavicon } from './hooks/useFavicon';
 import { ScrollToTopButton } from '@mandaapp/ui/src/components/ScrollToTopButton';
 import { Toaster, toast } from 'sonner';
 import { PwaInstallPrompt } from './components/PwaInstallPrompt';
+import { lazyWithRetry } from './lib/lazyWithRetry';
 import { WEBSITE_URL } from './lib/domainConfig';
 
 /**
@@ -120,29 +121,7 @@ function DynamicPageOrWebsiteRedirect() {
   return <WebsiteRedirect nativeElement={<MaintenanceGuard><DynamicPage /></MaintenanceGuard>} />;
 }
 
-// Resilient lazy import helper — retries transient network dips instead of forcing full reload
-function lazyWithRetry<T extends React.ComponentType<any>>(
-  factory: () => Promise<{ default: T }>,
-  retries = 3
-): React.LazyExoticComponent<T> {
-  return React.lazy(async () => {
-    let lastError: unknown;
-    for (let attempt = 0; attempt <= retries; attempt++) {
-      try {
-        return await factory();
-      } catch (err) {
-        lastError = err;
-        if (attempt < retries) {
-          await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
-        }
-      }
-    }
-    throw lastError;
-  });
-}
-
 // Lazy loading all pages
-const LandingPage = lazyWithRetry(() => import('./pages/LandingPage').then(m => ({ default: m.LandingPage })));
 const AppPortalHomePage = lazyWithRetry(() => import('./pages/AppPortalHomePage').then(m => ({ default: m.AppPortalHomePage })));
 const LoginPage = lazyWithRetry(() => import('./pages/LoginPage').then(m => ({ default: m.LoginPage })));
 const NativeAuthCompletePage = lazyWithRetry(() => import('./pages/NativeAuthCompletePage').then(m => ({ default: m.NativeAuthCompletePage })));

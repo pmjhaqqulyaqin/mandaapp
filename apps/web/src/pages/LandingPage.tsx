@@ -1,12 +1,13 @@
-import React, { Suspense, useEffect } from 'react';
+import { Suspense, useEffect } from 'react';
 import { HeroSection } from '@mandaapp/ui/src/components/HeroSection';
 import type { NewsItem as UINewsItem } from '@mandaapp/ui/src/components/NewsSection';
+import { lazyWithRetry } from '../lib/lazyWithRetry';
 
 // Lazy loading below-the-fold components for Mobile Performance
-const NewsSection = React.lazy(() => import('@mandaapp/ui/src/components/NewsSection').then(m => ({ default: m.NewsSection })));
-const GallerySection = React.lazy(() => import('@mandaapp/ui/src/components/GallerySection').then(m => ({ default: m.GallerySection })));
-const ContactSection = React.lazy(() => import('@mandaapp/ui/src/components/ContactSection').then(m => ({ default: m.ContactSection })));
-const QuickLinksSection = React.lazy(() => import('@mandaapp/ui/src/components/QuickLinksSection').then(m => ({ default: m.QuickLinksSection })));
+const NewsSection = lazyWithRetry(() => import('@mandaapp/ui/src/components/NewsSection').then(m => ({ default: m.NewsSection })));
+const GallerySection = lazyWithRetry(() => import('@mandaapp/ui/src/components/GallerySection').then(m => ({ default: m.GallerySection })));
+const ContactSection = lazyWithRetry(() => import('@mandaapp/ui/src/components/ContactSection').then(m => ({ default: m.ContactSection })));
+const QuickLinksSection = lazyWithRetry(() => import('@mandaapp/ui/src/components/QuickLinksSection').then(m => ({ default: m.QuickLinksSection })));
 
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';

@@ -1,5 +1,4 @@
-import React from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Trash2, ArrowLeft, Mail, Send, ShieldCheck, Archive, Clock } from 'lucide-react';
 
 const SCHOOL_NAME = 'MAN 2 Lombok Timur';

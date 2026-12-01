@@ -1,13 +1,14 @@
-import React from 'react';
+import { Suspense } from 'react';
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { LayoutDashboard, Users, ClipboardList, Settings, ExternalLink, ArrowLeft, GraduationCap } from 'lucide-react';
+import { lazyWithRetry } from '../../lib/lazyWithRetry';
 
 // Lazy loading views
-const AlumniOverview = React.lazy(() => import('./views/AlumniOverview').then(m => ({ default: m.AlumniOverview })));
-const AlumniDirectory = React.lazy(() => import('./views/AlumniDirectory').then(m => ({ default: m.AlumniDirectory })));
-const TracerStudy = React.lazy(() => import('./views/TracerStudy').then(m => ({ default: m.TracerStudy })));
-const AlumniSettings = React.lazy(() => import('./views/AlumniSettings').then(m => ({ default: m.AlumniSettings })));
-const StudentDetailPage = React.lazy(() => import('../students/StudentDetailPage'));
+const AlumniOverview = lazyWithRetry(() => import('./views/AlumniOverview').then(m => ({ default: m.AlumniOverview })));
+const AlumniDirectory = lazyWithRetry(() => import('./views/AlumniDirectory').then(m => ({ default: m.AlumniDirectory })));
+const TracerStudy = lazyWithRetry(() => import('./views/TracerStudy').then(m => ({ default: m.TracerStudy })));
+const AlumniSettings = lazyWithRetry(() => import('./views/AlumniSettings').then(m => ({ default: m.AlumniSettings })));
+const StudentDetailPage = lazyWithRetry(() => import('../students/StudentDetailPage'));
 
 const TAB_CONFIG = [
   { id: 'overview', label: 'Overview', icon: <LayoutDashboard size={13} />, path: '' },
@@ -67,7 +68,7 @@ export const DashboardAlumniLayout = () => {
 
       {/* Content Area */}
       <div className="flex-1 min-h-0 relative">
-        <React.Suspense fallback={
+        <Suspense fallback={
           <div className="flex items-center justify-center h-64">
             <div className="w-8 h-8 rounded-full border-4 border-primary border-t-transparent animate-spin" />
           </div>
@@ -80,7 +81,7 @@ export const DashboardAlumniLayout = () => {
             <Route path="settings" element={<AlumniSettings />} />
             <Route path="*" element={<Navigate to="" replace />} />
           </Routes>
-        </React.Suspense>
+        </Suspense>
       </div>
     </div>
   );

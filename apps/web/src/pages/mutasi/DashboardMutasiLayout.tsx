@@ -1,15 +1,16 @@
-import React from 'react';
+import { Suspense } from 'react';
 import { Routes, Route, NavLink, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { LayoutDashboard, Users, ArrowDownToLine, ArrowUpFromLine, RefreshCw, FileText, ArrowLeft } from 'lucide-react';
+import { lazyWithRetry } from '../../lib/lazyWithRetry';
 
 // Lazy loading views
-const MutasiOverview = React.lazy(() => import('./views/MutasiOverview').then(m => ({ default: m.MutasiOverview })));
-const DaftarSiswaMutasi = React.lazy(() => import('./views/DaftarSiswaMutasi').then(m => ({ default: m.DaftarSiswaMutasi })));
-const MutasiMasuk = React.lazy(() => import('./views/MutasiMasuk').then(m => ({ default: m.MutasiMasuk })));
-const MutasiKeluar = React.lazy(() => import('./views/MutasiKeluar').then(m => ({ default: m.MutasiKeluar })));
-const MutasiInternal = React.lazy(() => import('./views/MutasiInternal').then(m => ({ default: m.MutasiInternal })));
-const MutasiLaporan = React.lazy(() => import('./views/MutasiLaporan').then(m => ({ default: m.MutasiLaporan })));
-const StudentDetailPage = React.lazy(() => import('../students/StudentDetailPage'));
+const MutasiOverview = lazyWithRetry(() => import('./views/MutasiOverview').then(m => ({ default: m.MutasiOverview })));
+const DaftarSiswaMutasi = lazyWithRetry(() => import('./views/DaftarSiswaMutasi').then(m => ({ default: m.DaftarSiswaMutasi })));
+const MutasiMasuk = lazyWithRetry(() => import('./views/MutasiMasuk').then(m => ({ default: m.MutasiMasuk })));
+const MutasiKeluar = lazyWithRetry(() => import('./views/MutasiKeluar').then(m => ({ default: m.MutasiKeluar })));
+const MutasiInternal = lazyWithRetry(() => import('./views/MutasiInternal').then(m => ({ default: m.MutasiInternal })));
+const MutasiLaporan = lazyWithRetry(() => import('./views/MutasiLaporan').then(m => ({ default: m.MutasiLaporan })));
+const StudentDetailPage = lazyWithRetry(() => import('../students/StudentDetailPage'));
 
 const TAB_CONFIG = [
   { id: 'overview', label: 'Overview', icon: <LayoutDashboard size={13} />, path: '' },
@@ -65,7 +66,7 @@ export const DashboardMutasiLayout = () => {
 
       {/* Content Area */}
       <div className="flex-1 min-h-0 relative">
-        <React.Suspense fallback={
+        <Suspense fallback={
           <div className="flex items-center justify-center h-64">
             <div className="w-8 h-8 rounded-full border-4 border-primary border-t-transparent animate-spin" />
           </div>
@@ -80,7 +81,7 @@ export const DashboardMutasiLayout = () => {
             <Route path="laporan" element={<MutasiLaporan />} />
             <Route path="*" element={<Navigate to="" replace />} />
           </Routes>
-        </React.Suspense>
+        </Suspense>
       </div>
     </div>
   );
