@@ -6,6 +6,7 @@ import { useNews } from '../hooks/api/useNews';
 import { API_BASE_URL } from '../lib/api';
 import JoditEditor from 'jodit-react';
 import { Edit2, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
 
 export const DashboardNews = () => {
   const { queryAllAdmin, createMutation, updateMutation, deleteMutation } = useNews();
@@ -92,8 +93,9 @@ export const DashboardNews = () => {
     ...(canManageNews ? [{
       header: '',
       accessorKey: (row: NewsItem) => (
-        <div className="flex justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-          <button 
+        <div className="flex justify-end gap-1.5">
+          <button
+            type="button"
             onClick={() => {
               setEditingNewsId(row.id);
               setFormData({
@@ -104,16 +106,19 @@ export const DashboardNews = () => {
               });
               setIsModalOpen(true);
             }}
-            className="text-blue-500 hover:text-blue-700"
+            className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-blue-50 dark:hover:bg-blue-950/30 text-blue-600 dark:text-blue-400"
             title="Edit Berita"
+            aria-label="Edit Berita"
           >
             <Edit2 size={16} />
           </button>
-          <button 
+          <button
+            type="button"
             onClick={() => deleteMutation.mutate(row.id)}
             disabled={deleteMutation.isPending}
-            className="text-red-500 hover:text-red-700 disabled:opacity-50"
+            className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-red-50 dark:hover:bg-red-950/30 text-red-600 dark:text-red-400 disabled:opacity-50"
             title="Hapus Berita"
+            aria-label="Hapus Berita"
           >
             <Trash2 size={16} />
           </button>
@@ -125,20 +130,20 @@ export const DashboardNews = () => {
 
   const handleSaveNews = (e?: React.FormEvent | React.MouseEvent) => {
     if (e) e.preventDefault();
-    
+
     // Check if rich text is empty (ignoring empty tags/spaces like <p><br></p>)
     const cleanContent = formData.content?.replace(/<[^>]*>?/gm, '').trim();
-    
+
     if (!formData.title?.trim()) {
-      alert("Please enter a title for the announcement.");
+      toast.error('Judul berita wajib diisi.');
       return;
     }
-    
+
     if (!cleanContent) {
-      alert("Please enter the content for the announcement.");
+      toast.error('Konten berita wajib diisi.');
       return;
     }
-    
+
     const payload = {
       title: formData.title,
       content: formData.content,
@@ -149,22 +154,24 @@ export const DashboardNews = () => {
     if (editingNewsId) {
       updateMutation.mutate({ id: editingNewsId, data: payload }, {
         onSuccess: () => {
+          toast.success('Berita berhasil diperbarui');
           setIsModalOpen(false);
           setEditingNewsId(null);
           setFormData({ title: '', content: '', category: 'General', status: 'Draft' });
         },
         onError: (error) => {
-          alert(`Failed to update news: ${error.message}`);
+          toast.error(`Gagal memperbarui berita: ${error.message}`);
         }
       });
     } else {
       createMutation.mutate(payload, {
         onSuccess: () => {
+          toast.success('Berita berhasil ditambahkan');
           setIsModalOpen(false);
           setFormData({ title: '', content: '', category: 'General', status: 'Draft' });
         },
         onError: (error) => {
-          alert(`Failed to create news: ${error.message}`);
+          toast.error(`Gagal membuat berita: ${error.message}`);
         }
       });
     }
@@ -462,7 +469,7 @@ export const DashboardNews = () => {
       {/* Mobile FAB for Add News */}
       {canManageNews && (
         <button 
-          className="md:hidden fixed bottom-20 right-5 z-40 w-14 h-14 bg-primary text-white rounded-full shadow-lg flex items-center justify-center hover:scale-105 active:scale-95 transition-transform shadow-primary/30"
+          className="md:hidden fixed bottom-[86px] right-4 z-30 w-14 h-14 bg-[#059669] hover:bg-[#047857] text-white rounded-2xl shadow-lg flex items-center justify-center hover:scale-105 active:scale-95 transition-transform shadow-emerald-900/25 print:hidden"
           onClick={() => {
             setEditingNewsId(null);
             setFormData({ title: '', content: '', category: 'General', status: 'Draft' });

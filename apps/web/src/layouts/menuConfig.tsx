@@ -544,10 +544,29 @@ export const SUB_APP_CONFIGS: SubAppConfig[] = [
   },
 ];
 
-// ── Mobile Menu Sections for Unified Grid ──
+// ── Role-Based Mobile Bottom Bar Tabs (max 4 primary + 'menu' = 5 tabs) ──
+// Note: items are always additionally filtered at runtime by allowedMenus & permissions.
+export const ROLE_BOTTOM_BAR_KEYS: Record<string, string[]> = {
+  admin: ['overview', 'students', 'attendance', 'e-office'],
+  kepala_madrasah: ['overview', 'attendance', 'jurnal', 'e-office'],
+  wakil_kepala: ['overview', 'kbm', 'jurnal', 'attendance'],
+  guru: ['overview', 'jurnal', 'attendance', 'rapor'],
+  wali_kelas: ['overview', 'jurnal', 'attendance', 'students'],
+  kepala_tu: ['overview', 'e-office', 'students', 'ptsp'],
+  pegawai_tu: ['overview', 'e-office', 'students', 'ptsp'],
+  operator: ['overview', 'students', 'nis', 'users'],
+  pembina_ekstra: ['overview', 'students', 'attendance', 'calendar'],
+  kepala_unit: ['overview', 'ptsp', 'attendance', 'e-office'],
+  student: ['overview', 'attendance', 'student-card', 'calendar'],
+  orang_tua: ['overview', 'calendar', 'announcements', 'contacts'],
+};
+
+// ── Mobile Menu Sections for Searchable Launcher ──
 export const MOBILE_MENU_SECTIONS = [
-  { title: 'Sering Diakses', keys: ['jurnal', 'kbm', 'attendance', 'employees', 'e-office'] },
-  { title: 'Informasi', keys: ['news', 'gallery', 'contacts', 'calendar'] },
-  { title: 'Kesiswaan', keys: ['students', 'buku-induk', 'student-card', 'nis', 'classes', 'alumni', 'mutasi', 'ppdb', 'penilaian-pmb'] },
-  { title: 'Layanan', keys: ['ptsp', 'exams', 'ijazah', 'rapor'] },
+  { title: 'App Master & Layanan', keys: ['overview', 'ptsp', 'e-office', 'teacher-duties'] },
+  { title: 'Akademik & Presensi', keys: ['jurnal', 'attendance', 'kbm', 'rapor', 'exams', 'subjects'] },
+  { title: 'Kesiswaan & Master Data', keys: ['students', 'classes', 'student-card', 'nis', 'employees', 'identity'] },
+  { title: 'Mutasi, PMB & Alumni', keys: ['ppdb', 'penilaian-pmb', 'mutasi', 'ijazah', 'alumni'] },
+  { title: 'Portal & Publikasi', keys: ['news', 'announcements', 'calendar', 'gallery', 'downloads', 'contacts', 'pages', 'menus'] },
+  { title: 'Sistem & Administrator', keys: ['users', 'settings', 'wa-settings', 'integrations', 'updates'] },
 ];

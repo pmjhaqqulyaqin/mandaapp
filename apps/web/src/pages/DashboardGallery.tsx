@@ -6,6 +6,8 @@ import { CameraCapture } from '../components/CameraCapture';
 import { galleryService } from '../lib/services/gallery';
 import { API_BASE_URL } from '../lib/api';
 import { Camera, X, Loader2, Edit2, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
+import { ConfirmSheet } from '../components/mobile/ConfirmSheet';
 
 interface GalleryImage {
   id: string;
@@ -43,6 +45,7 @@ export const DashboardGallery = () => {
   const [previewImage, setPreviewImage] = useState<GalleryImage | null>(null);
   const [formData, setFormData] = useState({ url: '', title: '', description: '' });
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [showCamera, setShowCamera] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -61,11 +64,11 @@ export const DashboardGallery = () => {
 
   const handleFileSelect = async (file: File) => {
     if (!file.type.startsWith('image/')) {
-      alert('Hanya file gambar yang diperbolehkan.');
+      toast.error('Hanya file gambar yang diperbolehkan.');
       return;
     }
     if (file.size > 10 * 1024 * 1024) {
-      alert('Ukuran gambar maksimal 10MB.');
+      toast.error('Ukuran gambar maksimal 10MB.');
       return;
     }
 
@@ -85,7 +88,7 @@ export const DashboardGallery = () => {
         url, // Replace temporary URL with real server URL
       }));
     } catch (error: any) {
-      alert(`Gagal mengupload gambar: ${error.message}`);
+      toast.error(`Gagal mengupload gambar: ${error.message}`);
       setFormData(prev => ({ ...prev, url: '' })); // Revert on error
     } finally {
       setIsUploading(false);
@@ -102,25 +105,27 @@ export const DashboardGallery = () => {
 
   const handleSubmit = () => {
     if (!formData.url || !formData.title.trim()) {
-      alert('Gambar dan judul wajib diisi.');
+      toast.error('Gambar dan judul wajib diisi.');
       return;
     }
     if (editingId) {
       updateMutation.mutate({ id: editingId, ...formData }, {
         onSuccess: () => {
+          toast.success('Gambar berhasil diperbarui');
           setIsModalOpen(false);
           setEditingId(null);
           setFormData({ url: '', title: '', description: '' });
         },
-        onError: (error) => alert(`Gagal memperbarui gambar: ${error.message}`),
+        onError: (error) => toast.error(`Gagal memperbarui gambar: ${error.message}`),
       });
     } else {
       createMutation.mutate(formData, {
         onSuccess: () => {
+          toast.success('Gambar berhasil ditambahkan');
           setIsModalOpen(false);
           setFormData({ url: '', title: '', description: '' });
         },
-        onError: (error) => alert(`Gagal menambahkan gambar: ${error.message}`),
+        onError: (error) => toast.error(`Gagal menambahkan gambar: ${error.message}`),
       });
     }
   };
@@ -132,9 +137,7 @@ export const DashboardGallery = () => {
   };
 
   const handleDelete = (id: string) => {
-    if (confirm('Yakin ingin menghapus gambar ini?')) {
-      deleteMutation.mutate(id);
-    }
+    setDeleteTargetId(id);
   };
 
   const columns = [
@@ -169,19 +172,23 @@ export const DashboardGallery = () => {
     ...(canManageGallery ? [{
       header: '',
       accessorKey: (row: GalleryImage) => (
-        <div className="flex justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+        <div className="flex justify-end gap-1.5">
           <button
+            type="button"
             onClick={() => handleEdit(row)}
-            className="text-blue-500 hover:text-blue-700" 
+            className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-blue-50 dark:hover:bg-blue-950/30 text-blue-600 dark:text-blue-400"
             title="Edit Gambar"
+            aria-label="Edit Gambar"
           >
             <Edit2 size={16} />
           </button>
           <button
+            type="button"
             onClick={() => handleDelete(row.id)}
             disabled={deleteMutation.isPending}
-            className="text-red-500 hover:text-red-700 disabled:opacity-50"
+            className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-red-50 dark:hover:bg-red-950/30 text-red-600 dark:text-red-400 disabled:opacity-50"
             title="Hapus Gambar"
+            aria-label="Hapus Gambar"
           >
             <Trash2 size={16} />
           </button>
@@ -294,7 +301,7 @@ export const DashboardGallery = () => {
       {/* Mobile FAB for Add Image */}
       {canManageGallery && (
         <button 
-          className="md:hidden fixed bottom-20 right-5 z-40 w-14 h-14 bg-primary text-white rounded-full shadow-lg flex items-center justify-center hover:scale-105 active:scale-95 transition-transform shadow-primary/30"
+          className="md:hidden fixed bottom-[86px] right-4 z-30 w-14 h-14 bg-[#059669] hover:bg-[#047857] text-white rounded-2xl shadow-lg flex items-center justify-center hover:scale-105 active:scale-95 transition-transform shadow-emerald-900/25 print:hidden"
           onClick={() => { setEditingId(null); setFormData({ url: '', title: '', description: '' }); setIsModalOpen(true); }}
         >
           <Camera className="w-6 h-6" />
@@ -329,7 +336,8 @@ export const DashboardGallery = () => {
                   type="button"
                   disabled={isUploading}
                   onClick={() => { setFormData(prev => ({ ...prev, url: '' })); if (fileInputRef.current) fileInputRef.current.value = ''; }}
-                  className="absolute top-2 right-2 bg-red-500 text-white rounded-full p-1.5 opacity-0 group-hover:opacity-100 transition-opacity hover:bg-red-600 shadow-md disabled:opacity-50"
+                  className="absolute top-2 right-2 bg-red-600 text-white rounded-full w-8 h-8 flex items-center justify-center hover:bg-red-700 shadow-md disabled:opacity-50"
+                  aria-label="Hapus preview foto"
                 >
                   <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
                 </button>
@@ -437,7 +445,7 @@ export const DashboardGallery = () => {
                     setFormData(prev => ({ ...prev, url, title: prev.title || `Foto_${new Date().getTime()}` }));
                     setShowCamera(false);
                   } catch (error: any) {
-                    alert(`Gagal menyimpan foto: ${error.message}`);
+                    toast.error(`Gagal menyimpan foto: ${error.message}`);
                   } finally {
                     setIsUploading(false);
                   }
@@ -457,6 +465,27 @@ export const DashboardGallery = () => {
           )}
         </div>
       </Modal>
+
+      <ConfirmSheet
+        isOpen={!!deleteTargetId}
+        onClose={() => !deleteMutation.isPending && setDeleteTargetId(null)}
+        onConfirm={() => {
+          if (!deleteTargetId) return;
+          deleteMutation.mutate(deleteTargetId, {
+            onSuccess: () => {
+              toast.success('Gambar berhasil dihapus');
+              setDeleteTargetId(null);
+            },
+            onError: (err: any) => toast.error(`Gagal menghapus gambar: ${err.message}`),
+          });
+        }}
+        title="Hapus Gambar Galeri?"
+        message="Yakin ingin menghapus gambar ini dari galeri?"
+        confirmLabel="Ya, Hapus Gambar"
+        cancelLabel="Batal"
+        variant="danger"
+        isLoading={deleteMutation.isPending}
+      />
     </div>
   );
 };

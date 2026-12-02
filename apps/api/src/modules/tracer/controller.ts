@@ -106,13 +106,18 @@ export class TracerController {
         fs.mkdirSync(uploadDir, { recursive: true });
       }
       
-      const ext = path.extname(req.file.originalname) || '.pdf';
-      const filename = `${crypto.randomUUID()}${ext}`;
+      const ALLOWED_TRACER_EXT = /\.(pdf|jpg|jpeg|png|webp)$/i;
+      const rawExt = path.extname(req.file.originalname).toLowerCase();
+      if (!ALLOWED_TRACER_EXT.test(rawExt)) {
+        return res.status(400).json({ error: "Format file bukti tidak didukung." });
+      }
+      const filename = `${crypto.randomUUID()}${rawExt}`;
       const filePath = path.join(uploadDir, filename);
-      
+
       fs.writeFileSync(filePath, req.file.buffer);
-      
-      const fileUrl = `${process.env.API_URL || 'http://localhost:3000'}/uploads/tracer/${filename}`;
+
+      const baseUrl = (process.env.APP_URL || '').replace(/\/+$/, '');
+      const fileUrl = `${baseUrl}/uploads/tracer/${filename}`;
       res.json({ url: fileUrl });
     } catch (error) {
       res.status(500).json({ error: "Failed to upload file" });

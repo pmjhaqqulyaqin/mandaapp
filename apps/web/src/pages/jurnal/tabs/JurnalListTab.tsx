@@ -3,7 +3,11 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { useJurnalEntries, useJurnalById, useJurnalMutations } from '../../../hooks/api/useJurnal';
 import { apiClient, API_BASE_URL } from '../../../lib/api';
 import { toast } from 'sonner';
-import { ArrowLeft, Search, Eye, Trash2, CheckCircle2, XCircle, Users, Image as ImageIcon, Star } from 'lucide-react';
+import { ArrowLeft, Search, Trash2, CheckCircle2, XCircle, Users } from 'lucide-react';
+import { ConfirmSheet } from '../../../components/mobile/ConfirmSheet';
+import { Modal } from '@mandaapp/ui/src/components/Modal';
+import { Button } from '@mandaapp/ui/src/components/Button';
+import { Input } from '@mandaapp/ui/src/components/Input';
 
 interface Props {
   onBack: () => void;
@@ -16,6 +20,9 @@ export const JurnalListTab = ({ onBack }: Props) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [filterPeriod, setFilterPeriod] = useState<'week' | 'month' | 'semester'>('week');
   const [detailId, setDetailId] = useState('');
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [rejectModalOpen, setRejectModalOpen] = useState(false);
+  const [rejectNote, setRejectNote] = useState('');
   const canSeeAll = ['admin', 'kepala_madrasah', 'wakil_kepala'].includes(role);
 
   useEffect(() => {
@@ -184,17 +191,30 @@ export const JurnalListTab = ({ onBack }: Props) => {
               {/* Delete for draft, Approve/Reject for leadership */}
               <div className="flex gap-2 pt-2">
                 {detail.data.status === 'draft' && (
-                  <button onClick={() => { if (confirm('Hapus jurnal ini?')) deleteEntry.mutate(detail.data.id, { onSuccess: () => { toast.success('Dihapus'); setDetailId(''); } }); }}
-                    className="flex-1 py-2.5 bg-red-50 dark:bg-red-900/20 text-red-600 rounded-lg font-semibold text-xs flex items-center justify-center gap-1 active:scale-95 border border-red-200 dark:border-red-800">
-                    <Trash2 size={14} /> Hapus Draft
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteOpen(true)}
+                    className="flex-1 min-h-[44px] py-2.5 bg-red-50 dark:bg-red-900/20 text-red-600 rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 active:scale-95 border border-red-200 dark:border-red-800"
+                  >
+                    <Trash2 size={15} /> Hapus Draft
                   </button>
                 )}
                 {canSeeAll && detail.data.status === 'submitted' && (
                   <>
-                    <button onClick={() => { approveEntry.mutate(detail.data.id, { onSuccess: () => { toast.success('Approved!'); setDetailId(''); } }); }}
-                      className="flex-1 py-2.5 bg-emerald-600 text-white rounded-lg font-semibold text-xs flex items-center justify-center gap-1 active:scale-95"><CheckCircle2 size={14} /> Approve</button>
-                    <button onClick={() => { const note = prompt('Catatan penolakan:'); if (note) rejectEntry.mutate({ id: detail.data.id, note }, { onSuccess: () => { toast.success('Rejected'); setDetailId(''); } }); }}
-                      className="flex-1 py-2.5 bg-red-600 text-white rounded-lg font-semibold text-xs flex items-center justify-center gap-1 active:scale-95"><XCircle size={14} /> Reject</button>
+                    <button
+                      type="button"
+                      onClick={() => { approveEntry.mutate(detail.data.id, { onSuccess: () => { toast.success('Approved!'); setDetailId(''); } }); }}
+                      className="flex-1 min-h-[44px] py-2.5 bg-[#059669] hover:bg-[#047857] text-white rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 active:scale-95"
+                    >
+                      <CheckCircle2 size={15} /> Approve
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setRejectNote(''); setRejectModalOpen(true); }}
+                      className="flex-1 min-h-[44px] py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 active:scale-95"
+                    >
+                      <XCircle size={15} /> Reject
+                    </button>
                   </>
                 )}
               </div>
@@ -202,6 +222,75 @@ export const JurnalListTab = ({ onBack }: Props) => {
           </div>
         </div>
       )}
+
+      <ConfirmSheet
+        isOpen={confirmDeleteOpen}
+        onClose={() => !deleteEntry.isPending && setConfirmDeleteOpen(false)}
+        onConfirm={() => {
+          if (!detail.data) return;
+          deleteEntry.mutate(detail.data.id, {
+            onSuccess: () => {
+              toast.success('Jurnal dihapus');
+              setConfirmDeleteOpen(false);
+              setDetailId('');
+            },
+          });
+        }}
+        title="Hapus Draft Jurnal?"
+        message="Draft jurnal mengajar ini akan dihapus permanen. Lanjutkan?"
+        confirmLabel="Ya, Hapus Draft"
+        cancelLabel="Batal"
+        variant="danger"
+        isLoading={deleteEntry.isPending}
+      />
+
+      <Modal
+        isOpen={rejectModalOpen}
+        onClose={() => !rejectEntry.isPending && setRejectModalOpen(false)}
+        title="Tolak Jurnal Mengajar"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!detail.data || !rejectNote.trim()) {
+              toast.error('Mohon isi catatan penolakan');
+              return;
+            }
+            rejectEntry.mutate(
+              { id: detail.data.id, note: rejectNote.trim() },
+              {
+                onSuccess: () => {
+                  toast.success('Jurnal ditolak');
+                  setRejectModalOpen(false);
+                  setRejectNote('');
+                  setDetailId('');
+                },
+              }
+            );
+          }}
+          className="space-y-4"
+        >
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium text-[#0F1F18] dark:text-[#EDF4F0]">
+              Catatan Penolakan
+            </label>
+            <Input
+              required
+              placeholder="Tuliskan alasan atau revisi yang diperlukan..."
+              value={rejectNote}
+              onChange={(e) => setRejectNote(e.target.value)}
+            />
+          </div>
+          <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setRejectModalOpen(false)}>
+              Batal
+            </Button>
+            <Button type="submit" variant="danger" disabled={rejectEntry.isPending}>
+              {rejectEntry.isPending ? 'Memproses...' : 'Tolak Jurnal'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 };

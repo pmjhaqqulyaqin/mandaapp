@@ -5,6 +5,7 @@ import { CreateUjianModal } from '../components/CreateUjianModal';
 import { Edit2, Trash2, Plus, UserPlus, Users, Settings, Save, Image as ImageIcon, CreditCard } from 'lucide-react';
 import { PengaturanUjianModal } from '../components/PengaturanUjianModal';
 import { PhotoUploader } from '@mandaapp/ui';
+import { ConfirmSheet } from '../../../components/mobile/ConfirmSheet';
 
 interface Props {
   ujian: any;
@@ -20,6 +21,8 @@ export const MasterUjianTab = ({ ujian, onRefresh }: Props) => {
   const [employees, setEmployees] = useState<any[]>([]);
   const [addPanitiaOpen, setAddPanitiaOpen] = useState(false);
   const [panitiaForm, setPanitiaForm] = useState({ pegawaiId: '', jabatan: '', urutan: 0 });
+  const [confirmTarget, setConfirmTarget] = useState<{ kind: 'ujian' } | { kind: 'panitia'; id: string } | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
   const [kartuConfig, setKartuConfig] = useState({
     logoKiri: '',
@@ -83,15 +86,8 @@ export const MasterUjianTab = ({ ujian, onRefresh }: Props) => {
     }
   };
 
-  const handleDeleteUjian = async () => {
-    if (!confirm('Yakin hapus ujian ini beserta seluruh datanya (jadwal, ruang, distribusi, dll)?')) return;
-    try {
-      await apiClient(`/exams/${ujian.id}`, { method: 'DELETE' });
-      toast.success('Ujian berhasil dihapus');
-      onRefresh();
-    } catch (err: any) {
-      toast.error('Gagal menghapus: ' + err.message);
-    }
+  const handleDeleteUjian = () => {
+    setConfirmTarget({ kind: 'ujian' });
   };
 
   const handleAddPanitia = async () => {
@@ -110,12 +106,30 @@ export const MasterUjianTab = ({ ujian, onRefresh }: Props) => {
     }
   };
 
-  const handleDeletePanitia = async (id: string) => {
-    if (!confirm('Hapus anggota panitia ini?')) return;
+  const handleDeletePanitia = (id: string) => {
+    setConfirmTarget({ kind: 'panitia', id });
+  };
+
+  const executeConfirm = async () => {
+    if (!confirmTarget) return;
+    setConfirmBusy(true);
     try {
-      await apiClient(`/exams/panitia/${id}`, { method: 'DELETE' });
-      fetchPanitia();
-    } catch { }
+      if (confirmTarget.kind === 'ujian') {
+        await apiClient(`/exams/${ujian.id}`, { method: 'DELETE' });
+        toast.success('Ujian berhasil dihapus');
+        setConfirmTarget(null);
+        onRefresh();
+      } else {
+        await apiClient(`/exams/panitia/${confirmTarget.id}`, { method: 'DELETE' });
+        toast.success('Anggota panitia dihapus');
+        setConfirmTarget(null);
+        fetchPanitia();
+      }
+    } catch (err: any) {
+      toast.error('Gagal menghapus: ' + (err.message || 'Error'));
+    } finally {
+      setConfirmBusy(false);
+    }
   };
 
   const inputClass = "w-full h-8 px-3 rounded-lg border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#0a0a0a] text-xs outline-none focus:ring-2 focus:ring-indigo-500/30";
@@ -227,9 +241,10 @@ export const MasterUjianTab = ({ ujian, onRefresh }: Props) => {
                       <p className="text-[10px] text-indigo-500 font-semibold">{p.jabatan}</p>
                     </div>
                   </div>
-                  <button onClick={() => handleDeletePanitia(p.id)}
-                    className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-red-50 dark:hover:bg-red-900/20 text-red-400 hover:text-red-600 transition-all">
-                    <Trash2 size={12} />
+                  <button type="button" onClick={() => handleDeletePanitia(p.id)}
+                    className="h-8 w-8 inline-flex items-center justify-center rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 text-red-500 hover:text-red-600 transition-all"
+                    aria-label="Hapus Anggota Panitia">
+                    <Trash2 size={14} />
                   </button>
                 </div>
               ))}
@@ -331,6 +346,22 @@ export const MasterUjianTab = ({ ujian, onRefresh }: Props) => {
         ujianId={ujian.id}
         ujian={ujian}
         onSuccess={() => { setPengaturanOpen(false); onRefresh(); }}
+      />
+
+      <ConfirmSheet
+        isOpen={!!confirmTarget}
+        onClose={() => !confirmBusy && setConfirmTarget(null)}
+        onConfirm={executeConfirm}
+        title={confirmTarget?.kind === 'ujian' ? 'Hapus Data Ujian?' : 'Hapus Anggota Panitia?'}
+        message={
+          confirmTarget?.kind === 'ujian'
+            ? 'Yakin hapus ujian ini beserta seluruh datanya (jadwal, ruang, distribusi, dll)?'
+            : 'Hapus anggota panitia ini dari kepanitiaan ujian?'
+        }
+        confirmLabel="Ya, Hapus"
+        cancelLabel="Batal"
+        variant="danger"
+        isLoading={confirmBusy}
       />
     </div>
   );

@@ -3,6 +3,7 @@ import { apiClient } from '../../../lib/api';
 import { toast } from 'sonner';
 import { Wand2, Download, Search, RefreshCw, Settings2, ShieldCheck, DoorOpen, Calendar } from 'lucide-react';
 import { PengaturanPengawasModal } from '../components/PengaturanPengawasModal';
+import { ConfirmSheet } from '../../../components/mobile/ConfirmSheet';
 
 interface Props {
   ujianId: string;
@@ -15,6 +16,7 @@ export const PengawasTab = ({ ujianId }: Props) => {
   const [allEmployees, setAllEmployees] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
+  const [confirmGenOpen, setConfirmGenOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [showSettings, setShowSettings] = useState(false);
 
@@ -38,18 +40,26 @@ export const PengawasTab = ({ ujianId }: Props) => {
 
   useEffect(() => { fetchData(); }, [ujianId]);
 
-  const handleGenerate = async () => {
-    if (data.length > 0 && !confirm('Ini akan menghapus penugasan lama dan generate ulang. Lanjutkan?')) return;
+  const executeGenerate = async () => {
     setGenerating(true);
     try {
       const result = await apiClient<any>(`/exams/${ujianId}/pengawas/generate`, { data: {} });
       toast.success(`${result.generated} penugasan berhasil di-generate di ${result.sessions} sesi`);
+      setConfirmGenOpen(false);
       fetchData();
     } catch (err: any) {
       toast.error('Gagal generate: ' + err.message);
     } finally {
       setGenerating(false);
     }
+  };
+
+  const handleGenerate = () => {
+    if (data.length > 0) {
+      setConfirmGenOpen(true);
+      return;
+    }
+    executeGenerate();
   };
 
   const handleExport = () => {
@@ -259,6 +269,18 @@ export const PengawasTab = ({ ujianId }: Props) => {
         ujian={ujian}
         allEmployees={allEmployees}
         onSuccess={fetchData}
+      />
+
+      <ConfirmSheet
+        isOpen={confirmGenOpen}
+        onClose={() => !generating && setConfirmGenOpen(false)}
+        onConfirm={executeGenerate}
+        title="Generate Ulang Pengawas?"
+        message="Penugasan pengawas lama akan dihapus dan di-generate ulang. Lanjutkan?"
+        confirmLabel="Ya, Generate Ulang"
+        cancelLabel="Batal"
+        variant="warning"
+        isLoading={generating}
       />
     </div>
   );

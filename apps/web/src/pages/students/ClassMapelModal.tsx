@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react';
 import { X, Save, Copy, Plus, Trash2, BookOpen } from 'lucide-react';
+import { toast } from 'sonner';
 import { Button } from '@mandaapp/ui/src/components/Button';
 import { apiClient } from '../../lib/api';
+import { ConfirmSheet } from '../../components/mobile/ConfirmSheet';
 
 interface ClassMapelModalProps {
   isOpen: boolean;
@@ -18,6 +20,7 @@ export function ClassMapelModal({ isOpen, onClose, classes }: ClassMapelModalPro
   // For copy feature
   const [copyFromClassId, setCopyFromClassId] = useState<string>('');
   const [isCopying, setIsCopying] = useState(false);
+  const [confirmCopyOpen, setConfirmCopyOpen] = useState(false);
   const [masterSubjects, setMasterSubjects] = useState<any[]>([]);
 
   useEffect(() => {
@@ -59,27 +62,27 @@ export function ClassMapelModal({ isOpen, onClose, classes }: ClassMapelModalPro
         method: 'PUT',
         data: { mapels: validMapels }
       });
-      // Optionally show a toast here
+      toast.success('Daftar mapel kelas tersimpan.');
       onClose();
     } catch (err) {
       console.error("Failed to save mapels", err);
-      alert("Gagal menyimpan mapel kelas.");
+      toast.error("Gagal menyimpan mapel kelas.");
     } finally {
       setIsSaving(false);
     }
   };
 
-  const handleCopy = async () => {
+  const handleCopy = () => {
     if (!selectedClassId || !copyFromClassId) return;
     if (selectedClassId === copyFromClassId) {
-      alert("Pilih kelas yang berbeda untuk disalin.");
+      toast.error("Pilih kelas yang berbeda untuk disalin.");
       return;
     }
-    
-    if (!confirm("Apakah Anda yakin ingin menyalin mapel dari kelas tersebut? Ini akan menimpa mapel saat ini.")) {
-      return;
-    }
+    setConfirmCopyOpen(true);
+  };
 
+  const confirmCopyMapels = async () => {
+    setConfirmCopyOpen(false);
     setIsCopying(true);
     try {
       await apiClient(`/students/class-mapels/copy`, {
@@ -94,9 +97,10 @@ export function ClassMapelModal({ isOpen, onClose, classes }: ClassMapelModalPro
       const data = await apiClient<any>(`/students/class-mapels/${selectedClassId}`);
       setMapels(data.mapels || []);
       setCopyFromClassId('');
+      toast.success('Mapel kelas berhasil disalin.');
     } catch (err: any) {
       console.error("Failed to copy mapels", err);
-      alert(err.message || "Gagal menyalin mapel kelas.");
+      toast.error(err.message || "Gagal menyalin mapel kelas.");
     } finally {
       setIsCopying(false);
     }
@@ -250,6 +254,17 @@ export function ClassMapelModal({ isOpen, onClose, classes }: ClassMapelModalPro
             )}
           </Button>
         </div>
+
+        <ConfirmSheet
+          isOpen={confirmCopyOpen}
+          onClose={() => !isCopying && setConfirmCopyOpen(false)}
+          onConfirm={confirmCopyMapels}
+          title="Salin Daftar Mapel"
+          message="Menyalin mapel dari kelas sumber akan menimpa daftar mapel kelas saat ini. Lanjutkan?"
+          confirmLabel="Ya, Salin"
+          variant="warning"
+          isLoading={isCopying}
+        />
 
       </div>
     </div>

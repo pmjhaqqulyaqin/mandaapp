@@ -90,53 +90,58 @@ export class ParentPortalController {
   /** Get student detail */
   static async getStudentDetail(req: Request, res: Response) {
     try {
+      await ParentPortalService.assertParentLinked(req.authUser!.id, req.params.studentId);
       const detail = await ParentPortalService.getStudentDetail(req.params.studentId);
       if (!detail) return res.status(404).json({ error: "Siswa tidak ditemukan." });
       return res.json(detail);
     } catch (error: any) {
-      return res.status(500).json({ error: "Gagal mengambil detail siswa." });
+      return handleControllerError(res, error, "Gagal mengambil detail siswa.");
     }
   }
 
   /** Get attendance summary */
   static async getAttendance(req: Request, res: Response) {
     try {
+      await ParentPortalService.assertParentLinked(req.authUser!.id, req.params.studentId);
       const month = parseInt(req.query.month as string) || new Date().getMonth() + 1;
       const year = parseInt(req.query.year as string) || new Date().getFullYear();
       const data = await ParentPortalService.getAttendanceSummary(req.params.studentId, month, year);
       return res.json(data);
     } catch (error: any) {
-      return res.status(500).json({ error: "Gagal mengambil data kehadiran." });
+      return handleControllerError(res, error, "Gagal mengambil data kehadiran.");
     }
   }
 
   /** Get today's jurnal */
   static async getJurnal(req: Request, res: Response) {
     try {
+      await ParentPortalService.assertParentLinked(req.authUser!.id, req.params.studentId);
       const jurnals = await ParentPortalService.getJurnalToday(req.params.studentId);
       return res.json(jurnals);
     } catch (error: any) {
-      return res.status(500).json({ error: "Gagal mengambil jurnal." });
+      return handleControllerError(res, error, "Gagal mengambil jurnal.");
     }
   }
 
   /** Get today's schedule */
   static async getSchedule(req: Request, res: Response) {
     try {
+      await ParentPortalService.assertParentLinked(req.authUser!.id, req.params.studentId);
       const schedule = await ParentPortalService.getScheduleToday(req.params.studentId);
       return res.json(schedule);
     } catch (error: any) {
-      return res.status(500).json({ error: "Gagal mengambil jadwal." });
+      return handleControllerError(res, error, "Gagal mengambil jadwal.");
     }
   }
 
   /** Get weekly trend */
   static async getWeeklyTrend(req: Request, res: Response) {
     try {
+      await ParentPortalService.assertParentLinked(req.authUser!.id, req.params.studentId);
       const trend = await ParentPortalService.getWeeklyTrend(req.params.studentId);
       return res.json(trend);
     } catch (error: any) {
-      return res.status(500).json({ error: "Gagal mengambil tren." });
+      return handleControllerError(res, error, "Gagal mengambil tren.");
     }
   }
 

@@ -4,6 +4,7 @@ import { Plus, Trash2, Download, Pencil, Upload, FileSpreadsheet, Loader2 } from
 import { toast } from 'sonner';
 import { TugasAssignModal } from '../components/TugasAssignModal';
 import { DataTableToolbar } from '../../../components/DataTableToolbar';
+import { ConfirmSheet } from '../../../components/mobile/ConfirmSheet';
 
 interface Props {
   academicYearId: string;
@@ -42,6 +43,8 @@ export const TugasTambahanTab = ({ academicYearId, semester, canEdit }: Props) =
   const [editId, setEditId] = useState<string | null>(null);
   const [editJam, setEditJam] = useState('');
   const [importing, setImporting] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const loadData = () => {
@@ -55,13 +58,23 @@ export const TugasTambahanTab = ({ academicYearId, semester, canEdit }: Props) =
 
   useEffect(() => { loadData(); }, [academicYearId, semester]);
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Hapus tugas tambahan ini?')) return;
+  const handleDelete = (id: string) => {
+    setConfirmDeleteId(id);
+  };
+
+  const confirmDelete = async () => {
+    if (!confirmDeleteId) return;
+    setDeleting(true);
     try {
-      await apiClient(`/kbm/tugas/${id}`, { method: 'DELETE' });
-      setTugas(prev => prev.filter(t => t.id !== id));
+      await apiClient(`/kbm/tugas/${confirmDeleteId}`, { method: 'DELETE' });
+      setTugas(prev => prev.filter(t => t.id !== confirmDeleteId));
+      setConfirmDeleteId(null);
       toast.success('Tugas dihapus');
-    } catch { toast.error('Gagal menghapus'); }
+    } catch {
+      toast.error('Gagal menghapus');
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const handleEditJam = async (id: string) => {
@@ -280,6 +293,17 @@ export const TugasTambahanTab = ({ academicYearId, semester, canEdit }: Props) =
           onSaved={() => { setShowModal(false); loadData(); }}
         />
       )}
+
+      <ConfirmSheet
+        isOpen={Boolean(confirmDeleteId)}
+        onClose={() => !deleting && setConfirmDeleteId(null)}
+        onConfirm={confirmDelete}
+        title="Hapus Tugas Tambahan"
+        message="Yakin ingin menghapus tugas tambahan guru ini? Perhitungan setara jam akan diperbarui."
+        confirmLabel="Ya, Hapus"
+        variant="danger"
+        isLoading={deleting}
+      />
     </div>
   );
 };

@@ -3,6 +3,7 @@ import { CreditCard, Users, UserCheck, Download, Printer, Settings, Save, Image 
 import { PhotoUploader } from '@mandaapp/ui';
 import { apiClient } from '../../../lib/api';
 import { toast } from 'sonner';
+import { ConfirmSheet } from '../../../components/mobile/ConfirmSheet';
 
 interface Props {
   ujianId: string;
@@ -13,6 +14,7 @@ export const KartuIdTab = ({ ujianId, ujian }: Props) => {
   const [showSettings, setShowSettings] = useState<'id-pegawai' | null>(null);
   const [activePreview, setActivePreview] = useState<string>('kartu-peserta');
   const [saving, setSaving] = useState(false);
+  const [confirmRegenOpen, setConfirmRegenOpen] = useState(false);
 
   const [formConfig, setFormConfig] = useState({
     logoKiri: '',
@@ -87,10 +89,8 @@ export const KartuIdTab = ({ ujianId, ujian }: Props) => {
         data: { regenerate }
       });
       if (res.alreadyExists && !regenerate) {
-        if (window.confirm('Kartu login sudah pernah dibuat sebelumnya. Apakah Anda ingin meng-generate ulang password untuk semua peserta?')) {
-          handleGenerateLogin(true);
-          return;
-        }
+        setConfirmRegenOpen(true);
+        return;
       } else {
         toast.success(res.message || 'Kartu login berhasil dibuat');
         // Refresh preview if active
@@ -130,7 +130,7 @@ export const KartuIdTab = ({ ujianId, ujian }: Props) => {
       if (selectedRoomId !== 'ALL') url += `&ruangId=${selectedRoomId}`;
       window.open(url, '_blank');
     } else {
-      alert('Fitur cetak ini belum dikonfigurasikan');
+      toast.info('Fitur cetak ini belum dikonfigurasikan');
     }
   };
 
@@ -377,6 +377,20 @@ export const KartuIdTab = ({ ujianId, ujian }: Props) => {
           )}
         </div>
       </div>
+
+      <ConfirmSheet
+        isOpen={confirmRegenOpen}
+        onClose={() => !generatingLogin && setConfirmRegenOpen(false)}
+        onConfirm={() => {
+          setConfirmRegenOpen(false);
+          handleGenerateLogin(true);
+        }}
+        title="Generate Ulang Kartu Login"
+        message="Kartu login untuk ujian ini sudah pernah dibuat. Generate ulang akan menimpa username/password yang ada. Lanjutkan?"
+        confirmLabel="Ya, Generate Ulang"
+        variant="warning"
+        isLoading={generatingLogin}
+      />
     </div>
   );
 };

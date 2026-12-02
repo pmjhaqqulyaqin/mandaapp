@@ -4,6 +4,8 @@ import { apiClient, API_BASE_URL } from '../../../lib/api';
 import { toast } from 'sonner';
 import { Plus, Pencil, Trash2, Upload, Download, X, Save, FileSpreadsheet, AlertTriangle } from 'lucide-react';
 import { DataTableToolbar } from '../../../components/DataTableToolbar';
+import { ResponsiveDataView } from '../../../components/mobile/ResponsiveDataView';
+import { ConfirmSheet } from '../../../components/mobile/ConfirmSheet';
 
 const MAX_JAM = 12;
 
@@ -21,6 +23,8 @@ export const JurnalSettingsTab = () => {
   const [filterDay, setFilterDay] = useState(0);
   const [importResult, setImportResult] = useState<{ imported: number; errors: string[]; total: number } | null>(null);
   const [importing, setImporting] = useState(false);
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Build a time slot lookup map: "dayOfWeek-jamKe" -> {waktuMulai, waktuSelesai}
@@ -99,9 +103,22 @@ export const JurnalSettingsTab = () => {
     setShowForm(true);
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Hapus jadwal ini?')) return;
-    try { await deleteMut.mutateAsync(id); toast.success('Dihapus'); } catch { toast.error('Gagal menghapus'); }
+  const handleDelete = (id: string) => {
+    setDeleteTargetId(id);
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTargetId) return;
+    setDeleting(true);
+    try {
+      await deleteMut.mutateAsync(deleteTargetId);
+      toast.success('Jadwal dihapus');
+      setDeleteTargetId(null);
+    } catch {
+      toast.error('Gagal menghapus');
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const filtered = query.data?.filter((s: any) => !filterDay || s.dayOfWeek === filterDay) || [];
@@ -258,66 +275,150 @@ export const JurnalSettingsTab = () => {
         </div>
       )}
 
-      {/* Table */}
-      {query.isLoading && <p className="text-xs text-gray-500 text-center py-8">Memuat...</p>}
-      <div className="bg-white dark:bg-[#1a1a1a] rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden">
-        <div className="px-3 pt-3">
-          <DataTableToolbar
-            data={filtered}
-            columns={[
-              { header: 'Guru', key: 'employeeName', transform: (v) => v || '-' },
-              { header: 'Mata Pelajaran', key: 'subjectName', transform: (v) => v || '-' },
-              { header: 'Kelas', key: 'className', transform: (v) => v || '-' },
-              { header: 'Hari', key: 'dayOfWeek', transform: (v) => DAYS[v] || '-' },
-              { header: 'Jam Ke', key: 'jamKe', transform: (v) => v || '-' },
-              { header: 'Waktu Mulai', key: 'waktuMulai', transform: (v) => v || '-' },
-              { header: 'Waktu Selesai', key: 'waktuSelesai', transform: (v) => v || '-' },
-            ]}
-            fileName="Jadwal_Mengajar"
-            title="Jadwal Mengajar"
-            entriesPerPage={filtered.length}
-            onEntriesPerPageChange={() => {}}
-            totalEntries={filtered.length}
-          />
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs">
-            <thead className="bg-gray-50 dark:bg-[#0d0d0d]">
-              <tr>
-                <th className="text-left px-3 py-2 font-semibold text-gray-600 dark:text-gray-400">Guru</th>
-                <th className="text-left px-3 py-2 font-semibold text-gray-600 dark:text-gray-400">Mapel</th>
-                <th className="text-left px-3 py-2 font-semibold text-gray-600 dark:text-gray-400">Kelas</th>
-                <th className="text-center px-3 py-2 font-semibold text-gray-600 dark:text-gray-400">Hari</th>
-                <th className="text-center px-3 py-2 font-semibold text-gray-600 dark:text-gray-400">Jam</th>
-                <th className="text-center px-3 py-2 font-semibold text-gray-600 dark:text-gray-400">Aksi</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-              {filtered.map((s: any) => (
-                <tr key={s.id} className="hover:bg-gray-50 dark:hover:bg-[#222]">
-                  <td className="px-3 py-2 font-medium">{s.employeeName}</td>
-                  <td className="px-3 py-2">{s.subjectName}</td>
-                  <td className="px-3 py-2">{s.className}</td>
-                  <td className="px-3 py-2 text-center">{DAYS[s.dayOfWeek]}</td>
-                  <td className="px-3 py-2 text-center">
-                    <span>{s.jamKe || '-'}</span>
-                    {(s.waktuMulai || s.waktuSelesai) && (
-                      <span className="text-[10px] text-gray-400 block">{s.waktuMulai}–{s.waktuSelesai}</span>
-                    )}
-                  </td>
-                  <td className="px-3 py-2 text-center">
-                    <div className="flex items-center justify-center gap-1">
-                      <button onClick={() => handleEdit(s)} className="p-1 hover:bg-gray-100 dark:hover:bg-[#333] rounded"><Pencil size={12} className="text-blue-500" /></button>
-                      <button onClick={() => handleDelete(s.id)} className="p-1 hover:bg-red-50 dark:hover:bg-red-900/20 rounded"><Trash2 size={12} className="text-red-400" /></button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {filtered.length === 0 && !query.isLoading && <p className="text-xs text-gray-400 text-center py-8">Belum ada jadwal mengajar</p>}
-        </div>
+      {/* Table / Responsive View */}
+      <div className="bg-white dark:bg-[#121D18] rounded-2xl border border-[#DCE5E0] dark:border-[#273B31] p-3.5 shadow-sm">
+        <DataTableToolbar
+          data={filtered}
+          columns={[
+            { header: 'Guru', key: 'employeeName', transform: (v) => v || '-' },
+            { header: 'Mata Pelajaran', key: 'subjectName', transform: (v) => v || '-' },
+            { header: 'Kelas', key: 'className', transform: (v) => v || '-' },
+            { header: 'Hari', key: 'dayOfWeek', transform: (v) => DAYS[v] || '-' },
+            { header: 'Jam Ke', key: 'jamKe', transform: (v) => v || '-' },
+            { header: 'Waktu Mulai', key: 'waktuMulai', transform: (v) => v || '-' },
+            { header: 'Waktu Selesai', key: 'waktuSelesai', transform: (v) => v || '-' },
+          ]}
+          fileName="Jadwal_Mengajar"
+          title="Jadwal Mengajar"
+          entriesPerPage={filtered.length}
+          onEntriesPerPageChange={() => {}}
+          totalEntries={filtered.length}
+        />
       </div>
+
+      <ResponsiveDataView
+        data={filtered}
+        keyExtractor={(s) => s.id}
+        loading={query.isLoading}
+        itemLabel="jadwal"
+        emptyState={
+          <div className="py-6 text-center text-sm text-[#4A6156] dark:text-[#9BB2A7]">
+            Belum ada jadwal mengajar
+          </div>
+        }
+        columns={[
+          {
+            header: 'Guru',
+            className: 'font-semibold text-[#0F1F18] dark:text-[#EDF4F0]',
+            render: (s) => s.employeeName,
+          },
+          {
+            header: 'Mapel',
+            render: (s) => s.subjectName,
+          },
+          {
+            header: 'Kelas',
+            render: (s) => s.className,
+          },
+          {
+            header: 'Hari',
+            align: 'center',
+            render: (s) => DAYS[s.dayOfWeek] || '-',
+          },
+          {
+            header: 'Jam',
+            align: 'center',
+            render: (s) => (
+              <div className="tabular-nums">
+                <span className="font-medium">{s.jamKe || '-'}</span>
+                {(s.waktuMulai || s.waktuSelesai) && (
+                  <span className="text-xs text-[#4A6156] dark:text-[#9BB2A7] block font-mono">
+                    {s.waktuMulai}–{s.waktuSelesai}
+                  </span>
+                )}
+              </div>
+            ),
+          },
+          {
+            header: 'Aksi',
+            align: 'center',
+            render: (s) => (
+              <div className="flex items-center justify-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => handleEdit(s)}
+                  className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-blue-50 dark:hover:bg-blue-950/30 text-blue-600 dark:text-blue-400"
+                  title="Edit"
+                  aria-label="Edit Jadwal"
+                >
+                  <Pencil size={15} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDelete(s.id)}
+                  className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-red-50 dark:hover:bg-red-950/30 text-red-600 dark:text-red-400"
+                  title="Hapus"
+                  aria-label="Hapus Jadwal"
+                >
+                  <Trash2 size={15} />
+                </button>
+              </div>
+            ),
+          },
+        ]}
+        renderMobileCard={(s) => (
+          <div className="space-y-2">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-[#0F1F18] dark:text-[#EDF4F0] truncate">
+                  {s.subjectName} — {s.className}
+                </p>
+                <p className="text-xs text-[#4A6156] dark:text-[#9BB2A7] truncate mt-0.5">
+                  {s.employeeName}
+                </p>
+              </div>
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#D1FAE5] dark:bg-[#182921] text-[#065F46] dark:text-[#A7F3D0] shrink-0">
+                {DAYS[s.dayOfWeek] || '-'}
+              </span>
+            </div>
+            <div className="flex items-center justify-between pt-2 border-t border-[#DCE5E0]/60 dark:border-[#273B31]/60">
+              <span className="text-xs font-mono text-[#4A6156] dark:text-[#9BB2A7] tabular-nums">
+                Jam ke-{s.jamKe || '-'} {(s.waktuMulai || s.waktuSelesai) ? `(${s.waktuMulai}–${s.waktuSelesai})` : ''}
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => handleEdit(s)}
+                  className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-blue-50 dark:hover:bg-blue-950/30 text-blue-600"
+                  aria-label="Edit Jadwal"
+                >
+                  <Pencil size={15} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDelete(s.id)}
+                  className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-red-50 dark:hover:bg-red-950/30 text-red-600"
+                  aria-label="Hapus Jadwal"
+                >
+                  <Trash2 size={15} />
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      />
+
+      <ConfirmSheet
+        isOpen={!!deleteTargetId}
+        onClose={() => !deleting && setDeleteTargetId(null)}
+        onConfirm={confirmDelete}
+        title="Hapus Jadwal Mengajar?"
+        message="Yakin ingin menghapus jadwal mengajar ini?"
+        confirmLabel="Ya, Hapus"
+        cancelLabel="Batal"
+        variant="danger"
+        isLoading={deleting}
+      />
 
       {/* Note: Kelola Waktu Pelajaran, Kode Guru, dan Kode Mapel telah dipindahkan ke Pembagian Tugas KBM > Pengaturan */}
     </div>

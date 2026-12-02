@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Button } from '@mandaapp/ui/src/components/Button';
 import { Modal } from '@mandaapp/ui/src/components/Modal';
 import { UserCog, Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
 
 interface Props {
   isOpen: boolean;
@@ -30,7 +31,7 @@ export const UpdateStatusModal: React.FC<Props> = ({ isOpen, onClose, student, a
       onSuccess();
       onClose();
     } catch (err: any) {
-      alert('Gagal merubah status: ' + err.message);
+      toast.error('Gagal merubah status: ' + err.message);
     } finally {
       setSaving(false);
     }

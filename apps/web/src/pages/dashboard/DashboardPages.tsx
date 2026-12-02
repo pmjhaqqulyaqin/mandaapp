@@ -6,6 +6,7 @@ import { PhotoUploader } from '@mandaapp/ui';
 import { Edit2, Trash2 } from 'lucide-react';
 import { API_BASE_URL } from '../../lib/api';
 import JoditEditor from 'jodit-react';
+import { ConfirmSheet } from '../../components/mobile/ConfirmSheet';
 
 export const DashboardPages = () => {
   const { queryAll, createMutation, updateMutation, deleteMutation } = usePages();
@@ -141,6 +142,8 @@ export const DashboardPages = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isSmartArtModalOpen, setIsSmartArtModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
+  const [deletingPage, setDeletingPage] = useState(false);
   const [showSectionPicker, setShowSectionPicker] = useState(false);
   
   const [formData, setFormData] = useState({
@@ -233,14 +236,21 @@ export const DashboardPages = () => {
     setVisualSections(newSections);
   };
 
-  const handleDelete = async (id: string) => {
-    if (confirm('Yakin ingin menghapus halaman ini?')) {
-      try {
-        await deleteMutation.mutateAsync(id);
-        toast.success('Halaman berhasil dihapus');
-      } catch (e) {
-        toast.error('Gagal menghapus halaman');
-      }
+  const handleDelete = (id: string) => {
+    setDeleteTargetId(id);
+  };
+
+  const confirmDeletePage = async () => {
+    if (!deleteTargetId) return;
+    setDeletingPage(true);
+    try {
+      await deleteMutation.mutateAsync(deleteTargetId);
+      toast.success('Halaman berhasil dihapus');
+      setDeleteTargetId(null);
+    } catch (e) {
+      toast.error('Gagal menghapus halaman');
+    } finally {
+      setDeletingPage(false);
     }
   };
 
@@ -325,18 +335,22 @@ export const DashboardPages = () => {
                       </Badge>
                     </td>
                     <td className="p-4 text-right whitespace-nowrap">
-                      <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity justify-end">
-                        <button 
-                          onClick={() => openEditModal(p)} 
-                          className="text-blue-500 hover:text-blue-700" 
+                      <div className="flex gap-1.5 justify-end">
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(p)}
+                          className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-blue-50 dark:hover:bg-blue-950/30 text-blue-600 dark:text-blue-400"
                           title="Edit Halaman"
+                          aria-label="Edit Halaman"
                         >
                           <Edit2 size={16} />
                         </button>
-                        <button 
-                          onClick={() => handleDelete(p.id)} 
-                          className="text-red-500 hover:text-red-700 disabled:opacity-50"
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(p.id)}
+                          className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-red-50 dark:hover:bg-red-950/30 text-red-600 dark:text-red-400 disabled:opacity-50"
                           title="Hapus Halaman"
+                          aria-label="Hapus Halaman"
                         >
                           <Trash2 size={16} />
                         </button>
@@ -470,7 +484,6 @@ title={editingId ? 'Edit Halaman' : 'Tambah Halaman Baru'}
               variant="outline" 
               color="danger" 
               size="sm" 
-              className="opacity-0 group-hover:opacity-100 transition-opacity"
               onClick={() => handleRemoveSection(idx)}
             >
               Hapus
@@ -539,7 +552,7 @@ title={editingId ? 'Edit Halaman' : 'Tambah Halaman Baru'}
   description="Pilih grafik profesional untuk memvisualisasikan data Anda."
   className="max-w-2xl"
 >
-  <div className="grid grid-cols-2 gap-4">
+  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
     {SMART_ART_TEMPLATES.map((item) => (
       <div 
         key={item.id}
@@ -561,6 +574,18 @@ title={editingId ? 'Edit Halaman' : 'Tambah Halaman Baru'}
     ))}
   </div>
 </Modal>
+
+<ConfirmSheet
+  isOpen={!!deleteTargetId}
+  onClose={() => !deletingPage && setDeleteTargetId(null)}
+  onConfirm={confirmDeletePage}
+  title="Hapus Halaman?"
+  message="Yakin ingin menghapus halaman ini secara permanen?"
+  confirmLabel="Ya, Hapus Halaman"
+  cancelLabel="Batal"
+  variant="danger"
+  isLoading={deletingPage}
+/>
 </div>
 );
 };

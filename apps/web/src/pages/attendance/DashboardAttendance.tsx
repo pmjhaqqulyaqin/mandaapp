@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAttendanceSound } from '../../hooks/useAttendanceSound';
 import { Breadcrumbs } from '@mandaapp/ui/src/components/Breadcrumbs';
 import { ScannerEngine } from './components/ScannerEngine';
@@ -10,6 +11,7 @@ import { CheckCircle2, Search, Clock, UserCheck, Grid, Settings, NotebookPen, Wi
 import { AttendanceRecapTab } from './tabs/AttendanceRecapTab';
 import { AttendanceManualInputTab } from './tabs/AttendanceManualInputTab';
 import { AttendanceSettingsTab } from './tabs/AttendanceSettingsTab';
+import { ConfirmSheet } from '../../components/mobile/ConfirmSheet';
 
 // ── Running Clock Hook ──
 const useRunningClock = () => {
@@ -40,6 +42,7 @@ const UnifiedScanPage = ({ processScan, isLoading: scanLoading, isAdmin }: { pro
   const [belumList, setBelumList] = useState<any[]>([]);
   const [belumLoading, setBelumLoading] = useState(false);
   const [fillLoading, setFillLoading] = useState(false);
+  const [confirmFillOpen, setConfirmFillOpen] = useState(false);
 
   const fetchDashboard = async () => {
     try {
@@ -70,8 +73,11 @@ const UnifiedScanPage = ({ processScan, isLoading: scanLoading, isAdmin }: { pro
   };
 
   // Retroactive fill: mark all remaining as Hadir
-  const handleRetroactiveFill = async () => {
-    if (!confirm(`Anda yakin ingin menandai ${belumList.length} siswa yang belum absen sebagai HADIR?\n\nIni akan mengisi otomatis semua siswa yang tidak tercatat oleh sistem scanner.`)) return;
+  const handleRetroactiveFill = () => {
+    setConfirmFillOpen(true);
+  };
+
+  const executeRetroactiveFill = async () => {
     setFillLoading(true);
     try {
       const today = new Date();
@@ -79,6 +85,7 @@ const UnifiedScanPage = ({ processScan, isLoading: scanLoading, isAdmin }: { pro
       const result = await apiClient<any>('/attendance/retroactive-fill', { method: 'POST', data: { date: dateStr } });
       if (result.success) {
         toast.success(`✅ ${result.count} siswa berhasil ditandai Hadir`);
+        setConfirmFillOpen(false);
         fetchBelumList();
         fetchDashboard();
       } else {
@@ -183,85 +190,87 @@ const UnifiedScanPage = ({ processScan, isLoading: scanLoading, isAdmin }: { pro
       </div>
 
       {/* ── Compact Stats — Tappable ── */}
-      <div className="grid grid-cols-4 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         {statBoxes.map(box => (
           <button
             key={box.key}
+            type="button"
             onClick={() => setFilterStatus(box.key)}
-            className={`bg-white dark:bg-[#111] rounded-xl border p-2.5 text-center transition-all active:scale-95 cursor-pointer ${
+            className={`bg-white dark:bg-[#121D18] rounded-2xl border p-3 text-center transition-all active:scale-95 cursor-pointer min-h-[68px] ${
               filterStatus === box.key
                 ? `ring-2 ${box.ringColor} border-transparent shadow-sm`
-                : 'border-border-light dark:border-border-dark'
+                : 'border-[#DCE5E0] dark:border-[#273B31]'
             }`}
           >
-            <div className={`text-lg font-bold ${box.color}`}>{box.value}</div>
-            <div className={`text-[9px] font-semibold uppercase tracking-wider ${
-              filterStatus === box.key ? box.color : 'text-text-secondary'
+            <div className={`text-xl font-bold tabular-nums ${box.color}`}>{box.value}</div>
+            <div className={`text-xs font-semibold uppercase tracking-wide mt-0.5 ${
+              filterStatus === box.key ? box.color : 'text-[#4A6156] dark:text-[#9BB2A7]'
             }`}>{box.key}</div>
           </button>
         ))}
-        <div className="bg-white dark:bg-[#111] rounded-xl border border-border-light dark:border-border-dark p-2.5 text-center">
-          <div className="text-lg font-bold text-primary">{dataLoading ? '–' : (stats?.total_siswa || 0)}</div>
-          <div className="text-[9px] font-semibold text-text-secondary uppercase tracking-wider">Total</div>
+        <div className="bg-white dark:bg-[#121D18] rounded-2xl border border-[#DCE5E0] dark:border-[#273B31] p-3 text-center min-h-[68px]">
+          <div className="text-xl font-bold text-[#059669] dark:text-[#34D399] tabular-nums">{dataLoading ? '–' : (stats?.total_siswa || 0)}</div>
+          <div className="text-xs font-semibold text-[#4A6156] dark:text-[#9BB2A7] uppercase tracking-wide mt-0.5">Total</div>
         </div>
       </div>
 
       {/* ── Filtered Student List ── */}
-      <div className="bg-white dark:bg-[#111] rounded-xl border border-border-light dark:border-border-dark overflow-hidden">
-        <div className="px-3 py-2.5 border-b border-border-light dark:border-border-dark flex items-center justify-between">
-          <h3 className="text-xs font-bold text-text-primary dark:text-text-darkPrimary flex items-center gap-1.5">
-            {filterStatus === 'Hadir' && <><UserCheck size={13} className="text-emerald-600" /> Siswa Hadir</>}
-            {filterStatus === 'Terlambat' && <><Clock size={13} className="text-amber-500" /> Siswa Terlambat</>}
-            {filterStatus === 'Belum' && <><Clock size={13} className="text-red-500" /> Belum Absen</>}
+      <div className="bg-white dark:bg-[#121D18] rounded-2xl border border-[#DCE5E0] dark:border-[#273B31] overflow-hidden shadow-sm">
+        <div className="px-4 py-3 border-b border-[#DCE5E0] dark:border-[#273B31] flex items-center justify-between">
+          <h3 className="text-xs font-bold text-[#0F1F18] dark:text-[#EDF4F0] flex items-center gap-1.5">
+            {filterStatus === 'Hadir' && <><UserCheck size={14} className="text-emerald-600" /> Siswa Hadir</>}
+            {filterStatus === 'Terlambat' && <><Clock size={14} className="text-amber-500" /> Siswa Terlambat</>}
+            {filterStatus === 'Belum' && <><Clock size={14} className="text-red-500" /> Belum Absen</>}
           </h3>
-          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-            filterStatus === 'Hadir' ? 'text-emerald-600 bg-emerald-100 dark:bg-emerald-900/20' :
-            filterStatus === 'Terlambat' ? 'text-amber-600 bg-amber-100 dark:bg-amber-900/20' :
-            'text-red-600 bg-red-100 dark:bg-red-900/20'
+          <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full tabular-nums ${
+            filterStatus === 'Hadir' ? 'text-emerald-700 bg-emerald-100 dark:bg-emerald-900/20 dark:text-emerald-400' :
+            filterStatus === 'Terlambat' ? 'text-amber-700 bg-amber-100 dark:bg-amber-900/20 dark:text-amber-400' :
+            'text-red-700 bg-red-100 dark:bg-red-900/20 dark:text-red-400'
           }`}>
             {filterStatus === 'Belum' ? belumList.length : filteredLog.length}
           </span>
         </div>
-        <div className="max-h-[320px] overflow-y-auto custom-scrollbar">
+        <div className="max-h-[340px] overflow-y-auto custom-scrollbar">
           {filterStatus === 'Belum' ? (
             belumLoading ? (
-              <div className="p-6 text-center text-text-secondary">
+              <div className="p-6 text-center text-[#4A6156] dark:text-[#9BB2A7]">
                 <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-red-500 mx-auto mb-2"></div>
                 <p className="text-xs">Memuat data...</p>
               </div>
             ) : belumList.length === 0 ? (
-              <div className="p-6 text-center text-text-secondary">
+              <div className="p-6 text-center text-[#4A6156] dark:text-[#9BB2A7]">
                 <CheckCircle2 size={20} className="mx-auto mb-2 text-emerald-500" />
                 <p className="text-xs">Semua siswa sudah absen! 🎉</p>
               </div>
             ) : (
               <>
               {isAdmin && belumList.length > 0 && (
-                <div className="px-3 py-2 bg-amber-50 dark:bg-amber-900/10 border-b border-border-light dark:border-border-dark">
+                <div className="px-3.5 py-2.5 bg-amber-50 dark:bg-amber-900/10 border-b border-[#DCE5E0] dark:border-[#273B31]">
                   <button
+                    type="button"
                     onClick={handleRetroactiveFill}
                     disabled={fillLoading}
-                    className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-all disabled:opacity-50 active:scale-95"
+                    className="w-full min-h-[44px] flex items-center justify-center gap-2 px-3 py-2 bg-[#059669] hover:bg-[#047857] text-white rounded-xl text-xs font-bold transition-all disabled:opacity-50 active:scale-95"
                   >
                     {fillLoading ? <RefreshCw size={14} className="animate-spin" /> : <ShieldCheck size={14} />}
                     {fillLoading ? 'Memproses...' : `Tandai ${belumList.length} Siswa sebagai HADIR`}
                   </button>
-                  <p className="text-[9px] text-amber-600 dark:text-amber-400 text-center mt-1">
+                  <p className="text-xs text-amber-700 dark:text-amber-400 text-center mt-1.5">
                     Gunakan jika siswa hadir faktual tapi tidak tercatat oleh scanner
                   </p>
                 </div>
               )}
-              <div className="divide-y divide-border-light dark:divide-border-dark">
+              <div className="divide-y divide-[#DCE5E0]/60 dark:divide-[#273B31]/60">
                 {belumList.map((stu) => (
-                  <div key={stu.id} className="flex items-center px-3 py-2">
-                    <div className="w-7 h-7 rounded-full bg-red-100 dark:bg-red-900/20 text-red-500 flex items-center justify-center font-bold text-[10px] shrink-0">
+                  <div key={stu.id} className="flex items-center px-3.5 py-2.5">
+                    <div className="w-8 h-8 rounded-full bg-red-100 dark:bg-red-900/20 text-red-600 flex items-center justify-center font-bold text-xs shrink-0">
                       {stu.fullName?.charAt(0) || stu.name?.charAt(0) || '?'}
                     </div>
-                    <div className="ml-2 flex-1 min-w-0">
-                      <p className="text-[11px] font-semibold text-text-primary dark:text-text-darkPrimary truncate">{stu.fullName || stu.name}</p>
-                      <p className="text-[9px] text-text-secondary truncate">{stu.className || stu.nis || '-'}</p>
+                    <div className="ml-2.5 flex-1 min-w-0">
+                      <p className="text-xs font-semibold text-[#0F1F18] dark:text-[#EDF4F0] truncate">{stu.fullName || stu.name}</p>
+                      <p className="text-xs text-[#4A6156] dark:text-[#9BB2A7] truncate font-mono tabular-nums">{stu.className || stu.nis || '-'}</p>
                     </div>
-                    <span className="inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold uppercase bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400">
+                    <span className="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400">
                       Belum
                     </span>
                   </div>
@@ -270,32 +279,32 @@ const UnifiedScanPage = ({ processScan, isLoading: scanLoading, isAdmin }: { pro
               </>
             )
           ) : filteredLog.length === 0 ? (
-            <div className="p-6 text-center text-text-secondary">
+            <div className="p-6 text-center text-[#4A6156] dark:text-[#9BB2A7]">
               <Clock size={20} className="mx-auto mb-2 opacity-40" />
               <p className="text-xs">Belum ada siswa {filterStatus.toLowerCase()}</p>
             </div>
           ) : (
-            <div className="divide-y divide-border-light dark:divide-border-dark">
+            <div className="divide-y divide-[#DCE5E0]/60 dark:divide-[#273B31]/60">
               {filteredLog.map((log) => (
-                <div key={log.id} className="flex items-center px-3 py-2">
-                  <div className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-[10px] shrink-0 ${
-                    filterStatus === 'Hadir' ? 'bg-emerald-100 dark:bg-emerald-900/20 text-emerald-600' : 'bg-amber-100 dark:bg-amber-900/20 text-amber-600'
+                <div key={log.id} className="flex items-center px-3.5 py-2.5">
+                  <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${
+                    filterStatus === 'Hadir' ? 'bg-emerald-100 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400' : 'bg-amber-100 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400'
                   }`}>
                     {log.nama?.charAt(0) || '?'}
                   </div>
-                  <div className="ml-2 flex-1 min-w-0">
-                    <p className="text-[11px] font-semibold text-text-primary dark:text-text-darkPrimary truncate">{log.nama}</p>
-                    <p className="text-[9px] text-text-secondary truncate">{log.kelas}</p>
+                  <div className="ml-2.5 flex-1 min-w-0">
+                    <p className="text-xs font-semibold text-[#0F1F18] dark:text-[#EDF4F0] truncate">{log.nama}</p>
+                    <p className="text-xs text-[#4A6156] dark:text-[#9BB2A7] truncate">{log.kelas}</p>
                   </div>
                   <div className="text-right ml-2 shrink-0">
-                    <span className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold uppercase ${
+                    <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-semibold ${
                       log.status === 'Hadir' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400' :
                       log.status === 'Terlambat' ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400' :
                       'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400'
                     }`}>
                       {log.status}
                     </span>
-                    <div className="text-[9px] font-semibold text-text-secondary mt-0.5">
+                    <div className="text-xs font-semibold font-mono tabular-nums text-[#4A6156] dark:text-[#9BB2A7] mt-0.5">
                       {log.checkOut ? log.checkOut.slice(0,5) : (log.checkIn ? log.checkIn.slice(0,5) : (log.createdAt ? new Date(log.createdAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', hour12: false }) : ''))}
                     </div>
                   </div>
@@ -305,6 +314,18 @@ const UnifiedScanPage = ({ processScan, isLoading: scanLoading, isAdmin }: { pro
           )}
         </div>
       </div>
+
+      <ConfirmSheet
+        isOpen={confirmFillOpen}
+        onClose={() => !fillLoading && setConfirmFillOpen(false)}
+        onConfirm={executeRetroactiveFill}
+        title="Tandai Siswa Hadir Otomatis?"
+        message={`Anda yakin ingin menandai ${belumList.length} siswa yang belum absen sebagai HADIR? Ini akan mengisi otomatis semua siswa yang tidak tercatat oleh scanner.`}
+        confirmLabel="Ya, Tandai Hadir"
+        cancelLabel="Batal"
+        variant="primary"
+        isLoading={fillLoading}
+      />
     </div>
   );
 };
@@ -312,6 +333,7 @@ const UnifiedScanPage = ({ processScan, isLoading: scanLoading, isAdmin }: { pro
 // ── Main Component ──
 export const DashboardAttendance = () => {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const isAdmin = ['admin', 'wakil_kepala', 'kepala_madrasah'].includes(user?.role || '');
   const [activeTab, setActiveTab] = useState<'scan' | 'manual' | 'rekap' | 'settings'>('scan');
   const [isLoading, setIsLoading] = useState(false);
@@ -429,18 +451,22 @@ export const DashboardAttendance = () => {
 
   return (
     <div className="flex flex-col gap-3 md:gap-4">
-      <Breadcrumbs items={[
-        { label: 'Dashboard', href: '/dashboard' },
-        { label: 'Presensi Siswa' }
-      ]} />
+      <Breadcrumbs
+        items={[
+          { label: 'Dashboard', href: '/dashboard' },
+          { label: 'Presensi Siswa' },
+        ]}
+        onNavigate={(href) => navigate(href)}
+      />
 
       {/* Segmented Control */}
-      <div className="bg-white dark:bg-[#111] border border-border-light dark:border-border-dark rounded-xl overflow-hidden">
-        <div className="p-2 border-b border-border-light dark:border-border-dark bg-gray-50/80 dark:bg-[#0d0d0d]">
-          <div className="inline-flex w-full gap-1 p-0.5 bg-gray-200/70 dark:bg-[#1a1a1a] rounded-xl">
+      <div className="bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl overflow-hidden shadow-sm">
+        <div className="p-2.5 border-b border-[#DCE5E0] dark:border-[#273B31] bg-[#F2F6F4]/70 dark:bg-[#0A110E]">
+          <div className="inline-flex w-full gap-1.5 p-1 bg-white/80 dark:bg-[#182921] rounded-xl border border-[#DCE5E0]/70 dark:border-[#273B31]">
             {tabs.map((tab) => (
               <button
                 key={tab.key}
+                type="button"
                 onClick={() => {
                   if (tab.key === 'rekap' && activeTab === 'rekap') {
                     // Re-tap Rekap → reset to class summary view
@@ -448,10 +474,10 @@ export const DashboardAttendance = () => {
                   }
                   setActiveTab(tab.key);
                 }}
-                className={`relative flex items-center justify-center gap-1.5 flex-1 px-3 py-2.5 text-[12px] font-semibold whitespace-nowrap rounded-lg transition-all duration-200 active:scale-95 ${
+                className={`relative flex items-center justify-center gap-1.5 flex-1 px-3 min-h-[40px] py-2 text-xs font-semibold whitespace-nowrap rounded-lg transition-all duration-200 active:scale-95 ${
                   activeTab === tab.key
-                    ? 'bg-white dark:bg-[#2a2a2a] text-primary shadow-sm ring-1 ring-black/5 dark:ring-white/10'
-                    : 'text-text-secondary'
+                    ? 'bg-[#059669] text-white shadow-sm'
+                    : 'text-[#4A6156] dark:text-[#9BB2A7] hover:text-[#0F1F18] dark:hover:text-[#EDF4F0]'
                 }`}
               >
                 {tab.icon}
@@ -461,7 +487,7 @@ export const DashboardAttendance = () => {
           </div>
         </div>
 
-        <div className="p-3 min-h-[300px]">
+        <div className="p-3.5 min-h-[300px]">
           {activeTab === 'scan' && <UnifiedScanPage processScan={processScan} isLoading={isLoading} isAdmin={isAdmin} />}
           {activeTab === 'manual' && isAdmin && <AttendanceManualInputTab />}
           {activeTab === 'rekap' && <AttendanceRecapTab key={rekapKey} />}

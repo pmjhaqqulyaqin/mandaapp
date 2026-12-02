@@ -8,10 +8,11 @@ import { apiClient, API_BASE_URL } from '../lib/api';
 import { toast } from 'sonner';
 import {
   Hash, Users, AlertCircle, Calendar, Upload, FileSpreadsheet,
-  UserPlus, Search, Download, Eye, Edit2, ChevronLeft, ChevronRight,
+  UserPlus, Search, Download, Eye, Edit2,
   CheckCircle2, Clock, ArrowUpRight, Loader2, X, RefreshCw, Trash2, AlertTriangle
 } from 'lucide-react';
 import { DataTableToolbar } from '../components/DataTableToolbar';
+import { ResponsiveDataView } from '../components/mobile/ResponsiveDataView';
 
 // ─── Types ───
 interface AcademicYear {
@@ -383,49 +384,79 @@ export const DashboardNIS = () => {
                   totalEntries={recordsTotal}
                 />
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left">
-                  <thead>
-                    <tr className="border-b border-gray-100 dark:border-[#222] text-[10px] uppercase tracking-wider text-text-secondary">
-                      <th className="py-2 px-3 font-semibold">NIS</th>
-                      <th className="py-2 px-3 font-semibold">Nama Lengkap</th>
-                      <th className="py-2 px-3 font-semibold">NISN</th>
-                      <th className="py-2 px-3 font-semibold text-center">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {records.map(r => (
-                      <tr key={r.id} className="group border-b border-gray-50 dark:border-[#1a1a1a] hover:bg-gray-50/50 dark:hover:bg-[#0a0a0a] transition-colors">
-                        <td className="py-2 px-3 text-xs font-mono text-primary font-semibold">#{r.nis || '-'}</td>
-                        <td className="py-2 px-3 text-xs font-medium text-text-primary dark:text-text-darkPrimary">{r.fullName || '-'}</td>
-                        <td className="py-2 px-3 text-xs text-text-secondary">{r.nisn || '-'}</td>
-                        <td className="py-2 px-3 text-center">
-                          <div className="flex justify-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                            <button onClick={() => { setEditModal({ open: true, student: r }); setEditNisValue(r.nis || ''); }}
-                              className="text-blue-500 hover:text-blue-700" title="Edit NIS"><Edit2 size={13} /></button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                    {records.length === 0 && (
-                      <tr><td colSpan={4} className="py-8 text-center text-gray-400 text-xs">Belum ada data di Bank NIS.</td></tr>
-                    )}
-                  </tbody>
-                </table>
+              <div className="p-2 md:p-3">
+                <ResponsiveDataView
+                  data={records}
+                  keyExtractor={(r) => r.id}
+                  page={recordsPage}
+                  totalPages={recordsTotalPages}
+                  totalItems={recordsTotal}
+                  itemsPerPage={10}
+                  onPageChange={(nextPage) => fetchRecords(nextPage)}
+                  itemLabel="NIS"
+                  emptyState={
+                    <div className="py-6 text-center text-sm text-[#4A6156] dark:text-[#9BB2A7]">
+                      Belum ada data di Bank NIS.
+                    </div>
+                  }
+                  columns={[
+                    {
+                      header: 'NIS',
+                      className: 'font-mono font-semibold text-[#059669] dark:text-[#34D399] tabular-nums',
+                      render: (r) => `#${r.nis || '-'}`,
+                    },
+                    {
+                      header: 'Nama Lengkap',
+                      className: 'font-medium text-[#0F1F18] dark:text-[#EDF4F0]',
+                      render: (r) => r.fullName || '-',
+                    },
+                    {
+                      header: 'NISN',
+                      className: 'font-mono text-xs text-[#4A6156] dark:text-[#9BB2A7] tabular-nums',
+                      render: (r) => r.nisn || '-',
+                    },
+                    {
+                      header: 'Aksi',
+                      align: 'center',
+                      render: (r) => (
+                        <button
+                          type="button"
+                          onClick={() => { setEditModal({ open: true, student: r }); setEditNisValue(r.nis || ''); }}
+                          className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-blue-50 dark:hover:bg-blue-950/30 text-blue-600 dark:text-blue-400 transition-colors"
+                          title="Edit NIS"
+                          aria-label="Edit NIS"
+                        >
+                          <Edit2 size={15} />
+                        </button>
+                      ),
+                    },
+                  ]}
+                  renderMobileCard={(r) => (
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <span className="inline-block font-mono text-xs font-bold px-2 py-0.5 rounded-lg bg-[#D1FAE5] dark:bg-[#182921] text-[#065F46] dark:text-[#A7F3D0] tabular-nums">
+                          #{r.nis || '-'}
+                        </span>
+                        <p className="text-sm font-semibold text-[#0F1F18] dark:text-[#EDF4F0] truncate mt-1">
+                          {r.fullName || '-'}
+                        </p>
+                        <p className="text-xs font-mono text-[#4A6156] dark:text-[#9BB2A7] tabular-nums">
+                          NISN: {r.nisn || '-'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => { setEditModal({ open: true, student: r }); setEditNisValue(r.nis || ''); }}
+                        className="h-11 w-11 shrink-0 inline-flex items-center justify-center rounded-xl bg-[#F2F6F4] dark:bg-[#182921] text-[#059669] dark:text-[#34D399] hover:bg-[#D1FAE5] transition-colors"
+                        title="Edit NIS"
+                        aria-label="Edit NIS"
+                      >
+                        <Edit2 size={16} />
+                      </button>
+                    </div>
+                  )}
+                />
               </div>
-              {recordsTotalPages > 1 && (
-                <div className="px-3 py-2 border-t border-gray-100 dark:border-[#222] flex items-center justify-between text-xs text-text-secondary">
-                  <span>Menampilkan {(recordsPage - 1) * 10 + 1}-{Math.min(recordsPage * 10, recordsTotal)} dari {recordsTotal}</span>
-                  <div className="flex items-center gap-1">
-                    <button onClick={() => fetchRecords(recordsPage - 1)} disabled={recordsPage <= 1} className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-[#222] disabled:opacity-30"><ChevronLeft size={16} /></button>
-                    {Array.from({ length: Math.min(5, recordsTotalPages) }, (_, i) => i + 1).map(p => (
-                      <button key={p} onClick={() => fetchRecords(p)}
-                        className={`w-7 h-7 rounded-md text-xs font-medium ${p === recordsPage ? 'bg-primary text-white' : 'hover:bg-gray-100 dark:hover:bg-[#222]'}`}>{p}</button>
-                    ))}
-                    <button onClick={() => fetchRecords(recordsPage + 1)} disabled={recordsPage >= recordsTotalPages} className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-[#222] disabled:opacity-30"><ChevronRight size={16} /></button>
-                  </div>
-                </div>
-              )}
             </div>
           )}
 

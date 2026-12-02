@@ -3,10 +3,12 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useSettings } from '../hooks/api/useSettings';
 import { settingsService } from '../lib/services/settings';
 import { apiClient, API_BASE_URL } from '../lib/api';
+import { toast } from 'sonner';
 import {
-  ArrowLeft, Home, Image as ImageIcon, Globe, MapPin, Link as LinkIcon,
+  Home, Image as ImageIcon, Globe, MapPin, Link as LinkIcon,
   Settings as SettingsIcon, Wrench
 } from 'lucide-react';
+import { ModuleHeaderChips } from '../components/mobile/ModuleHeaderChips';
 
 type TabId = 'identity' | 'logo' | 'social' | 'map' | 'links' | 'system';
 
@@ -94,7 +96,6 @@ const socialFields = [
 const systemFields = [
   { key: 'site_description', label: 'Deskripsi Website', placeholder: 'Sistem Informasi Manajemen ...' },
   { key: 'meta_keywords', label: 'Meta Keywords (SEO)', placeholder: 'MAN 2 Lombok Timur, sekolah, madrasah' },
-  { key: 'footer_credit_text', label: 'Teks Credit Footer', placeholder: 'Powered by Humas Mandalotim' },
   { key: 'footer_credit_text', label: 'Teks Credit Footer', placeholder: 'Powered by Humas Mandalotim' },
   { key: 'primary_color', label: 'Warna Primer', placeholder: '#3B82F6', type: 'color' },
   { key: 'items_per_page', label: 'Items per Page', placeholder: '10', type: 'number' },
@@ -411,11 +412,11 @@ export const DashboardSettings = () => {
 
   const handleLogoUpload = async (file: File) => {
     if (!file.type.startsWith('image/')) {
-      alert('Hanya file gambar yang diperbolehkan.');
+      toast.error('Hanya file gambar yang diperbolehkan.');
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
-      alert('Ukuran file maksimal 5MB.');
+      toast.error('Ukuran file maksimal 5MB.');
       return;
     }
     setLogoUploadStatus('uploading');
@@ -433,11 +434,11 @@ export const DashboardSettings = () => {
 
   const handleKemenagLogoUpload = async (file: File) => {
     if (!file.type.startsWith('image/')) {
-      alert('Hanya file gambar yang diperbolehkan.');
+      toast.error('Hanya file gambar yang diperbolehkan.');
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
-      alert('Ukuran file maksimal 5MB.');
+      toast.error('Ukuran file maksimal 5MB.');
       return;
     }
     setKemenagLogoUploadStatus('uploading');
@@ -457,7 +458,7 @@ export const DashboardSettings = () => {
 
   const handleFaviconUpload = async (file: File) => {
     if (file.size > 2 * 1024 * 1024) {
-      alert('Ukuran file maksimal 2MB.');
+      toast.error('Ukuran file maksimal 2MB.');
       return;
     }
     setFaviconUploadStatus('uploading');
@@ -475,7 +476,7 @@ export const DashboardSettings = () => {
 
   const handleHeroUpload = async (index: number, file: File) => {
     if (file.size > 5 * 1024 * 1024) {
-      alert('Ukuran file maksimal 5MB.');
+      toast.error('Ukuran file maksimal 5MB.');
       return;
     }
     setHeroUploadStatus(p => ({ ...p, [index]: true }));
@@ -487,7 +488,7 @@ export const DashboardSettings = () => {
       setSaveStatus(p => ({ ...p, system: 'saved' }));
       setTimeout(() => setSaveStatus(p => ({ ...p, system: 'idle' })), 2500);
     } catch {
-      alert('Gagal mengupload gambar.');
+      toast.error('Gagal mengupload gambar.');
     } finally {
       setHeroUploadStatus(p => ({ ...p, [index]: false }));
     }
@@ -568,47 +569,24 @@ export const DashboardSettings = () => {
 
       {/* ── Mobile Context Navigation (md:hidden) ── */}
       {/* Desktop uses sidebar from DashboardLayout; mobile needs inline sub-nav */}
-      <div className="md:hidden -mx-3 px-3 sticky top-0 z-10 mb-4">
-        <div className="bg-white dark:bg-background-dark border border-border-light dark:border-border-dark rounded-xl shadow-sm overflow-hidden">
-          {/* Header row: back button + title */}
-          <div className="flex items-center gap-2.5 px-3 py-2.5 border-b border-border-light/60 dark:border-border-dark/60">
-            <button
-              onClick={() => navigate('/dashboard')}
-              className="w-7 h-7 rounded-lg flex items-center justify-center text-text-secondary hover:text-primary hover:bg-gray-100 dark:hover:bg-white/5 transition-colors active:scale-90"
-            >
-              <ArrowLeft size={16} />
-            </button>
-            <SettingsIcon size={16} className="text-primary shrink-0" />
-            <span className="text-sm font-bold text-primary truncate">Pengaturan Sistem</span>
-          </div>
-          {/* Scrollable tab pills */}
-          <div className="flex overflow-x-auto hide-scrollbar px-2 py-2 gap-1.5">
-            {tabs.map(tab => {
-              const mobileIcons: Record<string, React.ReactNode> = {
-                identity: <Home size={13} />,
-                logo: <ImageIcon size={13} />,
-                social: <Globe size={13} />,
-                map: <MapPin size={13} />,
-                links: <LinkIcon size={13} />,
-                system: <Wrench size={13} />,
-              };
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => navigate(tab.id === 'identity' ? '/dashboard/settings' : `/dashboard/settings/${tab.id}`)}
-                  className={`shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 active:scale-95 ${
-                    activeTab === tab.id
-                      ? 'bg-primary text-white shadow-sm shadow-primary/20'
-                      : 'bg-gray-100 dark:bg-white/5 text-text-secondary hover:bg-gray-200 dark:hover:bg-white/10'
-                  }`}
-                >
-                  {mobileIcons[tab.id]}
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+      <div className="md:hidden mb-4">
+        <ModuleHeaderChips
+          title="Pengaturan Sistem"
+          icon={<SettingsIcon size={18} />}
+          tabs={tabs.map(tab => {
+            const mobileIcons: Record<string, React.ReactNode> = {
+              identity: <Home size={14} />,
+              logo: <ImageIcon size={14} />,
+              social: <Globe size={14} />,
+              map: <MapPin size={14} />,
+              links: <LinkIcon size={14} />,
+              system: <Wrench size={14} />,
+            };
+            return { key: tab.id, label: tab.label, icon: mobileIcons[tab.id] };
+          })}
+          activeKey={activeTab}
+          onSelect={(id) => navigate(id === 'identity' ? '/dashboard/settings' : `/dashboard/settings/${id}`)}
+        />
       </div>
 
       {/* Tab Content */}

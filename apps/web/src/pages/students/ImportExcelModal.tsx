@@ -2,6 +2,7 @@ import React, { useState, useRef } from 'react';
 import { Button } from '@mandaapp/ui/src/components/Button';
 import { Modal } from '@mandaapp/ui/src/components/Modal';
 import { Upload, Download, FileSpreadsheet, AlertCircle, Loader2, CheckCircle2 } from 'lucide-react';
+import { toast } from 'sonner';
 import * as XLSX from 'xlsx';
 import { API_BASE_URL } from '../../lib/api';
 
@@ -58,7 +59,7 @@ export const ImportExcelModal: React.FC<Props> = ({ isOpen, onClose, apiClient, 
         setValidRows(data.length - errs.length);
         setErrors(errs);
       } catch {
-        alert('Gagal membaca file. Pastikan format file benar.');
+        toast.error('Gagal membaca file. Pastikan format file benar.');
       }
     };
     reader.readAsBinaryString(f);
@@ -76,10 +77,10 @@ export const ImportExcelModal: React.FC<Props> = ({ isOpen, onClose, apiClient, 
     fd.append('file', file);
     try {
       const res = await apiClient('/students/upload', { method: 'POST', data: fd });
-      alert(res.message || `${validRows} siswa berhasil diimport!`);
+      toast.success(res.message || `${validRows} siswa berhasil diimport!`);
       reset(); onSuccess(); onClose();
     } catch (err: any) {
-      alert('Gagal import: ' + err.message);
+      toast.error('Gagal import: ' + err.message);
     } finally { setUploading(false); }
   };
 

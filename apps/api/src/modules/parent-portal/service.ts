@@ -71,6 +71,24 @@ export class ParentPortalService {
   }
 
   /**
+   * Verify authenticated parent is linked to the requested studentId (IDOR guard)
+   */
+  static async assertParentLinked(userId: string, studentId: string): Promise<void> {
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!studentId || !uuidRegex.test(studentId)) {
+      throw new ParentPortalError(400, "Format studentId tidak valid.");
+    }
+    const [link] = await db
+      .select({ id: parentLinks.id })
+      .from(parentLinks)
+      .where(and(eq(parentLinks.userId, userId), eq(parentLinks.studentId, studentId)))
+      .limit(1);
+    if (!link) {
+      throw new ParentPortalError(403, "Anda tidak memiliki akses ke data siswa ini.");
+    }
+  }
+
+  /**
    * Get student profile with class + wali kelas info
    */
   static async getStudentDetail(studentId: string) {

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Breadcrumbs } from '@mandaapp/ui/src/components/Breadcrumbs';
 import { Settings, FileSpreadsheet, Download, BookOpen, Users } from 'lucide-react';
+import { ModuleHeaderChips } from '../../components/mobile/ModuleHeaderChips';
 import { StudentDataTab } from './tabs/StudentDataTab';
 import { SettingsTab } from './tabs/SettingsTab';
 import { InputGlobalTab } from './tabs/InputGlobalTab';
@@ -34,14 +35,25 @@ export const DashboardIjazah = () => {
 
   return (
     <div className="flex flex-col gap-3 md:gap-4">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+      {/* Mobile Header + Module Chips */}
+      <div className="md:hidden">
+        <ModuleHeaderChips
+          title="Pengolahan Ijazah"
+          subtitle="Kalkulasi nilai akhir & ekspor ijazah Kelas XII"
+          tabs={TABS.map(t => ({ key: t.key, label: t.shortLabel, icon: <t.icon size={13} /> }))}
+          activeKey={activeTab}
+          onSelect={(k) => handleTabChange(k as TabKey)}
+        />
+      </div>
+
+      {/* Desktop Header */}
+      <div className="hidden md:flex flex-col sm:flex-row sm:items-start justify-between gap-3">
         <div>
           <Breadcrumbs items={[
             { label: 'Dashboard', href: '/dashboard' },
             { label: 'Pengolahan Ijazah' },
           ]} />
-          <h1 className="text-xl font-bold bg-gradient-to-r from-emerald-600 to-teal-600 dark:from-emerald-400 dark:to-teal-400 bg-clip-text text-transparent mt-1">
+          <h1 className="text-xl font-bold bg-gradient-to-r from-[#059669] to-teal-600 dark:from-emerald-400 dark:to-teal-400 bg-clip-text text-transparent mt-1">
             Pengolahan Nilai Ijazah Kelas XII
           </h1>
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
@@ -51,7 +63,7 @@ export const DashboardIjazah = () => {
       </div>
 
       {/* Main Container */}
-      <div className="bg-white dark:bg-[#111] rounded-xl border border-gray-200 dark:border-[#222] overflow-hidden">
+      <div className="bg-white dark:bg-[#121D18] rounded-2xl border border-[#DCE5E0] dark:border-[#273B31] overflow-hidden shadow-sm">
         
 
 

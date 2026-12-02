@@ -7,6 +7,9 @@ import { smartSend, offlineCache } from '../../../lib/syncEngine';
 import { compressImage } from '../../../lib/imageCompressor';
 import { toast } from 'sonner';
 import { ArrowLeft, Check, BookOpen, Users, Camera, Link as LinkIcon, FileText, Plus, ChevronDown, ChevronUp, Lock, Zap } from 'lucide-react';
+import { Modal } from '@mandaapp/ui/src/components/Modal';
+import { Button } from '@mandaapp/ui/src/components/Button';
+import { Input } from '@mandaapp/ui/src/components/Input';
 
 /** Parse "HH:mm" time string to minutes since midnight */
 function timeToMinutes(time: string): number {
@@ -124,6 +127,8 @@ export const JurnalInputTab = ({ onBack, selectedSchedule }: Props) => {
   const [attendanceExpanded, setAttendanceExpanded] = useState(false);
   const [selectedMethods, setSelectedMethods] = useState<string[]>([]);
   const [validationErrors, setValidationErrors] = useState<Record<string, boolean>>({});
+  const [methodModalOpen, setMethodModalOpen] = useState(false);
+  const [newMethodName, setNewMethodName] = useState('');
 
   const methods = useTeachingMethodsList();
 
@@ -229,16 +234,23 @@ export const JurnalInputTab = ({ onBack, selectedSchedule }: Props) => {
   };
 
   const handleAddMethod = () => {
-    const name = prompt('Nama metode pembelajaran baru:');
-    if (name?.trim()) {
-      methods.createMut.mutate(name.trim(), {
-        onSuccess: (data: any) => {
-          setSelectedMethods(prev => [...prev, data.name]);
-          toast.success(`Metode "${data.name}" ditambahkan`);
-        },
-        onError: () => toast.error('Gagal menambah metode. Mungkin sudah ada.'),
-      });
-    }
+    setNewMethodName('');
+    setMethodModalOpen(true);
+  };
+
+  const handleConfirmAddMethod = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = newMethodName.trim();
+    if (!trimmed) return;
+    methods.createMut.mutate(trimmed, {
+      onSuccess: (data: any) => {
+        setSelectedMethods(prev => [...prev, data.name]);
+        toast.success(`Metode "${data.name}" ditambahkan`);
+        setMethodModalOpen(false);
+        setNewMethodName('');
+      },
+      onError: () => toast.error('Gagal menambah metode. Mungkin sudah ada.'),
+    });
   };
 
   // Sync selectedMethods to form.metode
@@ -633,16 +645,45 @@ export const JurnalInputTab = ({ onBack, selectedSchedule }: Props) => {
            Action Buttons
            ══════════════════════════════════════════════════ */}
         <div className="grid grid-cols-2 gap-4 pt-4 pb-4">
-          <button onClick={() => handleSave(false)} disabled={saving || !form.classId}
-            className="h-14 rounded-full border-2 border-emerald-700 text-emerald-700 dark:border-emerald-400 dark:text-emerald-400 text-lg font-bold disabled:opacity-40 active:scale-95 transition-all">
+          <button type="button" onClick={() => handleSave(false)} disabled={saving || !form.classId}
+            className="h-14 rounded-full border-2 border-[#059669] text-[#059669] dark:border-[#34D399] dark:text-[#34D399] text-base md:text-lg font-bold disabled:opacity-40 active:scale-95 transition-all">
             Simpan Draft
           </button>
-          <button onClick={() => handleSave(true)} disabled={saving || !form.classId}
-            className="h-14 rounded-full bg-emerald-700 text-white text-lg font-bold shadow-lg shadow-emerald-200/50 dark:shadow-emerald-900/30 disabled:opacity-40 active:scale-95 transition-all">
+          <button type="button" onClick={() => handleSave(true)} disabled={saving || !form.classId}
+            className="h-14 rounded-full bg-[#059669] hover:bg-[#047857] text-white text-base md:text-lg font-bold shadow-lg shadow-emerald-200/50 dark:shadow-emerald-900/30 disabled:opacity-40 active:scale-95 transition-all">
             {saving ? 'Menyimpan...' : 'Simpan Jurnal'}
           </button>
         </div>
       </div>
+
+      <Modal
+        isOpen={methodModalOpen}
+        onClose={() => setMethodModalOpen(false)}
+        title="Tambah Metode Pembelajaran"
+      >
+        <form onSubmit={handleConfirmAddMethod} className="space-y-4">
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium text-[#0F1F18] dark:text-[#EDF4F0]">
+              Nama Metode Pembelajaran
+            </label>
+            <Input
+              required
+              autoFocus
+              placeholder="Contoh: Diskusi Kelompok, Tanya Jawab, Praktikum..."
+              value={newMethodName}
+              onChange={(e) => setNewMethodName(e.target.value)}
+            />
+          </div>
+          <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setMethodModalOpen(false)}>
+              Batal
+            </Button>
+            <Button type="submit" disabled={methods.createMut.isPending || !newMethodName.trim()}>
+              {methods.createMut.isPending ? 'Menambahkan...' : 'Tambahkan'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 };

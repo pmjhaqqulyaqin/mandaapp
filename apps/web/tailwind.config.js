@@ -17,8 +17,16 @@ export default {
     extend: {
       colors: {
         primary: {
-          DEFAULT: '#2563EB',
-          hover: '#1D4ED8',
+          DEFAULT: 'rgb(var(--mp-primary-rgb, 5 150 105) / <alpha-value>)',
+          hover: '#047857',
+        },
+        pocket: {
+          canvas: 'var(--mp-canvas)',
+          surface: 'var(--mp-surface)',
+          tint: 'var(--mp-surface-tint)',
+          pill: 'var(--mp-pill-bg)',
+          'pill-text': 'var(--mp-pill-text)',
+          border: 'var(--mp-border)',
         },
         background: {
           light: '#FFFFFF',
@@ -37,8 +45,8 @@ export default {
           dark: '#374151',
         },
         brand: {
-          DEFAULT: '#188e63',
-          hover: '#157a56',
+          DEFAULT: '#059669',
+          hover: '#047857',
         },
         success: '#10B981',
         warning: '#F59E0B',

@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/png" href="../assets/logo.png" />
+  <title>Alt 3: Professional Admin Dashboard — Prototype MandaApp</title>
+  <style>
+    :root {
+      --bg: #F1F5F9;
+      --surface: #FFFFFF;
+      --surface-alt: #F8FAFC;
+      --border: #E2E8F0;
+      --text: #0F172A;
+      --muted: #475569;
+      --rail-bg: #0F172A;
+      --rail-surface: #1E293B;
+      --rail-text: #94A3B8;
+      --rail-active: #2563EB;
+      --primary: #1D4ED8;
+      --primary-hover: #1E40AF;
+      --primary-soft: #DBEAFE;
+      --primary-ink: #1E3A8A;
+      --ok-bg: #DCFCE7; --ok-text: #166534;
+      --warn-bg: #FEF3C7; --warn-text: #92400E;
+      --bad-bg: #FEE2E2; --bad-text: #991B1B;
+      --info-bg: #DBEAFE; --info-text: #1E40AF;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.07);
+    }
+    html.dark {
+      --bg: #090D16;
+      --surface: #111827;
+      --surface-alt: #1E293B;
+      --border: #263244;
+      --text: #F8FAFC;
+      --muted: #94A3B8;
+      --rail-bg: #060911;
+      --rail-surface: #111827;
+      --primary: #3B82F6;
+      --primary-hover: #2563EB;
+      --primary-soft: rgba(59, 130, 246, 0.18);
+      --primary-ink: #93C5FD;
+      --ok-bg: rgba(16,185,129,0.18); --ok-text: #6EE7B7;
+      --warn-bg: rgba(245,158,11,0.18); --warn-text: #FCD34D;
+      --bad-bg: rgba(239,68,68,0.18); --bad-text: #FCA5A5;
+      --info-bg: rgba(59,130,246,0.18); --info-text: #93C5FD;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; max-width: 100%; overflow-x: hidden; }
+    body {
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg); color: var(--text); font-size: 13.5px; line-height: 1.45;
+    }
+    button, input, select, textarea { font-family: inherit; }
+    .tabnums { font-variant-numeric: tabular-nums; }
+
+    /* Structured Admin Layout */
+    .workspace { display: flex; min-height: 100vh; width: 100%; }
+    .sidebar {
+      width: 264px; flex-shrink: 0; background: var(--rail-bg); color: #fff;
+      display: flex; flex-direction: column; justify-content: space-between;
+      position: fixed; inset: 0 auto 0 0; z-index: 60;
+      transform: translateX(-100%); transition: transform 0.22s ease;
+      overflow-y: auto;
+    }
+    .sidebar.open { transform: translateX(0); }
+    @media (min-width: 1024px) {
+      .sidebar { position: sticky; top: 0; height: 100vh; transform: none; }
+    }
+    .drawer-scrim {
+      position: fixed; inset: 0; background: rgba(2, 6, 23, 0.6); z-index: 55; display: none;
+    }
+    .drawer-scrim.open { display: block; }
+    @media (min-width: 1024px) { .drawer-scrim.open { display: none; } }
+
+    .main-area { flex: 1; min-width: 0; display: flex; flex-direction: column; padding-bottom: 78px; }
+    @media (min-width: 1024px) { .main-area { padding-bottom: 28px; } }
+
+    .topbar {
+      position: sticky; top: 0; z-index: 40; background: var(--surface);
+      border-bottom: 1px solid var(--border); padding: 10px 12px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    @media (min-width: 768px) { .topbar { padding: 10px 20px; } }
+
+    .page-wrap { width: 100%; max-width: 1280px; margin: 0 auto; padding: 14px 12px; }
+    @media (min-width: 768px) { .page-wrap { padding: 20px 22px; } }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; box-shadow: var(--shadow); overflow: hidden;
+    }
+    .panel-head {
+      padding: 12px 16px; border-bottom: 1px solid var(--border); background: var(--surface-alt);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .panel-body { padding: 14px 16px; }
+
+    /* Sidebar Items */
+    .cat-btn {
+      width: 100%; padding: 8px 14px; background: transparent; border: 0;
+      color: #64748B; font-size: 11px; font-weight: 800; letter-spacing: 0.06em;
+      text-transform: uppercase; display: flex; align-items: center; justify-content: space-between;
+      cursor: pointer; margin-top: 8px;
+    }
+    .s-link {
+      width: calc(100% - 16px); margin: 2px 8px; min-height: 40px; padding: 7px 10px;
+      border-radius: 8px; border: 0; background: transparent; color: #CBD5E1;
+      font-size: 13px; font-weight: 500; display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; cursor: pointer; text-align: left;
+    }
+    .s-link:hover { background: var(--rail-surface); color: #fff; }
+    .s-link.active { background: var(--rail-active); color: #fff; font-weight: 700; }
+    .s-link-l { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .s-link-l span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* Buttons & Form Controls */
+    .btn {
+      min-height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); font-size: 13px; font-weight: 600;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      white-space: nowrap;
+    }
+    @media (max-width: 767px) { .btn { min-height: 44px; } }
+    .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-soft { background: var(--primary-soft); color: var(--primary-ink); border-color: transparent; }
+    .btn-sm { min-height: 36px; padding: 0 10px; font-size: 12.5px; }
+    @media (max-width: 767px) { .btn-sm { min-height: 42px; } }
+    .icon-btn {
+      width: 40px; height: 40px; padding: 0; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); display: inline-flex; align-items: center;
+      justify-content: center; cursor: pointer; flex-shrink: 0;
+    }
+    @media (max-width: 767px) { .icon-btn { width: 44px; height: 44px; } }
+
+    .field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+    .label { font-size: 12px; font-weight: 700; color: var(--muted); }
+    .input, .select, .textarea {
+      width: 100%; min-width: 0; min-height: 42px; padding: 8px 11px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--surface); color: var(--text);
+      font-size: 16px; outline: none;
+    }
+    @media (min-width: 768px) { .input, .select, .textarea { font-size: 13.5px; min-height: 38px; } }
+    .input:focus, .select:focus, .textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
+
+    /* Responsive Grids */
+    .kpi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+    @media (min-width: 640px) { .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (min-width: 1120px) { .kpi-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; } }
+
+    .split-2-1 { display: grid; grid-template-columns: 1fr; gap: 14px; margin-bottom: 16px; }
+    @media (min-width: 960px) { .split-2-1 { grid-template-columns: 2fr 1fr; } }
+
+    .detail-grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
+    @media (min-width: 900px) { .detail-grid { grid-template-columns: 310px 1fr; align-items: start; } }
+
+    .grid-3-eq { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+
+    /* Table <-> Card Responsive System */
+    .desk-only { display: none; overflow-x: auto; }
+    .mob-only { display: flex; flex-direction: column; gap: 10px; }
+    @media (min-width: 768px) {
+      .desk-only { display: block; }
+      .mob-only { display: none; }
+    }
+    table.adm-table { width: 100%; border-collapse: collapse; text-align: left; }
+    table.adm-table th {
+      font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+      color: var(--muted); background: var(--surface-alt); padding: 10px 12px;
+      border-bottom: 1px solid var(--border); white-space: nowrap;
+    }
+    table.adm-table td {
+      padding: 11px 12px; border-bottom: 1px solid var(--border); font-size: 13px; vertical-align: middle;
+    }
+    table.adm-table tbody tr:hover { background: var(--surface-alt); }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px;
+      border-radius: 6px; font-size: 12px; font-weight: 700; white-space: nowrap;
+    }
+    .b-ok { background: var(--ok-bg); color: var(--ok-text); }
+    .b-warn { background: var(--warn-bg); color: var(--warn-text); }
+    .b-bad { background: var(--bad-bg); color: var(--bad-text); }
+    .b-info { background: var(--info-bg); color: var(--info-text); }
+
+    /* Tabs */
+    .tab-row {
+      display: flex; gap: 6px; overflow-x: auto; padding: 10px 14px; border-bottom: 1px solid var(--border);
+      background: var(--surface-alt); scrollbar-width: none;
+    }
+    .tab-row::-webkit-scrollbar { display: none; }
+    .tab-pill {
+      min-height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--muted); font-size: 12.5px; font-weight: 700;
+      cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .tab-pill.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+    /* Sticky Bulk Action Bar */
+    .bulk-bar {
+      position: fixed; bottom: 76px; left: 50%; transform: translateX(-50%); z-index: 45;
+      background: #0F172A; color: #fff; border-radius: 999px; padding: 8px 14px;
+      display: flex; align-items: center; gap: 10px; box-shadow: 0 12px 30px rgba(0,0,0,0.3);
+      max-width: calc(100vw - 20px); overflow-x: auto;
+    }
+    @media (min-width: 1024px) { .bulk-bar { bottom: 24px; } }
+
+    /* Bottom Nav on Phone Only (<768px) */
+    .mob-bnav {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 42;
+      background: var(--surface); border-top: 1px solid var(--border);
+      height: 64px; display: grid; grid-template-columns: repeat(5, 1fr);
+    }
+    @media (min-width: 768px) { .mob-bnav { display: none; } }
+    .mob-bnav button {
+      border: 0; background: transparent; color: var(--muted); font-size: 11px; font-weight: 700;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; cursor: pointer;
+    }
+    .mob-bnav button.active { color: var(--primary); }
+
+    /* Modal / Command Palette */
+    .overlay {
+      position: fixed; inset: 0; background: rgba(2, 6, 23, 0.58); backdrop-filter: blur(2px);
+      z-index: 90; display: none; align-items: flex-end; justify-content: center;
+    }
+    @media (min-width: 640px) { .overlay { align-items: center; padding: 20px; } }
+    .overlay.open { display: flex; }
+    .dialog {
+      width: 100%; max-width: 620px; max-height: 88vh; overflow-y: auto;
+      background: var(--surface); border-radius: 16px 16px 0 0; border: 1px solid var(--border);
+      padding: 18px;
+    }
+    @media (min-width: 640px) { .dialog { border-radius: 14px; padding: 22px; } }
+
+    /* Split-screen Desktop Login */
+    .login-split { min-height: 100vh; display: grid; grid-template-columns: 1fr; }
+    @media (min-width: 900px) { .login-split { grid-template-columns: 1.05fr 0.95fr; } }
+    .login-aside {
+      display: none; background: linear-gradient(155deg, #0F172A 0%, #1E3A8A 65%, #1D4ED8 100%);
+      color: #fff; padding: 48px; flex-direction: column; justify-content: space-between;
+    }
+    @media (min-width: 900px) { .login-aside { display: flex; } }
+  </style>
+</head>
+<body>
+  <div id="app-root"></div>
+
+  <div id="overlay-host" class="overlay" onclick="if(event.target===this) closeOverlay()">
+    <div id="overlay-panel" class="dialog" role="dialog" aria-modal="true"></div>
+  </div>
+
+  <script src="../shared/data.js"></script>
+  <script src="../shared/icons.js"></script>
+  <script src="../shared/preview-shell.js"></script>
+  <script>
+    (function () {
+      var D = window.MANDA_DATA;
+      var U = window.MANDA_UI;
+
+      var state = {
+        screen: 'overview',
+        drawerOpen: false,
+        role: 'admin',
+        loginTab: 'pegawai',
+        expandedCats: { 'app-master': true, 'data-master': true, 'mutasi-pmb': false, 'alumni': false, 'app-dashboard': false, 'administrator': false },
+        searchStudent: '',
+        filterClass: '',
+        filterStatus: 'Aktif',
+        selectedIds: [],
+        selectedStudentId: D.STUDENTS[0].id,
+        detailTab: 'identitas',
+        formTab: 'pribadi',
+        editStudentId: null,
+        jamKe: D.CLASSROOM_MONITOR.currentJamKe,
+        monitorFilter: null,
+        jurnals: JSON.parse(JSON.stringify(D.JURNAL_TODAY)),
+        attendanceLog: JSON.parse(JSON.stringify(D.ATTENDANCE_LOG_TODAY)),
+        eofficeKeluar: JSON.parse(JSON.stringify(D.EOFFICE_KELUAR)),
+        eofficeTab: 'keluar',
+        examSubTab: 'Master Ujian',
+        ppdbSubTab: 'Data Pendaftar'
+      };
+
+      function roleObj() {
+        return D.ROLES.find(function (r) { return r.id === state.role; }) || D.ROLES[0];
+      }
+
+      function renderLogin() {
+        return [
+          '<div class="login-split">',
+          '  <div class="login-aside">',
+          '    <div>',
+          '      <div style="display:flex;align-items:center;gap:12px;margin-bottom:32px;">',
+          '        <img src="../assets/logo.png" alt="Logo" style="width:42px;height:42px;object-fit:contain;" onerror="this.style.display=\'none\'">',
+          '        <div><div style="font-weight:900;font-size:18px;">MandaCore Workspace</div><div style="font-size:12.5px;color:#93C5FD;">Sistem Administrasi Terpadu MAN 2 Lombok Timur</div></div>',
+          '      </div>',
+          '      <h1 style="font-size:32px;font-weight:900;line-height:1.2;margin:0 0 14px;">Kendali Penuh 34 Modul Akademik &amp; Tata Usaha.</h1>',
+          '      <p style="font-size:15px;color:#CBD5E1;max-width:460px;line-height:1.6;">Satu gerbang terpadu untuk Presensi QR Real-Time, Jurnal KBM, e-Office Persuratan Kemenag, Buku Induk Siswa, SIMPMB, hingga Manajemen Ujian.</p>',
+          '    </div>',
+          '    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;background:rgba(255,255,255,0.08);padding:16px;border-radius:14px;border:1px solid rgba(255,255,255,0.14);">',
+          '      <div><div class="tabnums" style="font-size:20px;font-weight:900;">1.248</div><div style="font-size:12px;color:#CBD5E1;">Siswa Aktif</div></div>',
+          '      <div><div class="tabnums" style="font-size:20px;font-weight:900;">94</div><div style="font-size:12px;color:#CBD5E1;">Guru &amp; GTK</div></div>',
+          '      <div><div class="tabnums" style="font-size:20px;font-weight:900;">96.4%</div><div style="font-size:12px;color:#CBD5E1;">Presensi Hari Ini</div></div>',
+          '    </div>',
+          '  </div>',
+          '  <div style="display:flex;align-items:center;justify-content:center;padding:20px 14px;background:var(--bg);">',
+          '    <div class="panel" style="width:100%;max-width:410px;padding:24px 20px;">',
+          '      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">',
+          '        <div style="display:flex;align-items:center;gap:8px;"><img src="../assets/logo.png" alt="Logo" style="width:28px;height:28px;" onerror="this.style.display=\'none\'"><strong>MANDALOTIM App</strong></div>',
+          '        <span class="badge b-info">TA 2026/2027</span>',
+          '      </div>',
+          '      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:18px;">',
+          '        <button class="btn btn-sm ' + (state.loginTab === 'pegawai' ? 'btn-primary' : '') + '" onclick="setState({loginTab:\'pegawai\'})">Pegawai / Guru</button>',
+          '        <button class="btn btn-sm ' + (state.loginTab === 'ortu' ? 'btn-primary' : '') + '" onclick="setState({loginTab:\'ortu\'})">Portal Orang Tua</button>',
+          '      </div>',
+          '      <form onsubmit="event.preventDefault(); adminLogin();" style="display:flex;flex-direction:column;gap:12px;">',
+          '        <div class="field"><label class="label">' + (state.loginTab === 'pegawai' ? 'Email Terdaftar' : 'NISN Putra/Putri') + '</label><input class="input tabnums" value="' + (state.loginTab === 'pegawai' ? 'admin@mandalotim.id' : '0084512931') + '" required></div>',
+          '        <div class="field"><label class="label">Password</label><input class="input" type="password" value="PasswordAdmin123!" required></div>',
+          '        <button type="submit" class="btn btn-primary" style="width:100%;margin-top:4px;">Masuk Dashboard</button>',
+          (state.loginTab === 'pegawai' ? '        <button type="button" class="btn" style="width:100%;" onclick="adminLogin()">SSO Google Madrasah</button>' : ''),
+          '      </form>',
+          '      <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);display:flex;justify-content:space-between;font-size:12px;color:var(--muted);">',
+          '        <span>Status Server: 🟢 Normal</span>',
+          '        <button style="border:0;background:transparent;color:var(--primary);font-weight:700;cursor:pointer;" onclick="setState({screen:\'overview\'})">Masuk Demo →</button>',
+          '      </div>',
+          '    </div>',
+          '  </div>',
+          '</div>'
+        ].join('');
+      }
+      window.adminLogin = function () {
+        state.role = state.loginTab === 'ortu' ? 'orang_tua' : 'admin';
+        state.screen = 'overview';
+        render();
+        U.toast('Login berhasil sebagai ' + roleObj().label);
+      };
+
+      function renderWeeklyChartSvg() {
+        var maxH = 1260;
+        var days = D.WEEKLY_ATTENDANCE;
+        return [
+          '<svg viewBox="0 0 420 155" style="width:100%;height:auto;display:block;" aria-label="Grafik Presensi Mingguan">',
+          days.map(function (d, idx) {
+            var x = 18 + idx * 66;
+            var hBar = Math.round((d.Hadir / maxH) * 105);
+            var y = 122 - hBar;
+            return '<g>' +
+              '<rect x="' + x + '" y="17" width="34" height="105" rx="6" fill="var(--surface-alt)" />' +
+              '<rect x="' + x + '" y="' + y + '" width="34" height="' + hBar + '" rx="6" fill="var(--primary)" />' +
+              '<text x="' + (x + 17) + '" y="140" text-anchor="middle" font-size="11" font-weight="700" fill="var(--muted)">' + d.day + '</text>' +
+              '<text x="' + (x + 17) + '" y="' + (y - 4) + '" text-anchor="middle" font-size="10" font-weight="700" fill="var(--text)">' + d.Hadir + '</text>' +
+              '</g>';
+          }).join(''),
+          '</svg>'
+        ].join('');
+      }
+
+      function renderOverview() {
+        var r = roleObj();
+        var cm = D.CLASSROOM_MONITOR;
+        var kpis = [
+          { l: 'Siswa Aktif', v: D.KPI_SUMMARY.totalSiswa.toLocaleString('id-ID'), c: 'b-info' },
+          { l: 'GTK Aktif', v: D.KPI_SUMMARY.totalGTK, c: 'b-info' },
+          { l: 'Kehadiran', v: D.KPI_SUMMARY.persenKehadiran + '%', c: 'b-ok' },
+          { l: 'Surat Masuk', v: D.KPI_SUMMARY.suratMasuk, c: 'b-warn' },
+          { l: 'Surat Keluar', v: D.KPI_SUMMARY.suratKeluar, c: 'b-info' },
+          { l: 'Tiket PTSP', v: D.KPI_SUMMARY.tiketPending + ' Pending', c: 'b-bad' }
+        ];
+
+        return [
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;">',
+          '  <div>',
+          '    <div style="font-size:12px;color:var(--muted);">Dashboard / Overview • Role: <strong>' + r.label + '</strong></div>',
+          '    <h1 style="margin:2px 0 0;font-size:20px;font-weight:800;">Pusat Komando ' + D.SCHOOL_INFO.name + '</h1>',
+          '  </div>',
+          '  <div style="display:flex;gap:8px;flex-wrap:wrap;">',
+          '    <button class="btn btn-sm" onclick="openCmdPalette()">' + U.icon('search', 14) + ' Cari Modul (Ctrl+K)</button>',
+          '    <button class="btn btn-primary btn-sm" onclick="openSuratModal()">' + U.icon('plus', 14) + ' Ambil Surat</button>',
+          '  </div>',
+          '</div>',
+
+          /* 6 KPI Cards */
+          '<div class="kpi-grid">',
+          kpis.map(function (k) {
+            return '<div class="panel" style="padding:12px 14px;"><div style="font-size:11.5px;font-weight:700;color:var(--muted);text-transform:uppercase;">' + k.l + '</div><div class="tabnums" style="font-size:21px;font-weight:800;margin-top:4px;">' + k.v + '</div></div>';
+          }).join(''),
+          '</div>',
+
+          /* Monitor Kelas + Charts Split */
+          '<div class="split-2-1">',
+          '  <div class="panel">',
+          '    <div class="panel-head">',
+          '      <div><strong style="font-size:14.5px;">Monitor Kelas Real-Time</strong> <span style="font-size:12px;color:var(--muted);">(' + cm.dayName + ')</span></div>',
+          '      <div style="display:flex;align-items:center;gap:4px;">',
+          '        <button class="icon-btn" style="width:36px;height:36px;" onclick="changeJam(-1)">' + U.icon('chevronLeft', 16) + '</button>',
+          '        <span class="badge b-info tabnums" style="padding:6px 10px;">Jam ke-' + state.jamKe + '</span>',
+          '        <button class="icon-btn" style="width:36px;height:36px;" onclick="changeJam(1)">' + U.icon('chevronRight', 16) + '</button>',
+          '      </div>',
+          '    </div>',
+          '    <div class="panel-body">',
+          '      <div class="grid-3-eq" style="margin-bottom:12px;">',
+          '        <button class="btn" style="flex-direction:column;height:auto;padding:10px 6px;background:var(--ok-bg);border-color:transparent;" onclick="toggleMon(\'terisi\')"><span class="tabnums" style="font-size:20px;font-weight:900;color:var(--ok-text);">' + cm.totalTerisi + '</span><span style="font-size:12px;color:var(--ok-text);">Terisi</span></button>',
+          '        <button class="btn" style="flex-direction:column;height:auto;padding:10px 6px;background:var(--bad-bg);border-color:transparent;" onclick="toggleMon(\'kosong\')"><span class="tabnums" style="font-size:20px;font-weight:900;color:var(--bad-text);">' + cm.totalKosong + '</span><span style="font-size:12px;color:var(--bad-text);">Kosong</span></button>',
+          '        <div style="border:1px solid var(--border);border-radius:8px;padding:10px 6px;text-align:center;"><div class="tabnums" style="font-size:20px;font-weight:900;">' + cm.totalKelas + '</div><div style="font-size:12px;color:var(--muted);font-weight:700;">Total</div></div>',
+          '      </div>',
+          '      <div style="display:flex;flex-direction:column;gap:6px;">',
+          cm.schedules.filter(function (s) {
+            return !state.monitorFilter ? !s.isFilled : (state.monitorFilter === 'terisi' ? s.isFilled : !s.isFilled);
+          }).slice(0, 4).map(function (s) {
+            return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;background:var(--surface-alt);border:1px solid var(--border);"><div style="min-width:0;"><strong style="font-size:13px;">' + s.className + ' • ' + s.subject + '</strong><div style="font-size:12px;color:var(--muted);">' + s.teacherName + '</div></div><span class="badge ' + (s.isFilled ? 'b-ok' : 'b-bad') + '">' + (s.isFilled ? 'Terisi' : 'Kosong') + '</span></div>';
+          }).join(''),
+          '      </div>',
+          '    </div>',
+          '  </div>',
+
+          '  <div class="panel">',
+          '    <div class="panel-head"><strong style="font-size:14.5px;">Tren Kehadiran &amp; IKM</strong><span class="badge b-ok">IKM ' + D.KPI_SUMMARY.ikm.grade + '</span></div>',
+          '    <div class="panel-body">',
+          renderWeeklyChartSvg(),
+          '      <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">',
+          '        <span style="font-size:12.5px;color:var(--muted);">Indeks Kepuasan Layanan</span><strong class="tabnums" style="color:var(--ok-text);">' + D.KPI_SUMMARY.ikm.indexPct + '% (' + D.KPI_SUMMARY.ikm.totalResponden + ' resp.)</strong>',
+          '      </div>',
+          '    </div>',
+          '  </div>',
+          '</div>',
+
+          /* Recent Activity + Upcoming Events */
+          '<div class="split-2-1">',
+          '  <div class="panel">',
+          '    <div class="panel-head"><strong style="font-size:14.5px;">Log Aktivitas Terintegrasi</strong><span style="font-size:12px;color:var(--muted);">Real-time</span></div>',
+          '    <div class="panel-body" style="padding:8px 14px;">',
+          D.RECENT_ACTIVITIES.map(function (a) {
+            return '<div style="padding:9px 0;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;gap:10px;"><div style="min-width:0;"><strong style="font-size:13px;display:block;">' + a.title + '</strong><span style="font-size:12px;color:var(--muted);">' + a.detail + '</span></div><span class="tabnums" style="font-size:12px;color:var(--muted);flex-shrink:0;">' + a.time + '</span></div>';
+          }).join(''),
+          '    </div>',
+          '  </div>',
+          '  <div class="panel">',
+          '    <div class="panel-head"><strong style="font-size:14.5px;">Agenda Terdekat</strong></div>',
+          '    <div class="panel-body">',
+          D.UPCOMING_EVENTS.map(function (e) {
+            return '<div style="display:flex;gap:10px;margin-bottom:10px;align-items:center;"><div style="width:42px;height:42px;border-radius:8px;background:var(--primary-soft);color:var(--primary-ink);display:flex;flex-direction:column;align-items:center;justify-content:center;flex-shrink:0;"><span style="font-size:10px;font-weight:800;">' + e.monthShort + '</span><span class="tabnums" style="font-size:14px;font-weight:900;">' + e.dateNum + '</span></div><div style="min-width:0;"><strong style="font-size:13px;display:block;">' + e.title + '</strong><span style="font-size:12px;color:var(--muted);">' + e.dateRange + '</span></div></div>';
+          }).join(''),
+          '    </div>',
+          '  </div>',
+          '</div>'
+        ].join('');
+      }
+
+      function renderStudents() {
+        var q = state.searchStudent.toLowerCase();
+        var rows = D.STUDENTS.filter(function (s) {
+          var mq = !q || s.fullName.toLowerCase().indexOf(q) !== -1 || s.nis.indexOf(q) !== -1;
+          var mc = !state.filterClass || s.className === state.filterClass;
+          var ms = state.filterStatus === 'Semua' || s.status === state.filterStatus;
+          return mq && mc && ms;
+        });
+        var sBadge = function (st) { return st === 'Aktif' ? 'b-ok' : st === 'Lulus' ? 'b-info' : 'b-bad'; };
+
+        return [
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;">',
+          '  <div><div style="font-size:12px;color:var(--muted);">Data Master / Data Siswa</div><h1 style="margin:2px 0 0;font-size:20px;font-weight:800;">Manajemen Data Siswa</h1></div>',
+          '  <div style="display:flex;gap:8px;flex-wrap:wrap;">',
+          '    <button class="btn btn-sm" onclick="U.toast(\'Export Excel (filtered) dimulai\')">' + U.icon('download', 15) + ' Excel</button>',
+          '    <button class="btn btn-sm" onclick="U.toast(\'Membuka cetak QR Portal Orang Tua\')">' + U.icon('qrCode', 15) + ' QR Portal</button>',
+          '    <button class="btn btn-primary btn-sm" onclick="openStudentForm(null)">' + U.icon('plus', 15) + ' Tambah Siswa</button>',
+          '  </div>',
+          '</div>',
+
+          '<div class="panel" style="margin-bottom:14px;padding:12px 14px;">',
+          '  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;">',
+          '    <div class="field"><label class="label">Cari Siswa / NIS</label><input class="input" type="search" placeholder="Nama, NIS, NISN..." value="' + state.searchStudent + '" oninput="setState({searchStudent:this.value})"></div>',
+          '    <div class="field"><label class="label">Kelas / Rombel</label><select class="select" onchange="setState({filterClass:this.value})"><option value="">Semua Kelas</option>' + D.CLASSES_LIST.map(function (c) { return '<option ' + (state.filterClass === c.name ? 'selected' : '') + ' value="' + c.name + '">' + c.name + '</option>'; }).join('') + '</select></div>',
+          '    <div class="field"><label class="label">Status</label><select class="select" onchange="setState({filterStatus:this.value})">' + ['Aktif', 'Lulus', 'Mutasi', 'Semua'].map(function (st) { return '<option ' + (state.filterStatus === st ? 'selected' : '') + ' value="' + st + '">' + st + '</option>'; }).join('') + '</select></div>',
+          '  </div>',
+          '</div>',
+
+          /* Desktop Table — ALL actions visible (NO opacity-0!) */
+          '<div class="panel desk-only">',
+          '  <table class="adm-table">',
+          '    <thead><tr><th style="width:36px;">Sel</th><th>NIS / NISN</th><th>Nama Lengkap</th><th>Kelas</th><th>Data Mandiri</th><th>Status</th><th style="text-align:right;">Aksi</th></tr></thead>',
+          '    <tbody>',
+          rows.map(function (s) {
+            var chk = state.selectedIds.indexOf(s.id) !== -1;
+            return '<tr>' +
+              '<td><input type="checkbox" style="width:18px;height:18px;cursor:pointer;" ' + (chk ? 'checked' : '') + ' onchange="toggleSel(\'' + s.id + '\')"></td>' +
+              '<td class="tabnums"><strong>' + s.nis + '</strong><div style="font-size:11.5px;color:var(--muted);">' + s.nisn + '</div></td>' +
+              '<td><button style="border:0;background:transparent;color:var(--primary);font-weight:700;cursor:pointer;padding:0;text-align:left;" onclick="openDetail(\'' + s.id + '\')">' + s.fullName + '</button></td>' +
+              '<td>' + s.className + '</td>' +
+              '<td><span class="badge ' + (s.selfUpdateCompleted ? 'b-ok' : 'b-warn') + '">' + (s.selfUpdateCompleted ? 'Sudah' : 'Belum') + '</span></td>' +
+              '<td><span class="badge ' + sBadge(s.status) + '">' + s.status + '</span></td>' +
+              '<td style="text-align:right;white-space:nowrap;">' +
+              '  <button class="btn btn-sm" onclick="openDetail(\'' + s.id + '\')">Detail</button>' +
+              '  <button class="btn btn-sm" onclick="openStudentForm(\'' + s.id + '\')">Edit</button>' +
+              '  <button class="btn btn-sm" onclick="confirmDelete(\'' + s.fullName + '\')">Hapus</button>' +
+              '</td></tr>';
+          }).join(''),
+          '    </tbody>',
+          '  </table>',
+          '  <div class="panel-head" style="background:var(--surface);border-top:1px solid var(--border);border-bottom:0;"><span style="font-size:12.5px;color:var(--muted);">Menampilkan 1–' + rows.length + ' dari ' + rows.length + ' data</span><div style="display:flex;gap:4px;"><button class="btn btn-sm btn-primary">1</button><button class="btn btn-sm">2</button></div></div>',
+          '</div>',
+
+          /* Mobile Structured Cards (<768px) */
+          '<div class="mob-only">',
+          rows.map(function (s) {
+            var chk = state.selectedIds.indexOf(s.id) !== -1;
+            return '<div class="panel" style="padding:12px 14px;">' +
+              '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:8px;">' +
+              '  <label style="display:flex;align-items:center;gap:10px;min-width:0;cursor:pointer;"><input type="checkbox" style="width:20px;height:20px;flex-shrink:0;" ' + (chk ? 'checked' : '') + ' onchange="toggleSel(\'' + s.id + '\')"><div style="min-width:0;"><strong style="display:block;font-size:14.5px;">' + s.fullName + '</strong><span style="font-size:12px;color:var(--muted);" class="tabnums">NIS ' + s.nis + ' • ' + s.className + '</span></div></label>' +
+              '  <span class="badge ' + sBadge(s.status) + '">' + s.status + '</span>' +
+              '</div>' +
+              '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;padding-top:8px;border-top:1px solid var(--border);">' +
+              '  <button class="btn btn-sm btn-soft" onclick="openDetail(\'' + s.id + '\')">Detail</button>' +
+              '  <button class="btn btn-sm" onclick="openStudentForm(\'' + s.id + '\')">Edit</button>' +
+              '  <button class="btn btn-sm" onclick="confirmDelete(\'' + s.fullName + '\')">Hapus</button>' +
+              '</div></div>';
+          }).join(''),
+          '</div>',
+
+          (state.selectedIds.length > 0 ? [
+            '<div class="bulk-bar">',
+            '  <span class="badge b-info tabnums">' + state.selectedIds.length + ' Terpilih</span>',
+            '  <button class="btn btn-sm btn-primary" style="min-height:36px;" onclick="U.toast(\'Membuka Naik Kelas / Mutasi Massal\')">Proses Seleksi</button>',
+            '  <button class="btn btn-sm" style="min-height:36px;" onclick="setState({selectedIds:[]})">Batal</button>',
+            '</div>'
+          ].join('') : '')
+        ].join('');
+      }
+
+      function renderDetail() {
+        var s = D.STUDENTS.find(function (x) { return x.id === state.selectedStudentId; }) || D.STUDENTS[0];
+        var tabs = [
+          { k: 'identitas', l: 'Identitas' }, { k: 'ortu', l: 'Orang Tua' }, { k: 'pendidikan', l: 'Pendidikan' },
+          { k: 'jasmani', l: 'Kesehatan' }, { k: 'nilai', l: 'Nilai Rapor' }, { k: 'kehadiran', l: 'Kehadiran' },
+          { k: 'ekskul', l: 'Ekskul & P5' }, { k: 'status', l: 'Status Akhir' }
+        ];
+        var inner = '';
+        if (state.detailTab === 'identitas') {
+          inner = [
+            ['Nama Lengkap', s.fullName], ['NIS / NISN', s.nis + ' / ' + s.nisn],
+            ['NIK / No. KK', s.nik + ' / ' + s.noKk], ['Kelas & Wali', s.className + ' — ' + s.waliKelas],
+            ['TTL', s.birthPlace + ', ' + s.birthDate], ['Alamat', s.address]
+          ].map(function (p) {
+            return '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;padding:9px 0;border-bottom:1px solid var(--border);"><span style="color:var(--muted);font-size:12.5px;">' + p[0] + '</span><strong style="font-size:13px;">' + p[1] + '</strong></div>';
+          }).join('');
+        } else if (state.detailTab === 'nilai') {
+          inner = '<div style="overflow-x:auto;"><table class="adm-table"><thead><tr><th>Mata Pelajaran</th><th>X/1</th><th>X/2</th><th>XI/1</th><th>XI/2</th><th>XII/1</th></tr></thead><tbody>' +
+            s.grades.map(function (g) {
+              return '<tr><td><strong>' + g.subject + '</strong></td><td class="tabnums">' + (g.x1 || '-') + '</td><td class="tabnums">' + (g.x2 || '-') + '</td><td class="tabnums">' + (g.xi1 || '-') + '</td><td class="tabnums">' + (g.xi2 || '-') + '</td><td class="tabnums"><strong>' + (g.xii1 || '-') + '</strong></td></tr>';
+            }).join('') + '</tbody></table></div>';
+        } else {
+          inner = '<div style="padding:8px 0;"><strong>' + state.detailTab.toUpperCase() + ' — ' + s.fullName + '</strong><p style="color:var(--muted);margin-top:6px;">Asal Sekolah: ' + s.education.previousSchool + ' • Hadir: ' + s.attendanceSummary.hadir + ' hari • Orang Tua: ' + s.parents[0].name + ' (' + s.parents[0].phone + ').</p></div>';
+        }
+
+        return [
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:14px;flex-wrap:wrap;">',
+          '  <button class="btn btn-sm" onclick="setState({screen:\'students\'})">' + U.icon('arrowLeft', 15) + ' Kembali ke Siswa</button>',
+          '  <div style="display:flex;gap:8px;"><button class="btn btn-sm" onclick="U.toast(\'Cetak PDF Buku Induk\')">' + U.icon('printer', 15) + ' Cetak PDF</button><button class="btn btn-primary btn-sm" onclick="openStudentForm(\'' + s.id + '\')">' + U.icon('edit', 15) + ' Edit Buku Induk</button></div>',
+          '</div>',
+          '<div class="detail-grid">',
+          '  <div class="panel">',
+          '    <div style="height:68px;background:linear-gradient(135deg,#0F172A,#1D4ED8);"></div>',
+          '    <div class="panel-body" style="padding-top:16px;">',
+          '      <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;">',
+          '        <div style="width:52px;height:52px;border-radius:12px;background:var(--primary-soft);color:var(--primary-ink);font-weight:900;font-size:18px;display:flex;align-items:center;justify-content:center;">' + s.fullName.split(' ').slice(0,2).map(function(w){return w[0];}).join('') + '</div>',
+          '        <div style="min-width:0;"><strong style="font-size:16px;display:block;">' + s.fullName + '</strong><span class="badge b-ok">' + s.status + '</span></div>',
+          '      </div>',
+          '      <div style="font-size:12.5px;color:var(--muted);display:flex;flex-direction:column;gap:6px;" class="tabnums">',
+          '        <div>NIS: <strong>' + s.nis + '</strong> • NISN: <strong>' + s.nisn + '</strong></div>',
+          '        <div>Kelas: <strong>' + s.className + '</strong></div>',
+          '        <div>Wali: ' + s.waliKelas + '</div>',
+          '      </div>',
+          '    </div>',
+          '  </div>',
+          '  <div class="panel">',
+          '    <div class="tab-row">' + tabs.map(function (t) {
+            return '<button class="tab-pill ' + (state.detailTab === t.k ? 'active' : '') + '" onclick="setState({detailTab:\'' + t.k + '\'})">' + t.l + '</button>';
+          }).join('') + '</div>',
+          '    <div class="panel-body">' + inner + '</div>',
+          '  </div>',
+          '</div>'
+        ].join('');
+      }
+
+      function renderForm() {
+        var s = state.editStudentId ? (D.STUDENTS.find(function (x) { return x.id === state.editStudentId; }) || D.STUDENTS[0]) : { fullName: '', nisn: '', nis: '', className: 'X A', birthPlace: '', address: '' };
+        var ftabs = ['Data Pribadi', 'Orang Tua', 'Pendidikan', 'Jasmani', 'Nilai Rapor', 'Non-Akademik', 'Status Akhir'];
+        return [
+          '<div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;">',
+          '  <button class="btn btn-sm" onclick="setState({screen:\'students\'})">' + U.icon('arrowLeft', 15) + ' Kembali</button>',
+          '  <h1 style="margin:0;font-size:19px;font-weight:800;">' + (state.editStudentId ? 'Buku Induk: Edit Siswa' : 'Buku Induk: Tambah Siswa') + '</h1>',
+          '</div>',
+          '<div class="panel">',
+          '  <div class="tab-row">' + ftabs.map(function (t, i) {
+            return '<button type="button" class="tab-pill ' + (i === 0 ? 'active' : '') + '" onclick="U.toast(\'Bagian: ' + t + '\')">' + t + '</button>';
+          }).join('') + '</div>',
+          '  <form class="panel-body" onsubmit="event.preventDefault(); U.toast(\'Data Buku Induk tersimpan\'); setState({screen:\'students\'});">',
+          '    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;">',
+          '      <div class="field"><label class="label">Nama Lengkap Siswa *</label><input class="input" required value="' + s.fullName + '" placeholder="Sesuai ijazah/akta"></div>',
+          '      <div class="field"><label class="label">NISN (10 Digit)</label><input class="input tabnums" value="' + s.nisn + '" placeholder="008xxxxxxx"></div>',
+          '      <div class="field"><label class="label">NIS Terdaftar</label><input class="input tabnums" value="' + s.nis + '" placeholder="Pilih dari daftar NIS"></div>',
+          '      <div class="field"><label class="label">Kelas / Rombel</label><select class="select">' + D.CLASSES_LIST.map(function (c) { return '<option ' + (s.className === c.name ? 'selected' : '') + '>' + c.name + '</option>'; }).join('') + '</select></div>',
+          '    </div>',
+          '    <div class="field" style="margin-top:14px;"><label class="label">Alamat Domisili</label><textarea class="textarea" rows="3" style="min-height:82px;">' + (s.address || '') + '</textarea></div>',
+          '    <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:18px;padding-top:14px;border-top:1px solid var(--border);flex-wrap:wrap;">',
+          '      <button type="button" class="btn" onclick="setState({screen:\'students\'})">Batal</button>',
+          '      <button type="submit" class="btn btn-primary">Simpan Perubahan</button>',
+          '    </div>',
+          '  </form>',
+          '</div>'
+        ].join('');
+      }
+
+      function renderEOffice() {
+        return [
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap;">',
+          '  <div><div style="font-size:12px;color:var(--muted);">APP MASTER / e-Office</div><h1 style="margin:2px 0 0;font-size:20px;font-weight:800;">e-Office Persuratan Digital</h1></div>',
+          '  <button class="btn btn-primary btn-sm" onclick="openSuratModal()">' + U.icon('plus', 15) + ' Ambil Nomor Surat</button>',
+          '</div>',
+          '<div class="panel">',
+          '  <div class="tab-row">',
+          '    <button class="tab-pill ' + (state.eofficeTab === 'keluar' ? 'active' : '') + '" onclick="setState({eofficeTab:\'keluar\'})">Surat Keluar (' + state.eofficeKeluar.length + ')</button>',
+          '    <button class="tab-pill ' + (state.eofficeTab === 'masuk' ? 'active' : '') + '" onclick="setState({eofficeTab:\'masuk\'})">Surat Masuk &amp; Disposisi (' + D.EOFFICE_MASUK.length + ')</button>',
+          '  </div>',
+          '  <div class="desk-only"><table class="adm-table"><thead><tr><th>Nomor Surat</th><th>Perihal &amp; Tujuan</th><th>Tanggal</th><th>Petugas</th><th style="text-align:right;">Aksi</th></tr></thead><tbody>',
+          (state.eofficeTab === 'keluar' ? state.eofficeKeluar.map(function (eo) {
+            return '<tr><td class="tabnums"><strong>' + eo.nomorLengkap + '</strong></td><td><strong>' + eo.perihal + '</strong><div style="font-size:12px;color:var(--muted);">' + eo.tujuan + '</div></td><td>' + eo.tanggal + '</td><td>' + eo.petugas + '</td><td style="text-align:right;"><button class="btn btn-sm btn-soft" onclick="U.toast(\'Nomor disalin!\')">Salin</button></td></tr>';
+          }).join('') : D.EOFFICE_MASUK.map(function (em) {
+            return '<tr><td class="tabnums"><strong>' + em.nomorAgenda + '</strong><div style="font-size:12px;color:var(--muted);">' + em.nomorSurat + '</div></td><td><strong>' + em.perihal + '</strong><div style="font-size:12px;color:var(--muted);">Dari: ' + em.pengirim + '</div></td><td>' + em.tanggalTerima + '</td><td><span class="badge ' + (em.status === 'Menunggu' ? 'b-warn' : 'b-ok') + '">' + em.status + '</span></td><td style="text-align:right;"><button class="btn btn-sm" onclick="U.toast(\'Cetak Lembar Disposisi\')">Disposisi</button></td></tr>';
+          }).join('')),
+          '  </tbody></table></div>',
+          '  <div class="mob-only" style="padding:12px;">',
+          (state.eofficeTab === 'keluar' ? state.eofficeKeluar.map(function (eo) {
+            return '<div class="panel" style="padding:12px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;"><span class="badge b-info tabnums">' + eo.nomorLengkap + '</span><button class="btn btn-sm btn-soft" onclick="U.toast(\'Disalin\')">Salin</button></div><strong>' + eo.perihal + '</strong><div style="font-size:12px;color:var(--muted);margin-top:4px;">' + eo.tujuan + ' • ' + eo.tanggal + '</div></div>';
+          }).join('') : D.EOFFICE_MASUK.map(function (em) {
+            return '<div class="panel" style="padding:12px;"><strong>' + em.perihal + '</strong><div style="font-size:12px;color:var(--muted);margin-top:4px;">' + em.pengirim + ' • ' + em.disposisi + '</div></div>';
+          }).join('')),
+          '  </div>',
+          '</div>'
+        ].join('');
+      }
+
+      function renderSubAppModule(title, subTabs, activeSub, itemsHtml) {
+        return [
+          '<div style="margin-bottom:14px;"><div style="font-size:12px;color:var(--muted);">Sub-Aplikasi Terpadu</div><h1 style="margin:2px 0 0;font-size:20px;font-weight:800;">' + title + '</h1></div>',
+          '<div class="panel">',
+          '  <div class="tab-row">' + subTabs.map(function (t) {
+            return '<button class="tab-pill ' + (activeSub === t ? 'active' : '') + '" onclick="setSubTab(\'' + title + '\',\'' + t + '\')">' + t + '</button>';
+          }).join('') + '</div>',
+          '  <div class="panel-body">' + itemsHtml + '</div>',
+          '</div>'
+        ].join('');
+      }
+
+      window.setSubTab = function (title, t) {
+        if (title.indexOf('Ujian') !== -1) state.examSubTab = t;
+        else state.ppdbSubTab = t;
+        render();
+      };
+
+      window.setState = function (patch) { Object.keys(patch).forEach(function (k) { state[k] = patch[k]; }); render(); };
+      window.toggleTheme = function () { document.documentElement.classList.toggle('dark'); };
+      window.toggleCat = function (id) { state.expandedCats[id] = !state.expandedCats[id]; render(); };
+      window.changeJam = function (d) { state.jamKe = Math.max(1, Math.min(8, state.jamKe + d)); render(); };
+      window.toggleMon = function (f) { state.monitorFilter = state.monitorFilter === f ? null : f; render(); };
+      window.toggleSel = function (id) {
+        var idx = state.selectedIds.indexOf(id);
+        if (idx === -1) state.selectedIds.push(id); else state.selectedIds.splice(idx, 1);
+        render();
+      };
+      window.openDetail = function (id) { state.selectedStudentId = id; state.screen = 'detail'; state.drawerOpen = false; render(); };
+      window.openStudentForm = function (id) { state.editStudentId = id; state.screen = 'form'; state.drawerOpen = false; render(); };
+
+      window.openOverlay = function (html) {
+        document.getElementById('overlay-panel').innerHTML = html;
+        document.getElementById('overlay-host').classList.add('open');
+      };
+      window.closeOverlay = function () { document.getElementById('overlay-host').classList.remove('open'); };
+
+      window.confirmDelete = function (name) {
+        openOverlay([
+          '<h3 style="margin:0 0 8px;">Konfirmasi Hapus Data</h3>',
+          '<p style="color:var(--muted);margin:0 0 18px;">Apakah Anda yakin ingin menghapus data <strong>' + name + '</strong>? (Menggantikan browser <code>confirm()</code> bawaan)</p>',
+          '<div style="display:flex;justify-content:flex-end;gap:8px;"><button class="btn" onclick="closeOverlay()">Batal</button><button class="btn btn-primary" style="background:#DC2626;border-color:#DC2626;" onclick="closeOverlay(); U.toast(\'Data ' + name + ' dihapus (simulasi)\')">Hapus Permanen</button></div>'
+        ].join(''));
+      };
+
+      window.openSuratModal = function () {
+        openOverlay([
+          '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;"><h3 style="margin:0;">Ambil Nomor Surat Keluar</h3><button class="icon-btn" onclick="closeOverlay()">' + U.icon('x', 16) + '</button></div>',
+          '<form onsubmit="event.preventDefault(); saveAdmSurat();" style="display:flex;flex-direction:column;gap:12px;">',
+          '  <div class="field"><label class="label">Kode Klasifikasi (KKA)</label><select id="adm-kka" class="select"><option value="PP.00.6">B • PP.00.6 (Pendidikan)</option><option value="KP.01.2">S • KP.01.2 (Kepegawaian)</option></select></div>',
+          '  <div class="field"><label class="label">Perihal Surat *</label><input id="adm-p" class="input" required placeholder="Contoh: Undangan Rapat Komite"></div>',
+          '  <div class="field"><label class="label">Tujuan Surat</label><input id="adm-t" class="input" placeholder="Instansi / Orang Tua"></div>',
+          '  <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px;"><button type="button" class="btn" onclick="closeOverlay()">Batal</button><button type="submit" class="btn btn-primary">Generate Nomor</button></div>',
+          '</form>'
+        ].join(''));
+      };
+      window.saveAdmSurat = function () {
+        var next = state.eofficeKeluar[0].nomorUrut + 1;
+        var kka = document.getElementById('adm-kka').value;
+        var lengkap = (kka === 'KP.01.2' ? 'S' : 'B') + '-0' + next + '/Ma.18.07/' + kka + '/12/2026';
+        state.eofficeKeluar.unshift({ id: 'eo-' + next, nomorUrut: next, nomorLengkap: lengkap, perihal: document.getElementById('adm-p').value, tujuan: document.getElementById('adm-t').value || '-', tanggal: 'Hari ini', petugas: roleObj().label, role: roleObj().short });
+        closeOverlay(); state.screen = 'eoffice'; render(); U.toast('Nomor diterbitkan: ' + lengkap);
+      };
+
+      window.openCmdPalette = function () {
+        var all = D.getFlatMenuItems();
+        openOverlay([
+          '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><strong style="font-size:15px;">Pencarian Cepat 34 Modul MandaApp</strong><button class="icon-btn" onclick="closeOverlay()">' + U.icon('x', 16) + '</button></div>',
+          '<input class="input" type="search" placeholder="Ketik nama modul (mis: Ujian, PMB, Siswa, e-Office)..." oninput="filterCmd(this.value)" autofocus style="margin-bottom:10px;">',
+          '<div id="cmd-list" style="max-height:340px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;">' + renderCmdItems(all) + '</div>'
+        ].join(''));
+      };
+      function renderCmdItems(items) {
+        return items.map(function (it) {
+          var target = ['overview', 'students', 'eoffice', 'exams', 'ppdb'].indexOf(it.key) !== -1 ? it.key : 'overview';
+          return '<button class="btn" style="justify-content:space-between;width:100%;text-align:left;min-height:44px;height:auto;padding:8px 12px;" onclick="closeOverlay(); goAdmNav(\'' + it.key + '\',\'' + target + '\')">' +
+            '<span style="display:flex;align-items:center;gap:10px;min-width:0;">' + U.icon(it.icon, 16) + '<span style="min-width:0;"><strong style="display:block;">' + it.label + '</strong><span style="font-size:11.5px;color:var(--muted);">' + it.categoryTitle + (it.subItems ? ' • ' + it.subItems.length + ' Sub-menu' : '') + '</span></span></span>' +
+            U.icon('chevronRight', 15) + '</button>';
+        }).join('');
+      }
+      window.filterCmd = function (q) {
+        var ql = q.toLowerCase();
+        var items = D.getFlatMenuItems().filter(function (it) {
+          return it.label.toLowerCase().indexOf(ql) !== -1 || it.categoryTitle.toLowerCase().indexOf(ql) !== -1 || it.desc.toLowerCase().indexOf(ql) !== -1;
+        });
+        document.getElementById('cmd-list').innerHTML = renderCmdItems(items);
+      };
+      window.goAdmNav = function (key, target) {
+        state.screen = target;
+        state.drawerOpen = false;
+        render();
+        if (target === 'overview' && key !== 'overview') U.toast('Membuka modul ' + key);
+      };
+
+      document.addEventListener('keydown', function (e) {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCmdPalette(); }
+      });
+
+      function render() {
+        var root = document.getElementById('app-root');
+        if (state.screen === 'login') { root.innerHTML = renderLogin(); return; }
+
+        var cats = D.filterCategoriesForRole(state.role);
+        var mainHtml = state.screen === 'students' ? renderStudents()
+          : state.screen === 'detail' ? renderDetail()
+          : state.screen === 'form' ? renderForm()
+          : state.screen === 'eoffice' ? renderEOffice()
+          : state.screen === 'exams' ? renderSubAppModule('Manajemen Ujian', ['Master Ujian', 'Jadwal Ujian', 'Pengawas', 'Ruang & Peserta', 'Berita Acara', 'Format Nilai'], state.examSubTab, '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;"><div><strong>PAS Semester Ganjil 2026/2027</strong><div style="font-size:12.5px;color:var(--muted);">Tab aktif: ' + state.examSubTab + ' • 24 Ruang Ujian • 1.248 Peserta</div></div><span class="badge b-ok">Aktif</span></div>')
+          : state.screen === 'ppdb' ? renderSubAppModule('PMB / SIMPMB Terpadu', ['Overview', 'Data Pendaftar', 'Daftar Ulang', 'Seleksi & Pengumuman', 'Konfigurasi'], state.ppdbSubTab, '<div style="display:flex;flex-direction:column;gap:8px;">' + D.PPDB_LIST.map(function (p) { return '<div style="padding:10px 12px;border:1px solid var(--border);border-radius:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;"><div><strong>' + p.nama + '</strong><div style="font-size:12px;color:var(--muted);" class="tabnums">' + p.noDaftar + ' • ' + p.asalSekolah + ' • Jalur ' + p.jalur + '</div></div><span class="badge ' + (p.status === 'diterima' ? 'b-ok' : p.status === 'terverifikasi' ? 'b-info' : 'b-warn') + '">' + p.status + '</span></div>'; }).join('') + '</div>')
+          : renderOverview();
+
+        root.innerHTML = [
+          '<div class="workspace">',
+          '  <div class="drawer-scrim ' + (state.drawerOpen ? 'open' : '') + '" onclick="setState({drawerOpen:false})"></div>',
+          '  <aside class="sidebar ' + (state.drawerOpen ? 'open' : '') + '">',
+          '    <div>',
+          '      <div style="padding:16px 14px;border-bottom:1px solid #1E293B;display:flex;align-items:center;justify-content:space-between;gap:8px;">',
+          '        <div style="display:flex;align-items:center;gap:10px;">',
+          '          <img src="../assets/logo.png" alt="Logo" style="width:30px;height:30px;" onerror="this.style.display=\'none\'">',
+          '          <div><div style="font-weight:800;font-size:14px;">MandaCore</div><div style="font-size:11px;color:#94A3B8;">Enterprise Admin</div></div>',
+          '        </div>',
+          '        <button class="icon-btn" style="background:#1E293B;border-color:#334155;color:#fff;width:36px;height:36px;" onclick="setState({drawerOpen:false})" aria-label="Tutup Menu">' + U.icon('x', 16) + '</button>',
+          '      </div>',
+          '      <div style="padding:10px 10px 4px;"><button class="s-link" style="background:#1E293B;width:100%;margin:0;color:#94A3B8;" onclick="openCmdPalette()"><span class="s-link-l">' + U.icon('search', 15) + '<span>Cari 34 Modul...</span></span><span style="font-size:11px;">⌘K</span></button></div>',
+          cats.map(function (c) {
+            var isExp = !!state.expandedCats[c.id];
+            return '<button class="cat-btn" onclick="toggleCat(\'' + c.id + '\')"><span>' + c.title + '</span>' + U.icon(isExp ? 'chevronDown' : 'chevronRight', 13) + '</button>' +
+              (isExp ? c.items.map(function (it) {
+                var target = ['overview', 'students', 'eoffice', 'exams', 'ppdb'].indexOf(it.key) !== -1 ? it.key : 'overview';
+                return '<button class="s-link ' + (state.screen === it.key ? 'active' : '') + '" onclick="goAdmNav(\'' + it.key + '\',\'' + target + '\')"><span class="s-link-l">' + U.icon(it.icon, 16) + '<span>' + it.label + '</span></span>' + (it.badge ? '<span style="font-size:10px;background:rgba(255,255,255,0.14);padding:2px 6px;border-radius:99px;">' + it.badge + '</span>' : '') + '</button>';
+              }).join('') : '');
+          }).join(''),
+          '    </div>',
+          '    <div style="padding:12px 14px;border-top:1px solid #1E293B;">',
+          '      <button class="s-link" style="margin:0;width:100%;" onclick="setState({screen:\'login\',drawerOpen:false})"><span class="s-link-l">' + U.icon('logOut', 16) + '<span>Layar Login</span></span></button>',
+          '    </div>',
+          '  </aside>',
+
+          '  <div class="main-area">',
+          '    <header class="topbar">',
+          '      <div style="display:flex;align-items:center;gap:8px;min-width:0;">',
+          '        <button class="icon-btn" onclick="setState({drawerOpen:true})" aria-label="Buka Sidebar">' + U.icon('menu', 18) + '</button>',
+          '        <button class="btn btn-sm" style="max-width:170px;overflow:hidden;" onclick="openCmdPalette()">' + U.icon('search', 14) + ' <span style="overflow:hidden;text-overflow:ellipsis;">Cari Modul...</span></button>',
+          '      </div>',
+          '      <div style="display:flex;align-items:center;gap:6px;">',
+          '        <select class="select" aria-label="Role Pengguna" style="width:auto;max-width:136px;padding:4px 8px;min-height:38px;font-size:12px;" onchange="setState({role:this.value,screen:\'overview\'})">' + D.ROLES.map(function (r) { return '<option value="' + r.id + '" ' + (state.role === r.id ? 'selected' : '') + '>' + r.short + '</option>'; }).join('') + '</select>',
+          '        <button class="icon-btn" onclick="toggleTheme()" aria-label="Tema">' + U.icon('moon', 16) + '</button>',
+          '      </div>',
+          '    </header>',
+          '    <main class="page-wrap">' + mainHtml + '</main>',
+          '  </div>',
+
+          '  <nav class="mob-bnav" aria-label="Navigasi Cepat HP">',
+          '    <button class="' + (state.screen === 'overview' ? 'active' : '') + '" onclick="setState({screen:\'overview\'})">' + U.icon('home', 19) + '<span>Overview</span></button>',
+          '    <button class="' + (state.screen === 'students' || state.screen === 'detail' || state.screen === 'form' ? 'active' : '') + '" onclick="setState({screen:\'students\'})">' + U.icon('graduationCap', 19) + '<span>Siswa</span></button>',
+          '    <button class="' + (state.screen === 'eoffice' ? 'active' : '') + '" onclick="setState({screen:\'eoffice\'})">' + U.icon('mail', 19) + '<span>e-Office</span></button>',
+          '    <button class="' + (state.screen === 'exams' || state.screen === 'ppdb' ? 'active' : '') + '" onclick="setState({screen:\'ppdb\'})">' + U.icon('userPlus', 19) + '<span>PMB</span></button>',
+          '    <button onclick="setState({drawerOpen:true})">' + U.icon('grid', 19) + '<span>Semua</span></button>',
+          '  </nav>',
+          '</div>'
+        ].join('');
+      }
+
+      MANDA_PREVIEW.init({
+        title: 'Alternatif 3 — Professional Admin Dashboard',
+        subtitle: 'Sidebar Navy terstruktur, Search 34 Modul (Ctrl+K), Multi-tab Sub-App & Bulk Table',
+        getCurrentScreen: function () { return state.screen; },
+        onScreenParam: function (scr) { state.screen = scr; }
+      });
+      render();
+    })();
+  </script>
+</body>
+</html>

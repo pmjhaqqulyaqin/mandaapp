@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { Plus, Trash2, Edit2, Upload, Download, Printer, Search, Pencil, Check, X, Loader2, Ban } from 'lucide-react';
 import { DataTableToolbar } from '../../../components/DataTableToolbar';
 import { useAuth } from '../../../contexts/AuthContext';
+import { ConfirmSheet } from '../../../components/mobile/ConfirmSheet';
 
 interface Props {
   ujianId: string;
@@ -43,6 +44,8 @@ export const JadwalUjianTab = ({ ujianId }: Props) => {
   const [loading, setLoading] = useState(true);
   const [showAdd, setShowAdd] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [classList, setClassList] = useState<any[]>([]);
   const [subjects, setSubjects] = useState<any[]>([]);
   const [holidays, setHolidays] = useState<any[]>([]);
@@ -136,12 +139,23 @@ export const JadwalUjianTab = ({ ujianId }: Props) => {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Hapus jadwal ini?')) return;
+  const handleDelete = (id: string) => {
+    setDeleteTargetId(id);
+  };
+
+  const confirmDeleteJadwal = async () => {
+    if (!deleteTargetId) return;
+    setDeleting(true);
     try {
-      await apiClient(`/exams/jadwal/${id}`, { method: 'DELETE' });
+      await apiClient(`/exams/jadwal/${deleteTargetId}`, { method: 'DELETE' });
+      toast.success('Jadwal dihapus');
+      setDeleteTargetId(null);
       fetchJadwal();
-    } catch { }
+    } catch {
+      toast.error('Gagal menghapus jadwal');
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const handleEdit = (item: any) => {
@@ -699,11 +713,11 @@ export const JadwalUjianTab = ({ ujianId }: Props) => {
                                 </span>
                                 {canEdit && (
                                   <Pencil
-                                    size={10}
+                                    size={11}
                                     className={`text-indigo-500 shrink-0 transition-opacity ${
                                       isEditMode
-                                        ? 'opacity-60 text-amber-500'
-                                        : 'opacity-0 group-hover/cell:opacity-80'
+                                        ? 'opacity-70 text-amber-500'
+                                        : 'opacity-40 md:opacity-0 md:group-hover/cell:opacity-80'
                                     }`}
                                   />
                                 )}
@@ -714,9 +728,9 @@ export const JadwalUjianTab = ({ ujianId }: Props) => {
                       })}
 
                       <td className="px-3 py-2 text-center border-l dark:border-[#222]">
-                        <div className="flex justify-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                          <button onClick={() => handleDelete(sess.idRef)} className="p-1.5 rounded hover:bg-red-50 dark:hover:bg-red-900/20 text-red-500" title="Hapus sesi ini">
-                            <Trash2 size={12} />
+                        <div className="flex justify-center gap-1">
+                          <button type="button" onClick={() => handleDelete(sess.idRef)} className="h-8 w-8 inline-flex items-center justify-center rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 text-red-500" title="Hapus sesi ini" aria-label="Hapus sesi">
+                            <Trash2 size={14} />
                           </button>
                         </div>
                       </td>
@@ -732,6 +746,17 @@ export const JadwalUjianTab = ({ ujianId }: Props) => {
       <p className="text-[10px] text-gray-400">
         Total: {jadwal.length} sesi ujian • Klik sel mata pelajaran pada tabel untuk mengedit langsung • Gunakan "Template Excel" untuk upload massal.
       </p>
+
+      <ConfirmSheet
+        isOpen={Boolean(deleteTargetId)}
+        onClose={() => !deleting && setDeleteTargetId(null)}
+        onConfirm={confirmDeleteJadwal}
+        title="Hapus Jadwal Ujian"
+        message="Yakin ingin menghapus jadwal sesi ujian ini? Tindakan ini tidak dapat dibatalkan."
+        confirmLabel="Ya, Hapus"
+        variant="danger"
+        isLoading={deleting}
+      />
     </div>
   );
 };

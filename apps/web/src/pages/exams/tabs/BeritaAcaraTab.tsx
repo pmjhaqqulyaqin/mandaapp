@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { FileText, Download, Printer } from 'lucide-react';
 import { apiClient } from '../../../lib/api';
+import { toast } from 'sonner';
 
 interface Props {
   ujianId: string;
@@ -68,7 +69,7 @@ export const BeritaAcaraTab = ({ ujianId, ujian }: Props) => {
                       } else if (doc.key === 'pakta-panitia') {
                         window.open(`/dashboard/print-pakta/${ujianId}?type=panitia`, '_blank');
                       } else {
-                        alert('Fitur ini akan dikerjakan pada tahap selanjutnya.');
+                        toast.info('Fitur ini akan dikerjakan pada tahap selanjutnya.');
                       }
                     }}>
                     <Printer size={12} /> Cetak PDF
@@ -82,7 +83,7 @@ export const BeritaAcaraTab = ({ ujianId, ujian }: Props) => {
                         if (selectedRoomId !== 'ALL') url += `&ruangId=${selectedRoomId}`;
                         window.open(url, '_blank');
                       } else {
-                        alert('Fitur export Word hanya tersedia untuk Berita Acara Sekolah dan Berita Acara per Mata Pelajaran saat ini.');
+                        toast.info('Fitur export Word hanya tersedia untuk Berita Acara Sekolah dan Berita Acara per Mata Pelajaran saat ini.');
                       }
                     }}>
                     <FileText size={12} /> Export Word

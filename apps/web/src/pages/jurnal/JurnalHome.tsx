@@ -452,7 +452,7 @@ export const JurnalHome = ({ onNavigate, isAdmin, onAdminSettings }: Props) => {
 
       {/* FAB */}
       <button onClick={() => onNavigate('create')}
-        className="md:hidden fixed bottom-20 right-4 w-14 h-14 bg-emerald-600 text-white rounded-full shadow-lg shadow-emerald-300/50 dark:shadow-emerald-900/50 flex items-center justify-center hover:scale-105 active:scale-95 transition-all z-40">
+        className="md:hidden fixed bottom-[86px] right-4 w-14 h-14 bg-[#059669] hover:bg-[#047857] text-white rounded-2xl shadow-lg shadow-emerald-900/25 flex items-center justify-center hover:scale-105 active:scale-95 transition-all z-30 print:hidden">
         <Plus size={24} />
       </button>
     </div>

@@ -6,6 +6,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { toast } from 'sonner';
 import { Calendar } from 'lucide-react';
 import { TeacherDutiesWidget } from './components/TeacherDutiesWidget';
+import { ConfirmSheet } from '../components/mobile/ConfirmSheet';
 
 // ── Category Config ──
 const EVENT_CATEGORIES: Record<string, { label: string; color: string; emoji: string }> = {
@@ -92,6 +93,7 @@ export const DashboardCalendar = () => {
     Object.fromEntries(CATEGORY_KEYS.map((k) => [k, true]))
   );
   const [mobilePopup, setMobilePopup] = useState<{ date: string; y: number } | null>(null);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
   // Swipe gesture state
   const [touchStart, setTouchStart] = useState<number | null>(null);
@@ -247,12 +249,17 @@ export const DashboardCalendar = () => {
   };
 
   // Delete
-  const handleDelete = async () => {
+  const handleDelete = () => {
     if (!editingEvent) return;
-    if (!window.confirm('Hapus kegiatan ini?')) return;
+    setConfirmDeleteOpen(true);
+  };
+
+  const confirmDeleteEvent = async () => {
+    if (!editingEvent) return;
     try {
       await deleteMutation.mutateAsync(editingEvent.id);
       toast.success('Kegiatan berhasil dihapus');
+      setConfirmDeleteOpen(false);
       setModalOpen(false);
     } catch {
       toast.error('Gagal menghapus kegiatan');
@@ -622,10 +629,10 @@ export const DashboardCalendar = () => {
                         <span className="text-[9px] text-text-secondary font-medium pl-1">+{dayEvents.length - 3} lainnya</span>
                       )}
                     </div>
-                    {/* Hover plus icon - Admin only */}
+                    {/* Plus icon indicator - Admin only */}
                     {isAdmin && (
-                    <div className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <span className="text-primary text-lg leading-none">+</span>
+                    <div className="absolute top-1 right-1 opacity-60 group-hover:opacity-100 transition-opacity">
+                      <span className="text-primary text-sm md:text-lg leading-none">+</span>
                     </div>
                     )}
                   </div>
@@ -843,6 +850,18 @@ export const DashboardCalendar = () => {
           </div>
         </div>
       )}
+
+      <ConfirmSheet
+        isOpen={confirmDeleteOpen}
+        onClose={() => !deleteMutation.isPending && setConfirmDeleteOpen(false)}
+        onConfirm={confirmDeleteEvent}
+        title="Hapus Kegiatan Kalender?"
+        message={`Hapus kegiatan "${editingEvent?.title || ''}"?`}
+        confirmLabel="Ya, Hapus Kegiatan"
+        cancelLabel="Batal"
+        variant="danger"
+        isLoading={deleteMutation.isPending}
+      />
     </div>
   );
 };

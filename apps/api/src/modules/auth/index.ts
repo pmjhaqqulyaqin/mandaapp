@@ -78,13 +78,16 @@ export const auth = betterAuth({
   trustedOrigins: Array.from(
     new Set(
       [
-        "https://mandaapp-web-theta.vercel.app",
         "https://mandualotim.sch.id",
-        "http://mandualotim.sch.id",
         "https://app.mandualotim.sch.id",
-        "http://app.mandualotim.sch.id",
-        "http://localhost:5173",
-        "http://localhost:5174",
+        ...(process.env.NODE_ENV !== "production"
+          ? [
+              "http://mandualotim.sch.id",
+              "http://app.mandualotim.sch.id",
+              "http://localhost:5173",
+              "http://localhost:5174",
+            ]
+          : []),
         (process.env.FRONTEND_URL || "").replace(/\/+$/, ""),
         (process.env.APP_URL || "").replace(/\/+$/, ""),
         (process.env.BETTER_AUTH_URL || "").replace(/\/+$/, "").replace(/\/api\/auth$/, ""),

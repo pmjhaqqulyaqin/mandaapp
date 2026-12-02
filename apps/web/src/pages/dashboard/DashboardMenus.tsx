@@ -5,6 +5,7 @@ import { usePages } from '../../hooks/api/usePages';
 import { toast } from 'sonner';
 import { Edit2, Trash2, ArrowUp, ArrowDown, Upload, Image as ImageIcon } from 'lucide-react';
 import { galleryService } from '../../lib/services/gallery';
+import { ConfirmSheet } from '../../components/mobile/ConfirmSheet';
 
 export const DashboardMenus = () => {
   const { queryAll, createMutation, updateMutation, deleteMutation } = useMenus();
@@ -15,6 +16,8 @@ export const DashboardMenus = () => {
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
   
   const [formData, setFormData] = useState({
     label: '',
@@ -56,14 +59,21 @@ export const DashboardMenus = () => {
     setIsModalOpen(true);
   };
 
-  const handleDelete = async (id: string) => {
-    if (confirm('Yakin ingin menghapus menu ini? Submenu di bawahnya mungkin akan ikut bermasalah jika tidak diatur ulang.')) {
-      try {
-        await deleteMutation.mutateAsync(id);
-        toast.success('Menu berhasil dihapus');
-      } catch (e) {
-        toast.error('Gagal menghapus menu');
-      }
+  const handleDelete = (id: string) => {
+    setDeleteTargetId(id);
+  };
+
+  const confirmDeleteMenu = async () => {
+    if (!deleteTargetId) return;
+    setDeleting(true);
+    try {
+      await deleteMutation.mutateAsync(deleteTargetId);
+      toast.success('Menu berhasil dihapus');
+      setDeleteTargetId(null);
+    } catch (e) {
+      toast.error('Gagal menghapus menu');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -415,6 +425,18 @@ export const DashboardMenus = () => {
           </div>
         </form>
       </Modal>
+
+      <ConfirmSheet
+        isOpen={!!deleteTargetId}
+        onClose={() => !deleting && setDeleteTargetId(null)}
+        onConfirm={confirmDeleteMenu}
+        title="Hapus Menu?"
+        message="Yakin ingin menghapus menu ini? Submenu di bawahnya mungkin akan ikut terdampak jika belum diatur ulang."
+        confirmLabel="Ya, Hapus Menu"
+        cancelLabel="Batal"
+        variant="danger"
+        isLoading={deleting}
+      />
     </div>
   );
 };

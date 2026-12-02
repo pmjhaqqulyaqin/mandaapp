@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/png" href="assets/logo.png" />
+  <title>Design System MandaApp — Token & Komponen Reusable</title>
+  <style>
+    :root {
+      --ds-primary: #0F766E;
+      --ds-primary-hover: #0D5D56;
+      --ds-primary-soft: #CCFBF1;
+      --ds-primary-text: #115E59;
+      --ds-canvas: #F8FAFC;
+      --ds-surface: #FFFFFF;
+      --ds-surface-muted: #F1F5F9;
+      --ds-border: #E2E8F0;
+      --ds-text: #0F172A;
+      --ds-text-muted: #475569;
+      --ds-radius-sm: 8px;
+      --ds-radius-md: 12px;
+      --ds-radius-lg: 16px;
+      --ds-radius-xl: 20px;
+      --ds-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --ds-shadow-md: 0 6px 20px rgba(15, 23, 42, 0.08);
+    }
+    html[data-palette="alt2"] {
+      --ds-primary: #059669;
+      --ds-primary-hover: #047857;
+      --ds-primary-soft: #ECFDF5;
+      --ds-primary-text: #065F46;
+      --ds-canvas: #F3F6F4;
+      --ds-radius-md: 14px;
+      --ds-radius-lg: 20px;
+    }
+    html[data-palette="alt3"] {
+      --ds-primary: #1D4ED8;
+      --ds-primary-hover: #1E40AF;
+      --ds-primary-soft: #DBEAFE;
+      --ds-primary-text: #1E3A8A;
+      --ds-canvas: #F1F5F9;
+      --ds-radius-md: 10px;
+      --ds-radius-lg: 14px;
+    }
+    html.dark {
+      --ds-canvas: #090D16;
+      --ds-surface: #111827;
+      --ds-surface-muted: #1E293B;
+      --ds-border: #263244;
+      --ds-text: #F8FAFC;
+      --ds-text-muted: #94A3B8;
+      --ds-primary-soft: rgba(20, 184, 166, 0.16);
+      --ds-primary-text: #5EEAD4;
+      --ds-shadow-sm: 0 1px 2px rgba(0,0,0,0.35);
+      --ds-shadow-md: 0 10px 28px rgba(0,0,0,0.45);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--ds-canvas);
+      color: var(--ds-text);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 16px; }
+    @media (min-width: 768px) { .wrap { padding: 28px 24px 64px; } }
+
+    .topbar {
+      position: sticky; top: 0; z-index: 40;
+      background: var(--ds-surface); border-bottom: 1px solid var(--ds-border);
+      padding: 12px 16px;
+    }
+    .topbar-inner {
+      max-width: 1180px; margin: 0 auto;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand img { width: 32px; height: 32px; object-fit: contain; }
+    .brand h1 { font-size: 16px; margin: 0; font-weight: 800; letter-spacing: -0.02em; }
+    .brand p { font-size: 12px; margin: 0; color: var(--ds-text-muted); }
+
+    .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .pill-btn {
+      min-height: 40px; padding: 0 12px; border-radius: 10px;
+      border: 1px solid var(--ds-border); background: var(--ds-surface);
+      color: var(--ds-text); font-size: 12px; font-weight: 600;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+      text-decoration: none;
+    }
+    .pill-btn.active {
+      background: var(--ds-primary); color: #fff; border-color: var(--ds-primary);
+    }
+
+    .section { margin-top: 28px; }
+    .section-head { margin-bottom: 14px; }
+    .section-head h2 { font-size: 18px; margin: 0 0 4px; font-weight: 800; letter-spacing: -0.02em; }
+    .section-head p { font-size: 13px; margin: 0; color: var(--ds-text-muted); }
+
+    .card {
+      background: var(--ds-surface); border: 1px solid var(--ds-border);
+      border-radius: var(--ds-radius-lg); padding: 16px; box-shadow: var(--ds-shadow-sm);
+    }
+    @media (min-width: 768px) { .card { padding: 20px; } }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr; gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr; gap: 16px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+    @media (min-width: 640px) { .grid-2 { grid-template-columns: repeat(2, 1fr); } .grid-4 { grid-template-columns: repeat(4, 1fr); } }
+    @media (min-width: 900px) { .grid-3 { grid-template-columns: repeat(3, 1fr); } }
+
+    .swatch {
+      border: 1px solid var(--ds-border); border-radius: 12px; overflow: hidden;
+      background: var(--ds-surface);
+    }
+    .swatch-box { height: 56px; display: flex; align-items: flex-end; padding: 8px 10px; font-size: 11px; font-weight: 700; font-family: monospace; }
+    .swatch-meta { padding: 10px; font-size: 12px; }
+    .swatch-meta strong { display: block; font-size: 13px; }
+    .swatch-meta span { color: var(--ds-text-muted); font-size: 11px; }
+
+    /* Standardized MandaApp v2 Components */
+    .ds-btn {
+      min-height: 44px; padding: 0 16px; border-radius: var(--ds-radius-md);
+      font-size: 14px; font-weight: 600; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      border: 1px solid transparent; transition: transform 0.12s, background 0.15s;
+    }
+    .ds-btn:active { transform: scale(0.98); }
+    .ds-btn-primary { background: var(--ds-primary); color: #fff; }
+    .ds-btn-primary:hover { background: var(--ds-primary-hover); }
+    .ds-btn-soft { background: var(--ds-primary-soft); color: var(--ds-primary-text); }
+    .ds-btn-outline { background: transparent; border-color: var(--ds-border); color: var(--ds-text); }
+    .ds-btn-danger { background: #DC2626; color: #fff; }
+    .ds-btn-icon { width: 44px; height: 44px; padding: 0; border-radius: var(--ds-radius-md); border: 1px solid var(--ds-border); background: var(--ds-surface); color: var(--ds-text); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+
+    .ds-field { display: flex; flex-direction: column; gap: 6px; }
+    .ds-label { font-size: 13px; font-weight: 600; color: var(--ds-text); }
+    .ds-input, .ds-select {
+      min-height: 44px; width: 100%; border-radius: var(--ds-radius-md);
+      border: 1.5px solid var(--ds-border); background: var(--ds-surface);
+      color: var(--ds-text); padding: 0 12px; font-size: 16px; /* Prevents iOS auto-zoom */
+      outline: none;
+    }
+    @media (min-width: 768px) { .ds-input, .ds-select { font-size: 14px; } }
+    .ds-input:focus, .ds-select:focus { border-color: var(--ds-primary); box-shadow: 0 0 0 3px var(--ds-primary-soft); }
+    .ds-help { font-size: 12px; color: var(--ds-text-muted); }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;
+      border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap;
+    }
+    .b-ok { background: #DCFCE7; color: #166534; }
+    .b-warn { background: #FEF3C7; color: #92400E; }
+    .b-bad { background: #FEE2E2; color: #991B1B; }
+    .b-info { background: #DBEAFE; color: #1E40AF; }
+    html.dark .b-ok { background: rgba(16,185,129,0.2); color: #6EE7B7; }
+    html.dark .b-warn { background: rgba(245,158,11,0.2); color: #FCD34D; }
+    html.dark .b-bad { background: rgba(239,68,68,0.2); color: #FCA5A5; }
+    html.dark .b-info { background: rgba(59,130,246,0.2); color: #93C5FD; }
+
+    .token-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .token-table th, .token-table td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--ds-border); }
+    .token-table th { font-size: 12px; color: var(--ds-text-muted); text-transform: uppercase; letter-spacing: 0.04em; background: var(--ds-surface-muted); }
+
+    .skeleton {
+      background: linear-gradient(90deg, var(--ds-surface-muted) 25%, var(--ds-border) 50%, var(--ds-surface-muted) 75%);
+      background-size: 200% 100%; animation: skel 1.4s infinite; border-radius: 8px;
+    }
+    @keyframes skel { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+
+    .sheet-backdrop {
+      position: fixed; inset: 0; background: rgba(15,23,42,0.55); backdrop-filter: blur(3px);
+      z-index: 100; display: none; align-items: flex-end; justify-content: center; padding: 0;
+    }
+    @media (min-width: 640px) { .sheet-backdrop { align-items: center; padding: 20px; } }
+    .sheet-backdrop.open { display: flex; }
+    .sheet-panel {
+      width: 100%; max-width: 460px; background: var(--ds-surface);
+      border-radius: 20px 20px 0 0; padding: 14px 20px 24px;
+      box-shadow: var(--ds-shadow-md); border: 1px solid var(--ds-border);
+    }
+    @media (min-width: 640px) { .sheet-panel { border-radius: 16px; padding: 20px; } }
+    .grabber { width: 40px; height: 4px; border-radius: 99px; background: var(--ds-border); margin: 0 auto 14px; }
+    @media (min-width: 640px) { .grabber { display: none; } }
+
+    .tabnums { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <img src="assets/logo.png" alt="Logo MAN 2 Lotim" onerror="this.style.display='none'" />
+        <div>
+          <h1>MandaApp Design System v2</h1>
+          <p>Standar Token, Tipografi, Touch Target 44px &amp; Komponen Mobile-First</p>
+        </div>
+      </div>
+      <div class="controls">
+        <a href="index.html" class="pill-btn">← Pusat Prototype</a>
+        <button class="pill-btn active" onclick="setPalette('alt1', this)">Alt 1: Minimalist Teal</button>
+        <button class="pill-btn" onclick="setPalette('alt2', this)">Alt 2: Mobile Emerald</button>
+        <button class="pill-btn" onclick="setPalette('alt3', this)">Alt 3: Enterprise Blue</button>
+        <button class="pill-btn" onclick="toggleDark()">Tema Gelap/Terang</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="card" style="background: var(--ds-primary-soft); border-color: transparent;">
+      <strong style="font-size: 14px; color: var(--ds-primary-text); display:block; margin-bottom:4px;">Masalah Audit yang Diselesaikan Design System Ini:</strong>
+      <p style="margin:0; font-size:13px; color:var(--ds-text);">
+        Menyatukan <strong>4 palet primer yang bertabrakan</strong> di kode lama (<code>#2563EB</code>, <code>#188E63</code>, <code>teal-700</code>, <code>#005032</code>), menghapus <strong>762 teks mikro &lt;10px</strong> menjadi minimal <strong>12px–13px</strong>, menjamin semua tombol/input minimal <strong>44×44px</strong> di smartphone, menghapus <code>opacity-0 group-hover</code>, dan mengganti <strong>108 native <code>alert/confirm()</code></strong> dengan Bottom Sheet / Modal terstandar.
+      </p>
+    </section>
+
+    <section class="section">
+      <div class="section-head">
+        <h2>1. Palet Warna &amp; Token Semantik</h2>
+        <p>Klik switcher palet di atas untuk melihat adaptasi token secara real-time (Light &amp; Dark Mode).</p>
+      </div>
+      <div class="grid-4">
+        <div class="swatch">
+          <div class="swatch-box" style="background: var(--ds-primary); color:#fff;">--ds-primary</div>
+          <div class="swatch-meta"><strong>Aksi Utama &amp; Aktif</strong><span>Satu warna primer per tema (AA Contrast &ge; 4.5:1)</span></div>
+        </div>
+        <div class="swatch">
+          <div class="swatch-box" style="background: var(--ds-primary-soft); color: var(--ds-primary-text);">--ds-primary-soft</div>
+          <div class="swatch-meta"><strong>Container Sorotan</strong><span>Navigasi aktif, chip &amp; info banner</span></div>
+        </div>
+        <div class="swatch">
+          <div class="swatch-box" style="background: #10B981; color:#fff;">#10B981 Success</div>
+          <div class="swatch-meta"><strong>Hadir / Aktif / Tersimpan</strong><span>Status presensi, jurnal, siswa aktif</span></div>
+        </div>
+        <div class="swatch">
+          <div class="swatch-box" style="background: #F59E0B; color:#111827;">#F59E0B Warning</div>
+          <div class="swatch-meta"><strong>Terlambat / Belum Isi</strong><span>Pending verifikasi PMB &amp; PTSP</span></div>
+        </div>
+        <div class="swatch">
+          <div class="swatch-box" style="background: #EF4444; color:#fff;">#EF4444 Danger</div>
+          <div class="swatch-meta"><strong>Alpa / Mutasi / Kosong</strong><span>Kelas kosong, hapus &amp; ditolak</span></div>
+        </div>
+        <div class="swatch">
+          <div class="swatch-box" style="background: #3B82F6; color:#fff;">#3B82F6 Info</div>
+          <div class="swatch-meta"><strong>Lulus / Nilai / Surat</strong><span>Akademik &amp; data terverifikasi</span></div>
+        </div>
+        <div class="swatch">
+          <div class="swatch-box" style="background: var(--ds-canvas); color: var(--ds-text); border-bottom:1px solid var(--ds-border);">--ds-canvas</div>
+          <div class="swatch-meta"><strong>Latar Aplikasi</strong><span>Kontras lembut mengurangi silau</span></div>
+        </div>
+        <div class="swatch">
+          <div class="swatch-box" style="background: var(--ds-surface); color: var(--ds-text); border-bottom:1px solid var(--ds-border);">--ds-surface</div>
+          <div class="swatch-meta"><strong>Card &amp; Sheet</strong><span>Permukaan konten utama</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-head">
+        <h2>2. Skala Tipografi, Spacing &amp; Radius</h2>
+        <p>Seluruh angka kode (NIS, NISN, Jam, Nilai) menggunakan <code>tabular-nums</code>. Ukuran minimum label di HP adalah <strong>12px</strong>.</p>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <div style="display:flex; flex-direction:column; gap:12px;">
+            <div><span style="font-size:11px; color:var(--ds-text-muted); font-family:monospace;">Display / Page H1 • 22px–26px / 700–800</span><div style="font-size:24px; font-weight:800; letter-spacing:-0.02em;">Manajemen Data Siswa</div></div>
+            <div><span style="font-size:11px; color:var(--ds-text-muted); font-family:monospace;">Section Title H2 • 16px–18px / 700</span><div style="font-size:17px; font-weight:700;">Monitor Kelas Real-Time Jam ke-4</div></div>
+            <div><span style="font-size:11px; color:var(--ds-text-muted); font-family:monospace;">Body &amp; Table Cell • 14px / 400–500</span><div style="font-size:14px;">Ahmad Zaki Pratama — Kelas XII IPA 1</div></div>
+            <div><span style="font-size:11px; color:var(--ds-text-muted); font-family:monospace;">Input Mobile Anti-Zoom • 16px (HP) / 14px (Desktop)</span><div style="font-size:16px;" class="tabnums">NIS 241001 • NISN 0084512931</div></div>
+            <div><span style="font-size:11px; color:var(--ds-text-muted); font-family:monospace;">Minimum Micro Badge • 12px / 700 (Menggantikan 7px–10px)</span><div><span class="badge b-ok">Aktif • Data Mandiri Lengkap</span></div></div>
+          </div>
+        </div>
+        <div class="card" style="overflow-x:auto;">
+          <table class="token-table">
+            <thead>
+              <tr><th>Token</th><th>Nilai</th><th>Fungsi Utama</th></tr>
+            </thead>
+            <tbody class="tabnums">
+              <tr><td><code>--space-xs / sm</code></td><td>4px / 8px</td><td>Jarak antar badge &amp; ikon</td></tr>
+              <tr><td><code>--space-md / lg</code></td><td>16px / 24px</td><td>Padding card mobile &amp; gap grid</td></tr>
+              <tr><td><code>--touch-min</code></td><td>44px × 44px</td><td>Seluruh tombol, tab &amp; aksi tabel di HP</td></tr>
+              <tr><td><code>--radius-md / lg</code></td><td>10–14px / 14–20px</td><td>Input, tombol, card &amp; bottom sheet</td></tr>
+              <tr><td><code>--bp-mobile / desktop</code></td><td>320px / 768px / 1024px</td><td>Zero horizontal overflow mulai 320px</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-head">
+        <h2>3. Komponen Interaktif Reusable (Tombol, Input, Status, Sheet &amp; Loading)</h2>
+        <p>Semua kontrol sudah memenuhi tinggi minimal <strong>44px</strong> di perangkat sentuh.</p>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <strong style="display:block; margin-bottom:12px; font-size:14px;">Tombol &amp; Touch Target 44px</strong>
+          <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+            <button class="ds-btn ds-btn-primary" onclick="MANDA_UI.toast('Data siswa berhasil disimpan')">Simpan Data</button>
+            <button class="ds-btn ds-btn-soft" onclick="MANDA_UI.toast('Export Excel dimulai')">Ekspor Excel</button>
+            <button class="ds-btn ds-btn-outline" onclick="openConfirmSheet()">Hapus Data</button>
+            <button class="ds-btn ds-btn-danger" onclick="openConfirmSheet()">Konfirmasi Mutasi</button>
+            <button class="ds-btn-icon" aria-label="Cetak" title="Cetak"><span id="ic-print"></span></button>
+            <button class="ds-btn-icon" aria-label="Lihat Detail" title="Lihat Detail"><span id="ic-eye"></span></button>
+          </div>
+          <div style="margin-top:16px; display:flex; flex-wrap:wrap; gap:8px;">
+            <span class="badge b-ok">Hadir / Tersimpan</span>
+            <span class="badge b-warn">Menunggu Verifikasi</span>
+            <span class="badge b-bad">Alpa / Kosong</span>
+            <span class="badge b-info">Terverifikasi / Lulus</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <strong style="display:block; margin-bottom:12px; font-size:14px;">Form Input Mobile-Safe (16px font di HP)</strong>
+          <div class="grid-2">
+            <div class="ds-field">
+              <label class="ds-label" for="demo-nis">NIS Siswa *</label>
+              <input id="demo-nis" class="ds-input tabnums" type="text" value="241001" />
+              <span class="ds-help">100% bebas auto-zoom iOS/Android</span>
+            </div>
+            <div class="ds-field">
+              <label class="ds-label" for="demo-kelas">Kelas / Rombel</label>
+              <select id="demo-kelas" class="ds-select">
+                <option>XII IPA 1 (33 Siswa)</option>
+                <option>XI IPS 2 (35 Siswa)</option>
+                <option>X A (36 Siswa)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-3" style="margin-top:16px;">
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <strong style="font-size:14px;">Skeleton &amp; Loading State</strong>
+            <button class="pill-btn" style="min-height:34px;" onclick="toggleSkel()">Simulasikan Data</button>
+          </div>
+          <div id="skel-box">
+            <div class="skeleton" style="height:16px; width:70%; margin-bottom:8px;"></div>
+            <div class="skeleton" style="height:12px; width:45%; margin-bottom:14px;"></div>
+            <div class="skeleton" style="height:44px; width:100%;"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <strong style="display:block; margin-bottom:8px; font-size:14px;">Empty State Ramah Pengguna</strong>
+          <div style="text-align:center; padding:14px 8px; border:1px dashed var(--ds-border); border-radius:12px;">
+            <div style="font-weight:700; font-size:13px;">Tidak ada siswa di filter ini</div>
+            <p style="font-size:12px; color:var(--ds-text-muted); margin:4px 0 10px;">Coba reset kata kunci atau pilih semua kelas.</p>
+            <button class="ds-btn ds-btn-soft" style="min-height:38px; font-size:13px;" onclick="MANDA_UI.toast('Filter direset')">Reset Filter</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <strong style="display:block; margin-bottom:8px; font-size:14px;">Bottom Sheet (Pengganti confirm())</strong>
+          <p style="font-size:12px; color:var(--ds-text-muted); margin:0 0 12px;">Di HP menjadi slide-up bottom sheet mudah dijangkau ibu jari; di desktop menjadi modal simetris.</p>
+          <button class="ds-btn ds-btn-primary" style="width:100%;" onclick="openConfirmSheet()">Buka Konfirmasi Modern</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="confirm-sheet" class="sheet-backdrop" onclick="if(event.target===this) closeConfirmSheet()">
+    <div class="sheet-panel" role="dialog" aria-modal="true" aria-label="Konfirmasi Aksi">
+      <div class="grabber"></div>
+      <h3 style="margin:0 0 6px; font-size:17px; font-weight:800;">Konfirmasi Perubahan Status</h3>
+      <p style="margin:0 0 18px; font-size:13px; color:var(--ds-text-muted);">
+        Anda akan memperbarui status siswa <strong>Ahmad Zaki Pratama (XII IPA 1)</strong>. Aksi tercatat di audit log dan dapat ditinjau ulang.
+      </p>
+      <div style="display:flex; gap:10px;">
+        <button class="ds-btn ds-btn-outline" style="flex:1;" onclick="closeConfirmSheet()">Batal</button>
+        <button class="ds-btn ds-btn-primary" style="flex:1;" onclick="closeConfirmSheet(); MANDA_UI.toast('Status berhasil diperbarui')">Ya, Lanjutkan</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="shared/icons.js"></script>
+  <script>
+    document.getElementById('ic-print').innerHTML = MANDA_UI.icon('printer', 18);
+    document.getElementById('ic-eye').innerHTML = MANDA_UI.icon('eye', 18);
+
+    function setPalette(p, btn) {
+      document.documentElement.setAttribute('data-palette', p);
+      document.querySelectorAll('.controls .pill-btn').forEach(function (b) {
+        if (b.textContent.indexOf('Alt') === 0) b.classList.remove('active');
+      });
+      if (btn) btn.classList.add('active');
+    }
+    function toggleDark() {
+      document.documentElement.classList.toggle('dark');
+    }
+    var skelLoaded = false;
+    function toggleSkel() {
+      skelLoaded = !skelLoaded;
+      var box = document.getElementById('skel-box');
+      if (skelLoaded) {
+        box.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;padding:10px;border:1px solid var(--ds-border);border-radius:10px;"><div><strong style="font-size:13px;display:block;">Baiq Alya Rahma</strong><span style="font-size:12px;color:var(--ds-text-muted);">Kelas X A • NIS 261015</span></div><span class="badge b-ok">Hadir 07:21</span></div>';
+      } else {
+        box.innerHTML = '<div class="skeleton" style="height:16px; width:70%; margin-bottom:8px;"></div><div class="skeleton" style="height:12px; width:45%; margin-bottom:14px;"></div><div class="skeleton" style="height:44px; width:100%;"></div>';
+      }
+    }
+    function openConfirmSheet() { document.getElementById('confirm-sheet').classList.add('open'); }
+    function closeConfirmSheet() { document.getElementById('confirm-sheet').classList.remove('open'); }
+  </script>
+</body>
+</html>

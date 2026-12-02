@@ -3,8 +3,20 @@ import { TracerController } from "./controller";
 import { requireStaff } from "../auth/middleware";
 
 import multer from "multer";
+import path from "path";
 
-const upload = multer({ storage: multer.memoryStorage() });
+const ALLOWED_TRACER_EXT = /\.(pdf|jpg|jpeg|png|webp)$/i;
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB max
+  fileFilter: (_req, file, cb) => {
+    if (ALLOWED_TRACER_EXT.test(path.extname(file.originalname))) {
+      cb(null, true);
+    } else {
+      cb(new Error("Hanya file PDF atau gambar (JPG, PNG, WebP) yang diizinkan."));
+    }
+  },
+});
 const router = Router();
 
 // Public endpoints

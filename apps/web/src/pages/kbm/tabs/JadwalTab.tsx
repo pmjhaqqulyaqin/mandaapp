@@ -3,6 +3,7 @@ import { apiClient } from '../../../lib/api';
 import { Download, FileSpreadsheet, RefreshCw, Zap, Trash2, AlertTriangle, Loader2, ChevronDown, CheckCircle2, XCircle, MapPin, GripVertical, ArrowLeftRight, Clock, Maximize2, Minimize2, Bot, ShieldCheck, Coffee, Target, FlaskConical, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { DndContext, DragOverlay, useDraggable, useDroppable, PointerSensor, useSensor, useSensors, type DragStartEvent, type DragEndEvent } from '@dnd-kit/core';
+import { ConfirmSheet } from '../../../components/mobile/ConfirmSheet';
 
 interface Props {
   academicYearId: string;
@@ -51,12 +52,13 @@ const DraggableSlot = ({ slot, colorClass, viewMode, canEdit, onDelete }: { slot
     <div ref={setNodeRef} {...(canEdit ? { ...listeners, ...attributes } : {})}
       className={`relative group rounded-lg border px-1.5 py-1 transition-all hover:shadow-sm ${colorClass} ${canEdit ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'} ${isDragging ? 'opacity-30 scale-95' : ''}`}
     >
-      {canEdit && <GripVertical size={10} className="absolute top-1 right-5 opacity-0 group-hover:opacity-40 text-current" />}
+      {canEdit && <GripVertical size={10} className="absolute top-1 right-5 opacity-60 md:opacity-0 md:group-hover:opacity-40 text-current" />}
       <div className="font-bold text-[10px] leading-tight truncate">{slot.subjectNama}</div>
       <div className="text-[9px] opacity-70 truncate">{viewMode === 'kelas' ? slot.guruName : slot.kelasName}</div>
       {canEdit && (
         <button onClick={(e) => { e.stopPropagation(); onDelete(slot.id); }}
-          className="absolute top-0.5 right-0.5 p-0.5 rounded opacity-0 group-hover:opacity-100 hover:bg-red-200 dark:hover:bg-red-500/20 text-red-500 transition-opacity">
+          className="absolute top-0.5 right-0.5 p-0.5 rounded opacity-85 md:opacity-0 md:group-hover:opacity-100 hover:bg-red-200 dark:hover:bg-red-500/20 text-red-500 transition-opacity"
+          aria-label="Hapus slot jadwal">
           <Trash2 size={10} />
         </button>
       )}
@@ -107,6 +109,8 @@ export const JadwalTab = ({ academicYearId, semester, canEdit }: Props) => {
   const [qualityScore, setQualityScore] = useState<any>(null);
   const [versions, setVersions] = useState<any[]>([]);
   const [showVersions, setShowVersions] = useState(false);
+  const [deleteVersionTarget, setDeleteVersionTarget] = useState<any>(null);
+  const [deletingVersion, setDeletingVersion] = useState(false);
   const [generateReport, _setGenerateReport] = useState<any>(() => {
     try { const s = localStorage.getItem(`jadwal-report-${academicYearId}-${semester}`); return s ? JSON.parse(s) : null; } catch { return null; }
   });
@@ -615,14 +619,7 @@ export const JadwalTab = ({ academicYearId, semester, canEdit }: Props) => {
                     )}
                     {!v.isAktif && canEdit && (
                       <button
-                        onClick={async () => {
-                          if (!confirm(`Hapus versi "${v.nama}"?`)) return;
-                          try {
-                            await apiClient<any>(`/kbm/jadwal/versions/${v.id}`, { method: 'DELETE' });
-                            toast.success('Versi dihapus');
-                            setVersions(prev => prev.filter(vv => vv.id !== v.id));
-                          } catch (err: any) { toast.error(err?.message || 'Gagal hapus'); }
-                        }}
+                        onClick={() => setDeleteVersionTarget(v)}
                         className="p-0.5 rounded text-red-400 hover:bg-red-100 dark:hover:bg-red-500/15"
                       ><Trash2 size={10} /></button>
                     )}
@@ -1142,6 +1139,30 @@ export const JadwalTab = ({ academicYearId, semester, canEdit }: Props) => {
           </div>
         </div>
       )}
+
+      <ConfirmSheet
+        isOpen={Boolean(deleteVersionTarget)}
+        onClose={() => !deletingVersion && setDeleteVersionTarget(null)}
+        onConfirm={async () => {
+          if (!deleteVersionTarget) return;
+          setDeletingVersion(true);
+          try {
+            await apiClient<any>(`/kbm/jadwal/versions/${deleteVersionTarget.id}`, { method: 'DELETE' });
+            toast.success('Versi dihapus');
+            setVersions(prev => prev.filter(vv => vv.id !== deleteVersionTarget.id));
+            setDeleteVersionTarget(null);
+          } catch (err: any) {
+            toast.error(err?.message || 'Gagal hapus');
+          } finally {
+            setDeletingVersion(false);
+          }
+        }}
+        title="Hapus Versi Jadwal"
+        message={deleteVersionTarget ? `Yakin ingin menghapus versi jadwal "${deleteVersionTarget.nama}"?` : ''}
+        confirmLabel="Ya, Hapus"
+        variant="danger"
+        isLoading={deletingVersion}
+      />
     </div>
     </DndContext>
   );

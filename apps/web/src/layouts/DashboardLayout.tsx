@@ -14,6 +14,7 @@ import {
   MENU_CATEGORY_MAP,
   SUB_APP_CONFIGS,
   MOBILE_MENU_SECTIONS,
+  ROLE_BOTTOM_BAR_KEYS,
 } from './menuConfig';
 import {
   Home,
@@ -75,6 +76,8 @@ import {
   Megaphone,
   Download,
   Plug,
+  Search,
+  X,
 } from 'lucide-react';
 import { ProfileModal } from '../components/modals/ProfileModal';
 
@@ -124,6 +127,8 @@ export const DashboardLayout = () => {
   const [isProfileDropdownOpen, setIsProfileDropdownOpen] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [activeBottomSheet, setActiveBottomSheet] = useState<'menu' | null>(null);
+  const [menuSearchQuery, setMenuSearchQuery] = useState('');
+  const [openCollapsedPopover, setOpenCollapsedPopover] = useState<string | null>(null);
   
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -161,16 +166,29 @@ export const DashboardLayout = () => {
     return null;
   });
 
-  // Close dropdown when clicking outside
+  // Close dropdown and collapsed sidebar popover when clicking outside
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       const target = event.target as Element;
       if (!target.closest('#profile-dropdown-container')) {
         setIsProfileDropdownOpen(false);
       }
+      if (!target.closest('[data-collapsed-popover]')) {
+        setOpenCollapsedPopover(null);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpenCollapsedPopover(null);
+        setActiveBottomSheet(null);
+      }
     };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
   }, []);
 
   // Focus trap for profile dropdown
@@ -326,14 +344,11 @@ export const DashboardLayout = () => {
     if (idx > -1) finalAllowedMenusForRender.splice(idx, 1);
   }
 
-  const mainMenuItems = ALL_MENU_ITEMS.filter((item) => 
-    item.group === 'main' && 
-    finalAllowedMenusForRender.includes(item.key)
-  );
-  const systemMenuItems = ALL_MENU_ITEMS.filter((item) => item.group === 'system' && finalAllowedMenusForRender.includes(item.key));
-
-  // Auto-expand sidebar group based on active route
+  // Auto-expand sidebar group based on active route & close transient popovers on navigation
   useEffect(() => {
+    setOpenCollapsedPopover(null);
+    setActiveBottomSheet(null);
+    setMenuSearchQuery('');
     const activeItem = [...ALL_MENU_ITEMS]
       .filter(item => {
         if (item.exact) return location.pathname === item.href;
@@ -388,48 +403,74 @@ export const DashboardLayout = () => {
     ? activeSubApp.items.filter(item => !item.roles || item.roles.includes(user?.role || ''))
     : [];
 
-  // ── Categorized menu sections for unified grid ──
+  // ── Unified visible menu items (main + system) for Role-Aware Mobile Nav & Searchable Launcher ──
+  const allVisibleMenuItems = ALL_MENU_ITEMS.filter((item) =>
+    finalAllowedMenusForRender.includes(item.key)
+  );
   const menuSections = MOBILE_MENU_SECTIONS;
 
   const getMenuItemsByKeys = (keys: string[]) =>
-    keys.map(k => mainMenuItems.find(i => i.key === k)).filter(Boolean) as typeof mainMenuItems;
+    keys.map((k) => allVisibleMenuItems.find((i) => i.key === k)).filter(Boolean) as typeof allVisibleMenuItems;
 
-  const categorizedKeys = new Set([...MOBILE_MENU_SECTIONS.flatMap(s => s.keys), 'overview']);
-  const uncategorizedItems = mainMenuItems.filter(i => !categorizedKeys.has(i.key));
+  const categorizedKeys = new Set([...MOBILE_MENU_SECTIONS.flatMap((s) => s.keys)]);
+  const uncategorizedItems = allVisibleMenuItems.filter((i) => !categorizedKeys.has(i.key));
+
+  // Role-Aware Mobile Bottom Bar (up to 4 permitted items + 1 Launcher tab = 5 tabs max)
+  const preferredBottomKeys = ROLE_BOTTOM_BAR_KEYS[user?.role || ''] || ['overview', 'students', 'attendance', 'e-office'];
+  const roleBottomItems = (() => {
+    const picked: typeof allVisibleMenuItems = [];
+    for (const k of preferredBottomKeys) {
+      const found = allVisibleMenuItems.find((i) => i.key === k);
+      if (found && !picked.some((p) => p.key === found.key)) picked.push(found);
+    }
+    for (const fallbackItem of allVisibleMenuItems) {
+      if (picked.length >= 4) break;
+      if (!picked.some((p) => p.key === fallbackItem.key)) picked.push(fallbackItem);
+    }
+    return picked.slice(0, 4);
+  })();
+
+  const activeRouteItem = [...allVisibleMenuItems]
+    .filter((item) =>
+      item.exact
+        ? location.pathname === item.href
+        : location.pathname === item.href || location.pathname.startsWith(item.href + '/')
+    )
+    .sort((a, b) => b.href.length - a.href.length)[0];
 
   return (
-    <div className="flex h-[100dvh] print:h-auto print:min-h-0 w-screen print:w-full overflow-hidden print:overflow-visible print:block bg-gray-50 dark:bg-[#050505] relative">
+    <div className="flex h-[100dvh] print:h-auto print:min-h-0 w-screen print:w-full overflow-hidden print:overflow-visible print:block bg-[#F2F6F4] dark:bg-[#0A110E] text-[#0D1F17] dark:text-[#ECF5F0] print:bg-white relative">
       {/* Skip Navigation — visible only on keyboard focus */}
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-[9999] focus:px-4 focus:py-2 focus:bg-primary focus:text-white focus:rounded-lg focus:text-sm focus:font-medium focus:shadow-lg"
+        className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-[9999] focus:px-4 focus:py-2 focus:bg-primary focus:text-white focus:rounded-xl focus:text-sm focus:font-semibold focus:shadow-lg"
       >
         Langsung ke konten utama
       </a>
-      
-      <aside 
-        className={`hidden md:flex fixed inset-y-0 left-0 z-50 ${isSidebarCollapsed ? 'w-[68px]' : 'w-60'} border-r border-border-light dark:border-border-dark bg-white dark:bg-background-dark flex-col md:relative print:hidden transition-all duration-300 ease-in-out`}
+
+      <aside
+        className={`hidden md:flex fixed inset-y-0 left-0 z-50 ${isSidebarCollapsed ? 'w-[72px]' : 'w-64'} border-r border-[#DCE5E0] dark:border-[#273B31] bg-white dark:bg-[#121D18] flex-col md:relative print:hidden transition-all duration-300 ease-in-out`}
       >
         {/* Sidebar Header — School Branding */}
-        <div className={`border-b border-border-light dark:border-border-dark shrink-0 transition-all duration-300 ${isSidebarCollapsed ? 'px-2 py-3' : 'px-3 py-3'}`}>
+        <div className={`border-b border-[#DCE5E0] dark:border-[#273B31] shrink-0 transition-all duration-300 ${isSidebarCollapsed ? 'px-2 py-3.5' : 'px-4 py-3.5'}`}>
           {isSidebarCollapsed ? (
             <div className="flex justify-center">
               {logoUrl ? (
-                <img src={logoUrl} alt="Logo" className="w-8 h-8 object-contain" />
+                <img src={logoUrl} alt="Logo" className="w-9 h-9 object-contain" />
               ) : (
-                <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-primary to-indigo-600 flex items-center justify-center text-white font-bold text-sm shadow-sm">M</div>
+                <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-[#065F46] to-[#059669] flex items-center justify-center text-white font-bold text-sm shadow-sm">M</div>
               )}
             </div>
           ) : (
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-3">
               {logoUrl ? (
-                <img src={logoUrl} alt="Logo" className="w-8 h-8 object-contain shrink-0" />
+                <img src={logoUrl} alt="Logo" className="w-9 h-9 object-contain shrink-0" />
               ) : (
-                <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-primary to-indigo-600 flex items-center justify-center text-white font-bold text-sm shrink-0 shadow-sm">M</div>
+                <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-[#065F46] to-[#059669] flex items-center justify-center text-white font-bold text-sm shrink-0 shadow-sm">M</div>
               )}
               <div className="min-w-0">
-                <h1 className="text-[13px] font-heading font-bold text-primary leading-tight truncate">{schoolName || 'MANDALOTIM'}</h1>
-                <p className="text-[9px] text-text-secondary leading-tight truncate mt-0.5">{schoolNpsn ? `NPSN: ${schoolNpsn}` : 'Sistem Manajemen Pendidikan'}</p>
+                <h1 className="text-sm font-heading font-extrabold text-[#065F46] dark:text-emerald-300 leading-tight truncate">{schoolName || 'MANDALOTIM'}</h1>
+                <p className="text-[11px] text-text-secondary dark:text-text-darkSecondary leading-tight truncate mt-0.5 tabular-nums">{schoolNpsn ? `NPSN: ${schoolNpsn}` : 'Manda Pocket App'}</p>
               </div>
             </div>
           )}
@@ -464,20 +505,20 @@ export const DashboardLayout = () => {
               {/* Sub-app items */}
               {!isSidebarCollapsed ? (
                 <div className="mb-1">
-                  <div className="flex items-center gap-2 px-2.5 py-2 text-[11px] font-bold uppercase tracking-wider text-primary bg-primary/5 dark:bg-primary/10 rounded-lg">
+                  <div className="flex items-center gap-2 px-3 py-2 text-xs font-bold uppercase tracking-wider text-[#065F46] dark:text-emerald-300 bg-[#D1FAE5]/70 dark:bg-emerald-950/50 rounded-xl">
                     <div className="[&>svg]:w-4 [&>svg]:h-4 shrink-0">{activeSubApp.icon}</div>
                     <span className="flex-1 text-left truncate">{activeSubApp.label}</span>
                   </div>
-                  <div className="pl-3 flex flex-col gap-px mt-0.5">
+                  <div className="pl-3 flex flex-col gap-0.5 mt-1">
                     {filteredSubAppItems.map(item => (
                       <NavLink
                         key={item.key}
                         to={item.path}
                         end={item.exact}
-                        className={({ isActive }) => `sidebar-link px-2.5 py-[7px] rounded-md text-[13px] font-medium flex items-center gap-2.5 transition-colors ${
+                        className={({ isActive }) => `sidebar-link px-3 py-2 rounded-xl text-[13px] font-semibold flex items-center gap-2.5 transition-colors ${
                           isActive
-                            ? 'sidebar-link-active bg-primary/10 text-primary dark:bg-primary/20'
-                            : 'text-text-secondary hover:text-text-primary dark:hover:text-text-darkPrimary'
+                            ? 'sidebar-link-active bg-[#D1FAE5] text-[#065F46] dark:bg-emerald-950/70 dark:text-emerald-300'
+                            : 'text-text-secondary dark:text-text-darkSecondary hover:bg-[#EAF4EF] dark:hover:bg-[#182921] hover:text-text-primary dark:hover:text-text-darkPrimary'
                         }`}
                       >
                         {item.icon}
@@ -487,26 +528,30 @@ export const DashboardLayout = () => {
                   </div>
                 </div>
               ) : (
-                <div className="relative group/subapp mb-0.5">
-                  <div
-                    className="w-full p-2.5 flex justify-center rounded-lg transition-colors cursor-pointer bg-primary/10 text-primary"
+                <div className="relative mb-0.5" data-collapsed-popover>
+                  <button
+                    type="button"
+                    onClick={() => setOpenCollapsedPopover(prev => prev === '__subapp__' ? null : '__subapp__')}
+                    className="w-full p-2.5 flex justify-center rounded-xl transition-colors cursor-pointer bg-[#D1FAE5] text-[#065F46] dark:bg-emerald-950/70 dark:text-emerald-300"
                     title={activeSubApp.label}
+                    aria-expanded={openCollapsedPopover === '__subapp__'}
                   >
                     <div className="[&>svg]:w-[18px] [&>svg]:h-[18px]">{activeSubApp.icon}</div>
-                  </div>
-                  <div className="absolute left-full top-0 hidden group-hover/subapp:block z-[100]">
-                    <div className="pl-2">
-                      <div className="bg-white dark:bg-[#111] border border-border-light dark:border-border-dark rounded-xl shadow-2xl p-1.5 min-w-[210px]">
-                        <div className="text-[10px] font-bold text-text-secondary uppercase tracking-wider px-2.5 py-1.5 mb-0.5">{activeSubApp.label}</div>
+                  </button>
+                  {openCollapsedPopover === '__subapp__' && (
+                    <div className="absolute left-full top-0 z-[100] pl-2">
+                      <div className="bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl shadow-2xl p-2 min-w-[220px]">
+                        <div className="text-xs font-bold text-[#065F46] dark:text-emerald-300 uppercase tracking-wider px-2.5 py-1.5 mb-1">{activeSubApp.label}</div>
                         {filteredSubAppItems.map(item => (
                           <NavLink
                             key={item.key}
                             to={item.path}
                             end={item.exact}
-                            className={({ isActive }) => `flex items-center gap-2.5 px-2.5 py-[7px] rounded-md text-[13px] font-medium transition-colors ${
+                            onClick={() => setOpenCollapsedPopover(null)}
+                            className={({ isActive }) => `flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-semibold transition-colors ${
                               isActive
-                                ? 'bg-primary/10 text-primary dark:bg-primary/20'
-                                : 'text-text-secondary hover:bg-gray-50 dark:hover:bg-white/5 hover:text-text-primary dark:hover:text-text-darkPrimary'
+                                ? 'bg-[#D1FAE5] text-[#065F46] dark:bg-emerald-950/70 dark:text-emerald-300'
+                                : 'text-text-secondary dark:text-text-darkSecondary hover:bg-[#EAF4EF] dark:hover:bg-[#182921] hover:text-text-primary dark:hover:text-text-darkPrimary'
                             }`}
                           >
                             {item.icon}
@@ -515,7 +560,7 @@ export const DashboardLayout = () => {
                         ))}
                       </div>
                     </div>
-                  </div>
+                  )}
                 </div>
               )}
 
@@ -535,40 +580,44 @@ export const DashboardLayout = () => {
               return location.pathname === item.href || location.pathname.startsWith(item.href + '/');
             });
 
-            {/* ── Collapsed Mode: Icon with flyout popup ── */}
+            {/* ── Collapsed Mode: Touch/Click-Safe Popover Menu ── */}
             if (isSidebarCollapsed) {
+              const isPopoverOpen = openCollapsedPopover === cat.key;
               return (
-                <div key={cat.key} className="relative group/cat mb-0.5">
-                  <div
-                    className={`w-full p-2.5 flex justify-center rounded-lg transition-colors cursor-pointer ${
-                      hasActiveItem
-                        ? 'bg-primary/10 text-primary'
-                        : 'text-text-secondary hover:bg-gray-100 dark:hover:bg-white/5 hover:text-text-primary dark:hover:text-text-darkPrimary'
+                <div key={cat.key} className="relative mb-1" data-collapsed-popover>
+                  <button
+                    type="button"
+                    onClick={() => setOpenCollapsedPopover(prev => prev === cat.key ? null : cat.key)}
+                    className={`w-full p-2.5 flex justify-center rounded-xl transition-colors cursor-pointer ${
+                      hasActiveItem || isPopoverOpen
+                        ? 'bg-[#D1FAE5] text-[#065F46] dark:bg-emerald-950/70 dark:text-emerald-300'
+                        : 'text-text-secondary dark:text-text-darkSecondary hover:bg-[#EAF4EF] dark:hover:bg-[#182921] hover:text-text-primary dark:hover:text-text-darkPrimary'
                     }`}
                     title={cat.label}
+                    aria-expanded={isPopoverOpen}
                   >
                     <div className="[&>svg]:w-[18px] [&>svg]:h-[18px]">{cat.icon}</div>
-                  </div>
-                  {/* Flyout popup on hover */}
-                  <div className="absolute left-full top-0 hidden group-hover/cat:block z-[100]">
-                    <div className="pl-2">
-                      <div className="bg-white dark:bg-[#111] border border-border-light dark:border-border-dark rounded-xl shadow-2xl p-1.5 min-w-[210px]">
-                        <div className="text-[10px] font-bold text-text-secondary uppercase tracking-wider px-2.5 py-1.5 mb-0.5">{cat.label}</div>
+                  </button>
+                  {isPopoverOpen && (
+                    <div className="absolute left-full top-0 z-[100] pl-2">
+                      <div className="bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl shadow-2xl p-2 min-w-[230px] max-h-[70vh] overflow-y-auto">
+                        <div className="text-xs font-bold text-text-secondary dark:text-text-darkSecondary uppercase tracking-wider px-2.5 py-1.5 mb-0.5">{cat.label}</div>
                         {catItems.map(item => {
                           const subs = (item as any).subItems;
                           if (subs && subs.length > 0) {
                             return (
                               <div key={item.href}>
-                                <div className="text-[10px] font-bold text-text-secondary uppercase tracking-wider px-2.5 py-1.5 mt-1">{item.label}</div>
+                                <div className="text-[11px] font-bold text-[#065F46] dark:text-emerald-400 uppercase tracking-wider px-2.5 py-1.5 mt-1">{item.label}</div>
                                 {subs.map((sub: any) => (
                                   <NavLink
                                     key={sub.key}
                                     to={sub.href}
                                     end={sub.exact}
-                                    className={({ isActive }) => `flex items-center gap-2 px-2.5 py-[6px] rounded-md text-[12px] font-medium transition-colors ${
+                                    onClick={() => setOpenCollapsedPopover(null)}
+                                    className={({ isActive }) => `flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
                                       isActive
-                                        ? 'bg-primary/10 text-primary dark:bg-primary/20'
-                                        : 'text-text-secondary hover:bg-gray-50 dark:hover:bg-white/5 hover:text-text-primary dark:hover:text-text-darkPrimary'
+                                        ? 'bg-[#D1FAE5] text-[#065F46] dark:bg-emerald-950/70 dark:text-emerald-300'
+                                        : 'text-text-secondary dark:text-text-darkSecondary hover:bg-[#EAF4EF] dark:hover:bg-[#182921] hover:text-text-primary dark:hover:text-text-darkPrimary'
                                     }`}
                                   >
                                     {sub.icon}
@@ -583,10 +632,11 @@ export const DashboardLayout = () => {
                               key={item.href}
                               to={item.href}
                               end={item.exact}
-                              className={({ isActive }) => `flex items-center gap-2.5 px-2.5 py-[7px] rounded-md text-[13px] font-medium transition-colors ${
+                              onClick={() => setOpenCollapsedPopover(null)}
+                              className={({ isActive }) => `flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-semibold transition-colors ${
                                 isActive
-                                  ? 'bg-primary/10 text-primary dark:bg-primary/20'
-                                  : 'text-text-secondary hover:bg-gray-50 dark:hover:bg-white/5 hover:text-text-primary dark:hover:text-text-darkPrimary'
+                                  ? 'bg-[#D1FAE5] text-[#065F46] dark:bg-emerald-950/70 dark:text-emerald-300'
+                                  : 'text-text-secondary dark:text-text-darkSecondary hover:bg-[#EAF4EF] dark:hover:bg-[#182921] hover:text-text-primary dark:hover:text-text-darkPrimary'
                               }`}
                             >
                               {item.icon}
@@ -596,32 +646,32 @@ export const DashboardLayout = () => {
                         })}
                       </div>
                     </div>
-                  </div>
+                  )}
                 </div>
               );
             }
 
             {/* ── Expanded Mode: Collapsible group ── */}
             return (
-              <div key={cat.key} className="mb-0.5">
+              <div key={cat.key} className="mb-1">
                 <button
                   onClick={() => toggleGroup(cat.key)}
-                  className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-colors ${
+                  className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition-colors ${
                     hasActiveItem
-                      ? 'text-primary bg-primary/5 dark:bg-primary/10'
-                      : 'text-text-secondary hover:bg-gray-50 dark:hover:bg-white/5 hover:text-text-primary dark:hover:text-text-darkPrimary'
+                      ? 'text-[#065F46] dark:text-emerald-300 bg-[#EAF4EF] dark:bg-[#182921]'
+                      : 'text-text-secondary dark:text-text-darkSecondary hover:bg-[#EAF4EF]/60 dark:hover:bg-[#182921]/70 hover:text-text-primary dark:hover:text-text-darkPrimary'
                   }`}
                 >
                   <div className="[&>svg]:w-4 [&>svg]:h-4 shrink-0">{cat.icon}</div>
                   <span className="flex-1 text-left truncate">{cat.label}</span>
-                  <ChevronRight size={12} className={`transition-transform duration-200 shrink-0 ${isExpanded ? 'rotate-90' : ''}`} />
+                  <ChevronRight size={13} className={`transition-transform duration-200 shrink-0 ${isExpanded ? 'rotate-90' : ''}`} />
                 </button>
                 <div
                   className={`overflow-hidden transition-all duration-300 ease-in-out ${
-                    isExpanded ? 'max-h-[600px] opacity-100 mt-0.5' : 'max-h-0 opacity-0'
+                    isExpanded ? 'max-h-[600px] opacity-100 mt-1' : 'max-h-0 opacity-0'
                   }`}
                 >
-                  <div className="pl-3 flex flex-col gap-px">
+                  <div className="pl-2.5 flex flex-col gap-0.5">
                     {catItems.map(item => {
                       const hasSubItems = (item as any).subItems && (item as any).subItems.length > 0;
                       const isSubExpanded = expandedSubMenu === item.key;
@@ -636,29 +686,29 @@ export const DashboardLayout = () => {
                                 setExpandedSubMenu(isSubExpanded ? null : item.key);
                                 if (!isSubActive) navigate(item.href);
                               }}
-                              className={`w-full sidebar-link px-2.5 py-[7px] rounded-md text-[13px] font-medium flex items-center gap-2.5 transition-colors ${
+                              className={`w-full sidebar-link px-3 py-2 rounded-xl text-[13px] font-semibold flex items-center gap-2.5 transition-colors ${
                                 isSubActive
-                                  ? 'sidebar-link-active bg-primary/10 text-primary dark:bg-primary/20'
-                                  : 'text-text-secondary hover:text-text-primary dark:hover:text-text-darkPrimary'
+                                  ? 'sidebar-link-active bg-[#D1FAE5] text-[#065F46] dark:bg-emerald-950/70 dark:text-emerald-300'
+                                  : 'text-text-secondary dark:text-text-darkSecondary hover:bg-[#EAF4EF] dark:hover:bg-[#182921] hover:text-text-primary dark:hover:text-text-darkPrimary'
                               }`}
                             >
                               {item.icon}
-                              <span className="flex-1 text-left">{item.label}</span>
-                              <ChevronDown size={12} className={`transition-transform duration-200 shrink-0 ${isSubExpanded ? 'rotate-180' : ''}`} />
+                              <span className="flex-1 text-left truncate">{item.label}</span>
+                              <ChevronDown size={13} className={`transition-transform duration-200 shrink-0 ${isSubExpanded ? 'rotate-180' : ''}`} />
                             </button>
                             <div className={`overflow-hidden transition-all duration-300 ease-in-out ${
                               isSubExpanded ? 'max-h-[400px] opacity-100 mt-0.5' : 'max-h-0 opacity-0'
                             }`}>
-                              <div className="pl-4 flex flex-col gap-px">
+                              <div className="pl-3.5 flex flex-col gap-0.5">
                                 {subItems.map(sub => (
                                   <NavLink
                                     key={sub.key}
                                     to={sub.href}
                                     end={sub.exact}
-                                    className={({ isActive }) => `px-2.5 py-[6px] rounded-md text-[12px] font-medium flex items-center gap-2 transition-colors ${
+                                    className={({ isActive }) => `px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-2 transition-colors ${
                                       isActive
-                                        ? 'bg-primary/10 text-primary dark:bg-primary/20'
-                                        : 'text-text-secondary hover:text-text-primary dark:hover:text-text-darkPrimary'
+                                        ? 'bg-[#D1FAE5] text-[#065F46] dark:bg-emerald-950/70 dark:text-emerald-300'
+                                        : 'text-text-secondary dark:text-text-darkSecondary hover:bg-[#EAF4EF]/60 dark:hover:bg-[#182921]/70 hover:text-text-primary dark:hover:text-text-darkPrimary'
                                     }`}
                                   >
                                     {sub.icon}
@@ -676,14 +726,14 @@ export const DashboardLayout = () => {
                           key={item.href}
                           to={item.href}
                           end={item.exact}
-                          className={({ isActive }) => `sidebar-link px-2.5 py-[7px] rounded-md text-[13px] font-medium flex items-center gap-2.5 transition-colors ${
+                          className={({ isActive }) => `sidebar-link px-3 py-2 rounded-xl text-[13px] font-semibold flex items-center gap-2.5 transition-colors ${
                             isActive
-                              ? 'sidebar-link-active bg-primary/10 text-primary dark:bg-primary/20'
-                              : 'text-text-secondary hover:text-text-primary dark:hover:text-text-darkPrimary'
+                              ? 'sidebar-link-active bg-[#D1FAE5] text-[#065F46] dark:bg-emerald-950/70 dark:text-emerald-300'
+                              : 'text-text-secondary dark:text-text-darkSecondary hover:bg-[#EAF4EF] dark:hover:bg-[#182921] hover:text-text-primary dark:hover:text-text-darkPrimary'
                           }`}
                         >
                           {item.icon}
-                          {item.label}
+                          <span className="truncate">{item.label}</span>
                         </NavLink>
                       );
                     })}
@@ -708,95 +758,103 @@ export const DashboardLayout = () => {
       </aside>
       
       <main className="flex-1 flex flex-col min-w-0 w-full overflow-hidden print:overflow-visible print:block" aria-hidden={activeBottomSheet !== null ? 'true' : undefined}>
-        <header className="h-14 md:h-12 border-b border-border-light dark:border-border-dark bg-white dark:bg-background-dark flex items-center justify-between px-4 sm:px-5 shrink-0 z-50 print:hidden relative md:sticky top-0">
-          <div className="flex items-center gap-3">
-            <div className="md:hidden flex items-center gap-2.5 min-w-0">
-              {logoUrl ? (
-                <img src={logoUrl} alt="Logo" className="w-8 h-8 object-contain shrink-0" />
-              ) : (
-                <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold shrink-0">M</div>
-              )}
+        <header className="h-14 border-b border-[#DCE5E0] dark:border-[#273B31] bg-white dark:bg-[#121D18] flex items-center justify-between px-3 sm:px-5 shrink-0 z-50 print:hidden relative md:sticky top-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            {/* Mobile: Launcher Icon + Context Page & User */}
+            <div className="md:hidden flex items-center gap-2 min-w-0">
+              <button
+                type="button"
+                onClick={() => setActiveBottomSheet(activeBottomSheet === 'menu' ? null : 'menu')}
+                aria-label={activeBottomSheet === 'menu' ? 'Tutup semua modul' : 'Buka semua modul'}
+                className="w-11 h-11 rounded-xl bg-[#EAF4EF] dark:bg-[#182921] text-[#065F46] dark:text-emerald-300 flex items-center justify-center shrink-0 active:scale-95 transition-transform"
+              >
+                {activeBottomSheet === 'menu' ? <X size={20} /> : <LayoutGrid size={20} />}
+              </button>
               <div className="min-w-0">
-                <p className="text-[13px] font-bold text-text-primary dark:text-text-darkPrimary truncate leading-tight">
-                  Halo, {user?.name?.split(' ')[0] || 'User'}! 👋
+                <p className="text-sm font-bold text-text-primary dark:text-text-darkPrimary truncate leading-tight">
+                  {activeRouteItem?.label || 'MANDALOTIM App'}
                 </p>
-                <p className="text-[10px] font-semibold text-primary truncate leading-tight">
-                  {roleLabel}
+                <p className="text-xs font-semibold text-primary truncate leading-tight">
+                  {user?.name?.split(' ')[0] || 'User'} • {roleLabel}
                 </p>
               </div>
             </div>
+
+            {/* Desktop Collapse Toggle + Identity */}
             <button
               onClick={toggleSidebarCollapse}
-              className="hidden md:flex items-center justify-center w-8 h-8 rounded-lg text-text-secondary hover:text-primary hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
+              className="hidden md:flex items-center justify-center w-10 h-10 rounded-xl text-text-secondary hover:text-primary hover:bg-[#EAF4EF] dark:hover:bg-[#182921] transition-colors"
               title={isSidebarCollapsed ? 'Perluas Sidebar' : 'Kecilkan Sidebar'}
               aria-label={isSidebarCollapsed ? 'Perluas sidebar navigasi' : 'Kecilkan sidebar navigasi'}
             >
-              {isSidebarCollapsed ? <PanelLeft size={16} /> : <PanelLeftClose size={16} />}
+              {isSidebarCollapsed ? <PanelLeft size={18} /> : <PanelLeftClose size={18} />}
             </button>
-            <div className="hidden md:flex items-center gap-3">
+            <div className="hidden md:flex items-center gap-3 min-w-0">
               {user?.image ? (
-                <img src={user.image.startsWith('http') ? user.image : `${SERVER_BASE}${user.image}`} alt="" className="w-8 h-8 rounded-full object-cover ring-1 ring-gray-200 dark:ring-gray-700" />
+                <img src={user.image.startsWith('http') ? user.image : `${SERVER_BASE}${user.image}`} alt="" className="w-9 h-9 rounded-xl object-cover ring-1 ring-[#DCE5E0] dark:ring-[#273B31]" />
               ) : (
-                <div className="w-8 h-8 rounded-full bg-primary text-white flex items-center justify-center text-sm font-bold uppercase shrink-0">
+                <div className="w-9 h-9 rounded-xl bg-[#D1FAE5] dark:bg-emerald-950/70 text-[#065F46] dark:text-emerald-300 flex items-center justify-center text-sm font-bold uppercase shrink-0">
                   {user?.name?.charAt(0) || '?'}
                 </div>
               )}
               <div className="min-w-0">
-                <h3 className="text-[13px] font-semibold text-text-primary dark:text-text-darkPrimary truncate leading-tight">{user?.name}</h3>
-                <p className="text-[11px] font-medium text-primary truncate leading-tight">
+                <h3 className="text-sm font-bold text-text-primary dark:text-text-darkPrimary truncate leading-tight">{user?.name}</h3>
+                <p className="text-xs font-semibold text-primary truncate leading-tight">
                   {roleLabel}
                 </p>
               </div>
             </div>
           </div>
-          <div className="flex items-center gap-2.5">
+
+          <div className="flex items-center gap-2 shrink-0">
             <NetworkStatusIcon />
             <ThemeToggle />
-            {/* Mobile: Avatar button → opens ProfileModal directly */}
+            {/* Mobile: Avatar button (44x44 touch area) -> opens ProfileModal directly */}
             <button
               onClick={() => setIsProfileModalOpen(true)}
-              className="md:hidden w-9 h-9 rounded-full overflow-hidden shadow-sm active:scale-95 transition-transform shrink-0"
+              className="md:hidden w-11 h-11 rounded-xl overflow-hidden shadow-sm active:scale-95 transition-transform shrink-0 border border-[#DCE5E0] dark:border-[#273B31]"
               aria-label="Buka profil pengguna"
             >
               {user?.image ? (
                 <img src={user.image.startsWith('http') ? user.image : `${SERVER_BASE}${user.image}`} alt="" className="w-full h-full object-cover" />
               ) : (
-                <div className="w-full h-full bg-gradient-to-br from-primary to-indigo-600 text-white flex items-center justify-center text-sm font-bold uppercase">
+                <div className="w-full h-full bg-gradient-to-br from-[#065F46] to-[#059669] text-white flex items-center justify-center text-sm font-bold uppercase">
                   {user?.name?.charAt(0) || '?'}
                 </div>
               )}
             </button>
             {/* Desktop: Dropdown menu */}
             <div id="profile-dropdown-container" className="relative hidden md:block">
-              <button 
+              <button
                 onClick={() => setIsProfileDropdownOpen(!isProfileDropdownOpen)}
-                className="h-8 w-8 rounded-full bg-gray-100 dark:bg-[#1a1a1a] flex items-center justify-center text-text-secondary hover:text-primary transition-colors border border-border-light dark:border-border-dark"
+                className="h-10 px-2.5 rounded-xl bg-[#EAF4EF] dark:bg-[#182921] flex items-center justify-center gap-1 text-[#065F46] dark:text-emerald-300 hover:bg-[#D1FAE5] transition-colors border border-[#DCE5E0] dark:border-[#273B31]"
                 aria-label="Menu profil"
                 aria-expanded={isProfileDropdownOpen}
                 aria-haspopup="true"
               >
+                <UserIcon size={16} />
                 <ChevronDown size={14} />
               </button>
-              
+
               {isProfileDropdownOpen && (
-                <div ref={dropdownRef} className="absolute right-0 mt-2 w-48 bg-white dark:bg-[#111111] border border-border-light dark:border-border-dark rounded-lg shadow-lg py-1 z-[100] overflow-hidden" role="menu">
-                  <button 
+                <div ref={dropdownRef} className="absolute right-0 mt-2 w-52 bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl shadow-xl py-1.5 z-[100] overflow-hidden" role="menu">
+                  <button
                     onClick={() => {
                       setIsProfileDropdownOpen(false);
                       setIsProfileModalOpen(true);
                     }}
-                    className="w-full text-left px-4 py-2.5 text-[13px] text-text-primary dark:text-text-darkPrimary hover:bg-gray-50 dark:hover:bg-[#1a1a1a] flex items-center gap-2.5 transition-colors"
+                    className="w-full text-left px-4 py-2.5 text-sm font-medium text-text-primary dark:text-text-darkPrimary hover:bg-[#EAF4EF] dark:hover:bg-[#182921] flex items-center gap-2.5 transition-colors"
                   >
-                    <UserIcon size={14} className="text-text-secondary" />
-                    <span>Profil</span>
+                    <UserIcon size={16} className="text-primary" />
+                    <span>Profil &amp; Akun</span>
                   </button>
-                  <div className="h-px bg-border-light dark:bg-border-dark my-1" />
-                  <button 
-                    onClick={handleLogout} 
-                    className="w-full text-left px-4 py-2.5 text-[13px] text-error hover:bg-error/10 flex items-center gap-2.5 transition-colors"
+                  <div className="h-px bg-[#DCE5E0] dark:bg-[#273B31] my-1" />
+                  <button
+                    onClick={handleLogout}
+                    className="w-full text-left px-4 py-2.5 text-sm font-medium text-error hover:bg-error/10 flex items-center gap-2.5 transition-colors"
                   >
-                    <LogOut size={14} />
-                    <span>Logout</span>
+                    <LogOut size={16} />
+                    <span>Keluar Sistem</span>
                   </button>
                 </div>
               )}
@@ -804,213 +862,329 @@ export const DashboardLayout = () => {
           </div>
         </header>
         <NetworkStatusBanner />
-        <div id="main-content" tabIndex={-1} className="flex-1 px-3 pt-1 pb-24 md:p-5 md:pb-5 print:p-0 overflow-auto print:overflow-visible print:block custom-scrollbar">
+        <div id="main-content" tabIndex={-1} className="flex-1 px-3.5 pt-3 pb-28 md:p-5 md:pb-6 print:p-0 overflow-auto print:overflow-visible print:block custom-scrollbar">
           <Outlet />
         </div>
       </main>
 
-      {/* --- MOBILE UI COMPONENTS --- */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 h-16 bg-white dark:bg-[#0a0a0a] border-t border-border-light dark:border-border-dark z-50 flex items-center justify-evenly px-1 pb-safe shadow-[0_-8px_30px_rgba(0,0,0,0.08)] dark:shadow-[0_-8px_30px_rgba(0,0,0,0.4)]" aria-label="Navigasi utama mobile">
-        
-        {/* Beranda */}
-        {(() => {
-          const isActive = location.pathname === '/dashboard' && activeBottomSheet === null;
-          return (
-            <button onClick={() => { setActiveBottomSheet(null); navigate('/dashboard'); }} className={`flex flex-col items-center justify-center flex-1 h-full gap-0.5 transition-all duration-200 active:scale-95 ${isActive ? 'text-primary' : 'text-text-secondary'}`} aria-label="Beranda dashboard">
-              <div className={`[&>svg]:w-[22px] [&>svg]:h-[22px] flex items-center justify-center ${isActive ? '[&>svg]:stroke-[2.5]' : ''}`}><Home /></div>
-              <span className="text-[11px] font-semibold leading-none">Beranda</span>
-              <div className={`w-1 h-1 rounded-full transition-all duration-300 ${isActive ? 'bg-primary scale-100' : 'bg-transparent scale-0'}`} />
-            </button>
-          );
-        })()}
-
-        {/* Jurnal */}
-        {(() => {
-          const isActive = location.pathname.startsWith('/dashboard/jurnal') && activeBottomSheet === null;
-          return (
-            <button onClick={() => { setActiveBottomSheet(null); navigate('/dashboard/jurnal'); }} className={`flex flex-col items-center justify-center flex-1 h-full gap-0.5 transition-all duration-200 active:scale-95 ${isActive ? 'text-primary' : 'text-text-secondary'}`} aria-label="Jurnal mengajar">
-              <div className={`[&>svg]:w-[22px] [&>svg]:h-[22px] flex items-center justify-center ${isActive ? '[&>svg]:stroke-[2.5]' : ''}`}><NotebookPen /></div>
-              <span className="text-[11px] font-semibold leading-none">Jurnal</span>
-              <div className={`w-1 h-1 rounded-full transition-all duration-300 ${isActive ? 'bg-primary scale-100' : 'bg-transparent scale-0'}`} />
-            </button>
-          );
-        })()}
-
-        {/* Center Special Menu Button (FAB style) */}
-        <div className="relative flex-1 flex justify-center items-end h-full max-w-[80px]">
+      {/* --- CONTEXTUAL MOBILE FAB (Thumb Zone on Overview) --- */}
+      {location.pathname === '/dashboard' && !activeBottomSheet && !isProfileModalOpen && (() => {
+        const canScan = finalAllowedMenusForRender.includes('attendance');
+        const canJurnal = finalAllowedMenusForRender.includes('jurnal');
+        const targetHref = canScan ? '/dashboard/attendance' : canJurnal ? '/dashboard/jurnal' : null;
+        if (!targetHref) return null;
+        return (
           <button
-            onClick={() => setActiveBottomSheet(activeBottomSheet === 'menu' ? null : 'menu')}
-            className={`absolute -top-5 flex flex-col items-center justify-center w-[58px] h-[58px] rounded-full transition-all duration-300 border-[4px] border-white dark:border-[#050505] shadow-lg active:scale-90 ${
-              activeBottomSheet === 'menu' 
-                ? 'bg-primary text-white scale-95 shadow-inner' 
-                : 'bg-primary text-white shadow-primary/30'
-            }`}
-            aria-label={activeBottomSheet === 'menu' ? 'Tutup menu' : 'Buka menu'}
-            aria-expanded={activeBottomSheet === 'menu'}
+            type="button"
+            onClick={() => navigate(targetHref)}
+            className="md:hidden fixed right-4 bottom-[86px] z-40 h-12 px-4 rounded-2xl bg-primary text-white font-bold text-xs shadow-lg shadow-emerald-600/30 flex items-center gap-2 active:scale-95 transition-transform print:hidden"
+            aria-label={canScan ? 'Buka Scanner Presensi' : 'Buka Jurnal Mengajar'}
           >
-            <div className={`[&>svg]:w-[26px] [&>svg]:h-[26px] transition-transform duration-300 ${activeBottomSheet === 'menu' ? 'rotate-90 scale-110' : 'rotate-0'}`}>
-              <LayoutGrid />
-            </div>
+            {canScan ? <QrCode size={18} /> : <NotebookPen size={18} />}
+            <span>{canScan ? 'Scan QR' : 'Isi Jurnal'}</span>
           </button>
-          <span className={`text-[11px] font-bold leading-none mb-1.5 transition-colors ${activeBottomSheet === 'menu' ? 'text-primary' : 'text-text-secondary'}`}>Menu</span>
-        </div>
+        );
+      })()}
 
-        {/* Presensi */}
-        {(() => {
-          const isActive = location.pathname.startsWith('/dashboard/attendance') && activeBottomSheet === null;
+      {/* --- MATERIAL 3 ROLE-AWARE MOBILE BOTTOM NAVIGATION --- */}
+      <nav
+        className="md:hidden fixed bottom-0 left-0 right-0 min-h-[70px] bg-white dark:bg-[#121D18] border-t border-[#DCE5E0] dark:border-[#273B31] z-50 flex items-center justify-around px-1 pt-1 pb-safe shadow-[0_-4px_20px_rgba(5,46,30,0.06)] dark:shadow-[0_-4px_20px_rgba(0,0,0,0.45)] print:hidden"
+        aria-label="Navigasi utama mobile"
+      >
+        {roleBottomItems.map((item) => {
+          const isActive =
+            activeBottomSheet === null &&
+            (item.exact
+              ? location.pathname === item.href
+              : location.pathname === item.href || location.pathname.startsWith(item.href + '/'));
+          const shortLabel = item.key === 'overview'
+            ? 'Beranda'
+            : item.key === 'e-office'
+            ? 'e-Office'
+            : item.key === 'attendance'
+            ? 'Presensi'
+            : item.key === 'jurnal'
+            ? 'Jurnal'
+            : item.key === 'rapor'
+            ? 'e-Nilai'
+            : item.key === 'ptsp'
+            ? 'PTSP'
+            : item.key === 'student-card'
+            ? 'Kartu'
+            : item.label.split(' ')[0];
+
           return (
-            <button onClick={() => { setActiveBottomSheet(null); navigate('/dashboard/attendance'); }} className={`flex flex-col items-center justify-center flex-1 h-full gap-0.5 transition-all duration-200 active:scale-95 ${isActive ? 'text-primary' : 'text-text-secondary'}`} aria-label="Presensi siswa">
-              <div className={`[&>svg]:w-[22px] [&>svg]:h-[22px] flex items-center justify-center ${isActive ? '[&>svg]:stroke-[2.5]' : ''}`}><QrCode /></div>
-              <span className="text-[11px] font-semibold leading-none">Presensi</span>
-              <div className={`w-1 h-1 rounded-full transition-all duration-300 ${isActive ? 'bg-primary scale-100' : 'bg-transparent scale-0'}`} />
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => {
+                setActiveBottomSheet(null);
+                navigate(item.href);
+              }}
+              className={`flex flex-col items-center justify-center flex-1 min-w-0 py-1 gap-1 transition-all active:scale-95 ${
+                isActive ? 'text-[#065F46] dark:text-emerald-300' : 'text-text-secondary dark:text-text-darkSecondary'
+              }`}
+              aria-label={item.label}
+            >
+              <div
+                className={`w-[52px] h-[30px] rounded-full flex items-center justify-center transition-colors [&>svg]:w-[20px] [&>svg]:h-[20px] ${
+                  isActive
+                    ? 'bg-[#D1FAE5] text-[#065F46] dark:bg-emerald-950/70 dark:text-emerald-300 [&>svg]:stroke-[2.4]'
+                    : ''
+                }`}
+              >
+                {item.icon}
+              </div>
+              <span className="text-[11.5px] font-bold leading-none truncate max-w-full px-0.5">
+                {shortLabel}
+              </span>
             </button>
           );
-        })()}
+        })}
 
-        {/* e-Nilai */}
-        {(() => {
-          const isActive = location.pathname.startsWith('/dashboard/rapor') && activeBottomSheet === null;
-          return (
-            <button onClick={() => { setActiveBottomSheet(null); navigate('/dashboard/rapor'); }} className={`flex flex-col items-center justify-center flex-1 h-full gap-0.5 transition-all duration-200 active:scale-95 ${isActive ? 'text-primary' : 'text-text-secondary'}`} aria-label="e-Nilai">
-              <div className={`[&>svg]:w-[22px] [&>svg]:h-[22px] flex items-center justify-center ${isActive ? '[&>svg]:stroke-[2.5]' : ''}`}><FileSpreadsheet /></div>
-              <span className="text-[11px] font-semibold leading-none">e-Nilai</span>
-              <div className={`w-1 h-1 rounded-full transition-all duration-300 ${isActive ? 'bg-primary scale-100' : 'bg-transparent scale-0'}`} />
-            </button>
-          );
-        })()}
-        
+        {/* Launcher Semua Modul */}
+        <button
+          type="button"
+          onClick={() => setActiveBottomSheet(activeBottomSheet === 'menu' ? null : 'menu')}
+          className={`flex flex-col items-center justify-center flex-1 min-w-0 py-1 gap-1 transition-all active:scale-95 ${
+            activeBottomSheet === 'menu' ? 'text-[#065F46] dark:text-emerald-300' : 'text-text-secondary dark:text-text-darkSecondary'
+          }`}
+          aria-label={activeBottomSheet === 'menu' ? 'Tutup semua menu' : 'Buka semua menu'}
+          aria-expanded={activeBottomSheet === 'menu'}
+        >
+          <div
+            className={`w-[52px] h-[30px] rounded-full flex items-center justify-center transition-colors [&>svg]:w-[20px] [&>svg]:h-[20px] ${
+              activeBottomSheet === 'menu'
+                ? 'bg-[#D1FAE5] text-[#065F46] dark:bg-emerald-950/70 dark:text-emerald-300 [&>svg]:stroke-[2.4]'
+                : ''
+            }`}
+          >
+            <LayoutGrid />
+          </div>
+          <span className="text-[11.5px] font-bold leading-none">Semua</span>
+        </button>
       </nav>
 
-      <div 
-        className={`md:hidden fixed inset-x-0 bottom-16 top-14 z-40 bg-gray-50 dark:bg-[#050505] transform transition-all duration-300 ease-out flex flex-col overflow-hidden ${
-          activeBottomSheet ? 'translate-y-0 opacity-100' : 'translate-y-full opacity-0 pointer-events-none'
+      {/* --- SEARCHABLE APP LAUNCHER DRAWER (MOBILE) --- */}
+      <div
+        className={`md:hidden fixed inset-x-0 bottom-[70px] top-14 z-40 bg-[#F2F6F4] dark:bg-[#0A110E] transform transition-all duration-300 ease-out flex flex-col overflow-hidden print:hidden ${
+          activeBottomSheet === 'menu' ? 'translate-y-0 opacity-100' : 'translate-y-full opacity-0 pointer-events-none'
         }`}
         role="dialog"
         aria-modal="true"
-        aria-label="Menu navigasi"
+        aria-label="Pusat Modul MandaApp"
       >
-        <div className="flex-1 overflow-y-auto p-5 custom-scrollbar pb-10">
-          
-          {/* UNIFIED MENU GRID */}
-          {activeBottomSheet === 'menu' && (
-            <div className="animate-in fade-in zoom-in-95 duration-200">
-              <div className="mb-5">
-                <h2 className="text-lg font-bold text-text-primary dark:text-text-darkPrimary mb-0.5">Eksplorasi Menu</h2>
-                <p className="text-xs text-text-secondary">Akses semua fitur MANDALOTIM App</p>
-              </div>
-              
-              {menuSections.map(section => {
-                const items = getMenuItemsByKeys(section.keys);
-                if (items.length === 0) return null;
+        {/* Sticky Search Bar */}
+        <div className="p-3.5 bg-white dark:bg-[#121D18] border-b border-[#DCE5E0] dark:border-[#273B31] shrink-0">
+          <div className="flex items-center justify-between gap-2 mb-2.5">
+            <div>
+              <h2 className="text-base font-bold text-text-primary dark:text-text-darkPrimary">Pusat Aplikasi &amp; Modul</h2>
+              <p className="text-xs text-text-secondary dark:text-text-darkSecondary">{roleLabel} • {allVisibleMenuItems.length} modul tersedia</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveBottomSheet(null)}
+              aria-label="Tutup daftar modul"
+              className="w-11 h-11 rounded-xl bg-[#F2F6F4] dark:bg-[#182921] text-text-primary dark:text-text-darkPrimary flex items-center justify-center shrink-0"
+            >
+              <X size={18} />
+            </button>
+          </div>
+          <div className="relative">
+            <Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-text-secondary pointer-events-none" />
+            <input
+              type="search"
+              value={menuSearchQuery}
+              onChange={(e) => setMenuSearchQuery(e.target.value)}
+              placeholder="Cari modul (cth: Ujian, PMB, Siswa, e-Office)..."
+              className="w-full min-h-[44px] pl-10 pr-9 rounded-2xl border border-[#DCE5E0] dark:border-[#273B31] bg-[#F2F6F4] dark:bg-[#182921] text-base text-text-primary dark:text-text-darkPrimary placeholder:text-text-secondary outline-none focus:border-primary"
+            />
+            {menuSearchQuery && (
+              <button
+                type="button"
+                onClick={() => setMenuSearchQuery('')}
+                aria-label="Hapus pencarian"
+                className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center text-text-secondary"
+              >
+                <X size={15} />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Scrollable Modules List (Full Labels + Sub-item Chips, No 2-word truncation) */}
+        <div className="flex-1 overflow-y-auto p-3.5 custom-scrollbar pb-10 space-y-5">
+          {(() => {
+            const q = menuSearchQuery.trim().toLowerCase();
+            if (q) {
+              const matched = allVisibleMenuItems.filter((item) => {
+                const subs = (item as any).subItems as { label: string }[] | undefined;
                 return (
-                  <div key={section.title} className="mb-6">
-                    <h3 className="text-[10px] font-bold text-text-secondary/60 uppercase tracking-widest mb-3">{section.title}</h3>
-                    <div className="grid grid-cols-4 gap-x-2 gap-y-4">
-                      {items.map(item => {
-                        const colors = MENU_ICON_COLORS[item.key] || { bg: 'bg-gradient-to-br from-gray-400 to-gray-500', text: 'text-white' };
+                  item.label.toLowerCase().includes(q) ||
+                  item.key.toLowerCase().includes(q) ||
+                  (subs && subs.some((s) => s.label.toLowerCase().includes(q)))
+                );
+              });
+              if (matched.length === 0) {
+                return (
+                  <div className="bg-white dark:bg-[#121D18] rounded-2xl border border-[#DCE5E0] dark:border-[#273B31] p-6 text-center">
+                    <p className="text-sm font-semibold text-text-primary dark:text-text-darkPrimary">Modul &ldquo;{menuSearchQuery}&rdquo; tidak ditemukan</p>
+                    <p className="text-xs text-text-secondary mt-1">Coba kata kunci lain atau hapus pencarian.</p>
+                  </div>
+                );
+              }
+              return (
+                <div className="space-y-2.5">
+                  {matched.map((item) => {
+                    const colors = MENU_ICON_COLORS[item.key] || { bg: 'bg-gradient-to-br from-emerald-500 to-teal-600', text: 'text-white' };
+                    const subs = (item as any).subItems as { key: string; label: string; href: string }[] | undefined;
+                    return (
+                      <div key={item.href} className="bg-white dark:bg-[#121D18] rounded-2xl border border-[#DCE5E0] dark:border-[#273B31] p-3 shadow-sm">
+                        <button
+                          type="button"
+                          onClick={() => { setActiveBottomSheet(null); navigate(item.href); }}
+                          className="w-full flex items-center gap-3 text-left min-h-[44px]"
+                        >
+                          <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${colors.bg} ${colors.text} shadow-sm`}>
+                            <div className="[&>svg]:w-5 [&>svg]:h-5">{item.icon}</div>
+                          </div>
+                          <span className="flex-1 min-w-0 font-bold text-sm text-text-primary dark:text-text-darkPrimary">{item.label}</span>
+                          <ChevronRight size={17} className="text-text-secondary shrink-0" />
+                        </button>
+                        {subs && subs.length > 0 && (
+                          <div className="mt-2.5 pt-2 border-t border-[#DCE5E0]/60 dark:border-[#273B31] flex flex-wrap gap-1.5">
+                            {subs.map((sub) => (
+                              <button
+                                key={sub.key}
+                                type="button"
+                                onClick={() => { setActiveBottomSheet(null); navigate(sub.href); }}
+                                className="px-3 py-1.5 rounded-full bg-[#EAF4EF] dark:bg-[#182921] text-xs font-semibold text-[#065F46] dark:text-emerald-300 active:scale-95 transition-transform"
+                              >
+                                {sub.label}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            }
+
+            return (
+              <>
+                {menuSections.map((section) => {
+                  const items = getMenuItemsByKeys(section.keys);
+                  if (items.length === 0) return null;
+                  return (
+                    <div key={section.title}>
+                      <h3 className="text-xs font-extrabold text-text-secondary dark:text-text-darkSecondary uppercase tracking-wider mb-2.5 px-1">
+                        {section.title}
+                      </h3>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {items.map((item) => {
+                          const colors = MENU_ICON_COLORS[item.key] || { bg: 'bg-gradient-to-br from-emerald-500 to-teal-600', text: 'text-white' };
+                          const subs = (item as any).subItems as { key: string; label: string; href: string }[] | undefined;
+                          const isCurrent = item.exact
+                            ? location.pathname === item.href
+                            : location.pathname === item.href || location.pathname.startsWith(item.href + '/');
+                          return (
+                            <div
+                              key={item.href}
+                              className={`bg-white dark:bg-[#121D18] rounded-2xl border p-3 shadow-sm transition-colors ${
+                                isCurrent
+                                  ? 'border-emerald-500 ring-1 ring-emerald-500/30'
+                                  : 'border-[#DCE5E0] dark:border-[#273B31]'
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => { setActiveBottomSheet(null); navigate(item.href); }}
+                                className="w-full flex items-center gap-3 text-left min-h-[44px]"
+                              >
+                                <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${colors.bg} ${colors.text} shadow-sm`}>
+                                  <div className="[&>svg]:w-5 [&>svg]:h-5">{item.icon}</div>
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <span className="block text-sm font-bold text-text-primary dark:text-text-darkPrimary leading-snug">
+                                    {item.label}
+                                  </span>
+                                  {subs && subs.length > 0 && (
+                                    <span className="block text-xs text-text-secondary dark:text-text-darkSecondary mt-0.5">
+                                      {subs.length} sub-menu tersedia
+                                    </span>
+                                  )}
+                                </div>
+                                <ChevronRight size={16} className="text-text-secondary shrink-0" />
+                              </button>
+                              {subs && subs.length > 0 && (
+                                <div className="mt-2.5 pt-2 border-t border-[#DCE5E0]/60 dark:border-[#273B31] flex flex-wrap gap-1.5">
+                                  {subs.map((sub) => (
+                                    <button
+                                      key={sub.key}
+                                      type="button"
+                                      onClick={() => { setActiveBottomSheet(null); navigate(sub.href); }}
+                                      className="px-2.5 py-1.5 rounded-full bg-[#EAF4EF] dark:bg-[#182921] text-xs font-semibold text-[#065F46] dark:text-emerald-300 active:scale-95 transition-transform"
+                                    >
+                                      {sub.label}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+
+                {uncategorizedItems.length > 0 && (
+                  <div>
+                    <h3 className="text-xs font-extrabold text-text-secondary dark:text-text-darkSecondary uppercase tracking-wider mb-2.5 px-1">
+                      Modul Lainnya
+                    </h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {uncategorizedItems.map((item) => {
+                        const colors = MENU_ICON_COLORS[item.key] || { bg: 'bg-gradient-to-br from-emerald-500 to-teal-600', text: 'text-white' };
                         return (
                           <button
                             key={item.href}
+                            type="button"
                             onClick={() => { setActiveBottomSheet(null); navigate(item.href); }}
-                            className="flex flex-col items-center gap-2 text-center group"
+                            className="bg-white dark:bg-[#121D18] rounded-2xl border border-[#DCE5E0] dark:border-[#273B31] p-3 shadow-sm flex items-center gap-3 text-left min-h-[56px]"
                           >
-                            <div className={`w-[52px] h-[52px] rounded-2xl flex items-center justify-center transition-all duration-200 ${colors.bg} ${colors.text} shadow-md group-active:scale-90`}>
-                              <div className="[&>svg]:w-[22px] [&>svg]:h-[22px]">
-                                {item.icon}
-                              </div>
+                            <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${colors.bg} ${colors.text} shadow-sm`}>
+                              <div className="[&>svg]:w-5 [&>svg]:h-5">{item.icon}</div>
                             </div>
-                            <span className="text-[10px] font-semibold leading-tight line-clamp-2 px-0.5 text-text-secondary dark:text-gray-400">
-                              {item.label.split(' ').slice(0, 2).join(' ')}
-                            </span>
+                            <span className="flex-1 text-sm font-bold text-text-primary dark:text-text-darkPrimary">{item.label}</span>
+                            <ChevronRight size={16} className="text-text-secondary shrink-0" />
                           </button>
                         );
                       })}
                     </div>
                   </div>
-                );
-              })}
-
-              {/* Uncategorized items catch-all */}
-              {uncategorizedItems.length > 0 && (
-                <div className="mb-6">
-                  <h3 className="text-[10px] font-bold text-text-secondary/60 uppercase tracking-widest mb-3">Lainnya</h3>
-                  <div className="grid grid-cols-4 gap-x-2 gap-y-4">
-                    {uncategorizedItems.map(item => {
-                      const colors = MENU_ICON_COLORS[item.key] || { bg: 'bg-gradient-to-br from-gray-400 to-gray-500', text: 'text-white' };
-                      return (
-                        <button
-                          key={item.href}
-                          onClick={() => { setActiveBottomSheet(null); navigate(item.href); }}
-                          className="flex flex-col items-center gap-2 text-center group"
-                        >
-                          <div className={`w-[52px] h-[52px] rounded-2xl flex items-center justify-center transition-all duration-200 ${colors.bg} ${colors.text} shadow-md group-active:scale-90`}>
-                            <div className="[&>svg]:w-[22px] [&>svg]:h-[22px]">
-                              {item.icon}
-                            </div>
-                          </div>
-                          <span className="text-[10px] font-semibold leading-tight line-clamp-2 px-0.5 text-text-secondary dark:text-gray-400">
-                            {item.label.split(' ').slice(0, 2).join(' ')}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {systemMenuItems.length > 0 && (
-                <div>
-                  <h3 className="text-[10px] font-bold text-text-secondary/60 uppercase tracking-widest mb-3">Sistem</h3>
-                  <div className="grid grid-cols-4 gap-x-2 gap-y-4">
-                    {systemMenuItems.map(item => {
-                      const colors = MENU_ICON_COLORS[item.key] || { bg: 'bg-gradient-to-br from-gray-400 to-gray-500', text: 'text-white' };
-                      return (
-                        <button
-                          key={item.href}
-                          onClick={() => { setActiveBottomSheet(null); navigate(item.href); }}
-                          className="flex flex-col items-center gap-2 text-center group"
-                        >
-                          <div className={`w-[52px] h-[52px] rounded-2xl flex items-center justify-center transition-all duration-200 ${colors.bg} ${colors.text} shadow-md group-active:scale-90`}>
-                            <div className="[&>svg]:w-[22px] [&>svg]:h-[22px]">
-                              {item.icon}
-                            </div>
-                          </div>
-                          <span className="text-[10px] font-semibold leading-tight line-clamp-2 px-0.5 text-text-secondary dark:text-gray-400">
-                            {item.label.split(' ').slice(0, 2).join(' ')}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-          
+                )}
+              </>
+            );
+          })()}
         </div>
       </div>
 
-      <ProfileModal 
-        isOpen={isProfileModalOpen} 
+      <ProfileModal
+        isOpen={isProfileModalOpen}
         onClose={() => setIsProfileModalOpen(false)}
         onLogout={handleLogout}
       />
 
-      {/* CSS for sidebar hover & flyout animations */}
+      {/* CSS for sidebar link hover */}
       <style>{`
         .sidebar-link:not(.sidebar-link-active):hover {
-          background-color: rgba(0,0,0,0.04);
+          background-color: rgba(5, 150, 105, 0.06);
         }
         .dark .sidebar-link:not(.sidebar-link-active):hover {
-          background-color: rgba(255,255,255,0.04);
-        }
-        /* Flyout popup entrance animation */
-        .group\/cat:hover > div:last-child > div {
-          animation: sidebarFlyoutIn 0.15s ease-out;
-        }
-        @keyframes sidebarFlyoutIn {
-          from { opacity: 0; transform: translateX(-4px); }
-          to { opacity: 1; transform: translateX(0); }
+          background-color: rgba(52, 211, 153, 0.08);
         }
       `}</style>
     </div>

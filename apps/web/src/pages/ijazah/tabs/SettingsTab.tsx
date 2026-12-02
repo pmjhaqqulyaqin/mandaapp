@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { apiClient, API_BASE_URL } from '../../../lib/api';
 import { toast } from 'sonner';
 import { Save, Plus, Trash2, Edit2, Check, X, Loader2, Settings, Download, Upload, Map as MapIcon, Database } from 'lucide-react';
+import { ConfirmSheet } from '../../../components/mobile/ConfirmSheet';
 
 interface Subject {
   id?: string;
@@ -57,6 +58,8 @@ export const SettingsTab = () => {
 
   const [isUploadingSubjects, setIsUploadingSubjects] = useState(false);
   const [isDownloadingTemplate, setIsDownloadingTemplate] = useState(false);
+  const [deleteSubjectId, setDeleteSubjectId] = useState<string | null>(null);
+  const [deletingSubject, setDeletingSubject] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => { fetchData(); }, []);
@@ -130,14 +133,23 @@ export const SettingsTab = () => {
     } catch { toast.error('Gagal menyimpan mata pelajaran'); }
   };
 
-  const handleDeleteSubject = async (id: string) => {
+  const handleDeleteSubject = (id: string) => {
     if (id.startsWith('new-')) { setSubjects(subjects.filter(s => s.id !== id)); return; }
-    if (confirm('Yakin ingin menghapus mapel ini? Semua mapping & nilai terkait bisa terpengaruh.')) {
-      try {
-        await apiClient(`/ijazah/subjects/${id}`, { method: 'DELETE' });
-        toast.success('Mata pelajaran dihapus');
-        reloadMapelData();
-      } catch { toast.error('Gagal menghapus mata pelajaran'); }
+    setDeleteSubjectId(id);
+  };
+
+  const confirmDeleteSubject = async () => {
+    if (!deleteSubjectId) return;
+    setDeletingSubject(true);
+    try {
+      await apiClient(`/ijazah/subjects/${deleteSubjectId}`, { method: 'DELETE' });
+      toast.success('Mata pelajaran dihapus');
+      setDeleteSubjectId(null);
+      reloadMapelData();
+    } catch {
+      toast.error('Gagal menghapus mata pelajaran');
+    } finally {
+      setDeletingSubject(false);
     }
   };
 
@@ -395,6 +407,18 @@ export const SettingsTab = () => {
           </div>
         </div>
       )}
+
+      <ConfirmSheet
+        isOpen={!!deleteSubjectId}
+        onClose={() => !deletingSubject && setDeleteSubjectId(null)}
+        onConfirm={confirmDeleteSubject}
+        title="Hapus Mata Pelajaran?"
+        message="Yakin ingin menghapus mapel ini? Semua mapping dan nilai terkait bisa terpengaruh."
+        confirmLabel="Ya, Hapus Mapel"
+        cancelLabel="Batal"
+        variant="danger"
+        isLoading={deletingSubject}
+      />
     </div>
   );
 };

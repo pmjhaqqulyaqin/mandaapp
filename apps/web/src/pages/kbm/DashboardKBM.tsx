@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Breadcrumbs } from '@mandaapp/ui/src/components/Breadcrumbs';
-import { BarChart3, BookOpen, Calendar, ClipboardList, Settings, Users } from 'lucide-react';
+import { BarChart3, BookOpen, Calendar, Settings, Users } from 'lucide-react';
+import { ModuleHeaderChips } from '../../components/mobile/ModuleHeaderChips';
 import { useAuth } from '../../contexts/AuthContext';
 import { apiClient } from '../../lib/api';
 import { SemesterSelector } from './components/SemesterSelector';
@@ -70,9 +71,28 @@ export const DashboardKBM = () => {
         <Breadcrumbs items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Pembagian Tugas KBM' }]} />
       </div>
 
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      {/* Mobile Header + Module Chips */}
+      <div className="md:hidden space-y-2.5">
+        <ModuleHeaderChips
+          title="Pembagian Tugas KBM"
+          subtitle={semesterLabel || 'Distribusi jam & jadwal mengajar'}
+          tabs={tabs}
+          activeKey={activeTab}
+          onSelect={(k) => handleTabChange(k as TabKey)}
+        />
+        <div className="flex justify-end">
+          <SemesterSelector
+            academicYears={academicYears}
+            academicYearId={academicYearId}
+            semester={semester}
+            onChange={handleSemesterChange}
+          />
+        </div>
+      </div>
+
+      <div className="hidden md:flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg md:text-xl font-bold bg-gradient-to-r from-amber-600 to-orange-600 dark:from-amber-400 dark:to-orange-400 bg-clip-text text-transparent">
+          <h1 className="text-lg md:text-xl font-bold bg-gradient-to-r from-[#059669] to-teal-600 dark:from-emerald-400 dark:to-teal-400 bg-clip-text text-transparent">
             Pembagian Tugas KBM
           </h1>
           <p className="text-[11px] md:text-xs text-gray-500 dark:text-gray-400 mt-0.5">
@@ -87,8 +107,8 @@ export const DashboardKBM = () => {
         />
       </div>
 
-      <div className="bg-white dark:bg-[#111] border border-gray-200 dark:border-[#222] rounded-xl overflow-hidden shadow-sm">
-        <div className="p-3 md:p-4 bg-white dark:bg-[#111] min-h-[400px]">
+      <div className="bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl overflow-hidden shadow-sm">
+        <div className="p-3 md:p-4 bg-white dark:bg-[#121D18] min-h-[400px]">
           {activeTab === 'dashboard' && (
             <KBMDashboardTab
               academicYearId={academicYearId}

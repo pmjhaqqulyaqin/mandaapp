@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/png" href="assets/logo.png" />
+  <title>Perbandingan Desain UI/UX MandaApp — MAN 2 Lombok Timur</title>
+  <style>
+    :root {
+      --bg: #0B1120;
+      --surface: #111827;
+      --surface-2: #1E293B;
+      --border: #273449;
+      --text: #F8FAFC;
+      --muted: #94A3B8;
+      --teal: #14B8A6;
+      --emerald: #10B981;
+      --blue: #3B82F6;
+      --amber: #F59E0B;
+      --rose: #F43F5E;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; max-width: 100%; overflow-x: hidden; }
+    body {
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg); color: var(--text); line-height: 1.5; font-size: 14px;
+    }
+    .wrap { max-width: 1360px; margin: 0 auto; padding: 18px 14px 64px; }
+    @media (min-width: 768px) { .wrap { padding: 28px 24px 80px; } }
+
+    .hero {
+      background: linear-gradient(135deg, #0F172A 0%, #132A3E 60%, #0F393B 100%);
+      border: 1px solid var(--border); border-radius: 20px; padding: 22px 18px;
+      margin-bottom: 24px;
+    }
+    @media (min-width: 768px) { .hero { padding: 32px 28px; } }
+
+    .btn {
+      min-height: 44px; padding: 0 16px; border-radius: 10px; font-size: 13px; font-weight: 700;
+      border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+      cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      white-space: nowrap;
+    }
+    .btn:hover { border-color: #475569; }
+    .btn-primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+    .btn-teal { background: #0F766E; border-color: #0F766E; color: #fff; }
+    .btn-emerald { background: #059669; border-color: #059669; color: #fff; }
+    .btn-sm { min-height: 38px; padding: 0 12px; font-size: 12.5px; }
+    .btn.active { background: var(--blue); border-color: var(--blue); color: #fff; }
+
+    .grid-3 { display: grid; grid-template-columns: 1fr; gap: 16px; margin-bottom: 28px; }
+    @media (min-width: 960px) { .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+    .grid-4 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 24px; }
+    @media (min-width: 768px) { .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; } }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 18px;
+    }
+
+    .audit-num { font-size: 24px; font-weight: 900; font-variant-numeric: tabular-nums; }
+
+    .stage-scroll {
+      display: flex; gap: 20px; overflow-x: auto; padding: 18px 8px 24px;
+      scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch;
+    }
+    .phone-col {
+      flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 10px;
+      scroll-snap-align: start;
+    }
+    .bezel {
+      background: #020617; border: 2px solid #334155; border-radius: 30px; padding: 10px;
+      box-shadow: 0 24px 55px rgba(0,0,0,0.45);
+    }
+    .bezel iframe {
+      border: 0; border-radius: 22px; background: #fff; display: block;
+    }
+
+    .tbl-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+    table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; min-width: 680px; }
+    th, td { padding: 12px 14px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { background: var(--surface-2); font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+    tr:last-child td { border-bottom: 0; }
+
+    .pill {
+      display: inline-flex; padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+    }
+    .p-rec { background: rgba(16,185,129,0.2); color: #34D399; }
+    .p-alt { background: rgba(59,130,246,0.2); color: #93C5FD; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <section class="hero">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;">
+        <div style="max-width:740px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
+            <img src="assets/logo.png" alt="Logo MAN 2 Lombok Timur" style="width:38px;height:38px;object-fit:contain;" onerror="this.style.display='none'">
+            <span style="font-size:12px;font-weight:800;letter-spacing:0.06em;color:var(--teal);text-transform:uppercase;">Tahap 1–6 UI/UX Architecture &amp; Interactive Prototypes</span>
+          </div>
+          <h1 style="margin:0 0 8px;font-size:26px;font-weight:900;letter-spacing:-0.02em;">Pembaruan UI/UX MandaApp — Perbandingan 3 Alternatif Desain</h1>
+          <p style="margin:0;color:var(--muted);font-size:14px;">
+            Seluruh prototype dibangun berdasarkan audit nyata kode sumber <code>apps/web</code> (34 modul, 12 role, Buku Induk, e-Office, Jurnal, Presensi QR, SIMPMB, Manajemen Ujian, Portal Ortu). Belum menyentuh aplikasi utama sampai Anda memilih desain final.
+          </p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <a href="design-system.html" class="btn btn-primary">Buka Design System v2 →</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Quantitative Audit Findings from Real Codebase -->
+    <div class="grid-4">
+      <div class="card"><div class="audit-num" style="color:var(--rose);">762×</div><div style="font-weight:700;font-size:13px;">Teks Mikro 7–10px</div><div style="font-size:12px;color:var(--muted);">Sulit dibaca di HP; dinaikkan min. 12–13px</div></div>
+      <div class="card"><div class="audit-num" style="color:var(--amber);">111 / 75</div><div style="font-weight:700;font-size:13px;">Tabel vs Scroll Wrapper</div><div style="font-size:12px;color:var(--muted);">Belum ada transformasi Card di mobile</div></div>
+      <div class="card"><div class="audit-num" style="color:var(--blue);">28×</div><div style="font-weight:700;font-size:13px;">Aksi <code>opacity-0 hover</code></div><div style="font-size:12px;color:var(--muted);">Tombol edit/hapus tersembunyi di layar sentuh</div></div>
+      <div class="card"><div class="audit-num" style="color:var(--teal);">108×</div><div style="font-weight:700;font-size:13px;"><code>confirm()</code> / <code>alert()</code></div><div style="font-size:12px;color:var(--muted);">Diganti Bottom Sheet &amp; Dialog aksesibel</div></div>
+    </div>
+
+    <!-- 3 Standalone Launch Cards -->
+    <div class="grid-3">
+      <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:14px;">
+        <div>
+          <span class="pill" style="background:rgba(20,184,166,0.16);color:#5EEAD4;margin-bottom:8px;">Alternatif 1 • Clean Editorial</span>
+          <h2 style="margin:0 0 6px;font-size:18px;font-weight:800;">Modern Minimalist</h2>
+          <p style="margin:0;color:var(--muted);font-size:13px;">Fokus keterbacaan &amp; ketenangan visual. Whitespace lega, garis batas tipis tanpa gradien ramai, satu warna aksen Deep Teal (<code>#0F766E</code>), 4-tab bottom bar minimalis.</p>
+        </div>
+        <a href="alt1-modern-minimalist/index.html" class="btn btn-teal">Buka Prototype Alt 1 (Desktop &amp; HP) →</a>
+      </div>
+
+      <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:14px;">
+        <div>
+          <span class="pill" style="background:rgba(16,185,129,0.18);color:#6EE7B7;margin-bottom:8px;">Alternatif 2 • Native Android Feel</span>
+          <h2 style="margin:0 0 6px;font-size:18px;font-weight:800;">Modern Mobile App</h2>
+          <p style="margin:0;color:var(--muted);font-size:13px;">Dirancang khusus untuk smartphone &amp; Capacitor APK. Bottom Navigation Material You adaptif per role, Quick Carousel, FAB aksi kontekstual, Card &amp; Bottom Sheet ibu jari.</p>
+        </div>
+        <a href="alt2-modern-mobile-app/index.html" class="btn btn-emerald">Buka Prototype Alt 2 (Desktop &amp; HP) →</a>
+      </div>
+
+      <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:14px;">
+        <div>
+          <span class="pill" style="background:rgba(59,130,246,0.2);color:#93C5FD;margin-bottom:8px;">Alternatif 3 • Structured Enterprise</span>
+          <h2 style="margin:0 0 6px;font-size:18px;font-weight:800;">Professional Admin Dashboard</h2>
+          <p style="margin:0;color:var(--muted);font-size:13px;">Dirancang untuk operasional TU, Operator, Kurikulum &amp; Pimpinan atas 34 modul. Sidebar Navy terstruktur, Command Search <code>Ctrl+K</code>, Tabel + Bulk Bar desktop, Card stack di HP.</p>
+        </div>
+        <a href="alt3-pro-admin-dashboard/index.html" class="btn btn-primary">Buka Prototype Alt 3 (Desktop &amp; HP) →</a>
+      </div>
+    </div>
+
+    <!-- Side-by-Side Live Interactive Mobile Comparison -->
+    <section class="card" style="margin-bottom:28px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px;">
+        <div>
+          <h2 style="margin:0 0 4px;font-size:18px;font-weight:800;">Simulasi Perbandingan Langsung (Side-by-Side)</h2>
+          <p style="margin:0;font-size:13px;color:var(--muted);">Pilih layar dan lebar HP di bawah untuk membandingkan langsung interaksi ketiga alternatif secara bersamaan:</p>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;" id="screen-controls">
+          <button class="btn btn-sm active" data-scr="overview" onclick="setScreen('overview', this)">Dashboard</button>
+          <button class="btn btn-sm" data-scr="login" onclick="setScreen('login', this)">Login</button>
+          <button class="btn btn-sm" data-scr="students" onclick="setScreen('students', this)">Data Siswa</button>
+          <button class="btn btn-sm" data-scr="detail" onclick="setScreen('detail', this)">Detail Siswa</button>
+          <button class="btn btn-sm" data-scr="eoffice" onclick="setScreen('eoffice', this)">e-Office</button>
+          <span style="width:1px;background:var(--border);margin:0 2px;"></span>
+          <button class="btn btn-sm active" id="w-375" onclick="setWidth(375)">375px</button>
+          <button class="btn btn-sm" id="w-320" onclick="setWidth(320)">320px</button>
+        </div>
+      </div>
+
+      <div class="stage-scroll">
+        <div class="phone-col">
+          <strong style="color:var(--teal);font-size:13px;">Alt 1 — Modern Minimalist</strong>
+          <div class="bezel"><iframe id="fr-1" src="alt1-modern-minimalist/index.html?embed=1&screen=overview" width="375" height="680" title="Alt 1 Preview"></iframe></div>
+        </div>
+        <div class="phone-col">
+          <strong style="color:var(--emerald);font-size:13px;">Alt 2 — Modern Mobile App</strong>
+          <div class="bezel"><iframe id="fr-2" src="alt2-modern-mobile-app/index.html?embed=1&screen=overview" width="375" height="680" title="Alt 2 Preview"></iframe></div>
+        </div>
+        <div class="phone-col">
+          <strong style="color:var(--blue);font-size:13px;">Alt 3 — Pro Admin Dashboard</strong>
+          <div class="bezel"><iframe id="fr-3" src="alt3-pro-admin-dashboard/index.html?embed=1&screen=overview" width="375" height="680" title="Alt 3 Preview"></iframe></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Comparison Matrix (Tahap 6) -->
+    <section>
+      <h2 style="margin:0 0 12px;font-size:18px;font-weight:800;">Tabel Perbandingan Objektif &amp; Rekomendasi (Tahap 6)</h2>
+      <div class="tbl-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:180px;">Kriteria Penilaian</th>
+              <th>Alt 1: Modern Minimalist</th>
+              <th>Alt 2: Modern Mobile App</th>
+              <th>Alt 3: Pro Admin Dashboard</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>1. Estetika</strong></td>
+              <td>Tenang, editorial, ruang kosong lega (8.5/10)</td>
+              <td>Segar, ekspresif ala Material You Android (9/10)</td>
+              <td>Tegas, profesional, berwibawa untuk instansi (9/10)</td>
+            </tr>
+            <tr>
+              <td><strong>2. Kemudahan Penggunaan</strong></td>
+              <td>Fokus tinggi pada 1 tugas tanpa gangguan (9/10)</td>
+              <td>Sangat intuitif bagi guru &amp; pengguna baru (9.5/10)</td>
+              <td>Cepat bagi pengguna terlatih via Command Search &amp; Tab (8.5/10)</td>
+            </tr>
+            <tr>
+              <td><strong>3. Kenyamanan Mobile (320px+)</strong></td>
+              <td>Rapi dan bersih, nol crowding (8.5/10)</td>
+              <td><strong>Terbaik (9.8/10)</strong> — Bottom Sheet, FAB ibu jari &amp; Card action</td>
+              <td>Baik dengan Card-switch &amp; Drawer (8.5/10)</td>
+            </tr>
+            <tr>
+              <td><strong>4. Navigasi (34 Modul / 12 Role)</strong></td>
+              <td>Rail ringan + halaman Semua Modul bersih (8/10)</td>
+              <td>Bottom bar adaptif role + Launcher ber-search (9/10)</td>
+              <td><strong>Terbaik (9.5/10)</strong> — Kategori Drawer + <code>Ctrl+K</code> + Sub-app bar</td>
+            </tr>
+            <tr>
+              <td><strong>5. Keterbacaan Data</strong></td>
+              <td><strong>Sangat Tinggi (9.5/10)</strong> — kontras tenang &amp; spasi lega</td>
+              <td>Tinggi di HP, agak panjang saat scroll data massal (8.5/10)</td>
+              <td>Tinggi &amp; padat terstruktur (tabular-nums) (9/10)</td>
+            </tr>
+            <tr>
+              <td><strong>6. Kesesuaian Administratif</strong></td>
+              <td>Cocok untuk Pimpinan, Guru &amp; Portal Ortu (8/10)</td>
+              <td>Cocok untuk Guru di kelas (Jurnal &amp; Scan QR) (8.5/10)</td>
+              <td><strong>Terbaik (9.6/10)</strong> — TU, Operator, Kurikulum &amp; Buku Induk 7-bagian</td>
+            </tr>
+            <tr>
+              <td><strong>7. Pemeliharaan Kode (React/TW)</strong></td>
+              <td><strong>Paling Ringan (9.5/10)</strong> — CSS sederhana &amp; konsisten</td>
+              <td>Sedang-Tinggi (8.5/10) — perlu manajemen Bottom Sheet &amp; FAB</td>
+              <td>Baik (9/10) — modular dengan <code>Design System v2</code></td>
+            </tr>
+            <tr>
+              <td><strong>Rekomendasi Arsitektur</strong></td>
+              <td>Ideal bila ingin tampil super simpel &amp; minimalis.</td>
+              <td><span class="pill p-alt">Terbaik untuk Guru &amp; HP APK</span></td>
+              <td><span class="pill p-rec">Rekomendasi Utama (Hybrid Alt 3 Desktop + Pola Mobile Alt 2 di HP)</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    var currentScreen = 'overview';
+    var currentW = 375;
+    function setScreen(scr, btn) {
+      currentScreen = scr;
+      document.querySelectorAll('#screen-controls button[data-scr]').forEach(function (b) { b.classList.remove('active'); });
+      if (btn) btn.classList.add('active');
+      document.getElementById('fr-1').src = 'alt1-modern-minimalist/index.html?embed=1&screen=' + scr;
+      document.getElementById('fr-2').src = 'alt2-modern-mobile-app/index.html?embed=1&screen=' + scr;
+      document.getElementById('fr-3').src = 'alt3-pro-admin-dashboard/index.html?embed=1&screen=' + scr;
+    }
+    function setWidth(w) {
+      currentW = w;
+      document.getElementById('w-375').classList.toggle('active', w === 375);
+      document.getElementById('w-320').classList.toggle('active', w === 320);
+      ['fr-1', 'fr-2', 'fr-3'].forEach(function (id) {
+        document.getElementById(id).width = w;
+      });
+    }
+  </script>
+</body>
+</html>

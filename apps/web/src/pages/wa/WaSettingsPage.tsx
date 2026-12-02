@@ -5,6 +5,7 @@ import { MessageSquare, Send, RefreshCw, Shield, Eye, EyeOff, CheckCircle, XCirc
 import { Button } from '@mandaapp/ui/src/components/Button';
 import { Input } from '@mandaapp/ui/src/components/Input';
 import { Badge } from '@mandaapp/ui/src/components/Badge';
+import { ConfirmSheet } from '../../components/mobile/ConfirmSheet';
 
 // ── Types ─────────────────────────────────────────────────
 
@@ -82,6 +83,8 @@ export function WaSettingsPage() {
   const [showToken, setShowToken] = useState(false);
   const [waEnabled, setWaEnabled] = useState(false);
   const [notifyStatuses, setNotifyStatuses] = useState<string[]>(ALL_STATUSES);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [resettingTemplate, setResettingTemplate] = useState(false);
   const [testPhone, setTestPhone] = useState('');
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -224,15 +227,22 @@ export function WaSettingsPage() {
     }
   };
 
-  const handleResetTemplate = async () => {
-    if (!confirm('Reset template ke default? Perubahan kustom akan hilang.')) return;
+  const handleResetTemplate = () => {
+    setConfirmResetOpen(true);
+  };
+
+  const confirmResetTemplate = async () => {
+    setResettingTemplate(true);
     try {
       await apiClient('/wa/template/reset', { method: 'POST' });
       toast.success('Template berhasil direset ke default');
+      setConfirmResetOpen(false);
       fetchTemplate();
       setTemplatePreview('');
     } catch (err) {
       toast.error('Gagal reset template');
+    } finally {
+      setResettingTemplate(false);
     }
   };
 
@@ -716,6 +726,18 @@ export function WaSettingsPage() {
           )}
         </div>
       )}
+
+      <ConfirmSheet
+        isOpen={confirmResetOpen}
+        onClose={() => !resettingTemplate && setConfirmResetOpen(false)}
+        onConfirm={confirmResetTemplate}
+        title="Reset Template Pesan?"
+        message="Reset template ke default? Perubahan kustom akan hilang."
+        confirmLabel="Ya, Reset Default"
+        cancelLabel="Batal"
+        variant="warning"
+        isLoading={resettingTemplate}
+      />
     </div>
   );
 }

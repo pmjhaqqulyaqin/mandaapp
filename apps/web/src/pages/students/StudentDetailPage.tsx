@@ -925,8 +925,12 @@ export default function StudentDetailPage() {
 
   return (
     <div className="flex flex-col gap-4 md:gap-5 relative pb-20">
-      <button onClick={() => navigate(-1)} className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline w-fit">
-        <ArrowLeft size={14} /> Kembali ke Daftar Siswa
+      <button
+        type="button"
+        onClick={() => navigate(-1)}
+        className="inline-flex items-center gap-2 min-h-[44px] sm:min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] text-sm font-semibold text-[#059669] dark:text-[#34D399] hover:border-[#059669]/50 w-fit transition-colors shadow-sm print:hidden"
+      >
+        <ArrowLeft size={16} /> Kembali ke Daftar Siswa
       </button>
 
       <div className="flex flex-col md:flex-row gap-4 md:gap-5">
@@ -944,39 +948,41 @@ export default function StudentDetailPage() {
               if (photoInputRef.current) photoInputRef.current.value = '';
             }}
           />
-          <div className="bg-white rounded-xl border border-gray-200 overflow-hidden sticky top-4">
+          <div className="bg-white dark:bg-[#121D18] rounded-2xl border border-[#DCE5E0] dark:border-[#273B31] overflow-hidden md:sticky md:top-4 shadow-sm">
             {/* ── Photo Section ── */}
             {isEditing ? (
               /* ═══ EDIT MODE: Full photo upload area ═══ */
-              <div className="bg-gradient-to-br from-primary/10 via-primary/5 to-transparent p-4 border-b border-gray-100">
-                <p className="text-[11px] font-bold text-text-secondary uppercase tracking-wider mb-3 flex items-center gap-1.5">
-                  <ImageIcon size={12} className="text-primary" /> Foto Siswa
+              <div className="bg-gradient-to-br from-[#059669]/10 via-[#059669]/5 to-transparent dark:from-[#059669]/20 p-4 border-b border-[#DCE5E0] dark:border-[#273B31]">
+                <p className="text-xs font-bold text-[#4A6156] dark:text-[#9BB2A7] uppercase tracking-wider mb-3 flex items-center gap-1.5">
+                  <ImageIcon size={14} className="text-[#059669] dark:text-[#34D399]" /> Foto Siswa
                 </p>
                 {/* Photo Preview */}
                 <div className="flex justify-center mb-3">
                   <div className="relative">
                     {(photoPreview || studentForm.photoUrl) ? (
-                      <div className="relative group">
+                      <div className="relative">
                         <img
                           src={photoPreview || getFullPhotoUrl(studentForm.photoUrl)}
                           alt="Foto siswa"
-                          className="w-28 h-36 rounded-xl object-cover border-2 border-primary/30 shadow-lg"
+                          className="w-28 h-36 rounded-2xl object-cover border-2 border-[#059669]/30 shadow-lg"
                         />
                         <button
+                          type="button"
                           onClick={handleRemovePhoto}
-                          className="absolute -top-2 -right-2 w-6 h-6 bg-red-500 text-white rounded-full flex items-center justify-center shadow-md hover:bg-red-600 transition-colors opacity-0 group-hover:opacity-100"
+                          className="absolute -top-2 -right-2 w-8 h-8 bg-red-600 text-white rounded-full flex items-center justify-center shadow-md hover:bg-red-700 transition-colors"
                           title="Hapus foto"
+                          aria-label="Hapus foto siswa"
                         >
-                          <X size={12} />
+                          <X size={14} />
                         </button>
                       </div>
                     ) : (
-                      <div className={`w-28 h-36 rounded-xl ${avatarColor(data.fullName || '')} text-white text-2xl font-bold flex items-center justify-center border-2 border-dashed border-gray-300 shadow-inner`}>
+                      <div className={`w-28 h-36 rounded-2xl ${avatarColor(data.fullName || '')} text-white text-2xl font-bold flex items-center justify-center border-2 border-dashed border-[#DCE5E0] dark:border-[#273B31] shadow-inner`}>
                         {initials(data.fullName || '?')}
                       </div>
                     )}
                     {isUploadingPhoto && (
-                      <div className="absolute inset-0 bg-black/50 rounded-xl flex items-center justify-center">
+                      <div className="absolute inset-0 bg-black/50 rounded-2xl flex items-center justify-center">
                         <Loader2 className="animate-spin text-white" size={24} />
                       </div>
                     )}
@@ -985,76 +991,115 @@ export default function StudentDetailPage() {
                 {/* Action Buttons */}
                 <div className="grid grid-cols-2 gap-2">
                   <button
+                    type="button"
                     onClick={() => setShowCamera(true)}
                     disabled={isUploadingPhoto}
-                    className="flex items-center justify-center gap-1.5 h-8 bg-primary/10 text-primary rounded-lg text-[11px] font-semibold hover:bg-primary/20 transition-colors disabled:opacity-50"
+                    className="flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[38px] bg-[#D1FAE5] dark:bg-[#182921] text-[#065F46] dark:text-[#A7F3D0] rounded-xl text-xs font-semibold hover:bg-[#A7F3D0]/80 dark:hover:bg-[#1E352B] transition-colors disabled:opacity-50"
                   >
-                    <Camera size={13} /> Kamera
+                    <Camera size={14} /> Kamera
                   </button>
                   <button
+                    type="button"
                     onClick={() => photoInputRef.current?.click()}
                     disabled={isUploadingPhoto}
-                    className="flex items-center justify-center gap-1.5 h-8 bg-primary/10 text-primary rounded-lg text-[11px] font-semibold hover:bg-primary/20 transition-colors disabled:opacity-50"
+                    className="flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[38px] bg-[#D1FAE5] dark:bg-[#182921] text-[#065F46] dark:text-[#A7F3D0] rounded-xl text-xs font-semibold hover:bg-[#A7F3D0]/80 dark:hover:bg-[#1E352B] transition-colors disabled:opacity-50"
                   >
-                    <Upload size={13} /> Upload File
+                    <Upload size={14} /> Upload File
                   </button>
                 </div>
                 {/* Sync Button — shown if photo exists in DB but not yet in current form */}
                 {data.photoUrl && (!studentForm.photoUrl || studentForm.photoUrl !== data.photoUrl) && (
                   <button
+                    type="button"
                     onClick={handleSyncPhoto}
-                    className="mt-2 w-full flex items-center justify-center gap-1.5 h-8 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg text-[11px] font-semibold hover:bg-emerald-100 transition-colors"
+                    className="mt-2 w-full flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[38px] bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/50 rounded-xl text-xs font-semibold hover:bg-emerald-100 transition-colors"
                   >
-                    <RefreshCw size={12} /> Sinkron Foto dari Data
+                    <RefreshCw size={14} /> Sinkron Foto dari Data
                   </button>
                 )}
               </div>
             ) : (
-              /* ═══ VIEW MODE: Photo with hover overlay ═══ */
-              <div className="h-20 bg-gradient-to-br from-primary/80 via-primary to-primary/60 relative">
+              /* ═══ VIEW MODE: Hero Banner + Avatar ═══ */
+              <div className="h-24 bg-gradient-to-br from-[#047857] via-[#059669] to-[#10B981] relative">
                 <div className="absolute -bottom-8 left-4">
-                  <div className="relative group cursor-pointer" onClick={() => photoInputRef.current?.click()}>
+                  <button
+                    type="button"
+                    onClick={() => photoInputRef.current?.click()}
+                    className="relative group cursor-pointer block rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#059669]"
+                    title="Ubah foto siswa"
+                  >
                     {data.photoUrl ? (
-                      <img src={getFullPhotoUrl(data.photoUrl)} alt={data.fullName} className="w-16 h-16 rounded-xl object-cover border-4 border-white shadow-lg" />
+                      <img src={getFullPhotoUrl(data.photoUrl)} alt={data.fullName} className="w-18 h-18 w-[72px] h-[72px] rounded-2xl object-cover border-4 border-white dark:border-[#121D18] shadow-lg" />
                     ) : (
-                      <div className={`w-16 h-16 rounded-xl ${avatarColor(data.fullName || '')} text-white text-lg font-bold flex items-center justify-center border-4 border-white shadow-lg`}>
+                      <div className={`w-[72px] h-[72px] rounded-2xl ${avatarColor(data.fullName || '')} text-white text-xl font-bold flex items-center justify-center border-4 border-white dark:border-[#121D18] shadow-lg`}>
                         {initials(data.fullName || '?')}
                       </div>
                     )}
-                    {/* Hover overlay with camera icon */}
-                    <div className="absolute inset-0 bg-black/40 rounded-xl flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity border-4 border-transparent">
+                    <span className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-[#059669] text-white border-2 border-white dark:border-[#121D18] flex items-center justify-center shadow-md print:hidden">
                       {isUploadingPhoto ? (
-                        <Loader2 size={16} className="text-white animate-spin" />
+                        <Loader2 size={13} className="animate-spin" />
                       ) : (
-                        <Camera size={16} className="text-white" />
+                        <Camera size={13} />
                       )}
-                    </div>
-                  </div>
+                    </span>
+                  </button>
                 </div>
               </div>
             )}
-            <div className={`${isEditing ? 'pt-3' : 'pt-10'} px-4 pb-4`}>
-              <div className="flex items-start justify-between">
+            <div className={`${isEditing ? 'pt-4' : 'pt-11'} px-4 pb-4`}>
+              <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <h2 className="text-base font-bold text-text-primary truncate">{data.fullName}</h2>
-                  <p className="text-[11px] text-text-secondary font-mono mt-0.5">NIS: {data.nis || '-'} • NISN: {data.nisn || '-'}</p>
+                  <h2 className="text-base font-bold text-[#0F1F18] dark:text-[#EDF4F0] truncate">{data.fullName}</h2>
+                  <p className="text-xs text-[#4A6156] dark:text-[#9BB2A7] font-mono tabular-nums mt-0.5">
+                    NIS: {data.nis || '-'} • NISN: {data.nisn || '-'}
+                  </p>
                 </div>
-                <span className={`shrink-0 text-[10px] font-bold text-white px-2 py-0.5 rounded-full ${statusConfig.bg}`}>{statusConfig.text}</span>
+                <span className={`shrink-0 text-xs font-bold text-white px-2.5 py-0.5 rounded-full ${statusConfig.bg}`}>
+                  {statusConfig.text}
+                </span>
               </div>
-              <div className="mt-4 space-y-2">
-                {data.className && <div className="flex items-center gap-2 text-xs text-text-secondary"><GraduationCap size={13} className="text-primary shrink-0" /><span>Kelas {data.className}</span></div>}
-                {data.birthPlace && <div className="flex items-center gap-2 text-xs text-text-secondary"><Calendar size={13} className="text-primary shrink-0" /><span>{data.birthPlace}, {formatDate(data.birthDate)}</span></div>}
-                {data.address && <div className="flex items-center gap-2 text-xs text-text-secondary"><MapPin size={13} className="text-primary shrink-0" /><span className="line-clamp-2">{data.address}</span></div>}
+              <div className="mt-4 space-y-2.5">
+                {data.className && (
+                  <div className="flex items-center gap-2 text-xs text-[#4A6156] dark:text-[#9BB2A7]">
+                    <GraduationCap size={14} className="text-[#059669] dark:text-[#34D399] shrink-0" />
+                    <span>Kelas {data.className}</span>
+                  </div>
+                )}
+                {data.birthPlace && (
+                  <div className="flex items-center gap-2 text-xs text-[#4A6156] dark:text-[#9BB2A7]">
+                    <Calendar size={14} className="text-[#059669] dark:text-[#34D399] shrink-0" />
+                    <span>{data.birthPlace}, {formatDate(data.birthDate)}</span>
+                  </div>
+                )}
+                {data.address && (
+                  <div className="flex items-center gap-2 text-xs text-[#4A6156] dark:text-[#9BB2A7]">
+                    <MapPin size={14} className="text-[#059669] dark:text-[#34D399] shrink-0" />
+                    <span className="line-clamp-2">{data.address}</span>
+                  </div>
+                )}
               </div>
-              <div className="mt-4 flex flex-col gap-2">
+              <div className="mt-4 flex flex-col gap-2 print:hidden">
                 <div className="flex gap-2">
-                  <button onClick={() => window.print()} className="flex-1 flex items-center justify-center gap-1.5 h-9 bg-primary text-white rounded-lg text-xs font-semibold"><Printer size={13} /> Cetak PDF</button>
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="flex-1 flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[40px] bg-[#059669] hover:bg-[#047857] text-white rounded-xl text-xs font-semibold transition-colors shadow-sm"
+                  >
+                    <Printer size={14} /> Cetak PDF
+                  </button>
                   {!isEditing && (
-                    <button onClick={toggleEditMode} className="flex-1 flex items-center justify-center gap-1.5 h-9 bg-gray-100 dark:bg-[#222] text-text-primary dark:text-text-darkPrimary rounded-lg text-xs font-semibold hover:bg-gray-200 dark:hover:bg-[#333]"><Edit2 size={13} /> Edit Data</button>
+                    <button
+                      type="button"
+                      onClick={toggleEditMode}
+                      className="flex-1 flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[40px] bg-[#D1FAE5] dark:bg-[#182921] text-[#065F46] dark:text-[#A7F3D0] rounded-xl text-xs font-semibold hover:bg-[#A7F3D0]/80 dark:hover:bg-[#1E352B] transition-colors"
+                    >
+                      <Edit2 size={14} /> Edit Data
+                    </button>
                   )}
                 </div>
                 {statusLower === 'lulus' && !isEditing && (
-                  <button 
+                  <button
+                    type="button"
                     onClick={async () => {
                       try {
                         const newNotable = !data.isNotable;
@@ -1062,13 +1107,13 @@ export default function StudentDetailPage() {
                         fetchData();
                       } catch(e) { toast.error('Gagal mengupdate status prestasi'); }
                     }}
-                    className={`flex items-center justify-center gap-1.5 h-9 rounded-lg text-xs font-semibold transition-colors ${
-                      data.isNotable 
-                        ? 'bg-amber-100 text-amber-700 hover:bg-amber-200 dark:bg-amber-900/30 dark:text-amber-400' 
-                        : 'bg-amber-50 text-amber-600 hover:bg-amber-100 dark:bg-[#222] dark:text-amber-500'
+                    className={`flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[40px] rounded-xl text-xs font-semibold transition-colors ${
+                      data.isNotable
+                        ? 'bg-amber-100 text-amber-800 hover:bg-amber-200 dark:bg-amber-900/30 dark:text-amber-300'
+                        : 'bg-amber-50 text-amber-700 hover:bg-amber-100 dark:bg-[#182921] dark:text-amber-400 border border-amber-200 dark:border-amber-800/40'
                     }`}
                   >
-                    <Award size={13} /> {data.isNotable ? 'Hapus Status Berprestasi' : 'Tandai Berprestasi'}
+                    <Award size={14} /> {data.isNotable ? 'Hapus Status Berprestasi' : 'Tandai Berprestasi'}
                   </button>
                 )}
               </div>
@@ -1077,15 +1122,25 @@ export default function StudentDetailPage() {
         </div>
 
         {/* CONTENT */}
-        <div className="flex-1 min-w-0">
-          <div className="mb-4 -mx-1 px-1 overflow-x-auto scrollbar-hide">
-            <div className="flex gap-1 min-w-max">
+        <div className="flex-1 min-w-0 pb-20 md:pb-6">
+          <div className="mb-4 -mx-1 px-1 overflow-x-auto hide-scrollbar">
+            <div className="flex gap-2 min-w-max py-0.5">
               {TABS.map(tab => {
                 const Icon = tab.icon;
                 const isActive = activeTab === tab.key;
                 return (
-                  <button key={tab.key} onClick={() => setActiveTab(tab.key)} className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all ${isActive ? 'bg-primary text-white shadow-sm' : 'bg-white text-text-secondary hover:bg-gray-50 border border-gray-200'}`}>
-                    <Icon size={13} /><span className="hidden sm:inline">{tab.label}</span><span className="sm:hidden">{tab.label.split(' ')[0]}</span>
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setActiveTab(tab.key)}
+                    className={`flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${
+                      isActive
+                        ? 'bg-[#059669] text-white shadow-sm'
+                        : 'bg-white dark:bg-[#121D18] text-[#4A6156] dark:text-[#9BB2A7] border border-[#DCE5E0] dark:border-[#273B31] hover:border-[#059669]/50'
+                    }`}
+                  >
+                    <Icon size={14} />
+                    <span>{tab.label}</span>
                   </button>
                 );
               })}
@@ -1107,11 +1162,11 @@ export default function StudentDetailPage() {
 
       {/* FLOATING ACTION BAR FOR EDIT MODE */}
       {isEditing && (
-        <div className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 bg-white/90 backdrop-blur-sm border border-gray-200 shadow-2xl rounded-full p-2 flex items-center gap-2 animate-in slide-in-from-bottom-10">
-          <Button onClick={toggleEditMode} variant="outline" className="rounded-full px-4 h-10 border-red-200 text-red-600 hover:bg-red-50 hover:border-red-300">
+        <div className="fixed bottom-[84px] md:bottom-6 left-1/2 -translate-x-1/2 z-50 bg-white/95 dark:bg-[#121D18]/95 backdrop-blur-md border border-[#DCE5E0] dark:border-[#273B31] shadow-2xl rounded-full p-2 flex items-center gap-2 animate-in slide-in-from-bottom-10 max-w-[calc(100vw-2rem)]">
+          <Button onClick={toggleEditMode} variant="outline" className="rounded-full px-4 min-h-[44px] border-red-200 dark:border-red-900/50 text-red-600 dark:text-red-400 hover:bg-red-50 hover:border-red-300">
             <X size={16} className="mr-1.5" /> Batal
           </Button>
-          <Button onClick={handleSave} disabled={saving} className="rounded-full px-6 h-10 bg-emerald-500 hover:bg-emerald-600 text-white shadow-lg shadow-emerald-500/30">
+          <Button onClick={handleSave} disabled={saving} className="rounded-full px-6 min-h-[44px] bg-[#059669] hover:bg-[#047857] text-white shadow-lg shadow-emerald-900/20 whitespace-nowrap">
             {saving ? <Loader2 size={16} className="animate-spin mr-1.5" /> : <Save size={16} className="mr-1.5" />}
             Simpan Perubahan
           </Button>

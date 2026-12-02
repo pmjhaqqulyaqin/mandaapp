@@ -1,13 +1,16 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { 
+import React, { useState, useEffect } from 'react';
+import {
   BookOpen, Plus, Search, Edit2, Trash2, Save, X, AlertCircle,
-  CalendarOff, ShieldAlert, Check, HelpCircle, Loader2,
-  Settings2, Clock, Users, LayoutList, ChevronRight
+  Check, HelpCircle, Loader2,
+  Settings2, Clock, Users, LayoutList
 } from 'lucide-react';
 import { Button, Input, Badge } from '@mandaapp/ui';
 import { apiClient } from '../../lib/api';
 import { toast } from 'sonner';
 import { DataTableToolbar } from '../../components/DataTableToolbar';
+import { ResponsiveDataView } from '../../components/mobile/ResponsiveDataView';
+import { ActionSheet } from '../../components/mobile/ActionSheet';
+import { ConfirmSheet } from '../../components/mobile/ConfirmSheet';
 
 interface Subject {
   id: string;
@@ -82,6 +85,7 @@ const SubjectDetailDialog = ({ subject, isNew, maxJam, onClose, onSaved }: Subje
   const [gridData, setGridData] = useState<Map<string, SlotStatus>>(new Map());
   const [gridLoading, setGridLoading] = useState(false);
   const [gridDirty, setGridDirty] = useState(false);
+  const [confirmCloseOpen, setConfirmCloseOpen] = useState(false);
 
   // ─── Distribusi ───
   const [distribusi, setDistribusi] = useState<any[]>([]);
@@ -215,43 +219,52 @@ const SubjectDetailDialog = ({ subject, isNew, maxJam, onClose, onSaved }: Subje
 
   // Dirty check on close
   const handleClose = () => {
-    if (gridDirty && !confirm('Perubahan waktu kosong belum disimpan. Tutup?')) return;
+    if (gridDirty) {
+      setConfirmCloseOpen(true);
+      return;
+    }
     onClose();
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="bg-white dark:bg-[#111] rounded-2xl w-full max-w-3xl shadow-2xl overflow-hidden border border-gray-200 dark:border-[#222] flex flex-col max-h-[90vh]">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
+      <div className="bg-white dark:bg-[#121D18] rounded-t-3xl sm:rounded-2xl w-full max-w-3xl shadow-2xl overflow-hidden border border-[#DCE5E0] dark:border-[#273B31] flex flex-col max-h-[90vh]">
         {/* ═══ Header ═══ */}
-        <div className="flex justify-between items-center px-5 py-4 border-b border-gray-100 dark:border-[#222] bg-gradient-to-r from-amber-50/50 to-transparent dark:from-amber-500/5 dark:to-transparent">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-500/15 flex items-center justify-center text-amber-600 dark:text-amber-400">
+        <div className="flex justify-between items-center px-5 py-4 border-b border-[#DCE5E0] dark:border-[#273B31] bg-gradient-to-r from-[#059669]/10 to-transparent dark:from-[#059669]/15 dark:to-transparent">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-[#D1FAE5] dark:bg-[#182921] flex items-center justify-center text-[#059669] dark:text-[#34D399] shrink-0">
               <BookOpen size={20} />
             </div>
-            <div>
-              <h3 className="text-base font-bold text-gray-900 dark:text-white">
+            <div className="min-w-0">
+              <h3 className="text-base font-bold text-[#0F1F18] dark:text-[#EDF4F0] truncate">
                 {isNew ? 'Tambah Mata Pelajaran' : subject!.nama}
               </h3>
-              <p className="text-[10px] text-gray-400 mt-0.5">
+              <p className="text-xs text-[#4A6156] dark:text-[#9BB2A7] mt-0.5 truncate">
                 {isNew ? 'Buat mata pelajaran baru' : `Kode: ${subject!.kode} — Pengaturan lengkap`}
               </p>
             </div>
           </div>
-          <button onClick={handleClose} className="p-2 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 dark:hover:bg-[#1a1a1a] transition-all">
+          <button
+            type="button"
+            onClick={handleClose}
+            className="h-10 w-10 inline-flex items-center justify-center rounded-xl text-[#4A6156] hover:text-[#0F1F18] hover:bg-[#F2F6F4] dark:hover:bg-[#182921] transition-all shrink-0"
+            aria-label="Tutup dialog"
+          >
             <X size={18} />
           </button>
         </div>
 
         {/* ═══ Tab Nav ═══ */}
-        <div className="flex border-b border-gray-100 dark:border-[#222] bg-gray-50/50 dark:bg-[#0c0c0c] overflow-x-auto">
+        <div className="flex border-b border-[#DCE5E0] dark:border-[#273B31] bg-[#F2F6F4]/70 dark:bg-[#0A110E] overflow-x-auto hide-scrollbar">
           {TABS.filter(t => isNew ? t.key !== 'waktu-kosong' && t.key !== 'distribusi' : true).map(t => (
             <button
               key={t.key}
+              type="button"
               onClick={() => setTab(t.key)}
-              className={`flex items-center gap-2 px-4 py-3 text-[12px] font-semibold transition-all border-b-2 whitespace-nowrap ${
+              className={`flex items-center gap-2 px-4 min-h-[44px] py-2.5 text-xs font-semibold transition-all border-b-2 whitespace-nowrap ${
                 tab === t.key
-                  ? 'border-amber-500 text-amber-600 dark:text-amber-400 bg-white dark:bg-[#111]'
-                  : 'border-transparent text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 hover:border-gray-300 dark:hover:border-gray-600'
+                  ? 'border-[#059669] text-[#059669] dark:text-[#34D399] bg-white dark:bg-[#121D18]'
+                  : 'border-transparent text-[#4A6156] dark:text-[#9BB2A7] hover:text-[#0F1F18] dark:hover:text-[#EDF4F0]'
               }`}
             >
               {t.icon}
@@ -266,13 +279,13 @@ const SubjectDetailDialog = ({ subject, isNew, maxJam, onClose, onSaved }: Subje
           {/* ─── Tab: Umum ─── */}
           {tab === 'umum' && (
             <div className="space-y-4 max-w-lg">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Kode <span className="text-red-500">*</span></label>
+                  <label className="text-sm font-medium text-[#0F1F18] dark:text-[#EDF4F0]">Kode <span className="text-red-500">*</span></label>
                   <Input value={form.kode} onChange={e => setForm(f => ({ ...f, kode: e.target.value }))} placeholder="PAI-A" />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Singkatan</label>
+                  <label className="text-sm font-medium text-[#0F1F18] dark:text-[#EDF4F0]">Singkatan</label>
                   <Input value={form.shortName} onChange={e => setForm(f => ({ ...f, shortName: e.target.value }))} placeholder="PAI" />
                 </div>
               </div>
@@ -557,22 +570,36 @@ const SubjectDetailDialog = ({ subject, isNew, maxJam, onClose, onSaved }: Subje
         </div>
 
         {/* ═══ Footer ═══ */}
-        <div className="px-5 py-3 border-t border-gray-100 dark:border-[#222] flex items-center justify-between bg-gray-50/50 dark:bg-[#0c0c0c]">
-          <div className="text-[10px] text-gray-400">
+        <div className="px-5 py-3 border-t border-[#DCE5E0] dark:border-[#273B31] flex items-center justify-between bg-[#F2F6F4]/70 dark:bg-[#0A110E]">
+          <div className="text-xs text-[#4A6156] dark:text-[#9BB2A7] font-mono tabular-nums">
             {!isNew && subject && (
               <span>ID: {subject.id.slice(0, 8)}…</span>
             )}
           </div>
-          <div className="flex gap-3">
-            <Button variant="outline" onClick={handleClose} className="text-[12px]">
+          <div className="flex gap-2.5">
+            <Button variant="outline" onClick={handleClose} className="text-xs">
               Batal
             </Button>
-            <Button onClick={handleSave} disabled={saving} className="text-[12px] bg-amber-500 hover:bg-amber-600 text-white">
-              {saving ? <><Loader2 size={14} className="animate-spin mr-2" /> Menyimpan...</> : <><Save size={14} className="mr-2" /> Simpan</>}
+            <Button onClick={handleSave} disabled={saving} className="text-xs">
+              {saving ? <><Loader2 size={14} className="animate-spin mr-1.5" /> Menyimpan...</> : <><Save size={14} className="mr-1.5" /> Simpan</>}
             </Button>
           </div>
         </div>
       </div>
+
+      <ConfirmSheet
+        isOpen={confirmCloseOpen}
+        onClose={() => setConfirmCloseOpen(false)}
+        onConfirm={() => {
+          setConfirmCloseOpen(false);
+          onClose();
+        }}
+        title="Tutup Tanpa Menyimpan?"
+        message="Perubahan waktu kosong belum disimpan. Tutup dialog tanpa menyimpan?"
+        confirmLabel="Ya, Tutup"
+        cancelLabel="Kembali"
+        variant="warning"
+      />
     </div>
   );
 };
@@ -616,10 +643,13 @@ export const DashboardSubjects = () => {
   const [entriesPerPage, setEntriesPerPage] = useState(10);
   const [page, setPage] = useState(1);
 
-  // Detail dialog state
+  // Detail / Sheet state
   const [detailSubject, setDetailSubject] = useState<Subject | null>(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [isNew, setIsNew] = useState(false);
+  const [actionSubject, setActionSubject] = useState<Subject | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Subject | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const [maxJam, setMaxJam] = useState(8);
 
@@ -643,14 +673,18 @@ export const DashboardSubjects = () => {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!window.confirm('Yakin ingin menghapus mata pelajaran ini?')) return;
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      await apiClient(`/subjects/${id}`, { method: 'DELETE' });
-      toast.success('Mata pelajaran dihapus');
+      await apiClient(`/subjects/${deleteTarget.id}`, { method: 'DELETE' });
+      toast.success(`Mata pelajaran ${deleteTarget.nama} dihapus`);
+      setDeleteTarget(null);
       fetchSubjects();
     } catch (error: any) {
       toast.error(error.message || 'Gagal menghapus mata pelajaran');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -660,8 +694,8 @@ export const DashboardSubjects = () => {
     setIsDetailOpen(true);
   };
 
-  const filteredSubjects = subjects.filter(s => 
-    s.nama.toLowerCase().includes(search.toLowerCase()) || 
+  const filteredSubjects = subjects.filter(s =>
+    s.nama.toLowerCase().includes(search.toLowerCase()) ||
     s.kode.toLowerCase().includes(search.toLowerCase()) ||
     (s.kelompok && s.kelompok.toLowerCase().includes(search.toLowerCase()))
   );
@@ -680,144 +714,229 @@ export const DashboardSubjects = () => {
   };
 
   return (
-    <div className="p-4 md:p-6 max-w-7xl mx-auto space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div className="p-0 md:p-2 max-w-7xl mx-auto space-y-4 md:space-y-5 pb-20 md:pb-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
-            <BookOpen className="text-primary" />
+          <h1 className="text-xl md:text-2xl font-bold text-[#0F1F18] dark:text-[#EDF4F0] flex items-center gap-2 tracking-tight">
+            <BookOpen className="text-[#059669]" size={22} />
             Master Mata Pelajaran
           </h1>
-          <p className="text-gray-500 dark:text-gray-400 mt-1">
+          <p className="text-sm text-[#4A6156] dark:text-[#9BB2A7] mt-1">
             Kelola data mata pelajaran terpusat untuk Ijazah, Jurnal, dan KBM.
           </p>
         </div>
-        <Button onClick={() => openDetail(null)} className="gap-2">
+        <Button onClick={() => openDetail(null)} className="hidden md:inline-flex gap-2">
           <Plus size={16} /> Tambah Mapel
         </Button>
       </div>
 
-      <div className="bg-white dark:bg-[#111] border border-gray-200 dark:border-[#222] rounded-xl overflow-hidden shadow-sm">
-        <div className="p-4 border-b border-gray-100 dark:border-[#222] flex flex-col sm:flex-row gap-3">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
-            <Input
-              placeholder="Cari mapel..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="pl-10"
-            />
-          </div>
-        </div>
-
-        {/* DataTable Toolbar */}
-        <div className="px-4 pt-2">
-          <DataTableToolbar
-            data={filteredSubjects}
-            columns={[
-              { header: 'Kode', key: 'kode' },
-              { header: 'Nama Mata Pelajaran', key: 'nama' },
-              { header: 'Singkatan', key: 'shortName', transform: (v) => v || '-' },
-              { header: 'Kelompok', key: 'kelompok', transform: (v) => v || '-' },
-              { header: 'Status', key: 'isActive', transform: (v) => v ? 'Aktif' : 'Nonaktif' },
-            ]}
-            fileName="Master_Mapel"
-            title="Master Mata Pelajaran"
-            entriesPerPage={entriesPerPage}
-            onEntriesPerPageChange={(n) => { setEntriesPerPage(n); setPage(1); }}
-            totalEntries={filteredSubjects.length}
+      {/* Filter & Export Bar */}
+      <div className="bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl p-3.5 shadow-sm space-y-3">
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[#4A6156] dark:text-[#9BB2A7]" size={18} />
+          <Input
+            placeholder="Cari kode, nama mapel, atau kelompok..."
+            value={search}
+            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+            className="pl-10"
           />
         </div>
-        
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm text-left">
-            <thead className="bg-gray-50 dark:bg-[#0a0a0a] border-b border-gray-100 dark:border-[#222] text-xs uppercase text-gray-500 dark:text-gray-400">
-              <tr>
-                <th className="px-4 py-3 font-medium">Kode</th>
-                <th className="px-4 py-3 font-medium">Nama Mata Pelajaran</th>
-                <th className="px-4 py-3 font-medium">Singkatan</th>
-                <th className="px-4 py-3 font-medium">Kelompok</th>
-                <th className="px-4 py-3 font-medium">Status</th>
-                <th className="px-4 py-3 font-medium text-right">Aksi</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100 dark:divide-[#222]">
-              {loading ? (
-                <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-gray-500">Memuat data...</td>
-                </tr>
-              ) : filteredSubjects.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-gray-500">Tidak ada mata pelajaran ditemukan.</td>
-                </tr>
-              ) : (
-                paginatedSubjects.map(subject => {
-                  const tags = getTags(subject);
-                  return (
-                    <tr
-                      key={subject.id}
-                      className="hover:bg-gray-50/50 dark:hover:bg-white/[0.02] cursor-pointer transition-colors"
-                      onClick={() => openDetail(subject)}
-                    >
-                      <td className="px-4 py-3 font-medium text-primary">{subject.kode}</td>
-                      <td className="px-4 py-3">
-                        <div className="font-medium text-gray-900 dark:text-white">{subject.nama}</div>
-                        {tags.length > 0 && (
-                          <div className="flex gap-1 mt-1 flex-wrap">
-                            {tags.map((t, i) => (
-                              <span key={i} className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${t.color}`}>{t.label}</span>
-                            ))}
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{subject.shortName || '-'}</td>
-                      <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{subject.kelompok || '-'}</td>
-                      <td className="px-4 py-3">
-                        <Badge variant={subject.isActive ? 'success' : 'default'}>
-                          {subject.isActive ? 'Aktif' : 'Nonaktif'}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-3 text-right" onClick={e => e.stopPropagation()}>
-                        <div className="flex items-center justify-end gap-1">
-                          <Button variant="ghost" size="sm" onClick={() => openDetail(subject)} title="Detail & Edit">
-                            <Edit2 size={14} className="text-gray-500" />
-                          </Button>
-                          <Button variant="ghost" size="sm" onClick={() => handleDelete(subject.id)} title="Hapus">
-                            <Trash2 size={14} className="text-red-500" />
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Pagination */}
-        {totalPages > 1 && (
-          <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100 dark:border-[#222]">
-            <p className="text-[11px] text-gray-400">
-              Menampilkan {((page - 1) * entriesPerPage) + 1}–{Math.min(page * entriesPerPage, filteredSubjects.length)} dari {filteredSubjects.length}
-            </p>
-            <div className="flex gap-1">
-              {Array.from({ length: totalPages }, (_, i) => i + 1).map(p => (
-                <button
-                  key={p}
-                  onClick={() => setPage(p)}
-                  className={`px-2.5 py-1 text-[11px] font-medium rounded-lg transition-all ${
-                    page === p
-                      ? 'bg-amber-500 text-white'
-                      : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-[#1a1a1a]'
-                  }`}
-                >
-                  {p}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
+        <DataTableToolbar
+          data={filteredSubjects}
+          columns={[
+            { header: 'Kode', key: 'kode' },
+            { header: 'Nama Mata Pelajaran', key: 'nama' },
+            { header: 'Singkatan', key: 'shortName', transform: (v) => v || '-' },
+            { header: 'Kelompok', key: 'kelompok', transform: (v) => v || '-' },
+            { header: 'Status', key: 'isActive', transform: (v) => v ? 'Aktif' : 'Nonaktif' },
+          ]}
+          fileName="Master_Mapel"
+          title="Master Mata Pelajaran"
+          entriesPerPage={entriesPerPage}
+          onEntriesPerPageChange={(n) => { setEntriesPerPage(n); setPage(1); }}
+          totalEntries={filteredSubjects.length}
+        />
       </div>
+
+      {/* Responsive Data View */}
+      <ResponsiveDataView
+        data={paginatedSubjects}
+        keyExtractor={(s) => s.id}
+        loading={loading}
+        onRowClick={(s) => openDetail(s)}
+        onOpenActions={(s) => setActionSubject(s)}
+        page={page}
+        totalPages={totalPages}
+        totalItems={filteredSubjects.length}
+        itemsPerPage={entriesPerPage}
+        onPageChange={(nextPage) => setPage(nextPage)}
+        itemLabel="mata pelajaran"
+        emptyState={
+          <div className="py-6 text-center space-y-2">
+            <BookOpen size={32} className="mx-auto text-[#4A6156]/50 dark:text-[#9BB2A7]/50" />
+            <p className="text-sm text-[#4A6156] dark:text-[#9BB2A7]">Tidak ada mata pelajaran ditemukan.</p>
+          </div>
+        }
+        columns={[
+          {
+            header: 'Kode',
+            className: 'font-mono font-semibold text-[#059669] dark:text-[#34D399] tabular-nums',
+            render: (s) => s.kode,
+          },
+          {
+            header: 'Nama Mata Pelajaran',
+            render: (subject) => {
+              const tags = getTags(subject);
+              return (
+                <div>
+                  <div className="font-semibold text-[#0F1F18] dark:text-[#EDF4F0]">{subject.nama}</div>
+                  {tags.length > 0 && (
+                    <div className="flex gap-1 mt-1 flex-wrap">
+                      {tags.map((t, i) => (
+                        <span key={i} className={`text-xs px-2 py-0.5 rounded-full font-medium ${t.color}`}>{t.label}</span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            },
+          },
+          {
+            header: 'Singkatan',
+            className: 'text-[#4A6156] dark:text-[#9BB2A7]',
+            render: (s) => s.shortName || '-',
+          },
+          {
+            header: 'Kelompok',
+            className: 'text-[#4A6156] dark:text-[#9BB2A7]',
+            render: (s) => s.kelompok || '-',
+          },
+          {
+            header: 'Status',
+            render: (s) => (
+              <Badge variant={s.isActive ? 'success' : 'default'}>
+                {s.isActive ? 'Aktif' : 'Nonaktif'}
+              </Badge>
+            ),
+          },
+          {
+            header: 'Aksi',
+            align: 'right',
+            render: (subject) => (
+              <div className="flex items-center justify-end gap-1" onClick={e => e.stopPropagation()}>
+                <button
+                  type="button"
+                  onClick={() => openDetail(subject)}
+                  className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-[#F2F6F4] dark:hover:bg-[#182921] text-[#4A6156] hover:text-[#059669] transition-colors"
+                  title="Detail & Edit"
+                  aria-label="Edit Mata Pelajaran"
+                >
+                  <Edit2 size={15} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDeleteTarget(subject)}
+                  className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-red-50 dark:hover:bg-red-950/30 text-red-600 dark:text-red-400 transition-colors"
+                  title="Hapus"
+                  aria-label="Hapus Mata Pelajaran"
+                >
+                  <Trash2 size={15} />
+                </button>
+              </div>
+            ),
+          },
+        ]}
+        renderMobileCard={(subject) => {
+          const tags = getTags(subject);
+          return (
+            <div className="space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-xs font-bold px-2 py-0.5 rounded-lg bg-[#D1FAE5] dark:bg-[#182921] text-[#065F46] dark:text-[#A7F3D0]">
+                      {subject.kode}
+                    </span>
+                    {subject.shortName && (
+                      <span className="text-xs text-[#4A6156] dark:text-[#9BB2A7] font-medium">
+                        ({subject.shortName})
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-sm font-semibold text-[#0F1F18] dark:text-[#EDF4F0] mt-1">
+                    {subject.nama}
+                  </p>
+                  <p className="text-xs text-[#4A6156] dark:text-[#9BB2A7] mt-0.5">
+                    {subject.kelompok || 'Tanpa Kelompok'}
+                  </p>
+                </div>
+                <Badge variant={subject.isActive ? 'success' : 'default'}>
+                  {subject.isActive ? 'Aktif' : 'Nonaktif'}
+                </Badge>
+              </div>
+              {tags.length > 0 && (
+                <div className="flex gap-1.5 flex-wrap">
+                  {tags.map((t, i) => (
+                    <span key={i} className={`text-xs px-2 py-0.5 rounded-full font-medium ${t.color}`}>{t.label}</span>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        }}
+      />
+
+      {/* Contextual Mobile FAB (+ Mapel) */}
+      <button
+        type="button"
+        onClick={() => openDetail(null)}
+        className="md:hidden fixed right-4 bottom-[86px] z-30 h-14 px-4 rounded-2xl bg-[#059669] hover:bg-[#047857] text-white shadow-lg shadow-emerald-900/25 flex items-center gap-2 font-semibold text-sm active:scale-95 transition-transform print:hidden"
+        aria-label="Tambah Mapel"
+      >
+        <Plus size={18} /> Mapel
+      </button>
+
+      {/* Action Sheet */}
+      <ActionSheet
+        isOpen={!!actionSubject}
+        onClose={() => setActionSubject(null)}
+        title={actionSubject?.nama || 'Mata Pelajaran'}
+        subtitle={actionSubject ? `Kode ${actionSubject.kode} • ${actionSubject.kelompok || '-'}` : undefined}
+        items={
+          actionSubject
+            ? [
+                {
+                  id: 'edit',
+                  label: 'Detail & Pengaturan Mapel',
+                  description: 'Ubah identitas, aturan jadwal & waktu kosong',
+                  icon: <Edit2 size={18} />,
+                  variant: 'primary',
+                  onClick: () => openDetail(actionSubject),
+                },
+                {
+                  id: 'delete',
+                  label: 'Hapus Mata Pelajaran',
+                  description: 'Hapus permanen dari master mapel',
+                  icon: <Trash2 size={18} />,
+                  variant: 'danger',
+                  onClick: () => setDeleteTarget(actionSubject),
+                },
+              ]
+            : []
+        }
+      />
+
+      {/* Confirm Delete Sheet */}
+      <ConfirmSheet
+        isOpen={!!deleteTarget}
+        onClose={() => !deleting && setDeleteTarget(null)}
+        onConfirm={confirmDelete}
+        title="Hapus Mata Pelajaran?"
+        message={`Yakin ingin menghapus mata pelajaran "${deleteTarget?.nama || ''}" (${deleteTarget?.kode || ''})?`}
+        confirmLabel="Ya, Hapus Mapel"
+        cancelLabel="Batal"
+        variant="danger"
+        isLoading={deleting}
+      />
 
       {/* ═══ Subject Detail Dialog ═══ */}
       {isDetailOpen && (

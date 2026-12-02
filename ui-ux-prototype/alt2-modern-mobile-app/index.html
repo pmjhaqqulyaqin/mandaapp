@@ -1,0 +1,804 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <link rel="icon" type="image/png" href="../assets/logo.png" />
+  <title>Alt 2: Modern Mobile App — Prototype MandaApp</title>
+  <style>
+    :root {
+      --bg: #F2F6F4;
+      --surface: #FFFFFF;
+      --surface-tint: #EAF4EF;
+      --surface-2: #E6ECE9;
+      --border: #DCE5E0;
+      --text: #0D1F17;
+      --muted: #52675D;
+      --primary: #059669;
+      --primary-dark: #047857;
+      --pill-bg: #D1FAE5;
+      --pill-text: #065F46;
+      --hero-grad: linear-gradient(135deg, #065F46 0%, #059669 55%, #0D9488 100%);
+      --ok-bg: #DCFCE7; --ok-text: #166534;
+      --warn-bg: #FEF3C7; --warn-text: #92400E;
+      --bad-bg: #FEE2E2; --bad-text: #991B1B;
+      --info-bg: #DBEAFE; --info-text: #1E40AF;
+      --shadow-card: 0 2px 10px rgba(5, 46, 30, 0.06);
+      --shadow-fab: 0 10px 24px rgba(5, 150, 105, 0.34);
+    }
+    html.dark {
+      --bg: #0A110E;
+      --surface: #121D18;
+      --surface-tint: #182921;
+      --surface-2: #1D2D26;
+      --border: #273B31;
+      --text: #ECF5F0;
+      --muted: #93ADA0;
+      --primary: #34D399;
+      --primary-dark: #10B981;
+      --pill-bg: rgba(52, 211, 153, 0.22);
+      --pill-text: #6EE7B7;
+      --hero-grad: linear-gradient(135deg, #064E3B 0%, #047857 100%);
+      --ok-bg: rgba(16,185,129,0.2); --ok-text: #6EE7B7;
+      --warn-bg: rgba(245,158,11,0.2); --warn-text: #FCD34D;
+      --bad-bg: rgba(239,68,68,0.2); --bad-text: #FCA5A5;
+      --info-bg: rgba(59,130,246,0.2); --info-text: #93C5FD;
+      --shadow-card: 0 4px 14px rgba(0,0,0,0.35);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; max-width: 100%; overflow-x: hidden; }
+    body {
+      font-family: Inter, Roboto, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg); color: var(--text); line-height: 1.45; font-size: 14px;
+      -webkit-tap-highlight-color: transparent;
+    }
+    button, input, select, textarea { font-family: inherit; }
+    .tabnums { font-variant-numeric: tabular-nums; }
+
+    /* Adaptive Mobile-First Shell + Desktop Companion Rail */
+    .shell { display: flex; min-height: 100vh; width: 100%; }
+    .drawer-rail {
+      display: none; width: 268px; flex-shrink: 0;
+      background: var(--surface); border-right: 1px solid var(--border);
+      padding: 18px 14px; flex-direction: column; justify-content: space-between;
+      position: sticky; top: 0; height: 100vh; overflow-y: auto;
+    }
+    @media (min-width: 960px) { .drawer-rail { display: flex; } }
+
+    .app-frame {
+      flex: 1; min-width: 0; display: flex; flex-direction: column;
+      padding-bottom: 92px;
+    }
+    @media (min-width: 960px) { .app-frame { padding-bottom: 36px; } }
+
+    .app-bar {
+      position: sticky; top: 0; z-index: 35;
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    @media (min-width: 768px) { .app-bar { padding: 12px 24px; } }
+
+    .feed { width: 100%; max-width: 980px; margin: 0 auto; padding: 14px 12px; }
+    @media (min-width: 768px) { .feed { padding: 22px 24px; } }
+
+    /* Tactile Cards */
+    .m-card {
+      background: var(--surface); border-radius: 20px; padding: 16px;
+      box-shadow: var(--shadow-card); border: 1px solid var(--border);
+    }
+    .m-card-tint {
+      background: var(--surface-tint); border-radius: 20px; padding: 14px;
+      border: 1px solid var(--border);
+    }
+
+    /* Hero Pocket Card */
+    .hero-banner {
+      background: var(--hero-grad); color: #fff; border-radius: 24px;
+      padding: 18px 16px; margin-bottom: 14px; position: relative; overflow: hidden;
+      box-shadow: 0 10px 24px rgba(5, 150, 105, 0.22);
+    }
+
+    /* Horizontal Quick Action Strip */
+    .h-strip {
+      display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px;
+      scrollbar-width: none; -webkit-overflow-scrolling: touch; margin-bottom: 14px;
+    }
+    .h-strip::-webkit-scrollbar { display: none; }
+    .quick-tile {
+      flex: 0 0 auto; min-width: 96px; padding: 12px 10px; border-radius: 18px;
+      background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-card);
+      display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center;
+      cursor: pointer; color: var(--text); transition: transform 0.12s;
+    }
+    .quick-tile:active { transform: scale(0.95); }
+    .quick-icon {
+      width: 44px; height: 44px; border-radius: 14px; background: var(--pill-bg);
+      color: var(--pill-text); display: flex; align-items: center; justify-content: center;
+    }
+
+    /* Touch Targets >= 44px */
+    .m-btn {
+      min-height: 46px; padding: 0 18px; border-radius: 14px; border: 0;
+      font-size: 14px; font-weight: 700; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      transition: transform 0.12s; white-space: nowrap;
+    }
+    .m-btn:active { transform: scale(0.97); }
+    .m-btn-primary { background: var(--primary); color: #fff; }
+    html.dark .m-btn-primary { color: #042f2e; }
+    .m-btn-tonal { background: var(--pill-bg); color: var(--pill-text); }
+    .m-btn-outline { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+    .m-btn-sm { min-height: 40px; padding: 0 14px; border-radius: 12px; font-size: 13px; }
+    .m-icon-btn {
+      width: 44px; height: 44px; border-radius: 14px; border: 0;
+      background: var(--surface-tint); color: var(--text);
+      display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;
+    }
+
+    .chip-row { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; margin-bottom: 12px; }
+    .chip-row::-webkit-scrollbar { display: none; }
+    .chip {
+      min-height: 38px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--muted); font-size: 13px; font-weight: 700;
+      cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .chip.active { background: var(--pill-bg); color: var(--pill-text); border-color: var(--primary); }
+
+    /* Inputs */
+    .m-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+    .m-label { font-size: 13px; font-weight: 700; color: var(--text); }
+    .m-input, .m-select, .m-textarea {
+      width: 100%; min-width: 0; min-height: 48px; padding: 10px 14px; border-radius: 14px;
+      border: 1.5px solid var(--border); background: var(--surface); color: var(--text);
+      font-size: 16px; outline: none;
+    }
+    .m-input:focus, .m-select:focus, .m-textarea:focus { border-color: var(--primary); }
+
+    /* Material 3 Bottom Navigation Bar (Role-aware!) */
+    .m3-bottom-nav {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 45;
+      background: var(--surface); border-top: 1px solid var(--border);
+      height: 70px; display: flex; align-items: center; justify-content: space-around;
+      padding: 4px 4px env(safe-area-inset-bottom);
+      box-shadow: 0 -4px 20px rgba(0,0,0,0.06);
+    }
+    @media (min-width: 960px) { .m3-bottom-nav { display: none; } }
+    .m3-tab {
+      flex: 1; min-width: 0; height: 100%; border: 0; background: transparent;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+      color: var(--muted); font-size: 11.5px; font-weight: 700; cursor: pointer;
+    }
+    .m3-pill {
+      width: 52px; height: 30px; border-radius: 99px; display: flex; align-items: center; justify-content: center;
+      transition: background 0.18s;
+    }
+    .m3-tab.active { color: var(--pill-text); }
+    .m3-tab.active .m3-pill { background: var(--pill-bg); color: var(--pill-text); }
+    .m3-tab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+
+    /* Floating Action Button (Contextual Thumb Zone) */
+    .fab {
+      position: fixed; right: 16px; bottom: 84px; z-index: 42;
+      height: 52px; padding: 0 18px; border-radius: 18px; border: 0;
+      background: var(--primary); color: #fff; font-weight: 800; font-size: 13.5px;
+      box-shadow: var(--shadow-fab); display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+    }
+    html.dark .fab { color: #042f2e; }
+    @media (min-width: 960px) { .fab { bottom: 28px; right: 28px; } }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px;
+      border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap;
+    }
+    .b-ok { background: var(--ok-bg); color: var(--ok-text); }
+    .b-warn { background: var(--warn-bg); color: var(--warn-text); }
+    .b-bad { background: var(--bad-bg); color: var(--bad-text); }
+    .b-info { background: var(--info-bg); color: var(--info-text); }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr; gap: 12px; }
+    @media (min-width: 720px) { .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .grid-3-eq { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+
+    /* Desktop table + Mobile Swipe-Friendly Card List */
+    .desk-table { display: none; width: 100%; overflow-x: auto; }
+    .mob-cards { display: flex; flex-direction: column; gap: 10px; }
+    @media (min-width: 768px) {
+      .desk-table { display: block; }
+      .mob-cards { display: none; }
+    }
+    table.t-mob { width: 100%; border-collapse: collapse; text-align: left; }
+    table.t-mob th { font-size: 12px; color: var(--muted); padding: 12px 14px; background: var(--surface-tint); }
+    table.t-mob td { padding: 12px 14px; border-bottom: 1px solid var(--border); font-size: 13.5px; }
+
+    /* Rail Navigation */
+    .rail-item {
+      width: 100%; min-height: 44px; padding: 8px 12px; border-radius: 14px; border: 0;
+      background: transparent; color: var(--muted); font-weight: 700; font-size: 13.5px;
+      display: flex; align-items: center; gap: 10px; cursor: pointer; text-align: left;
+    }
+    .rail-item.active { background: var(--pill-bg); color: var(--pill-text); }
+
+    /* Bottom Sheet */
+    .sheet-bg {
+      position: fixed; inset: 0; background: rgba(0, 15, 10, 0.52); backdrop-filter: blur(3px);
+      z-index: 90; display: none; align-items: flex-end; justify-content: center;
+    }
+    @media (min-width: 640px) { .sheet-bg { align-items: center; padding: 20px; } }
+    .sheet-bg.open { display: flex; }
+    .sheet-box {
+      width: 100%; max-width: 520px; max-height: 88vh; overflow-y: auto;
+      background: var(--surface); border-radius: 26px 26px 0 0; padding: 14px 16px 28px;
+      box-shadow: 0 -10px 40px rgba(0,0,0,0.28);
+    }
+    @media (min-width: 640px) { .sheet-box { border-radius: 24px; padding: 24px; } }
+    .drag-pill { width: 42px; height: 5px; border-radius: 99px; background: var(--border); margin: 0 auto 14px; }
+    @media (min-width: 640px) { .drag-pill { display: none; } }
+
+    .avatar-m {
+      width: 46px; height: 46px; border-radius: 16px; background: var(--pill-bg);
+      color: var(--pill-text); font-weight: 800; font-size: 15px;
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+  </style>
+</head>
+<body>
+  <div id="app-root"></div>
+
+  <div id="sheet-host" class="sheet-bg" onclick="if(event.target===this) closeSheet()">
+    <div id="sheet-box" class="sheet-box" role="dialog" aria-modal="true"></div>
+  </div>
+
+  <script src="../shared/data.js"></script>
+  <script src="../shared/icons.js"></script>
+  <script src="../shared/preview-shell.js"></script>
+  <script>
+    (function () {
+      var D = window.MANDA_DATA;
+      var U = window.MANDA_UI;
+
+      var state = {
+        screen: 'overview',
+        role: 'guru',
+        loginRole: 'pegawai',
+        searchModule: '',
+        searchStudent: '',
+        statusChip: 'Aktif',
+        selectedStudentId: D.STUDENTS[0].id,
+        detailTab: 'identitas',
+        jamKe: D.CLASSROOM_MONITOR.currentJamKe,
+        monitorOpenFilter: null,
+        jurnals: JSON.parse(JSON.stringify(D.JURNAL_TODAY)),
+        attendanceLog: JSON.parse(JSON.stringify(D.ATTENDANCE_LOG_TODAY)),
+        eofficeKeluar: JSON.parse(JSON.stringify(D.EOFFICE_KELUAR))
+      };
+
+      function roleObj() {
+        return D.ROLES.find(function (r) { return r.id === state.role; }) || D.ROLES[0];
+      }
+
+      function getBottomBarForRole() {
+        var keys = D.ROLE_BOTTOM_BARS[state.role] || ['overview', 'students', 'attendance', 'menu', 'eoffice'];
+        var map = {
+          overview: { l: 'Beranda', ic: 'home', scr: 'overview' },
+          jurnal: { l: 'Jurnal', ic: 'notebookPen', scr: 'jurnal' },
+          attendance: { l: 'Presensi', ic: 'qrCode', scr: 'attendance' },
+          rapor: { l: 'e-Nilai', ic: 'fileSpreadsheet', scr: 'menus' },
+          students: { l: 'Siswa', ic: 'graduationCap', scr: 'students' },
+          eoffice: { l: 'e-Office', ic: 'mail', scr: 'eoffice' },
+          layanan: { l: 'PTSP', ic: 'ticket', scr: 'ppdb' },
+          kbm: { l: 'KBM', ic: 'calendarClock', scr: 'menus' },
+          nis: { l: 'NIS', ic: 'hash', scr: 'students' },
+          users: { l: 'User', ic: 'shieldCheck', scr: 'menus' },
+          'student-card': { l: 'Kartu', ic: 'creditCard', scr: 'detail' },
+          calendar: { l: 'Agenda', ic: 'calendarDays', scr: 'overview' },
+          menu: { l: 'Semua', ic: 'grid', scr: 'menus' }
+        };
+        return keys.map(function (k) {
+          var meta = map[k] || { l: k, ic: 'grid', scr: 'menus' };
+          return { key: k, label: meta.l, icon: meta.ic, scr: meta.scr };
+        });
+      }
+
+      function renderLogin() {
+        return [
+          '<div style="min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:18px 14px;max-width:420px;margin:0 auto;">',
+          '  <div class="hero-banner" style="padding:22px 18px;margin-bottom:16px;">',
+          '    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">',
+          '      <div style="display:flex;align-items:center;gap:12px;">',
+          '        <div style="width:48px;height:48px;border-radius:16px;background:rgba(255,255,255,0.16);display:flex;align-items:center;justify-content:center;padding:6px;">',
+          '          <img src="../assets/logo.png" alt="Logo" style="width:100%;height:100%;object-fit:contain;" onerror="this.style.display=\'none\'">',
+          '        </div>',
+          '        <div><div style="font-weight:900;font-size:17px;">MANDALOTIM Pocket</div><div style="font-size:12px;opacity:0.9;">Android &amp; Mobile Web • MAN 2 Lotim</div></div>',
+          '      </div>',
+          '      <button class="m-icon-btn" style="background:rgba(255,255,255,0.16);color:#fff;" onclick="toggleTheme()" aria-label="Ganti Tema">' + U.icon('moon', 18) + '</button>',
+          '    </div>',
+          '  </div>',
+          '  <div class="m-card" style="padding:20px 18px;">',
+          '    <div class="chip-row" style="margin-bottom:16px;">',
+          '      <button class="chip ' + (state.loginRole === 'pegawai' ? 'active' : '') + '" style="flex:1;justify-content:center;" onclick="setState({loginRole:\'pegawai\'})">Guru / Pegawai</button>',
+          '      <button class="chip ' + (state.loginRole === 'ortu' ? 'active' : '') + '" style="flex:1;justify-content:center;" onclick="setState({loginRole:\'ortu\'})">Orang Tua / Siswa</button>',
+          '    </div>',
+          '    <form onsubmit="event.preventDefault(); mobileLogin();" style="display:flex;flex-direction:column;gap:14px;">',
+          '      <div class="m-field"><label class="m-label">' + (state.loginRole === 'pegawai' ? 'Email Akun Madrasah' : 'NISN Siswa') + '</label><input class="m-input tabnums" value="' + (state.loginRole === 'pegawai' ? 'admin@mandalotim.id' : '0084512931') + '" required></div>',
+          '      <div class="m-field"><label class="m-label">Password</label><input class="m-input" type="password" value="Password123!" required></div>',
+          '      <button type="submit" class="m-btn m-btn-primary" style="width:100%;margin-top:4px;">Masuk Sekarang ' + U.icon('arrowRight', 18) + '</button>',
+          (state.loginRole === 'pegawai' ? '      <button type="button" class="m-btn m-btn-outline" style="width:100%;" onclick="mobileLogin()">Lanjutkan dengan Google</button>' : ''),
+          '    </form>',
+          '    <div style="margin-top:16px;padding:10px 12px;border-radius:14px;background:var(--surface-tint);display:flex;justify-content:space-between;align-items:center;font-size:12px;">',
+          '      <span>🟢 Offline Auth Aktif</span>',
+          '      <button style="border:0;background:transparent;color:var(--primary);font-weight:800;cursor:pointer;" onclick="setState({screen:\'overview\'})">Lewati ke Demo →</button>',
+          '    </div>',
+          '  </div>',
+          '</div>'
+        ].join('');
+      }
+      window.mobileLogin = function () {
+        state.role = state.loginRole === 'ortu' ? 'orang_tua' : 'guru';
+        state.screen = 'overview';
+        render();
+        U.toast('Selamat datang di Manda Pocket (' + roleObj().label + ')');
+      };
+
+      function renderOverview() {
+        var r = roleObj();
+        var cm = D.CLASSROOM_MONITOR;
+        var quickActions = [
+          { l: 'Scan QR', ic: 'qrCode', s: 'attendance' },
+          { l: 'Isi Jurnal', ic: 'notebookPen', s: 'jurnal' },
+          { l: 'Data Siswa', ic: 'graduationCap', s: 'students' },
+          { l: 'Ambil Surat', ic: 'mail', s: 'eoffice' },
+          { l: 'PMB / PTSP', ic: 'userPlus', s: 'ppdb' },
+          { l: '34 Modul', ic: 'grid', s: 'menus' }
+        ];
+
+        return [
+          '<div class="hero-banner">',
+          '  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">',
+          '    <div style="min-width:0;">',
+          '      <span style="display:inline-block;padding:4px 10px;border-radius:99px;background:rgba(255,255,255,0.18);font-size:11.5px;font-weight:700;margin-bottom:8px;">' + r.label + ' • Rabu, 2 Des</span>',
+          '      <h1 style="margin:0;font-size:21px;font-weight:900;">Halo, ' + r.short + '!</h1>',
+          '      <p style="margin:4px 0 0;font-size:12.5px;opacity:0.9;">' + r.homeHint + '</p>',
+          '    </div>',
+          '    <div style="text-align:right;flex-shrink:0;"><div class="tabnums" style="font-size:22px;font-weight:900;">' + D.KPI_SUMMARY.persenKehadiran + '%</div><div style="font-size:11px;opacity:0.85;">Presensi</div></div>',
+          '  </div>',
+          '</div>',
+
+          /* Horizontal Swipeable Quick Action Tiles */
+          '<div class="h-strip">',
+          quickActions.map(function (q) {
+            return '<button class="quick-tile" onclick="setState({screen:\'' + q.s + '\'})"><div class="quick-icon">' + U.icon(q.ic, 20) + '</div><span style="font-size:12px;font-weight:800;">' + q.l + '</span></button>';
+          }).join(''),
+          '</div>',
+
+          /* Monitor Kelas Pocket Card — zero overflow at 320px */
+          '<div class="m-card" style="margin-bottom:14px;">',
+          '  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap;">',
+          '    <div><strong style="font-size:15px;">Monitor Kelas</strong><div style="font-size:12px;color:var(--muted);">Real-time Hari ' + cm.dayName + '</div></div>',
+          '    <div style="display:flex;align-items:center;gap:4px;">',
+          '      <button class="m-icon-btn" style="width:38px;height:38px;border-radius:12px;" onclick="changeJam(-1)" aria-label="Jam sebelumnya">' + U.icon('chevronLeft', 18) + '</button>',
+          '      <span class="tabnums" style="padding:8px 10px;border-radius:12px;background:var(--pill-bg);color:var(--pill-text);font-weight:800;font-size:12.5px;">Jam ' + state.jamKe + '</span>',
+          '      <button class="m-icon-btn" style="width:38px;height:38px;border-radius:12px;" onclick="changeJam(1)" aria-label="Jam berikut">' + U.icon('chevronRight', 18) + '</button>',
+          '    </div>',
+          '  </div>',
+          '  <div class="grid-3-eq">',
+          '    <button class="m-btn" style="flex-direction:column;height:auto;padding:10px 4px;border-radius:16px;background:var(--ok-bg);color:var(--ok-text);gap:2px;" onclick="toggleMon(\'terisi\')">',
+          '      <span class="tabnums" style="font-size:19px;font-weight:900;">' + cm.totalTerisi + '</span><span style="font-size:11.5px;">Terisi</span>',
+          '    </button>',
+          '    <button class="m-btn" style="flex-direction:column;height:auto;padding:10px 4px;border-radius:16px;background:var(--bad-bg);color:var(--bad-text);gap:2px;" onclick="toggleMon(\'kosong\')">',
+          '      <span class="tabnums" style="font-size:19px;font-weight:900;">' + cm.totalKosong + '</span><span style="font-size:11.5px;">Kosong</span>',
+          '    </button>',
+          '    <div style="border-radius:16px;background:var(--surface-tint);padding:10px 4px;text-align:center;">',
+          '      <div class="tabnums" style="font-size:19px;font-weight:900;">' + cm.totalKelas + '</div><div style="font-size:11.5px;color:var(--muted);font-weight:700;">Kelas</div>',
+          '    </div>',
+          '  </div>',
+          (state.monitorOpenFilter ? '<div style="margin-top:12px;display:flex;flex-direction:column;gap:8px;">' + cm.schedules.filter(function (s) {
+            return state.monitorOpenFilter === 'terisi' ? s.isFilled : !s.isFilled;
+          }).map(function (s) {
+            return '<div style="padding:10px 12px;border-radius:14px;background:var(--surface-tint);display:flex;justify-content:space-between;align-items:center;gap:8px;"><div style="min-width:0;"><strong style="font-size:13.5px;display:block;">' + s.className + ' • ' + s.subject + '</strong><span style="font-size:12px;color:var(--muted);">' + s.teacherName + '</span></div><span class="badge ' + (s.isFilled ? 'b-ok' : 'b-bad') + '">' + (s.isFilled ? 'Terisi' : 'Kosong') + '</span></div>';
+          }).join('') + '</div>' : ''),
+          '</div>',
+
+          /* Next Class Card & Summary Cards */
+          '<div class="grid-2">',
+          '  <div class="m-card">',
+          '    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><strong style="font-size:15px;">Jadwal Mengajar Hari Ini</strong><button style="border:0;background:transparent;color:var(--primary);font-weight:800;font-size:12.5px;cursor:pointer;" onclick="setState({screen:\'jurnal\'})">Semua →</button></div>',
+          state.jurnals.slice(0, 3).map(function (j) {
+            var b = j.status === 'tersimpan' ? ['b-ok', 'Tersimpan'] : j.status === 'sedang_berlangsung' ? ['b-info', 'Berlangsung'] : j.status === 'bisa_diisi' ? ['b-warn', 'Isi Jurnal'] : ['b-bad', 'Nanti'];
+            return '<div style="padding:10px;border-radius:14px;background:var(--surface-tint);margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
+              '<div style="min-width:0;"><strong style="font-size:13.5px;display:block;">' + j.subjectName + ' (' + j.className + ')</strong><span style="font-size:12px;color:var(--muted);" class="tabnums">Jam ke-' + j.jamKe + ' • ' + j.waktuMulai + '</span></div>' +
+              ((j.status === 'sedang_berlangsung' || j.status === 'bisa_diisi') ? '<button class="m-btn m-btn-primary m-btn-sm" onclick="openJurnalSheet(\'' + j.id + '\')">Isi</button>' : '<span class="badge ' + b[0] + '">' + b[1] + '</span>') +
+              '</div>';
+          }).join(''),
+          '  </div>',
+
+          '  <div class="m-card">',
+          '    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><strong style="font-size:15px;">Ringkasan Administrasi</strong><span class="badge b-ok">IKM ' + D.KPI_SUMMARY.ikm.indexPct + '% (' + D.KPI_SUMMARY.ikm.grade + ')</span></div>',
+          '    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">',
+          '      <div style="padding:12px;border-radius:14px;background:var(--surface-tint);"><div style="font-size:12px;color:var(--muted);">Siswa Aktif</div><div class="tabnums" style="font-size:20px;font-weight:900;">' + D.KPI_SUMMARY.totalSiswa + '</div></div>',
+          '      <div style="padding:12px;border-radius:14px;background:var(--surface-tint);"><div style="font-size:12px;color:var(--muted);">Tiket PTSP</div><div class="tabnums" style="font-size:20px;font-weight:900;">' + D.KPI_SUMMARY.tiketPending + ' Pending</div></div>',
+          '      <div style="padding:12px;border-radius:14px;background:var(--surface-tint);"><div style="font-size:12px;color:var(--muted);">Surat Keluar</div><div class="tabnums" style="font-size:20px;font-weight:900;">' + D.KPI_SUMMARY.suratKeluar + '</div></div>',
+          '      <div style="padding:12px;border-radius:14px;background:var(--surface-tint);"><div style="font-size:12px;color:var(--muted);">PMB Baru</div><div class="tabnums" style="font-size:20px;font-weight:900;">38 Pendaftar</div></div>',
+          '    </div>',
+          '  </div>',
+          '</div>'
+        ].join('');
+      }
+
+      function renderStudents() {
+        var q = state.searchStudent.toLowerCase();
+        var list = D.STUDENTS.filter(function (s) {
+          var mq = !q || s.fullName.toLowerCase().indexOf(q) !== -1 || s.nis.indexOf(q) !== -1;
+          var ms = state.statusChip === 'Semua' ? true : state.statusChip === 'Belum Mandiri' ? !s.selfUpdateCompleted : s.status === state.statusChip;
+          return mq && ms;
+        });
+
+        return [
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap;">',
+          '  <div><h1 style="margin:0;font-size:20px;font-weight:900;">Direktori Siswa</h1><span style="font-size:12.5px;color:var(--muted);">Card interaktif &amp; action sheet ramah sentuhan</span></div>',
+          '  <button class="m-btn m-btn-tonal m-btn-sm" onclick="openFormSheet(null)">' + U.icon('plus', 16) + ' Siswa Baru</button>',
+          '</div>',
+          '<div class="m-field" style="margin-bottom:10px;"><input class="m-input" type="search" placeholder="Cari nama, NIS, atau NISN siswa..." value="' + state.searchStudent + '" oninput="setState({searchStudent:this.value})"></div>',
+          '<div class="chip-row">',
+          ['Aktif', 'Belum Mandiri', 'Lulus', 'Mutasi', 'Semua'].map(function (c) {
+            return '<button class="chip ' + (state.statusChip === c ? 'active' : '') + '" onclick="setState({statusChip:\'' + c + '\'})">' + c + '</button>';
+          }).join(''),
+          '</div>',
+
+          /* Mobile-First Action Cards */
+          '<div class="mob-cards">',
+          list.map(function (s) {
+            var initials = s.fullName.split(' ').slice(0, 2).map(function (w) { return w[0]; }).join('');
+            return '<div class="m-card" style="padding:14px;">' +
+              '<div style="display:flex;align-items:center;gap:12px;">' +
+              '  <div class="avatar-m" onclick="openDetail(\'' + s.id + '\')" style="cursor:pointer;">' + initials + '</div>' +
+              '  <div style="flex:1;min-width:0;cursor:pointer;" onclick="openDetail(\'' + s.id + '\')">' +
+              '    <strong style="font-size:15px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + s.fullName + '</strong>' +
+              '    <div style="font-size:12.5px;color:var(--muted);" class="tabnums">' + s.className + ' • NIS ' + s.nis + '</div>' +
+              '    <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;"><span class="badge ' + (s.status === 'Aktif' ? 'b-ok' : s.status === 'Lulus' ? 'b-info' : 'b-bad') + '">' + s.status + '</span><span class="badge ' + (s.selfUpdateCompleted ? 'b-ok' : 'b-warn') + '">' + (s.selfUpdateCompleted ? 'Mandiri OK' : 'Belum Mandiri') + '</span></div>' +
+              '  </div>' +
+              '  <button class="m-icon-btn" onclick="openStudentActions(\'' + s.id + '\')" aria-label="Menu Aksi Siswa">' + U.icon('moreVertical', 20) + '</button>' +
+              '</div></div>';
+          }).join(''),
+          '</div>',
+
+          /* Desktop Clean Table */
+          '<div class="m-card desk-table" style="padding:0;overflow:hidden;">',
+          '  <table class="t-mob">',
+          '    <thead><tr><th>Siswa</th><th>NIS / NISN</th><th>Kelas</th><th>Data Mandiri</th><th>Status</th><th style="text-align:right;">Aksi</th></tr></thead>',
+          '    <tbody>',
+          list.map(function (s) {
+            return '<tr>' +
+              '<td><button style="border:0;background:transparent;font-weight:800;font-size:14px;color:var(--text);cursor:pointer;padding:0;" onclick="openDetail(\'' + s.id + '\')">' + s.fullName + '</button></td>' +
+              '<td class="tabnums" style="color:var(--muted);">' + s.nis + ' / ' + s.nisn + '</td>' +
+              '<td><strong>' + s.className + '</strong></td>' +
+              '<td><span class="badge ' + (s.selfUpdateCompleted ? 'b-ok' : 'b-warn') + '">' + (s.selfUpdateCompleted ? 'Sudah' : 'Belum') + '</span></td>' +
+              '<td><span class="badge ' + (s.status === 'Aktif' ? 'b-ok' : s.status === 'Lulus' ? 'b-info' : 'b-bad') + '">' + s.status + '</span></td>' +
+              '<td style="text-align:right;white-space:nowrap;"><button class="m-btn m-btn-tonal m-btn-sm" style="margin-right:6px;" onclick="openDetail(\'' + s.id + '\')">Profil</button><button class="m-btn m-btn-outline m-btn-sm" onclick="openStudentActions(\'' + s.id + '\')">Aksi ⋯</button></td>' +
+              '</tr>';
+          }).join(''),
+          '    </tbody>',
+          '  </table>',
+          '</div>'
+        ].join('');
+      }
+
+      function renderDetail() {
+        var s = D.STUDENTS.find(function (x) { return x.id === state.selectedStudentId; }) || D.STUDENTS[0];
+        var tabs = [
+          { k: 'identitas', l: 'Identitas' },
+          { k: 'ortu', l: 'Orang Tua' },
+          { k: 'nilai', l: 'Nilai Rapor' },
+          { k: 'kehadiran', l: 'Kehadiran' },
+          { k: 'ekskul', l: 'Ekskul & P5' }
+        ];
+        var body = '';
+        if (state.detailTab === 'identitas') {
+          body = [
+            ['NIK / No KK', s.nik + ' / ' + s.noKk],
+            ['Tempat, Tgl Lahir', s.birthPlace + ', ' + s.birthDate],
+            ['Agama & Gol. Darah', s.agama + ' (' + s.golDarah + ')'],
+            ['Wali Kelas', s.waliKelas],
+            ['Tempat Tinggal', s.tempatTinggal + ' (' + s.jarakKm + ' km)'],
+            ['Alamat', s.address]
+          ].map(function (p) {
+            return '<div style="padding:10px 0;border-bottom:1px solid var(--border);"><div style="font-size:12px;color:var(--muted);">' + p[0] + '</div><div style="font-weight:700;font-size:14px;">' + p[1] + '</div></div>';
+          }).join('');
+        } else if (state.detailTab === 'ortu') {
+          body = s.parents.map(function (p) {
+            return '<div class="m-card-tint" style="margin-bottom:8px;"><strong>' + p.type + ': ' + p.name + '</strong><div style="font-size:12.5px;color:var(--muted);margin-top:4px;">' + p.pekerjaan + ' • ' + p.phone + '</div></div>';
+          }).join('');
+        } else if (state.detailTab === 'nilai') {
+          body = s.grades.map(function (g) {
+            return '<div style="padding:10px 0;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;"><div><strong>' + g.subject + '</strong><div style="font-size:12px;color:var(--muted);" class="tabnums">X: ' + (g.x1 || '-') + '/' + (g.x2 || '-') + ' • XI: ' + (g.xi1 || '-') + '/' + (g.xi2 || '-') + '</div></div><span class="badge b-info tabnums">XII/1: ' + (g.xii1 || g.xi1 || g.x1 || '-') + '</span></div>';
+          }).join('');
+        } else {
+          body = '<div class="m-card-tint"><strong>Rekap Kehadiran Semester Ini</strong><p style="margin:6px 0 0;font-size:13px;" class="tabnums">Hadir: ' + s.attendanceSummary.hadir + ' • Terlambat: ' + s.attendanceSummary.terlambat + ' • Sakit/Izin: ' + (s.attendanceSummary.sakit + s.attendanceSummary.izin) + ' • Alpa: ' + s.attendanceSummary.alpa + '</p></div>';
+        }
+
+        return [
+          '<div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">',
+          '  <button class="m-icon-btn" onclick="setState({screen:\'students\'})" aria-label="Kembali">' + U.icon('arrowLeft', 18) + '</button>',
+          '  <strong style="font-size:16px;">Profil Buku Induk</strong>',
+          '</div>',
+          '<div class="hero-banner" style="padding:18px;">',
+          '  <div style="display:flex;align-items:center;gap:14px;">',
+          '    <div class="avatar-m" style="width:58px;height:58px;background:rgba(255,255,255,0.2);color:#fff;font-size:19px;">' + s.fullName.split(' ').slice(0,2).map(function(w){return w[0];}).join('') + '</div>',
+          '    <div style="flex:1;min-width:0;"><h2 style="margin:0;font-size:18px;font-weight:900;">' + s.fullName + '</h2><div style="font-size:12.5px;opacity:0.9;" class="tabnums">Kelas ' + s.className + ' • NIS ' + s.nis + '</div></div>',
+          '  </div>',
+          '</div>',
+          '<div class="chip-row">' + tabs.map(function (t) {
+            return '<button class="chip ' + (state.detailTab === t.k ? 'active' : '') + '" onclick="setState({detailTab:\'' + t.k + '\'})">' + t.l + '</button>';
+          }).join('') + '</div>',
+          '<div class="m-card" style="margin-bottom:14px;">' + body + '</div>',
+          '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">',
+          '  <button class="m-btn m-btn-outline" onclick="U.toast(\'Kartu & Buku Induk siap cetak\')">' + U.icon('printer', 17) + ' Cetak PDF</button>',
+          '  <button class="m-btn m-btn-primary" onclick="openFormSheet(\'' + s.id + '\')">' + U.icon('edit', 17) + ' Edit Siswa</button>',
+          '</div>'
+        ].join('');
+      }
+
+      function renderJurnal() {
+        return [
+          '<h1 style="margin:0 0 4px;font-size:20px;font-weight:900;">Jurnal Mengajar Guru</h1>',
+          '<p style="margin:0 0 14px;font-size:13px;color:var(--muted);">Akses satu ketukan di jam mengajar aktif</p>',
+          state.jurnals.map(function (j) {
+            var badge = j.status === 'tersimpan' ? ['b-ok', 'Sudah Diisi'] : j.status === 'sedang_berlangsung' ? ['b-info', 'Berlangsung'] : j.status === 'bisa_diisi' ? ['b-warn', 'Belum Diisi'] : ['b-bad', 'Terkunci'];
+            return '<div class="m-card" style="margin-bottom:10px;">' +
+              '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;"><div><strong style="font-size:15.5px;">' + j.subjectName + '</strong><div style="font-size:12.5px;color:var(--muted);margin-top:2px;" class="tabnums">Kelas ' + j.className + ' • Jam ' + j.jamKe + ' (' + j.waktuMulai + ')</div></div><span class="badge ' + badge[0] + '">' + badge[1] + '</span></div>' +
+              (j.materi ? '<div class="m-card-tint" style="margin-top:10px;padding:10px;font-size:13px;">' + j.materi + '</div>' : '') +
+              ((j.status === 'sedang_berlangsung' || j.status === 'bisa_diisi') ? '<button class="m-btn m-btn-primary" style="width:100%;margin-top:12px;" onclick="openJurnalSheet(\'' + j.id + '\')">' + U.icon('notebookPen', 17) + ' Isi Jurnal &amp; Absensi</button>' : '') +
+              '</div>';
+          }).join('')
+        ].join('');
+      }
+
+      function renderAttendance() {
+        return [
+          '<h1 style="margin:0 0 4px;font-size:20px;font-weight:900;">Scanner Presensi Cepat</h1>',
+          '<p style="margin:0 0 14px;font-size:13px;color:var(--muted);">Siap mode online &amp; sinkronisasi offline otomatis</p>',
+          '<div class="m-card" style="text-align:center;margin-bottom:14px;">',
+          '  <div style="width:76px;height:76px;border-radius:22px;background:var(--pill-bg);color:var(--pill-text);display:flex;align-items:center;justify-content:center;margin:0 auto 10px;">' + U.icon('qrCode', 38) + '</div>',
+          '  <form onsubmit="event.preventDefault(); scanMob();" style="display:flex;flex-direction:column;gap:10px;">',
+          '    <input id="mob-nis" class="m-input tabnums" placeholder="Scan QR atau ketik NIS (cth: 241001)..." />',
+          '    <button type="submit" class="m-btn m-btn-primary">Catat Kehadiran Sekarang</button>',
+          '  </form>',
+          '</div>',
+          '<div class="m-card">',
+          '  <strong style="display:block;margin-bottom:10px;">Scan Terbaru</strong>',
+          state.attendanceLog.map(function (l) {
+            return '<div style="padding:10px 0;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;"><div><strong style="font-size:13.5px;">' + l.fullName + '</strong><div style="font-size:12px;color:var(--muted);" class="tabnums">' + l.className + ' • ' + l.time + '</div></div><span class="badge ' + (l.status === 'Hadir' ? 'b-ok' : 'b-warn') + '">' + l.status + '</span></div>';
+          }).join(''),
+          '</div>'
+        ].join('');
+      }
+
+      function renderEOffice() {
+        return [
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:14px;flex-wrap:wrap;">',
+          '  <h1 style="margin:0;font-size:20px;font-weight:900;">e-Office Surat</h1>',
+          '  <button class="m-btn m-btn-primary m-btn-sm" onclick="openSuratSheet()">' + U.icon('plus', 16) + ' Nomor Baru</button>',
+          '</div>',
+          state.eofficeKeluar.map(function (eo) {
+            return '<div class="m-card" style="margin-bottom:10px;">' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><span class="badge b-info tabnums">' + eo.nomorLengkap + '</span><button class="m-btn m-btn-tonal m-btn-sm" style="min-height:36px;" onclick="U.toast(\'Disalin!\')">Salin</button></div>' +
+              '<strong style="display:block;margin-top:8px;font-size:14.5px;">' + eo.perihal + '</strong>' +
+              '<div style="font-size:12px;color:var(--muted);margin-top:4px;">' + eo.tujuan + ' • ' + eo.tanggal + '</div>' +
+              '</div>';
+          }).join('')
+        ].join('');
+      }
+
+      function renderPPDB() {
+        return [
+          '<h1 style="margin:0 0 4px;font-size:20px;font-weight:900;">PMB / SIMPMB &amp; PTSP</h1>',
+          '<p style="margin:0 0 14px;font-size:13px;color:var(--muted);">Verifikasi pendaftar baru &amp; loket layanan terpadu</p>',
+          '<div style="margin-bottom:14px;">',
+          D.PPDB_LIST.map(function (p) {
+            var b = p.status === 'diterima' ? 'b-ok' : p.status === 'terverifikasi' ? 'b-info' : p.status === 'menunggu' ? 'b-warn' : 'b-bad';
+            return '<div class="m-card" style="margin-bottom:10px;"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;"><div><strong style="font-size:14.5px;">' + p.nama + '</strong><div style="font-size:12px;color:var(--muted);" class="tabnums">' + p.noDaftar + ' • ' + p.asalSekolah + ' • Rata ' + p.nilaiRata + '</div></div><span class="badge ' + b + '">' + p.status + '</span></div></div>';
+          }).join(''),
+          '</div>',
+          '<div class="m-card"><strong style="display:block;margin-bottom:10px;">9 Layanan SALAM MANDA</strong>',
+          D.LAYANAN_CARDS.map(function (c) {
+            return '<div class="m-card-tint" style="margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;"><div><strong style="font-size:13.5px;">' + c.name + '</strong><div style="font-size:12px;color:var(--muted);">' + c.desc + '</div></div>' + (c.pending ? '<span class="badge b-warn">' + c.pending + ' Baru</span>' : '') + '</div>';
+          }).join(''),
+          '</div>'
+        ].join('');
+      }
+
+      function renderAllModules() {
+        var cats = D.filterCategoriesForRole(state.role);
+        var q = state.searchModule.toLowerCase();
+        return [
+          '<h1 style="margin:0 0 10px;font-size:20px;font-weight:900;">Pusat Aplikasi (' + roleObj().short + ')</h1>',
+          '<div class="m-field" style="margin-bottom:14px;"><input class="m-input" type="search" placeholder="Cari modul (contoh: e-Nilai, Ujian, Mutasi)..." value="' + state.searchModule + '" oninput="setState({searchModule:this.value})"></div>',
+          cats.map(function (c) {
+            var items = c.items.filter(function (it) { return !q || it.label.toLowerCase().indexOf(q) !== -1 || it.desc.toLowerCase().indexOf(q) !== -1; });
+            if (items.length === 0) return '';
+            return '<div style="margin-bottom:16px;"><div style="font-size:12px;font-weight:800;color:var(--muted);margin-bottom:8px;">' + c.title + '</div><div class="grid-2" style="gap:10px;">' +
+              items.map(function (it) {
+                var target = ['overview', 'students', 'jurnal', 'attendance', 'eoffice', 'ppdb'].indexOf(it.key) !== -1 ? it.key : 'overview';
+                return '<button class="m-card" style="padding:14px;display:flex;align-items:center;gap:12px;text-align:left;cursor:pointer;width:100%;" onclick="goMod(\'' + it.key + '\',\'' + target + '\')">' +
+                  '<div class="quick-icon" style="flex-shrink:0;">' + U.icon(it.icon, 20) + '</div>' +
+                  '<div style="min-width:0;flex:1;"><strong style="font-size:14px;display:block;">' + it.label + '</strong><span style="font-size:12px;color:var(--muted);display:block;">' + it.desc + '</span></div>' +
+                  '</button>';
+              }).join('') +
+              '</div></div>';
+          }).join('')
+        ].join('');
+      }
+
+      window.goMod = function (k, target) {
+        state.screen = target;
+        render();
+        if (target === 'overview' && k !== 'overview') U.toast('Membuka modul ' + k);
+      };
+
+      window.setState = function (patch) { Object.keys(patch).forEach(function (k) { state[k] = patch[k]; }); render(); };
+      window.toggleTheme = function () { document.documentElement.classList.toggle('dark'); };
+      window.changeJam = function (d) { state.jamKe = Math.max(1, Math.min(8, state.jamKe + d)); render(); };
+      window.toggleMon = function (f) { state.monitorOpenFilter = state.monitorOpenFilter === f ? null : f; render(); };
+      window.openDetail = function (id) { state.selectedStudentId = id; state.screen = 'detail'; render(); };
+      window.scanMob = function () {
+        var el = document.getElementById('mob-nis');
+        var code = (el && el.value.trim()) || '241001';
+        var st = D.STUDENTS.find(function (x) { return x.nis === code; }) || D.STUDENTS[0];
+        state.attendanceLog.unshift({ time: '10:04:12', nis: st.nis, fullName: st.fullName, className: st.className, status: 'Hadir', method: 'Scan Mobile' });
+        U.toast('Hadir tercatat: ' + st.fullName);
+        render();
+      };
+
+      window.openSheet = function (html) {
+        document.getElementById('sheet-box').innerHTML = '<div class="drag-pill"></div>' + html;
+        document.getElementById('sheet-host').classList.add('open');
+      };
+      window.closeSheet = function () { document.getElementById('sheet-host').classList.remove('open'); };
+
+      window.openStudentActions = function (id) {
+        var s = D.STUDENTS.find(function (x) { return x.id === id; });
+        openSheet([
+          '<h3 style="margin:0 0 4px;">' + s.fullName + '</h3>',
+          '<p style="margin:0 0 14px;font-size:13px;color:var(--muted);">Kelas ' + s.className + ' • NIS ' + s.nis + '</p>',
+          '<div style="display:flex;flex-direction:column;gap:8px;">',
+          '  <button class="m-btn m-btn-tonal" style="justify-content:flex-start;" onclick="closeSheet(); openDetail(\'' + id + '\')">' + U.icon('eye', 18) + ' Lihat Profil Buku Induk (8 Tab)</button>',
+          '  <button class="m-btn m-btn-outline" style="justify-content:flex-start;" onclick="closeSheet(); openFormSheet(\'' + id + '\')">' + U.icon('edit', 18) + ' Edit Data Siswa</button>',
+          '  <button class="m-btn m-btn-outline" style="justify-content:flex-start;" onclick="closeSheet(); U.toast(\'Kartu QR Portal siap dicetak\')">' + U.icon('qrCode', 18) + ' Cetak QR Portal Orang Tua</button>',
+          '</div>'
+        ].join(''));
+      };
+
+      window.openFormSheet = function (id) {
+        var s = id ? D.STUDENTS.find(function (x) { return x.id === id; }) : { fullName: '', nisn: '', nis: '', className: 'X A' };
+        openSheet([
+          '<h3 style="margin:0 0 12px;">' + (id ? 'Edit Data Siswa' : 'Tambah Siswa Baru') + '</h3>',
+          '<form onsubmit="event.preventDefault(); closeSheet(); U.toast(\'Data siswa tersimpan!\');" style="display:flex;flex-direction:column;gap:12px;">',
+          '  <div class="m-field"><label class="m-label">Nama Lengkap *</label><input class="m-input" required value="' + s.fullName + '" placeholder="Nama sesuai akta"></div>',
+          '  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">',
+          '    <div class="m-field"><label class="m-label">NIS</label><input class="m-input tabnums" value="' + s.nis + '"></div>',
+          '    <div class="m-field"><label class="m-label">Kelas</label><select class="m-select">' + D.CLASSES_LIST.map(function (c) { return '<option ' + (s.className === c.name ? 'selected' : '') + '>' + c.name + '</option>'; }).join('') + '</select></div>',
+          '  </div>',
+          '  <div style="display:flex;gap:8px;margin-top:6px;"><button type="button" class="m-btn m-btn-outline" style="flex:1;" onclick="closeSheet()">Batal</button><button type="submit" class="m-btn m-btn-primary" style="flex:1;">Simpan</button></div>',
+          '</form>'
+        ].join(''));
+      };
+
+      window.openJurnalSheet = function (id) {
+        var j = state.jurnals.find(function (x) { return x.id === id; });
+        openSheet([
+          '<h3 style="margin:0 0 4px;">Isi Jurnal Mengajar</h3>',
+          '<p style="margin:0 0 12px;font-size:13px;color:var(--muted);">' + j.subjectName + ' • ' + j.className + '</p>',
+          '<form onsubmit="event.preventDefault(); saveMobJurnal(\'' + id + '\');" style="display:flex;flex-direction:column;gap:12px;">',
+          '  <div class="m-field"><label class="m-label">Materi Hari Ini *</label><textarea id="mj-mat" class="m-textarea" rows="3" required placeholder="Tuliskan pokok bahasan..."></textarea></div>',
+          '  <div style="display:flex;gap:8px;"><button type="button" class="m-btn m-btn-outline" style="flex:1;" onclick="closeSheet()">Batal</button><button type="submit" class="m-btn m-btn-primary" style="flex:1;">Simpan</button></div>',
+          '</form>'
+        ].join(''));
+      };
+      window.saveMobJurnal = function (id) {
+        var j = state.jurnals.find(function (x) { return x.id === id; });
+        if (j) { j.status = 'tersimpan'; j.materi = document.getElementById('mj-mat').value; }
+        closeSheet(); render(); U.toast('Jurnal berhasil disimpan!');
+      };
+
+      window.openSuratSheet = function () {
+        openSheet([
+          '<h3 style="margin:0 0 12px;">Ambil Nomor Surat</h3>',
+          '<form onsubmit="event.preventDefault(); saveMobSurat();" style="display:flex;flex-direction:column;gap:12px;">',
+          '  <div class="m-field"><label class="m-label">Perihal *</label><input id="meo-p" class="m-input" required placeholder="Perihal surat keluar..."></div>',
+          '  <div class="m-field"><label class="m-label">Tujuan</label><input id="meo-t" class="m-input" placeholder="Tujuan instansi / wali murid"></div>',
+          '  <div style="display:flex;gap:8px;"><button type="button" class="m-btn m-btn-outline" style="flex:1;" onclick="closeSheet()">Batal</button><button type="submit" class="m-btn m-btn-primary" style="flex:1;">Terbitkan Nomor</button></div>',
+          '</form>'
+        ].join(''));
+      };
+      window.saveMobSurat = function () {
+        var next = state.eofficeKeluar[0].nomorUrut + 1;
+        var lengkap = 'B-0' + next + '/Ma.18.07/PP.00.6/12/2026';
+        state.eofficeKeluar.unshift({ id: 'eo-' + next, nomorUrut: next, nomorLengkap: lengkap, perihal: document.getElementById('meo-p').value, tujuan: document.getElementById('meo-t').value || '-', tanggal: 'Hari ini' });
+        closeSheet(); render(); U.toast('Nomor diterbitkan: ' + lengkap);
+      };
+
+      function fabConfig() {
+        if (state.screen === 'students') return { label: 'Siswa Baru', ic: 'plus', fn: 'openFormSheet(null)' };
+        if (state.screen === 'eoffice') return { label: 'Ambil Nomor', ic: 'plus', fn: 'openSuratSheet()' };
+        if (state.screen === 'jurnal') return { label: 'Isi Jurnal', ic: 'notebookPen', fn: 'openJurnalSheet(\'j2\')' };
+        return { label: 'Scan QR', ic: 'qrCode', fn: 'setState({screen:\'attendance\'})' };
+      }
+
+      function render() {
+        var root = document.getElementById('app-root');
+        if (state.screen === 'login') { root.innerHTML = renderLogin(); return; }
+
+        var contentHtml = state.screen === 'students' ? renderStudents()
+          : state.screen === 'detail' ? renderDetail()
+          : state.screen === 'jurnal' ? renderJurnal()
+          : state.screen === 'attendance' ? renderAttendance()
+          : state.screen === 'eoffice' ? renderEOffice()
+          : state.screen === 'ppdb' ? renderPPDB()
+          : state.screen === 'menus' ? renderAllModules()
+          : renderOverview();
+
+        var bbar = getBottomBarForRole();
+        var fab = fabConfig();
+        var railItems = [
+          { s: 'overview', l: 'Beranda Pocket', ic: 'home' },
+          { s: 'jurnal', l: 'Jurnal Mengajar', ic: 'notebookPen' },
+          { s: 'attendance', l: 'Presensi Scanner', ic: 'qrCode' },
+          { s: 'students', l: 'Data Siswa', ic: 'graduationCap' },
+          { s: 'detail', l: 'Detail Siswa', ic: 'fileText' },
+          { s: 'eoffice', l: 'e-Office Surat', ic: 'mail' },
+          { s: 'ppdb', l: 'PMB & PTSP', ic: 'userPlus' },
+          { s: 'menus', l: 'Semua Modul (34)', ic: 'grid' }
+        ];
+
+        root.innerHTML = [
+          '<div class="shell">',
+          '  <aside class="drawer-rail">',
+          '    <div>',
+          '      <div style="display:flex;align-items:center;gap:10px;padding:6px 8px 18px;">',
+          '        <img src="../assets/logo.png" alt="Logo" style="width:32px;height:32px;object-fit:contain;" onerror="this.style.display=\'none\'">',
+          '        <div><div style="font-weight:900;font-size:15px;">Manda Pocket</div><div style="font-size:11.5px;color:var(--muted);">Modern Mobile App</div></div>',
+          '      </div>',
+          railItems.map(function (it) {
+            return '<button class="rail-item ' + (state.screen === it.s ? 'active' : '') + '" onclick="setState({screen:\'' + it.s + '\'})">' + U.icon(it.ic, 18) + '<span>' + it.l + '</span></button>';
+          }).join(''),
+          '    </div>',
+          '    <div style="padding-top:12px;border-top:1px solid var(--border);">',
+          '      <label style="font-size:11.5px;font-weight:700;color:var(--muted);display:block;margin-bottom:6px;">Simulasi Peran (Bottom Nav Adaptif)</label>',
+          '      <select class="m-select" style="min-height:42px;font-size:13px;" onchange="setState({role:this.value,screen:\'overview\'})">' + D.ROLES.map(function (r) { return '<option value="' + r.id + '" ' + (state.role === r.id ? 'selected' : '') + '>' + r.label + '</option>'; }).join('') + '</select>',
+          '    </div>',
+          '  </aside>',
+          '  <div class="app-frame">',
+          '    <header class="app-bar">',
+          '      <div style="display:flex;align-items:center;gap:8px;min-width:0;">',
+          '        <button class="m-icon-btn" style="width:40px;height:40px;" onclick="setState({screen:\'menus\'})" aria-label="Menu Aplikasi">' + U.icon('grid', 18) + '</button>',
+          '        <select class="m-select" aria-label="Peran Aktif" style="min-height:38px;padding:4px 8px;font-size:12.5px;width:auto;max-width:142px;border-radius:12px;" onchange="setState({role:this.value,screen:\'overview\'})">' + D.ROLES.map(function (r) { return '<option value="' + r.id + '" ' + (state.role === r.id ? 'selected' : '') + '>' + r.short + '</option>'; }).join('') + '</select>',
+          '      </div>',
+          '      <div style="display:flex;align-items:center;gap:6px;">',
+          '        <button class="m-icon-btn" style="width:40px;height:40px;" onclick="setState({screen:\'login\'})" aria-label="Halaman Login">' + U.icon('lock', 17) + '</button>',
+          '        <button class="m-icon-btn" style="width:40px;height:40px;" onclick="toggleTheme()" aria-label="Tema">' + U.icon('moon', 17) + '</button>',
+          '      </div>',
+          '    </header>',
+          '    <main class="feed">' + contentHtml + '</main>',
+          '  </div>',
+          '  <button class="fab" onclick="' + fab.fn + '">' + U.icon(fab.ic, 18) + '<span>' + fab.label + '</span></button>',
+          '  <nav class="m3-bottom-nav" aria-label="Navigasi Bawah Adaptif Role">',
+          bbar.map(function (b) {
+            var isAct = state.screen === b.scr || (b.key === 'students' && (state.screen === 'detail'));
+            return '<button class="m3-tab ' + (isAct ? 'active' : '') + '" onclick="setState({screen:\'' + b.scr + '\'})"><div class="m3-pill">' + U.icon(b.icon, 20) + '</div><span>' + b.label + '</span></button>';
+          }).join(''),
+          '  </nav>',
+          '</div>'
+        ].join('');
+      }
+
+      MANDA_PREVIEW.init({
+        title: 'Alternatif 2 — Modern Mobile App',
+        subtitle: 'Material You Android feel, bottom nav adaptif role, card-first & bottom sheets',
+        getCurrentScreen: function () { return state.screen; },
+        onScreenParam: function (scr) { state.screen = scr; }
+      });
+      render();
+    })();
+  </script>
+</body>
+</html>

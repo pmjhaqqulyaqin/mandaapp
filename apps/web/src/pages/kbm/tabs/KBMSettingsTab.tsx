@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { apiClient } from '../../../lib/api';
 import { Plus, Trash2, Pencil, Database, Copy, Check, X, Clock, Hash, Settings2, CalendarOff, HelpCircle, Save, Download, Loader2, ShieldAlert, ListChecks, ToggleLeft, ToggleRight } from 'lucide-react';
 import { toast } from 'sonner';
+import { ConfirmSheet } from '../../../components/mobile/ConfirmSheet';
 
 interface Props {
   academicYearId: string;
@@ -56,6 +57,8 @@ const KodeGuruSection = () => {
   const [loading, setLoading] = useState(true);
   const [editId, setEditId] = useState<string | null>(null);
   const [editKode, setEditKode] = useState('');
+  const [confirmAutoOpen, setConfirmAutoOpen] = useState(false);
+  const [autoBusy, setAutoBusy] = useState(false);
 
   const load = () => {
     setLoading(true);
@@ -72,13 +75,22 @@ const KodeGuruSection = () => {
     } catch (err: any) { toast.error(err.message || 'Gagal'); }
   };
 
-  const handleAutoAssign = async () => {
-    if (!confirm('Assign kode otomatis (1, 2, 3, ...) untuk semua guru?')) return;
+  const handleAutoAssign = () => {
+    setConfirmAutoOpen(true);
+  };
+
+  const confirmAutoAssign = async () => {
+    setAutoBusy(true);
     try {
       const res = await apiClient<any>('/kbm/guru-kode/auto', { method: 'POST' });
       toast.success(res.message);
+      setConfirmAutoOpen(false);
       load();
-    } catch (err: any) { toast.error(err.message || 'Gagal'); }
+    } catch (err: any) {
+      toast.error(err.message || 'Gagal');
+    } finally {
+      setAutoBusy(false);
+    }
   };
 
   return (
@@ -146,6 +158,17 @@ const KodeGuruSection = () => {
           </table>
         </div>
       )}
+
+      <ConfirmSheet
+        isOpen={confirmAutoOpen}
+        onClose={() => !autoBusy && setConfirmAutoOpen(false)}
+        onConfirm={confirmAutoAssign}
+        title="Assign Kode Guru Otomatis"
+        message="Assign kode otomatis berurutan (1, 2, 3, ...) untuk semua guru?"
+        confirmLabel="Ya, Assign"
+        variant="warning"
+        isLoading={autoBusy}
+      />
     </div>
   );
 };
@@ -281,6 +304,8 @@ const TugasMasterSection = () => {
   const [newNama, setNewNama] = useState('');
   const [newKategori, setNewKategori] = useState('kurikulum');
   const [newJam, setNewJam] = useState('2');
+  const [deleteMasterId, setDeleteMasterId] = useState<string | null>(null);
+  const [deletingMaster, setDeletingMaster] = useState(false);
 
   const load = () => {
     setLoading(true);
@@ -298,13 +323,20 @@ const TugasMasterSection = () => {
     } catch (err: any) { toast.error(err.message || 'Gagal'); }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Hapus template tugas ini?')) return;
+  const handleDelete = (id: string) => {
+    setDeleteMasterId(id);
+  };
+
+  const confirmDeleteMaster = async () => {
+    if (!deleteMasterId) return;
+    setDeletingMaster(true);
     try {
-      await apiClient(`/kbm/tugas-master/${id}`, { method: 'DELETE' });
+      await apiClient(`/kbm/tugas-master/${deleteMasterId}`, { method: 'DELETE' });
+      setDeleteMasterId(null);
       load();
       toast.success('Dihapus');
     } catch { toast.error('Gagal'); }
+    finally { setDeletingMaster(false); }
   };
 
   const handleSeed = async () => {
@@ -371,6 +403,17 @@ const TugasMasterSection = () => {
           </table>
         </div>
       )}
+
+      <ConfirmSheet
+        isOpen={Boolean(deleteMasterId)}
+        onClose={() => !deletingMaster && setDeleteMasterId(null)}
+        onConfirm={confirmDeleteMaster}
+        title="Hapus Template Tugas"
+        message="Yakin ingin menghapus template tugas tambahan ini?"
+        confirmLabel="Ya, Hapus"
+        variant="danger"
+        isLoading={deletingMaster}
+      />
     </div>
   );
 };
@@ -383,6 +426,8 @@ const RuanganSection = () => {
   const [newNama, setNewNama] = useState('');
   const [newTipe, setNewTipe] = useState('reguler');
   const [newKapasitas, setNewKapasitas] = useState('40');
+  const [deleteRoomId, setDeleteRoomId] = useState<string | null>(null);
+  const [deletingRoom, setDeletingRoom] = useState(false);
 
   const load = () => {
     setLoading(true);
@@ -400,14 +445,22 @@ const RuanganSection = () => {
     } catch (err: any) { toast.error(err.message || 'Gagal'); }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Hapus ruangan ini?')) return;
+  const handleDelete = (id: string) => {
+    setDeleteRoomId(id);
+  };
+
+  const confirmDeleteRoom = async () => {
+    if (!deleteRoomId) return;
+    setDeletingRoom(true);
     try {
-      await apiClient(`/kbm/ruangan/${id}`, { method: 'DELETE' });
+      await apiClient(`/kbm/ruangan/${deleteRoomId}`, { method: 'DELETE' });
+      setDeleteRoomId(null);
       load();
       toast.success('Dihapus');
     } catch (err: any) { 
       toast.error(err?.response?.data?.error || err.message || 'Gagal menghapus ruangan'); 
+    } finally {
+      setDeletingRoom(false);
     }
   };
 
@@ -468,6 +521,17 @@ const RuanganSection = () => {
           </table>
         </div>
       )}
+
+      <ConfirmSheet
+        isOpen={Boolean(deleteRoomId)}
+        onClose={() => !deletingRoom && setDeleteRoomId(null)}
+        onConfirm={confirmDeleteRoom}
+        title="Hapus Ruangan"
+        message="Yakin ingin menghapus ruangan ini?"
+        confirmLabel="Ya, Hapus"
+        variant="danger"
+        isLoading={deletingRoom}
+      />
     </div>
   );
 };
@@ -478,17 +542,22 @@ const CopySemesterSection = ({ academicYearId, semester, academicYears }: { acad
   const [sourceAY, setSourceAY] = useState('');
   const [sourceSem, setSourceSem] = useState('ganjil');
   const [copying, setCopying] = useState(false);
+  const [confirmCopyOpen, setConfirmCopyOpen] = useState(false);
 
-  const handleCopy = async () => {
+  const handleCopy = () => {
     if (!sourceAY) return toast.error('Pilih semester sumber');
     if (sourceAY === academicYearId && sourceSem === semester) return toast.error('Semester sumber dan tujuan tidak boleh sama');
-    if (!confirm(`Copy distribusi jam & tugas dari ${sourceSem} ke semester aktif?`)) return;
+    setConfirmCopyOpen(true);
+  };
+
+  const confirmCopy = async () => {
     setCopying(true);
     try {
       const res = await apiClient<any>('/kbm/distribusi/copy', {
         method: 'POST',
         data: { sourceAYId: sourceAY, sourceSem, targetAYId: academicYearId, targetSem: semester },
       });
+      setConfirmCopyOpen(false);
       toast.success(`Berhasil copy ${res.copiedDistribusi} distribusi + ${res.copiedTugas} tugas`);
     } catch (err: any) { toast.error(err.message || 'Gagal copy'); }
     finally { setCopying(false); }
@@ -531,6 +600,17 @@ const CopySemesterSection = ({ academicYearId, semester, academicYears }: { acad
       >
         <Copy size={14} /> {copying ? 'Menyalin...' : 'Copy Sekarang'}
       </button>
+
+      <ConfirmSheet
+        isOpen={confirmCopyOpen}
+        onClose={() => !copying && setConfirmCopyOpen(false)}
+        onConfirm={confirmCopy}
+        title="Copy Semester"
+        message={`Copy distribusi jam & tugas dari semester ${sourceSem} ke semester aktif? Data pada semester aktif akan diperbarui.`}
+        confirmLabel="Ya, Copy"
+        variant="warning"
+        isLoading={copying}
+      />
     </div>
   );
 };
@@ -743,6 +823,9 @@ const AturanJadwalPanel = ({
   ruleForm, setRuleForm, ruleSaving, setRuleSaving,
   subjectList, setSubjectList, classList, setClassList,
 }: AturanJadwalPanelProps) => {
+  const [deleteRuleId, setDeleteRuleId] = useState<string | null>(null);
+  const [deletingRule, setDeletingRule] = useState(false);
+
   const loadRules = () => {
     setRulesLoading(true);
     apiClient<any[]>('/kbm/scheduling-rules').then(setRules).catch(() => setRules([])).finally(() => setRulesLoading(false));
@@ -793,10 +876,23 @@ const AturanJadwalPanel = ({
     finally { setRuleSaving(false); }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Hapus aturan ini?')) return;
-    try { await apiClient(`/kbm/scheduling-rules/${id}`, { method: 'DELETE' }); toast.success('Aturan dihapus'); loadRules(); }
-    catch (err: any) { toast.error(err.message); }
+  const handleDelete = (id: string) => {
+    setDeleteRuleId(id);
+  };
+
+  const confirmDeleteRule = async () => {
+    if (!deleteRuleId) return;
+    setDeletingRule(true);
+    try {
+      await apiClient(`/kbm/scheduling-rules/${deleteRuleId}`, { method: 'DELETE' });
+      setDeleteRuleId(null);
+      toast.success('Aturan dihapus');
+      loadRules();
+    } catch (err: any) {
+      toast.error(err.message);
+    } finally {
+      setDeletingRule(false);
+    }
   };
 
   const handleToggle = async (id: string) => {
@@ -970,12 +1066,12 @@ const AturanJadwalPanel = ({
                       {rule.notes && <span className="text-[9px] text-gray-400 italic">• {rule.notes}</span>}
                     </div>
                   </div>
-                  <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <button onClick={() => handleToggle(rule.id)} className="p-1 rounded-md hover:bg-gray-100 dark:hover:bg-[#222] transition-colors" title={rule.isActive ? 'Nonaktifkan' : 'Aktifkan'}>
+                  <div className="flex items-center gap-1 opacity-75 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
+                    <button onClick={() => handleToggle(rule.id)} className="p-1.5 rounded-md hover:bg-gray-100 dark:hover:bg-[#222] transition-colors" title={rule.isActive ? 'Nonaktifkan' : 'Aktifkan'}>
                       {rule.isActive ? <ToggleRight size={16} className="text-emerald-500" /> : <ToggleLeft size={16} className="text-gray-400" />}
                     </button>
-                    <button onClick={() => openEdit(rule)} className="p-1 rounded-md hover:bg-gray-100 dark:hover:bg-[#222] text-gray-500 hover:text-blue-500 transition-colors" title="Edit"><Pencil size={13} /></button>
-                    <button onClick={() => handleDelete(rule.id)} className="p-1 rounded-md hover:bg-gray-100 dark:hover:bg-[#222] text-gray-500 hover:text-red-500 transition-colors" title="Hapus"><Trash2 size={13} /></button>
+                    <button onClick={() => openEdit(rule)} className="p-1.5 rounded-md hover:bg-gray-100 dark:hover:bg-[#222] text-gray-500 hover:text-blue-500 transition-colors" title="Edit"><Pencil size={13} /></button>
+                    <button onClick={() => handleDelete(rule.id)} className="p-1.5 rounded-md hover:bg-gray-100 dark:hover:bg-[#222] text-gray-500 hover:text-red-500 transition-colors" title="Hapus"><Trash2 size={13} /></button>
                   </div>
                 </div>
               </div>
@@ -983,6 +1079,17 @@ const AturanJadwalPanel = ({
           })}
         </div>
       )}
+
+      <ConfirmSheet
+        isOpen={Boolean(deleteRuleId)}
+        onClose={() => !deletingRule && setDeleteRuleId(null)}
+        onConfirm={confirmDeleteRule}
+        title="Hapus Aturan Jadwal"
+        message="Yakin ingin menghapus aturan jadwal ini?"
+        confirmLabel="Ya, Hapus"
+        variant="danger"
+        isLoading={deletingRule}
+      />
     </div>
   );
 };

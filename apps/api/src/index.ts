@@ -138,16 +138,21 @@ app.use('/api/integrations/v1', syncLimiter);
 
 app.use(cors({
   origin: (origin, callback) => {
+    const isProd = process.env.NODE_ENV === 'production';
     const allowedOrigins = [
       process.env.FRONTEND_URL?.replace(/\/+$/, ''),
       process.env.APP_URL?.replace(/\/+$/, ''),
       process.env.BETTER_AUTH_URL?.replace(/\/+$/, '').replace(/\/api\/auth$/, ''),
-      'http://localhost:5173',
-      'http://localhost:5174',
       'https://mandualotim.sch.id',
-      'http://mandualotim.sch.id',
       'https://app.mandualotim.sch.id',
-      'http://app.mandualotim.sch.id',
+      ...(!isProd
+        ? [
+            'http://localhost:5173',
+            'http://localhost:5174',
+            'http://mandualotim.sch.id',
+            'http://app.mandualotim.sch.id',
+          ]
+        : []),
     ].filter(Boolean) as string[];
 
     // Allow requests with no origin (same-origin via Nginx proxy, curl, etc.)
@@ -223,9 +228,16 @@ app.get('/uploads/thumb/:filename', async (req, res) => {
 app.use('/uploads', express.static(path.join(process.cwd(), 'uploads'), {
   maxAge: '30d',
   setHeaders: (res, filePath) => {
-    if (filePath.toLowerCase().endsWith('.pdf')) {
+    const lower = filePath.toLowerCase();
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (lower.endsWith('.pdf')) {
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', 'inline; filename="' + path.basename(filePath) + '"');
+    } else if (/\.(html|htm|js|mjs)$/i.test(lower)) {
+      res.setHeader('Content-Disposition', 'attachment; filename="' + path.basename(filePath) + '"');
+      res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+    } else if (/\.(svg|xml)$/i.test(lower)) {
+      res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; script-src 'none'; object-src 'none'");
     }
   }
 }));
@@ -982,6 +994,19 @@ async function runAutoMigration() {
     logger.error({ err }, "Auto-migration failed");
   }
 }
+
+app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  if (err?.message === 'Not allowed by CORS') {
+    return res.status(403).json({ error: 'CORS origin not allowed' });
+  }
+  if (err?.name === 'MulterError' || (err?.message && /file|gambar|pdf|format|size|limit|diizinkan/i.test(err.message))) {
+    return res.status(400).json({ error: err.message || 'Upload file tidak valid' });
+  }
+  logger.error({ err }, 'Unhandled Express error');
+  return res.status(err?.status || 500).json({
+    error: process.env.NODE_ENV === 'production' ? 'Internal server error' : (err?.message || 'Internal server error'),
+  });
+});
 
 app.listen(PORT, async () => {
   await runAutoMigration();

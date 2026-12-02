@@ -23,6 +23,7 @@ import {
   Smartphone,
   Presentation,
 } from 'lucide-react';
+import { ConfirmSheet } from '../components/mobile/ConfirmSheet';
 
 // ── Helpers ──
 function formatFileSize(bytes: number): string {
@@ -277,6 +278,8 @@ export const DashboardDownloads = () => {
   const [page, setPage] = useState(1);
   const [showUpload, setShowUpload] = useState(false);
   const [editItem, setEditItem] = useState<DownloadItem | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<DownloadItem | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const adminQuery = queryAdmin({ search, fileType, page, limit: 20 });
   const stats = queryStats;
@@ -324,13 +327,21 @@ export const DashboardDownloads = () => {
     }
   };
 
-  const handleDelete = async (item: DownloadItem) => {
-    if (!confirm(`Hapus "${item.title}"? Aksi ini tidak dapat dibatalkan.`)) return;
+  const handleDelete = (item: DownloadItem) => {
+    setDeleteTarget(item);
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      await deleteMutation.mutateAsync(item.id);
+      await deleteMutation.mutateAsync(deleteTarget.id);
       toast.success('Dokumen dihapus');
+      setDeleteTarget(null);
     } catch {
       toast.error('Gagal menghapus dokumen');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -511,25 +522,31 @@ export const DashboardDownloads = () => {
 
                     {/* Actions */}
                     <td className="px-5 py-4 text-right">
-                      <div className="flex justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <div className="flex justify-end gap-1">
                         <button
+                          type="button"
                           onClick={() => setEditItem(item)}
-                          className="p-2 hover:bg-blue-50 dark:hover:bg-gray-700 rounded-lg text-blue-600 transition-colors"
+                          className="h-9 w-9 inline-flex items-center justify-center hover:bg-blue-50 dark:hover:bg-gray-700 rounded-lg text-blue-600 transition-colors"
                           title="Edit"
+                          aria-label="Edit Dokumen"
                         >
                           <Pencil size={16} />
                         </button>
                         <button
+                          type="button"
                           onClick={() => handleToggleVisibility(item)}
-                          className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg text-gray-500 transition-colors"
+                          className="h-9 w-9 inline-flex items-center justify-center hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg text-gray-500 transition-colors"
                           title={item.isPublished ? 'Sembunyikan' : 'Publikasikan'}
+                          aria-label={item.isPublished ? 'Sembunyikan' : 'Publikasikan'}
                         >
                           {item.isPublished ? <Eye size={16} /> : <EyeOff size={16} />}
                         </button>
                         <button
+                          type="button"
                           onClick={() => handleDelete(item)}
-                          className="p-2 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg text-red-500 transition-colors"
+                          className="h-9 w-9 inline-flex items-center justify-center hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg text-red-500 transition-colors"
                           title="Hapus"
+                          aria-label="Hapus Dokumen"
                         >
                           <Trash2 size={16} />
                         </button>
@@ -591,6 +608,18 @@ export const DashboardDownloads = () => {
       {editItem && (
         <EditModal item={editItem} onClose={() => setEditItem(null)} onSave={handleEdit} />
       )}
+
+      <ConfirmSheet
+        isOpen={!!deleteTarget}
+        onClose={() => !deleting && setDeleteTarget(null)}
+        onConfirm={confirmDelete}
+        title="Hapus Dokumen?"
+        message={`Hapus "${deleteTarget?.title || ''}"? Aksi ini tidak dapat dibatalkan.`}
+        confirmLabel="Ya, Hapus"
+        cancelLabel="Batal"
+        variant="danger"
+        isLoading={deleting}
+      />
     </div>
   );
 };

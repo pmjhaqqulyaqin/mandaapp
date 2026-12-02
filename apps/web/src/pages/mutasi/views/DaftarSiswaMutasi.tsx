@@ -225,10 +225,10 @@ export const DaftarSiswaMutasi = () => {
                   </span>
                 </td>
                 <td className="py-3 px-4 text-center">
-                  <Button 
-                    variant="outline" size="sm" 
+                  <Button
+                    variant="outline" size="sm"
                     onClick={() => navigate(`/dashboard/mutasi/profile/${s.id}`)}
-                    className="opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1.5 mx-auto h-8 text-xs rounded-xl"
+                    className="flex items-center gap-1.5 mx-auto min-h-[36px] text-xs rounded-xl"
                   >
                     <User size={14} /> Profil Lengkap
                   </Button>

@@ -5,6 +5,7 @@ import { Plus, Trash2, Key, CheckCircle, XCircle, Copy } from 'lucide-react';
 import { Button } from '@mandaapp/ui/src/components/Button';
 import { Input } from '@mandaapp/ui/src/components/Input';
 import { Badge } from '@mandaapp/ui/src/components/Badge';
+import { ConfirmSheet } from '../../components/mobile/ConfirmSheet';
 
 interface IntegrationApp {
   id: string;
@@ -19,6 +20,8 @@ export function IntegrationsPage() {
   const [loading, setLoading] = useState(true);
   const [newAppName, setNewAppName] = useState('');
   const [isCreating, setIsCreating] = useState(false);
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     fetchApps();
@@ -63,15 +66,22 @@ export function IntegrationsPage() {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Apakah Anda yakin ingin menghapus aplikasi integrasi ini? API Key-nya tidak akan bisa digunakan lagi.')) return;
-    
+  const handleDelete = (id: string) => {
+    setDeleteTargetId(id);
+  };
+
+  const confirmDeleteApp = async () => {
+    if (!deleteTargetId) return;
+    setDeleting(true);
     try {
-      await apiClient(`/integrations/admin/apps/${id}`, { method: 'DELETE' });
-      setApps(apps.filter(app => app.id !== id));
+      await apiClient(`/integrations/admin/apps/${deleteTargetId}`, { method: 'DELETE' });
+      setApps(apps.filter(app => app.id !== deleteTargetId));
+      setDeleteTargetId(null);
       toast.success('Aplikasi berhasil dihapus');
     } catch (error) {
       toast.error('Gagal menghapus aplikasi');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -223,6 +233,17 @@ export function IntegrationsPage() {
         </div>
       </div>
 
+      <ConfirmSheet
+        isOpen={!!deleteTargetId}
+        onClose={() => !deleting && setDeleteTargetId(null)}
+        onConfirm={confirmDeleteApp}
+        title="Hapus Aplikasi Integrasi?"
+        message="Apakah Anda yakin ingin menghapus aplikasi integrasi ini? API Key-nya tidak akan bisa digunakan lagi."
+        confirmLabel="Ya, Hapus Aplikasi"
+        cancelLabel="Batal"
+        variant="danger"
+        isLoading={deleting}
+      />
     </div>
   );
 }

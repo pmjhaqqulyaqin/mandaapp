@@ -55,19 +55,19 @@ export const PullNISModal: React.FC<Props> = ({ isOpen, onClose, classes, apiCli
   };
 
   const handleConfirm = async () => {
-    if (!selectedClassId) { alert('Pilih kelas terlebih dahulu'); return; }
-    if (selectedIds.length === 0) { alert('Pilih siswa terlebih dahulu'); return; }
+    if (!selectedClassId) { toast.error('Pilih kelas terlebih dahulu'); return; }
+    if (selectedIds.length === 0) { toast.error('Pilih siswa terlebih dahulu'); return; }
     setSubmitting(true);
     try {
       await apiClient('/students/pull-from-nis', {
         method: 'POST',
         data: { studentIds: selectedIds, classId: selectedClassId }
       });
-      alert(`${selectedIds.length} siswa berhasil ditarik dan di-assign kelas.`);
+      toast.success(`${selectedIds.length} siswa berhasil ditarik dan di-assign kelas.`);
       onSuccess();
       onClose();
     } catch (err: any) {
-      alert('Gagal: ' + err.message);
+      toast.error('Gagal: ' + err.message);
     } finally { setSubmitting(false); }
   };
 

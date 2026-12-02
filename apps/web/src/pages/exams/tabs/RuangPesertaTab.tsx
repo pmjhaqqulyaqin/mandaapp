@@ -3,6 +3,7 @@ import { apiClient } from '../../../lib/api';
 import { toast } from 'sonner';
 import { Plus, Trash2, Edit2, Wand2, Download, Search, DoorOpen, Users, RefreshCw, GripVertical, X, ArrowRight, AlertTriangle, Settings, Save } from 'lucide-react';
 import { DataTableToolbar } from '../../../components/DataTableToolbar';
+import { ConfirmSheet } from '../../../components/mobile/ConfirmSheet';
 
 interface Props {
   ujianId: string;
@@ -38,6 +39,8 @@ export const RuangPesertaTab = ({ ujianId }: Props) => {
   const [showTtdSettings, setShowTtdSettings] = useState(false);
   const [ttdForm, setTtdForm] = useState({ tempat: '', tanggal: '', jabatan: 'Ketua Panitia', nama: '', nip: '' });
   const [savingTtd, setSavingTtd] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<{ kind: 'ruang'; id: string } | { kind: 'generate' } | { kind: 'clear' } | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
   const fetchAll = async () => {
     setLoading(true);
@@ -97,12 +100,8 @@ export const RuangPesertaTab = ({ ujianId }: Props) => {
     }
   };
 
-  const handleDeleteRuang = async (id: string) => {
-    if (!confirm('Hapus ruang ujian ini?')) return;
-    try {
-      await apiClient(`/exams/ruang/${id}`, { method: 'DELETE' });
-      fetchAll();
-    } catch { }
+  const handleDeleteRuang = (id: string) => {
+    setConfirmAction({ kind: 'ruang', id });
   };
 
   const handleEditRuang = (r: any) => {
@@ -207,13 +206,51 @@ export const RuangPesertaTab = ({ ujianId }: Props) => {
   };
 
   // Generate distribusi using room assignments
+  const executeConfirmAction = async () => {
+    if (!confirmAction) return;
+    setConfirmBusy(true);
+    try {
+      if (confirmAction.kind === 'ruang') {
+        await apiClient(`/exams/ruang/${confirmAction.id}`, { method: 'DELETE' });
+        fetchAll();
+      } else if (confirmAction.kind === 'clear') {
+        await apiClient(`/exams/${ujianId}/distribusi`, { method: 'DELETE' });
+        toast.success('Distribusi dihapus');
+        fetchAll();
+      } else if (confirmAction.kind === 'generate') {
+        setGenerating(true);
+        const raPayload = Object.entries(roomAssignments).map(([ruangId, kelasIds]) => ({
+          ruangId,
+          kelasIds,
+        }));
+        const result = await apiClient<any>(`/exams/${ujianId}/distribusi/generate`, {
+          data: { mode: distMode, roomAssignments: raPayload },
+        });
+        toast.success(`${result.distributed} peserta berhasil didistribusikan`);
+        fetchAll();
+        setShowDistribusi(false);
+      }
+      setConfirmAction(null);
+    } catch (err: any) {
+      if (confirmAction.kind === 'generate') {
+        toast.error('Gagal: ' + (err?.message || 'Terjadi kesalahan'));
+      }
+    } finally {
+      setGenerating(false);
+      setConfirmBusy(false);
+    }
+  };
+
   const handleGenerate = async () => {
     const hasAssignments = Object.keys(roomAssignments).length > 0;
     if (!hasAssignments) {
       toast.error('Belum ada kelas yang di-assign ke ruang. Drag kelas ke ruang terlebih dahulu.');
       return;
     }
-    if (distribusi.length > 0 && !confirm('Distribusi sebelumnya akan dihapus. Lanjutkan?')) return;
+    if (distribusi.length > 0) {
+      setConfirmAction({ kind: 'generate' });
+      return;
+    }
     setGenerating(true);
     try {
       const raPayload = Object.entries(roomAssignments).map(([ruangId, kelasIds]) => ({
@@ -233,13 +270,8 @@ export const RuangPesertaTab = ({ ujianId }: Props) => {
     }
   };
 
-  const handleClearDistribusi = async () => {
-    if (!confirm('Hapus semua distribusi peserta?')) return;
-    try {
-      await apiClient(`/exams/${ujianId}/distribusi`, { method: 'DELETE' });
-      toast.success('Distribusi dihapus');
-      fetchAll();
-    } catch { }
+  const handleClearDistribusi = () => {
+    setConfirmAction({ kind: 'clear' });
   };
 
   const handleExport = () => {
@@ -315,9 +347,9 @@ export const RuangPesertaTab = ({ ujianId }: Props) => {
                   <div className="bg-indigo-500 h-full rounded-full transition-all"
                     style={{ width: `${Math.min(100, (r.pesertaCount / r.kapasitas) * 100)}%` }} />
                 </div>
-                <div className="absolute top-1 right-1 flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                  <button onClick={(e) => { e.stopPropagation(); handleEditRuang(r); }} className="p-1 rounded hover:bg-blue-50 text-blue-500"><Edit2 size={10} /></button>
-                  <button onClick={(e) => { e.stopPropagation(); handleDeleteRuang(r.id); }} className="p-1 rounded hover:bg-red-50 text-red-500"><Trash2 size={10} /></button>
+                <div className="absolute top-1.5 right-1.5 flex gap-1">
+                  <button type="button" onClick={(e) => { e.stopPropagation(); handleEditRuang(r); }} className="h-7 w-7 inline-flex items-center justify-center rounded-lg hover:bg-blue-50 dark:hover:bg-blue-950/30 text-blue-500" aria-label="Edit Ruang"><Edit2 size={12} /></button>
+                  <button type="button" onClick={(e) => { e.stopPropagation(); handleDeleteRuang(r.id); }} className="h-7 w-7 inline-flex items-center justify-center rounded-lg hover:bg-red-50 dark:hover:bg-red-950/30 text-red-500" aria-label="Hapus Ruang"><Trash2 size={12} /></button>
                 </div>
               </div>
             ))}
@@ -493,7 +525,8 @@ export const RuangPesertaTab = ({ ujianId }: Props) => {
                             {formatClassName(c)}
                             <button
                               onClick={(e) => { e.stopPropagation(); removeClassFromRoom(c.id, r.id); }}
-                              className="opacity-0 group-hover/chip:opacity-100 hover:text-red-500 transition-all ml-0.5 -mr-0.5">
+                              aria-label={`Keluarkan ${c.name}`}
+                              className="opacity-75 md:opacity-0 md:group-hover/chip:opacity-100 hover:text-red-500 transition-all ml-0.5 -mr-0.5">
                               <X size={10} />
                             </button>
                           </span>
@@ -669,6 +702,29 @@ export const RuangPesertaTab = ({ ujianId }: Props) => {
         )}
         <p className="text-[10px] text-gray-400">Total: {filtered.length} peserta • {ruangList.length} ruang</p>
       </div>
+
+      <ConfirmSheet
+        isOpen={Boolean(confirmAction)}
+        onClose={() => !confirmBusy && setConfirmAction(null)}
+        onConfirm={executeConfirmAction}
+        title={
+          confirmAction?.kind === 'ruang'
+            ? 'Hapus Ruang Ujian'
+            : confirmAction?.kind === 'generate'
+              ? 'Generate Ulang Distribusi'
+              : 'Hapus Semua Distribusi'
+        }
+        message={
+          confirmAction?.kind === 'ruang'
+            ? 'Yakin ingin menghapus ruang ujian ini? Data distribusi pada ruang ini dapat ikut terpengaruh.'
+            : confirmAction?.kind === 'generate'
+              ? 'Distribusi peserta sebelumnya akan dihapus dan digantikan oleh hasil generate baru. Lanjutkan?'
+              : 'Yakin ingin menghapus seluruh distribusi peserta ujian ini?'
+        }
+        confirmLabel={confirmAction?.kind === 'generate' ? 'Ya, Lanjutkan' : 'Ya, Hapus'}
+        variant={confirmAction?.kind === 'generate' ? 'warning' : 'danger'}
+        isLoading={confirmBusy}
+      />
     </div>
   );
 };

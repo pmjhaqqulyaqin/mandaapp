@@ -3,6 +3,7 @@ import { useTeacherDuties, useMasterDutyTypes, useCreateTeacherDuty, useUpdateTe
 import { useAuth } from '../../contexts/AuthContext';
 import { Settings, Plus, X, Calendar, Edit2, Trash2 } from 'lucide-react';
 import { useEmployees } from '../../hooks/api/useEmployeeProfile';
+import { ConfirmSheet } from '../../components/mobile/ConfirmSheet';
 
 export const TeacherDutiesWidget: React.FC<{ academicYear: string }> = ({ academicYear }) => {
   // Fetch ALL duties (no academicYear filter) so the widget always shows upcoming duties
@@ -108,6 +109,7 @@ const TeacherDutiesManagerModal: React.FC<{ onClose: () => void, academicYear: s
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showTypesManager, setShowTypesManager] = useState(false);
+  const [deleteDutyId, setDeleteDutyId] = useState<string | null>(null);
   
   const defaultDate = new Date().toISOString().split('T')[0];
   const [formData, setFormData] = useState({
@@ -270,12 +272,9 @@ const TeacherDutiesManagerModal: React.FC<{ onClose: () => void, academicYear: s
                       <button onClick={() => handleEdit(duty)} className="p-2 text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg transition-colors">
                         <Edit2 size={16} />
                       </button>
-                      <button 
-                        onClick={() => {
-                          if (confirm('Yakin ingin menghapus jadwal ini?')) {
-                            deleteMutation.mutate(duty.id);
-                          }
-                        }} 
+                      <button
+                        type="button"
+                        onClick={() => setDeleteDutyId(duty.id)}
                         className="p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
                       >
                         <Trash2 size={16} />
@@ -288,8 +287,26 @@ const TeacherDutiesManagerModal: React.FC<{ onClose: () => void, academicYear: s
           </div>
         </div>
       </div>
-      
+
       {showTypesManager && <DutyTypesManagerModal onClose={() => setShowTypesManager(false)} />}
+
+      <ConfirmSheet
+        isOpen={!!deleteDutyId}
+        onClose={() => !deleteMutation.isPending && setDeleteDutyId(null)}
+        onConfirm={() => {
+          if (deleteDutyId) {
+            deleteMutation.mutate(deleteDutyId, {
+              onSuccess: () => setDeleteDutyId(null),
+            });
+          }
+        }}
+        title="Hapus Jadwal Tugas?"
+        message="Yakin ingin menghapus jadwal tugas guru ini?"
+        confirmLabel="Ya, Hapus"
+        cancelLabel="Batal"
+        variant="danger"
+        isLoading={deleteMutation.isPending}
+      />
     </div>
   );
 };
@@ -299,8 +316,9 @@ const DutyTypesManagerModal: React.FC<{ onClose: () => void }> = ({ onClose }) =
   const { data: types } = useMasterDutyTypes();
   const createType = useCreateMasterDutyType();
   const deleteType = useDeleteMasterDutyType();
-  
+
   const [formData, setFormData] = useState({ name: '', color: '#14b8a6', icon: '📋' });
+  const [deleteTypeId, setDeleteTypeId] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -314,7 +332,7 @@ const DutyTypesManagerModal: React.FC<{ onClose: () => void }> = ({ onClose }) =
       <div className="bg-white dark:bg-[#111] w-full max-w-md rounded-2xl shadow-2xl p-5 border border-border-light dark:border-border-dark">
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-bold text-gray-800 dark:text-white">Kelola Jenis Tugas</h2>
-          <button onClick={onClose} className="p-1 text-gray-500 hover:text-gray-800">
+          <button type="button" onClick={onClose} className="p-1 text-gray-500 hover:text-gray-800">
             <X size={20} />
           </button>
         </div>
@@ -344,8 +362,9 @@ const DutyTypesManagerModal: React.FC<{ onClose: () => void }> = ({ onClose }) =
                 <span className="w-6 h-6 rounded flex items-center justify-center text-xs" style={{ backgroundColor: `${t.color}20`, color: t.color }}>{t.icon}</span>
                 <span className="text-sm font-medium">{t.name}</span>
               </div>
-              <button 
-                onClick={() => { if (confirm('Hapus jenis tugas ini?')) deleteType.mutate(t.id); }}
+              <button
+                type="button"
+                onClick={() => setDeleteTypeId(t.id)}
                 className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg"
               >
                 <Trash2 size={14} />
@@ -354,6 +373,24 @@ const DutyTypesManagerModal: React.FC<{ onClose: () => void }> = ({ onClose }) =
           ))}
         </div>
       </div>
+
+      <ConfirmSheet
+        isOpen={!!deleteTypeId}
+        onClose={() => !deleteType.isPending && setDeleteTypeId(null)}
+        onConfirm={() => {
+          if (deleteTypeId) {
+            deleteType.mutate(deleteTypeId, {
+              onSuccess: () => setDeleteTypeId(null),
+            });
+          }
+        }}
+        title="Hapus Jenis Tugas?"
+        message="Yakin ingin menghapus jenis tugas ini?"
+        confirmLabel="Ya, Hapus"
+        cancelLabel="Batal"
+        variant="danger"
+        isLoading={deleteType.isPending}
+      />
     </div>
   );
 };

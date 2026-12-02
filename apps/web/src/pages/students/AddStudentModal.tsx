@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { toast } from 'sonner';
 import { Button } from '@mandaapp/ui/src/components/Button';
 import { Modal } from '@mandaapp/ui/src/components/Modal';
 import { Input } from '@mandaapp/ui/src/components/Input';
@@ -299,7 +300,7 @@ export const AddStudentModal: React.FC<Props> = ({ isOpen, onClose, classes, api
       onSuccess();
       onClose();
     } catch (err: any) {
-      alert(`Gagal ${isEditing ? 'mengupdate' : 'menambah'} siswa: ` + err.message);
+      toast.error(`Gagal ${isEditing ? 'mengupdate' : 'menambah'} siswa: ` + err.message);
     } finally { setSaving(false); }
   };
 
@@ -346,16 +347,16 @@ export const AddStudentModal: React.FC<Props> = ({ isOpen, onClose, classes, api
       className="max-w-5xl"
       isScrolled={true}
     >
-      <div className="mb-6 flex space-x-1 overflow-x-auto border-b border-gray-100 dark:border-[#333] pb-2">
+      <div className="mb-5 flex gap-1.5 overflow-x-auto hide-scrollbar pb-2 border-b border-[#DCE5E0] dark:border-[#273B31]">
         {tabs.map(tab => (
           <button
             key={tab.id}
             type="button"
             onClick={() => setActiveTab(tab.id)}
-            className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-colors whitespace-nowrap
+            className={`min-h-[40px] flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-full transition-all whitespace-nowrap shrink-0
               ${activeTab === tab.id 
-                ? 'bg-primary text-white shadow-sm' 
-                : 'text-text-secondary hover:bg-gray-100 dark:hover:bg-[#1a1a1a]'
+                ? 'bg-[#D1FAE5] text-[#065F46] dark:bg-emerald-950/70 dark:text-emerald-300 ring-1 ring-emerald-500/40 shadow-sm' 
+                : 'bg-[#F2F6F4] dark:bg-[#182921] text-text-secondary hover:bg-[#EAF4EF] dark:hover:bg-[#1D3228]'
               }`}
           >
             {tab.icon}

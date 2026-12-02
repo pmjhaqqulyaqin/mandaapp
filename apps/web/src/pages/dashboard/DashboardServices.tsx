@@ -1,12 +1,13 @@
 import { useState, useMemo, useRef } from 'react';
 import { usePTSP } from '../../hooks/api/usePTSP';
-import { 
-  FileText, GraduationCap, UserCheck, Search as SearchIcon, 
+import {
+  FileText, GraduationCap, UserCheck, Search as SearchIcon,
   Megaphone, Briefcase, BookOpen, MessageSquare,
   Clock, CheckCircle, XCircle, ChevronRight, Download,
   BarChart3, Users, Star, MessageCircle, FileDown, User, Calendar
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { ConfirmSheet } from '../../components/mobile/ConfirmSheet';
 
 const TABS = [
   { id: 'surat-keterangan', label: 'Surat Keterangan', short: 'Surat Keterangan', icon: <FileText className="w-4 h-4" /> },
@@ -57,6 +58,8 @@ export const DashboardServices = () => {
   const [selectedReq, setSelectedReq] = useState<any>(null);
   const [replyText, setReplyText] = useState('');
   const [statusVal, setStatusVal] = useState('processing');
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
+  const [deletingTicket, setDeletingTicket] = useState(false);
 
   const handleOpenReq = (req: any) => {
     setSelectedReq(req);
@@ -79,14 +82,22 @@ export const DashboardServices = () => {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!window.confirm("Hapus permanen tiket ini?")) return;
+  const handleDelete = (id: string) => {
+    setDeleteTargetId(id);
+  };
+
+  const confirmDeleteTicket = async () => {
+    if (!deleteTargetId) return;
+    setDeletingTicket(true);
     try {
-      await deleteMutation.mutateAsync(id);
-      toast.success("Berhasil dihapus!");
+      await deleteMutation.mutateAsync(deleteTargetId);
+      toast.success('Berhasil dihapus!');
+      setDeleteTargetId(null);
       setSelectedReq(null);
     } catch (e: any) {
-      toast.error("Gagal menghapus");
+      toast.error('Gagal menghapus');
+    } finally {
+      setDeletingTicket(false);
     }
   };
 
@@ -102,29 +113,33 @@ export const DashboardServices = () => {
   const isSurveyTab = activeTab === 'survey-layanan';
 
   return (
-    <div className="max-w-7xl mx-auto pb-12">
+    <div className="max-w-7xl mx-auto pb-20 md:pb-12">
       {/* Header */}
-      <div className="mb-8 pl-1">
-        <h1 className="text-2xl font-bold text-gray-800 dark:text-gray-100 mb-1">Pusat Layanan (E-PTSP)</h1>
-        <p className="text-sm text-gray-500">Kelola dan balas permintaan layanan tiket, persuratan, perizinan, dan pengaduan langsung dari sini.</p>
+      <div className="mb-5 md:mb-7 pl-1">
+        <h1 className="text-xl md:text-2xl font-bold text-[#0F1F18] dark:text-[#EDF4F0] mb-1 tracking-tight">
+          Pusat Layanan (E-PTSP)
+        </h1>
+        <p className="text-sm text-[#4A6156] dark:text-[#9BB2A7]">
+          Kelola dan balas permintaan layanan tiket, persuratan, perizinan, dan pengaduan langsung dari sini.
+        </p>
       </div>
 
-      <div className="flex flex-col lg:flex-row gap-6">
-        
-        {/* Left Nav */}
+      <div className="flex flex-col lg:flex-row gap-4 lg:gap-6">
+        {/* Left Nav / Mobile Chips */}
         <div className="lg:w-64 shrink-0">
-          <div className="bg-white dark:bg-[#0a0a0a] rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 p-3 flex flex-row lg:flex-col gap-1.5 overflow-x-auto lg:overflow-visible">
+          <div className="bg-white dark:bg-[#121D18] rounded-2xl shadow-sm border border-[#DCE5E0] dark:border-[#273B31] p-2.5 flex flex-row lg:flex-col gap-1.5 overflow-x-auto lg:overflow-visible hide-scrollbar">
             {TABS.map((tab) => (
               <button
                 key={tab.id}
+                type="button"
                 onClick={() => { setActiveTab(tab.id); setSelectedReq(null); }}
-                className={`flex justify-start items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all whitespace-nowrap ${
+                className={`flex justify-start items-center gap-2.5 px-3.5 min-h-[44px] rounded-xl text-sm font-semibold transition-all whitespace-nowrap ${
                   activeTab === tab.id
-                    ? 'bg-blue-50 text-blue-600 dark:bg-blue-900/40 dark:text-blue-400'
-                    : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-white/5'
+                    ? 'bg-[#D1FAE5] text-[#065F46] dark:bg-[#182921] dark:text-[#A7F3D0] shadow-xs'
+                    : 'text-[#4A6156] dark:text-[#9BB2A7] hover:bg-[#F2F6F4] dark:hover:bg-[#182921]/60'
                 }`}
               >
-                <div className={`${activeTab === tab.id ? 'opacity-100' : 'opacity-70'}`}>
+                <div className={`${activeTab === tab.id ? 'opacity-100 text-[#059669] dark:text-[#34D399]' : 'opacity-70'}`}>
                   {tab.icon}
                 </div>
                 {tab.label}
@@ -138,52 +153,54 @@ export const DashboardServices = () => {
           {isSurveyTab ? (
             <SurveyDashboard requests={requests} isLoading={isLoading} onOpenDetail={handleOpenReq} onDelete={handleDelete} />
           ) : (
-            <div className="bg-white dark:bg-[#0a0a0a] rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 overflow-hidden flex flex-col h-[700px]">
+            <div className="bg-white dark:bg-[#121D18] rounded-2xl shadow-sm border border-[#DCE5E0] dark:border-[#273B31] overflow-hidden flex flex-col min-h-[420px] md:h-[680px]">
               {/* Toolbar */}
-              <div className="px-6 py-4 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center bg-gray-50/50 dark:bg-white/[0.02]">
-                <h2 className="font-bold text-gray-700 dark:text-gray-200">Menampilkan: {TABS.find(t=>t.id === activeTab)?.label}</h2>
+              <div className="px-5 py-3.5 border-b border-[#DCE5E0] dark:border-[#273B31] flex justify-between items-center bg-[#F2F6F4]/60 dark:bg-[#0A110E]">
+                <h2 className="font-bold text-sm md:text-base text-[#0F1F18] dark:text-[#EDF4F0]">
+                  Menampilkan: {TABS.find(t => t.id === activeTab)?.label}
+                </h2>
               </div>
-              
+
               <div className="p-0 overflow-y-auto flex-1">
                 {isLoading ? (
-                  <div className="h-full flex items-center justify-center">
-                    <span className="loader animate-spin border-4 border-blue-500 border-t-transparent rounded-full w-8 h-8"></span>
+                  <div className="h-64 flex items-center justify-center">
+                    <span className="loader animate-spin border-4 border-[#059669] border-t-transparent rounded-full w-8 h-8"></span>
                   </div>
                 ) : (!requests || requests.length === 0) ? (
-                  <div className="h-full flex flex-col items-center justify-center text-center p-8">
-                    <div className="w-16 h-16 bg-gray-50 dark:bg-white/5 rounded-full flex items-center justify-center mb-4">
-                       <FileText className="w-8 h-8 text-gray-300" />
+                  <div className="h-64 flex flex-col items-center justify-center text-center p-8">
+                    <div className="w-14 h-14 bg-[#F2F6F4] dark:bg-[#182921] rounded-full flex items-center justify-center mb-3">
+                       <FileText className="w-7 h-7 text-[#4A6156] dark:text-[#9BB2A7]" />
                     </div>
-                    <h3 className="font-bold text-gray-700 dark:text-gray-300">Belum Ada Permintaan</h3>
-                    <p className="text-sm text-gray-400 mt-1">Antrean layanan untuk kategori ini kosong.</p>
+                    <h3 className="font-bold text-[#0F1F18] dark:text-[#EDF4F0]">Belum Ada Permintaan</h3>
+                    <p className="text-sm text-[#4A6156] dark:text-[#9BB2A7] mt-1">Antrean layanan untuk kategori ini kosong.</p>
                   </div>
                 ) : (
-                  <div className="divide-y divide-gray-100 dark:divide-gray-800">
+                  <div className="divide-y divide-[#DCE5E0]/70 dark:divide-[#273B31]">
                     {requests.map((req: any) => (
-                      <div key={req.id} 
-                        className={`p-5 flex items-start gap-4 hover:bg-gray-50 dark:hover:bg-white/5 cursor-pointer transition-colors ${selectedReq?.id === req.id ? 'bg-blue-50/50 dark:bg-blue-900/10' : ''}`}
+                      <div key={req.id}
+                        className={`p-4 md:p-5 flex items-start gap-3.5 hover:bg-[#F2F6F4]/60 dark:hover:bg-[#182921]/50 cursor-pointer transition-colors ${selectedReq?.id === req.id ? 'bg-[#D1FAE5]/30 dark:bg-[#182921]' : ''}`}
                         onClick={() => handleOpenReq(req)}
                       >
-                        <div className="flex-shrink-0 mt-1">
+                        <div className="flex-shrink-0 mt-1.5">
                            {req.status === 'pending' ? <div className="w-3 h-3 bg-yellow-400 rounded-full shadow-[0_0_0_4px_#fef08a]" /> : null}
-                           {req.status === 'completed' ? <div className="w-3 h-3 bg-green-500 rounded-full" /> : null}
+                           {req.status === 'completed' ? <div className="w-3 h-3 bg-emerald-500 rounded-full" /> : null}
                            {req.status === 'processing' ? <div className="w-3 h-3 bg-blue-500 rounded-full" /> : null}
                            {req.status === 'rejected' ? <div className="w-3 h-3 bg-red-500 rounded-full" /> : null}
                         </div>
                         <div className="flex-1 min-w-0">
-                           <div className="flex justify-between items-start mb-1">
-                             <h4 className="font-bold text-gray-800 dark:text-gray-100 truncate">{req.applicantName}</h4>
-                             <span className="text-xs font-mono text-gray-400">{req.ticketId}</span>
+                           <div className="flex justify-between items-start gap-2 mb-1">
+                             <h4 className="font-bold text-sm md:text-base text-[#0F1F18] dark:text-[#EDF4F0] truncate">{req.applicantName}</h4>
+                             <span className="text-xs font-mono text-[#4A6156] dark:text-[#9BB2A7] tabular-nums shrink-0">{req.ticketId}</span>
                            </div>
-                           <div className="text-sm text-gray-600 dark:text-gray-400 mb-2 truncate">
+                           <div className="text-xs md:text-sm text-[#4A6156] dark:text-[#9BB2A7] mb-2 truncate">
                              {req.purpose || 'Tanpa Keterangan Keperluan'}
                            </div>
-                           <div className="flex items-center gap-3">
+                           <div className="flex flex-wrap items-center gap-2.5">
                               {renderStatusBadge(req.status)}
-                              <span className="text-xs text-gray-400">{new Date(req.createdAt).toLocaleDateString('id-ID')}</span>
+                              <span className="text-xs text-[#4A6156] dark:text-[#9BB2A7] tabular-nums">{new Date(req.createdAt).toLocaleDateString('id-ID')}</span>
                            </div>
                         </div>
-                        <ChevronRight className="w-5 h-5 text-gray-300 my-auto" />
+                        <ChevronRight className="w-5 h-5 text-[#4A6156] dark:text-[#9BB2A7] my-auto shrink-0" />
                       </div>
                     ))}
                   </div>
@@ -196,19 +213,19 @@ export const DashboardServices = () => {
 
       {/* Modal / Side Drawer for Selected Request */}
       {selectedReq && (
-        <div className="fixed inset-0 z-50 flex items-center justify-end bg-black/40 backdrop-blur-sm" onClick={() => setSelectedReq(null)}>
-          <div 
-            className="bg-white dark:bg-[#111] w-full max-w-lg h-full shadow-2xl animate-in slide-in-from-right overflow-y-auto"
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-end bg-black/50 backdrop-blur-sm" onClick={() => setSelectedReq(null)}>
+          <div
+            className="bg-white dark:bg-[#121D18] w-full max-w-lg h-[90vh] sm:h-full rounded-t-3xl sm:rounded-none shadow-2xl animate-in slide-in-from-right overflow-y-auto"
             onClick={e => e.stopPropagation()}
           >
-            <div className="p-6 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center sticky top-0 bg-white dark:bg-[#111] z-10">
+            <div className="p-5 border-b border-[#DCE5E0] dark:border-[#273B31] flex justify-between items-center sticky top-0 bg-white dark:bg-[#121D18] z-10">
                <div>
-                 <h2 className="font-bold text-xl text-gray-800 dark:text-white">
+                 <h2 className="font-bold text-lg md:text-xl text-[#0F1F18] dark:text-[#EDF4F0]">
                    {isSurveyTab ? 'Detail Responden' : `Detail Resi ${selectedReq.ticketId}`}
                  </h2>
-                 <p className="text-sm text-gray-500">{new Date(selectedReq.createdAt).toLocaleString('id-ID')}</p>
+                 <p className="text-xs md:text-sm text-[#4A6156] dark:text-[#9BB2A7] tabular-nums">{new Date(selectedReq.createdAt).toLocaleString('id-ID')}</p>
                </div>
-               <button onClick={() => setSelectedReq(null)} className="p-2 hover:bg-gray-100 dark:hover:bg-white/10 rounded-full transition-colors text-gray-500">
+               <button type="button" onClick={() => setSelectedReq(null)} className="h-10 w-10 inline-flex items-center justify-center hover:bg-[#F2F6F4] dark:hover:bg-[#182921] rounded-full transition-colors text-[#4A6156] dark:text-[#9BB2A7]" aria-label="Tutup">
                  <XCircle className="w-6 h-6" />
                </button>
             </div>
@@ -387,11 +404,11 @@ export const DashboardServices = () => {
                  
                  <div className="space-y-4">
                    <div>
-                     <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">Ubah Status</label>
-                     <select 
-                       value={statusVal} 
+                     <label className="block text-sm font-semibold text-[#0F1F18] dark:text-[#EDF4F0] mb-2">Ubah Status</label>
+                     <select
+                       value={statusVal}
                        onChange={e => setStatusVal(e.target.value)}
-                       className="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#111] text-gray-700 dark:text-gray-200 focus:ring-2 focus:ring-blue-500 outline-none"
+                       className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#DCE5E0] dark:border-[#273B31] bg-[#F2F6F4] dark:bg-[#0A110E] text-base md:text-sm text-[#0F1F18] dark:text-[#EDF4F0] focus:border-[#059669] focus:ring-2 focus:ring-[#059669]/20 outline-none"
                      >
                        <option value="pending">🟡 Tunggu / Pending</option>
                        <option value="processing">🔵 Sedang Diproses</option>
@@ -399,28 +416,33 @@ export const DashboardServices = () => {
                        <option value="rejected">🔴 Ditolak / Dibatalkan</option>
                      </select>
                    </div>
-                   
+
                    <div>
-                     <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">Catatan Tambahan (Otomatis masuk Email Pemohon)</label>
-                     <textarea 
-                       rows={4} 
+                     <label className="block text-sm font-semibold text-[#0F1F18] dark:text-[#EDF4F0] mb-2">Catatan Tambahan (Otomatis masuk Email Pemohon)</label>
+                     <textarea
+                       rows={4}
                        value={replyText}
                        onChange={e => setReplyText(e.target.value)}
                        placeholder="Contoh: 'Surat Anda telah ditandatangani, silakan ambil di TU.'"
-                       className="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#111] text-gray-700 dark:text-gray-200 focus:ring-2 focus:ring-blue-500 outline-none resize-none"
+                       className="w-full px-3.5 py-3 rounded-xl border border-[#DCE5E0] dark:border-[#273B31] bg-[#F2F6F4] dark:bg-[#0A110E] text-base md:text-sm text-[#0F1F18] dark:text-[#EDF4F0] focus:border-[#059669] focus:ring-2 focus:ring-[#059669]/20 outline-none resize-none"
                      />
                    </div>
 
-                   <button 
+                   <button
+                     type="button"
                      onClick={handleSaveReply}
                      disabled={updateStatusMutation.isPending}
-                     className="w-full py-3.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-lg shadow-blue-500/20 transition-transform active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+                     className="w-full min-h-[48px] py-3 bg-[#059669] hover:bg-[#047857] text-white font-bold rounded-xl shadow-md transition-transform active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                    >
                      {updateStatusMutation.isPending ? 'Menyimpan...' : 'Simpan Balasan & Kirim Notifikasi'}
                    </button>
-                   
-                   <div className="pt-4 text-center">
-                     <button onClick={() => handleDelete(selectedReq.id)} className="text-red-500 hover:text-red-600 text-sm font-medium hover:underline">
+
+                   <div className="pt-3 text-center">
+                     <button
+                       type="button"
+                       onClick={() => handleDelete(selectedReq.id)}
+                       className="min-h-[44px] px-4 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-xl text-sm font-semibold transition-colors"
+                     >
                        Hapus Tiket Permanen
                      </button>
                    </div>
@@ -430,8 +452,12 @@ export const DashboardServices = () => {
 
                {/* Survey: only delete button */}
                {isSurveyTab && (
-                 <div className="pt-6 border-t border-gray-100 dark:border-gray-800 text-center">
-                   <button onClick={() => handleDelete(selectedReq.id)} className="text-red-500 hover:text-red-600 text-sm font-medium hover:underline">
+                 <div className="pt-6 border-t border-[#DCE5E0] dark:border-[#273B31] text-center">
+                   <button
+                     type="button"
+                     onClick={() => handleDelete(selectedReq.id)}
+                     className="min-h-[44px] px-4 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-xl text-sm font-semibold transition-colors"
+                   >
                      Hapus Responden Ini
                    </button>
                  </div>
@@ -442,6 +468,17 @@ export const DashboardServices = () => {
         </div>
       )}
 
+      <ConfirmSheet
+        isOpen={!!deleteTargetId}
+        onClose={() => !deletingTicket && setDeleteTargetId(null)}
+        onConfirm={confirmDeleteTicket}
+        title="Hapus Permanen Tiket?"
+        message="Tiket atau data responden ini akan dihapus permanen. Lanjutkan?"
+        confirmLabel="Ya, Hapus Permanen"
+        cancelLabel="Batal"
+        variant="danger"
+        isLoading={deletingTicket}
+      />
     </div>
   );
 };

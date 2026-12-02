@@ -1,7 +1,8 @@
 import { Suspense } from 'react';
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Users, ClipboardList, Settings, ExternalLink, ArrowLeft, GraduationCap } from 'lucide-react';
+import { LayoutDashboard, Users, ClipboardList, Settings, ExternalLink, GraduationCap } from 'lucide-react';
 import { lazyWithRetry } from '../../lib/lazyWithRetry';
+import { ModuleHeaderChips } from '../../components/mobile/ModuleHeaderChips';
 
 // Lazy loading views
 const AlumniOverview = lazyWithRetry(() => import('./views/AlumniOverview').then(m => ({ default: m.AlumniOverview })));
@@ -11,10 +12,10 @@ const AlumniSettings = lazyWithRetry(() => import('./views/AlumniSettings').then
 const StudentDetailPage = lazyWithRetry(() => import('../students/StudentDetailPage'));
 
 const TAB_CONFIG = [
-  { id: 'overview', label: 'Overview', icon: <LayoutDashboard size={13} />, path: '' },
-  { id: 'directory', label: 'Daftar Alumni', icon: <Users size={13} />, path: 'directory' },
-  { id: 'tracer-study', label: 'Tracer Study', icon: <ClipboardList size={13} />, path: 'tracer-study' },
-  { id: 'settings', label: 'Pengaturan', icon: <Settings size={13} />, path: 'settings' },
+  { id: 'overview', label: 'Overview', icon: <LayoutDashboard size={14} />, path: '' },
+  { id: 'directory', label: 'Daftar Alumni', icon: <Users size={14} />, path: 'directory' },
+  { id: 'tracer-study', label: 'Tracer Study', icon: <ClipboardList size={14} />, path: 'tracer-study' },
+  { id: 'settings', label: 'Pengaturan', icon: <Settings size={14} />, path: 'settings' },
 ];
 
 export const DashboardAlumniLayout = () => {
@@ -29,41 +30,23 @@ export const DashboardAlumniLayout = () => {
     <div className="flex flex-col gap-4 md:gap-5 h-full">
 
       {/* ── Mobile Context Navigation (md:hidden) ── */}
-      <div className="md:hidden -mx-3 px-3 sticky top-0 z-10">
-        <div className="bg-white dark:bg-background-dark border border-border-light dark:border-border-dark rounded-xl shadow-sm overflow-hidden">
-          <div className="flex items-center gap-2.5 px-3 py-2.5 border-b border-border-light/60 dark:border-border-dark/60">
+      <div className="md:hidden">
+        <ModuleHeaderChips
+          title="Data Alumni"
+          icon={<GraduationCap size={18} />}
+          tabs={TAB_CONFIG.map(tab => ({ key: tab.path, label: tab.label, icon: tab.icon }))}
+          activeKey={activeSegment}
+          onSelect={(path) => navigate(path ? `/dashboard/alumni/${path}` : '/dashboard/alumni')}
+          rightSlot={
             <button
-              onClick={() => navigate('/dashboard')}
-              className="w-7 h-7 rounded-lg flex items-center justify-center text-text-secondary hover:text-primary hover:bg-gray-100 dark:hover:bg-white/5 transition-colors active:scale-90"
-            >
-              <ArrowLeft size={16} />
-            </button>
-            <GraduationCap size={16} className="text-primary shrink-0" />
-            <span className="text-sm font-bold text-primary truncate">Data Alumni</span>
-            <button
+              type="button"
               onClick={() => window.open('/alumni-public', '_blank')}
-              className="ml-auto flex items-center gap-1 text-[10px] font-semibold text-primary bg-primary/10 px-2 py-1 rounded-md"
+              className="flex items-center gap-1 min-h-[36px] text-xs font-semibold text-[#065F46] dark:text-[#A7F3D0] bg-[#D1FAE5] dark:bg-[#182921] px-2.5 py-1.5 rounded-xl"
             >
-              <ExternalLink size={10} /> Publik
+              <ExternalLink size={12} /> Publik
             </button>
-          </div>
-          <div className="flex overflow-x-auto hide-scrollbar px-2 py-2 gap-1.5">
-            {TAB_CONFIG.map(tab => (
-              <button
-                key={tab.id}
-                onClick={() => navigate(tab.path ? `/dashboard/alumni/${tab.path}` : '/dashboard/alumni')}
-                className={`shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 active:scale-95 ${
-                  activeSegment === tab.path
-                    ? 'bg-primary text-white shadow-sm shadow-primary/20'
-                    : 'bg-gray-100 dark:bg-white/5 text-text-secondary hover:bg-gray-200 dark:hover:bg-white/10'
-                }`}
-              >
-                {tab.icon}
-                {tab.label}
-              </button>
-            ))}
-          </div>
-        </div>
+          }
+        />
       </div>
 
       {/* Content Area */}

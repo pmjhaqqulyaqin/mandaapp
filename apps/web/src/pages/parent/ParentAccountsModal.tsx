@@ -20,6 +20,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { apiClient } from '../../lib/api';
+import { ConfirmSheet } from '../../components/mobile/ConfirmSheet';
 
 interface ParentAccountRow {
   studentId: string;
@@ -77,6 +78,11 @@ export const ParentAccountsModal = ({
   const [resetTarget, setResetTarget] = useState<ParentAccountRow | null>(null);
   const [customPw, setCustomPw] = useState('');
   const [resetLoading, setResetLoading] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<
+    | { kind: 'bulkAll'; payload: { studentIds?: string[]; classId?: string; generateAllActive?: boolean } }
+    | { kind: 'delete'; row: ParentAccountRow }
+    | null
+  >(null);
 
   const sortedClasses = useMemo(
     () => [...classes].sort((a, b) => a.name.localeCompare(b.name)),
@@ -147,18 +153,11 @@ export const ParentAccountsModal = ({
     }
   };
 
-  const handleBulkGenerate = async (payload: {
+  const runBulkGenerate = async (payload: {
     studentIds?: string[];
     classId?: string;
     generateAllActive?: boolean;
   }) => {
-    if (payload.generateAllActive) {
-      const ok = window.confirm(
-        'Generate akun Portal Orang Tua untuk SEMUA siswa aktif yang belum memiliki akun? Siswa yang sudah punya akun akan dilewati.'
-      );
-      if (!ok) return;
-    }
-
     setBusyAction(true);
     try {
       const res = await apiClient<any>('/parent-portal/admin/generate-accounts', {
@@ -175,6 +174,18 @@ export const ParentAccountsModal = ({
     } finally {
       setBusyAction(false);
     }
+  };
+
+  const handleBulkGenerate = async (payload: {
+    studentIds?: string[];
+    classId?: string;
+    generateAllActive?: boolean;
+  }) => {
+    if (payload.generateAllActive) {
+      setConfirmAction({ kind: 'bulkAll', payload });
+      return;
+    }
+    await runBulkGenerate(payload);
   };
 
   const handleConfirmResetPassword = async (useAuto: boolean) => {
@@ -208,13 +219,22 @@ export const ParentAccountsModal = ({
     }
   };
 
-  const handleDeleteAccount = async (row: ParentAccountRow) => {
+  const handleDeleteAccount = (row: ParentAccountRow) => {
     if (!row.linkId) return;
-    const ok = window.confirm(
-      `Hapus tautan akun Portal Orang Tua untuk "${row.fullName}" (NISN: ${row.nisn})?`
-    );
-    if (!ok) return;
+    setConfirmAction({ kind: 'delete', row });
+  };
 
+  const executeConfirmAction = async () => {
+    if (!confirmAction) return;
+    if (confirmAction.kind === 'bulkAll') {
+      const payload = confirmAction.payload;
+      setConfirmAction(null);
+      await runBulkGenerate(payload);
+      return;
+    }
+    const { row } = confirmAction;
+    if (!row.linkId) return;
+    setConfirmAction(null);
     setBusyAction(true);
     try {
       await apiClient(`/parent-portal/admin/account/${row.linkId}`, {
@@ -693,6 +713,26 @@ export const ParentAccountsModal = ({
           </div>
         </div>
       )}
+
+      <ConfirmSheet
+        isOpen={Boolean(confirmAction)}
+        onClose={() => setConfirmAction(null)}
+        onConfirm={executeConfirmAction}
+        title={
+          confirmAction?.kind === 'bulkAll'
+            ? 'Generate Semua Akun Orang Tua'
+            : 'Hapus Tautan Akun Orang Tua'
+        }
+        message={
+          confirmAction?.kind === 'bulkAll'
+            ? 'Generate akun Portal Orang Tua untuk SEMUA siswa aktif yang belum memiliki akun? Siswa yang sudah punya akun akan dilewati.'
+            : confirmAction?.kind === 'delete'
+              ? `Hapus tautan akun Portal Orang Tua untuk "${confirmAction.row.fullName}" (NISN: ${confirmAction.row.nisn})?`
+              : ''
+        }
+        confirmLabel={confirmAction?.kind === 'bulkAll' ? 'Ya, Generate' : 'Ya, Hapus'}
+        variant={confirmAction?.kind === 'bulkAll' ? 'warning' : 'danger'}
+      />
     </div>
   );
 };

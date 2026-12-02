@@ -4,24 +4,38 @@ import { requireStaff } from '../auth/middleware';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
+import { randomUUID } from 'crypto';
 
 const router = Router();
 
 // Configure storage for E-Office uploads
+const ALLOWED_EOFFICE_EXT = /\.(pdf|doc|docx|xls|xlsx|jpg|jpeg|png|webp)$/i;
 const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
+  destination: (_req, _file, cb) => {
     const uploadDir = path.join(process.cwd(), 'uploads');
     if (!fs.existsSync(uploadDir)) {
       fs.mkdirSync(uploadDir, { recursive: true });
     }
     cb(null, uploadDir);
   },
-  filename: (req, file, cb) => {
-    cb(null, `${Date.now()}-${file.originalname}`);
+  filename: (_req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    const safeExt = ALLOWED_EOFFICE_EXT.test(ext) ? ext : '';
+    cb(null, `eoffice_${Date.now()}_${randomUUID().slice(0, 8)}${safeExt}`);
   },
 });
 
-const upload = multer({ storage });
+const upload = multer({
+  storage,
+  limits: { fileSize: 20 * 1024 * 1024 }, // 20MB max
+  fileFilter: (_req, file, cb) => {
+    if (ALLOWED_EOFFICE_EXT.test(path.extname(file.originalname))) {
+      cb(null, true);
+    } else {
+      cb(new Error('Format file surat tidak didukung. Gunakan PDF, dokumen Office, atau gambar.'));
+    }
+  },
+});
 
 // All E-Office routes require staff auth
 router.get('/jenis-surat', requireStaff, EOfficeController.getJenisSurat);

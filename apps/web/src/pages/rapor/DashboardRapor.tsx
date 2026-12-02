@@ -152,7 +152,7 @@ export const DashboardRapor = () => {
           <select
             value={academicYearId}
             onChange={e => setAcademicYearId(e.target.value)}
-            className="px-3 py-1.5 text-xs rounded-lg border border-gray-200 dark:border-[#333] bg-white dark:bg-[#111] text-gray-700 dark:text-gray-300 focus:ring-1 focus:ring-emerald-500"
+            className="min-h-[44px] md:min-h-0 px-3 py-2 md:py-1.5 text-base md:text-xs rounded-xl md:rounded-lg border border-[#DCE5E0] dark:border-[#273B31] bg-white dark:bg-[#121D18] text-gray-700 dark:text-gray-200 focus:ring-2 focus:ring-[#059669]/30"
           >
             <option value="">Tahun Ajaran</option>
             {academicYears.map((ay: any) => (
@@ -166,7 +166,7 @@ export const DashboardRapor = () => {
           <select
             value={semester}
             onChange={e => setSemester(e.target.value)}
-            className="px-3 py-1.5 text-xs rounded-lg border border-gray-200 dark:border-[#333] bg-white dark:bg-[#111] text-gray-700 dark:text-gray-300 focus:ring-1 focus:ring-emerald-500"
+            className="min-h-[44px] md:min-h-0 px-3 py-2 md:py-1.5 text-base md:text-xs rounded-xl md:rounded-lg border border-[#DCE5E0] dark:border-[#273B31] bg-white dark:bg-[#121D18] text-gray-700 dark:text-gray-200 focus:ring-2 focus:ring-[#059669]/30"
           >
             <option value="ganjil">Ganjil</option>
             <option value="genap">Genap</option>
@@ -174,12 +174,12 @@ export const DashboardRapor = () => {
 
           {/* Mata Pelajaran */}
           {loadingAssignments ? (
-            <div className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-gray-400">
+            <div className="flex items-center gap-1.5 px-3 py-2 text-xs text-gray-400">
               <Loader2 size={12} className="animate-spin" /> Memuat mapel...
             </div>
           ) : !isAdmin && mySubjects.length === 1 ? (
             // Hanya 1 mapel: tampil sebagai label, otomatis terpilih
-            <div className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400">
+            <div className="min-h-[44px] md:min-h-0 flex items-center px-3 py-2 md:py-1.5 text-xs font-semibold rounded-xl md:rounded-lg border border-[#D1FAE5] dark:border-emerald-800/60 bg-[#D1FAE5]/60 dark:bg-emerald-950/30 text-[#065F46] dark:text-emerald-300">
               {mySubjects[0].kode ? `${mySubjects[0].kode} — ` : ''}{mySubjects[0].nama}
             </div>
           ) : (
@@ -187,7 +187,7 @@ export const DashboardRapor = () => {
             <select
               value={subjectId}
               onChange={e => { setSubjectId(e.target.value); setClassId(''); }}
-              className="px-3 py-1.5 text-xs rounded-lg border border-gray-200 dark:border-[#333] bg-white dark:bg-[#111] text-gray-700 dark:text-gray-300 focus:ring-1 focus:ring-emerald-500"
+              className="min-h-[44px] md:min-h-0 px-3 py-2 md:py-1.5 text-base md:text-xs rounded-xl md:rounded-lg border border-[#DCE5E0] dark:border-[#273B31] bg-white dark:bg-[#121D18] text-gray-700 dark:text-gray-200 focus:ring-2 focus:ring-[#059669]/30"
             >
               <option value="">Pilih Mata Pelajaran</option>
               {subjectOptions.map((s: any) => (
@@ -201,7 +201,7 @@ export const DashboardRapor = () => {
             value={classId}
             onChange={e => setClassId(e.target.value)}
             disabled={!subjectId && !isAdmin}
-            className="px-3 py-1.5 text-xs rounded-lg border border-gray-200 dark:border-[#333] bg-white dark:bg-[#111] text-gray-700 dark:text-gray-300 focus:ring-1 focus:ring-emerald-500 disabled:opacity-50"
+            className="min-h-[44px] md:min-h-0 px-3 py-2 md:py-1.5 text-base md:text-xs rounded-xl md:rounded-lg border border-[#DCE5E0] dark:border-[#273B31] bg-white dark:bg-[#121D18] text-gray-700 dark:text-gray-200 focus:ring-2 focus:ring-[#059669]/30 disabled:opacity-50"
           >
             <option value="">{!subjectId && !isAdmin ? 'Pilih Mapel dulu' : 'Pilih Kelas'}</option>
             {classOptions.map((c: any) => (
@@ -212,16 +212,16 @@ export const DashboardRapor = () => {
       </div>
 
       {/* Tab Container */}
-      <div className="bg-white dark:bg-[#111] border border-gray-200 dark:border-[#222] rounded-xl overflow-hidden shadow-sm">
-        <div className="flex items-center gap-1 px-3 pt-3 overflow-x-auto no-scrollbar">
+      <div className="bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl overflow-hidden shadow-sm">
+        <div className="flex items-center gap-1.5 px-3 pt-3 pb-1 overflow-x-auto hide-scrollbar">
           {tabs.map(tab => (
             <button
               key={tab.key}
               onClick={() => handleTabChange(tab.key)}
-              className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg whitespace-nowrap transition-colors ${
+              className={`min-h-[40px] flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-full whitespace-nowrap transition-colors ${
                 activeTab === tab.key
-                  ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400'
-                  : 'text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-[#1a1a1a]'
+                  ? 'bg-[#D1FAE5] dark:bg-emerald-950/60 text-[#065F46] dark:text-emerald-300'
+                  : 'text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-[#182921]'
               }`}
             >
               {tab.icon}

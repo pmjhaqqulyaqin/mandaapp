@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  ArrowLeft, Users as UsersLucide, Lock, ScrollText, Monitor,
+  Users as UsersLucide, Lock, ScrollText, Monitor,
 } from 'lucide-react';
+import { ModuleHeaderChips } from '../components/mobile/ModuleHeaderChips';
+import { ConfirmSheet } from '../components/mobile/ConfirmSheet';
 import {
   useListUsers,
   useUsersDropdown,
@@ -88,35 +90,14 @@ export const DashboardUsers = () => {
     <div className="space-y-6">
 
       {/* ── Mobile Context Navigation (md:hidden) ── */}
-      <div className="md:hidden -mx-3 px-3 sticky top-0 z-10">
-        <div className="bg-white dark:bg-background-dark border border-border-light dark:border-border-dark rounded-xl shadow-sm overflow-hidden">
-          <div className="flex items-center gap-2.5 px-3 py-2.5 border-b border-border-light/60 dark:border-border-dark/60">
-            <button
-              onClick={() => navigate('/dashboard')}
-              className="w-7 h-7 rounded-lg flex items-center justify-center text-text-secondary hover:text-primary hover:bg-gray-100 dark:hover:bg-white/5 transition-colors active:scale-90"
-            >
-              <ArrowLeft size={16} />
-            </button>
-            <UsersLucide size={16} className="text-primary shrink-0" />
-            <span className="text-sm font-bold text-primary truncate">Manajemen Users</span>
-          </div>
-          <div className="flex overflow-x-auto hide-scrollbar px-2 py-2 gap-1.5">
-            {TAB_CONFIG.map(tab => (
-              <button
-                key={tab.key}
-                onClick={() => navigate(tab.key === 'users' ? '/dashboard/users' : `/dashboard/users/${tab.key}`)}
-                className={`shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 active:scale-95 ${
-                  activeTab === tab.key
-                    ? 'bg-primary text-white shadow-sm shadow-primary/20'
-                    : 'bg-gray-100 dark:bg-white/5 text-text-secondary hover:bg-gray-200 dark:hover:bg-white/10'
-                }`}
-              >
-                {tab.icon}
-                {tab.label}
-              </button>
-            ))}
-          </div>
-        </div>
+      <div className="md:hidden">
+        <ModuleHeaderChips
+          title="Manajemen Users"
+          icon={<UsersLucide size={18} />}
+          tabs={TAB_CONFIG.map(tab => ({ key: tab.key, label: tab.label, icon: tab.icon }))}
+          activeKey={activeTab}
+          onSelect={(key) => navigate(key === 'users' ? '/dashboard/users' : `/dashboard/users/${key}`)}
+        />
       </div>
 
       {/* Tab Content */}
@@ -200,9 +181,58 @@ function UsersTab() {
         </button>
       </div>
 
-      {/* Table */}
-      <div className="bg-white dark:bg-[#0a0a0a] border border-border-light dark:border-border-dark rounded-xl overflow-hidden">
-        <div className="overflow-x-auto">
+      {/* Mobile Cards (<md) & Desktop Table (>=md) */}
+      <div className="bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl overflow-hidden shadow-sm">
+        <div className="md:hidden divide-y divide-[#DCE5E0]/70 dark:divide-[#273B31]">
+          {loading ? (
+            <div className="text-center py-10 text-sm text-[#4A6156] dark:text-[#9BB2A7]">Memuat pengguna...</div>
+          ) : users.length === 0 ? (
+            <div className="text-center py-10 text-sm text-[#4A6156] dark:text-[#9BB2A7]">Belum ada pengguna terdaftar.</div>
+          ) : (
+            users.map((u) => (
+              <div key={u.id} className="p-3.5 space-y-2.5">
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-9 h-9 rounded-full bg-[#D1FAE5] dark:bg-emerald-950/60 text-[#065F46] dark:text-emerald-300 flex items-center justify-center text-xs font-bold uppercase shrink-0">
+                      {u.name?.charAt(0) || '?'}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-bold text-sm text-[#101C16] dark:text-[#E8F1EC] truncate">{u.name}</p>
+                      <p className="text-xs text-[#4A6156] dark:text-[#9BB2A7] truncate">{u.email}</p>
+                    </div>
+                  </div>
+                  {u.banned ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400 shrink-0">
+                      <span className="w-1.5 h-1.5 rounded-full bg-red-500"></span>
+                      Banned
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#D1FAE5] text-[#065F46] dark:bg-emerald-900/30 dark:text-emerald-300 shrink-0">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#059669]"></span>
+                      Active
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className={`inline-block px-2.5 py-0.5 rounded-full font-medium ${ROLE_COLORS[u.role] || ROLE_COLORS.student}`}>
+                    {ROLE_LABELS[u.role] || u.role}
+                  </span>
+                  <span className="text-[#4A6156] dark:text-[#9BB2A7]">
+                    {u.createdAt ? new Date(u.createdAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '-'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-5 gap-1.5 pt-1">
+                  <button type="button" onClick={() => setShowEditRoleModal(u)} title="Ubah Role" className="min-h-[40px] flex items-center justify-center rounded-xl border border-[#DCE5E0] dark:border-[#273B31] text-[#065F46] dark:text-emerald-300 hover:bg-[#EAF4EF] dark:hover:bg-[#182921]"><ShieldIcon /></button>
+                  <button type="button" onClick={() => setShowResetPwModal(u)} title="Reset Password" className="min-h-[40px] flex items-center justify-center rounded-xl border border-[#DCE5E0] dark:border-[#273B31] text-[#065F46] dark:text-emerald-300 hover:bg-[#EAF4EF] dark:hover:bg-[#182921]"><KeyIcon /></button>
+                  <button type="button" onClick={() => setShowSessionsModal(u)} title="Lihat Sessions" className="min-h-[40px] flex items-center justify-center rounded-xl border border-[#DCE5E0] dark:border-[#273B31] text-[#065F46] dark:text-emerald-300 hover:bg-[#EAF4EF] dark:hover:bg-[#182921]"><MonitorIcon /></button>
+                  <button type="button" onClick={() => setShowBanModal(u)} title={u.banned ? 'Unban' : 'Ban'} className={`min-h-[40px] flex items-center justify-center rounded-xl border border-[#DCE5E0] dark:border-[#273B31] ${u.banned ? 'text-green-600' : 'text-orange-600'}`}>{u.banned ? <UnlockIcon /> : <BanIcon />}</button>
+                  <button type="button" onClick={() => setShowDeleteConfirm(u)} title="Hapus" className="min-h-[40px] flex items-center justify-center rounded-xl border border-red-200 dark:border-red-900/50 text-red-600"><TrashIcon /></button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border-light dark:border-border-dark bg-gray-50 dark:bg-[#111]">
@@ -380,7 +410,38 @@ function AuditTab() {
           ))}
         </select>
       </div>
-      <div className="overflow-x-auto">
+      {/* Mobile Cards (<md) */}
+      <div className="md:hidden divide-y divide-[#DCE5E0]/70 dark:divide-[#273B31]">
+        {loading ? (
+          <div className="text-center py-10 text-sm text-[#4A6156] dark:text-[#9BB2A7]">Memuat...</div>
+        ) : logs.length === 0 ? (
+          <div className="text-center py-10 text-sm text-[#4A6156] dark:text-[#9BB2A7]">Belum ada aktivitas tercatat.</div>
+        ) : (
+          logs.map((log) => (
+            <div key={log.id} className="p-3.5 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-sm text-[#101C16] dark:text-[#E8F1EC] truncate">
+                  {log.userName || log.userEmail || '-'}
+                </span>
+                <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-medium bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400 shrink-0">
+                  {ACTION_LABELS[log.action] || log.action}
+                </span>
+              </div>
+              <div className="text-xs text-[#4A6156] dark:text-[#9BB2A7]">
+                {log.targetType ? `${log.targetType}: ${log.targetId || '-'}` : '-'}
+              </div>
+              {log.details && (
+                <p className="text-xs text-[#4A6156] dark:text-[#9BB2A7] line-clamp-2">{log.details}</p>
+              )}
+              <div className="flex items-center justify-between text-[11px] text-[#4A6156] dark:text-[#9BB2A7]">
+                <span>{log.createdAt ? new Date(log.createdAt).toLocaleString('id-ID') : '-'}</span>
+                <span className="font-mono">{log.ipAddress || '-'}</span>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+      <div className="hidden md:block overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border-light dark:border-border-dark bg-gray-50 dark:bg-[#111]">
@@ -452,6 +513,8 @@ function SessionsTab() {
   const { users, loading: usersLoading, fetchUsers } = useListUsers();
   const { sessions, loading: sessionsLoading, fetchSessions, revokeSession, revokeAllSessions } = useListUserSessions();
   const [selectedUser, setSelectedUser] = useState<string>('');
+  const [confirmAction, setConfirmAction] = useState<{ type: 'single' | 'all'; token?: string } | null>(null);
+  const [revoking, setRevoking] = useState(false);
 
   useEffect(() => {
     fetchUsers({ limit: 100 });
@@ -461,25 +524,38 @@ function SessionsTab() {
     if (selectedUser) fetchSessions(selectedUser);
   }, [selectedUser, fetchSessions]);
 
-  const handleRevoke = async (token: string) => {
-    if (!confirm('Yakin ingin revoke session ini?')) return;
-    await revokeSession(token);
-    if (selectedUser) fetchSessions(selectedUser);
+  const handleRevoke = (token: string) => {
+    setConfirmAction({ type: 'single', token });
   };
 
-  const handleRevokeAll = async () => {
-    if (!selectedUser || !confirm('Yakin ingin revoke SEMUA session user ini?')) return;
-    await revokeAllSessions(selectedUser);
-    fetchSessions(selectedUser);
+  const handleRevokeAll = () => {
+    if (!selectedUser) return;
+    setConfirmAction({ type: 'all' });
+  };
+
+  const executeRevoke = async () => {
+    if (!confirmAction) return;
+    setRevoking(true);
+    try {
+      if (confirmAction.type === 'single' && confirmAction.token) {
+        await revokeSession(confirmAction.token);
+      } else if (confirmAction.type === 'all' && selectedUser) {
+        await revokeAllSessions(selectedUser);
+      }
+      setConfirmAction(null);
+      if (selectedUser) fetchSessions(selectedUser);
+    } finally {
+      setRevoking(false);
+    }
   };
 
   return (
-    <div className="bg-white dark:bg-[#0a0a0a] border border-border-light dark:border-border-dark rounded-xl overflow-hidden">
-      <div className="px-4 py-3 border-b border-border-light dark:border-border-dark flex items-center gap-3">
+    <div className="bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl overflow-hidden shadow-sm">
+      <div className="px-4 py-3 border-b border-[#DCE5E0] dark:border-[#273B31] flex flex-wrap items-center gap-3">
         <select
           value={selectedUser}
           onChange={(e) => setSelectedUser(e.target.value)}
-          className="px-3 py-1.5 rounded-lg border border-border-light dark:border-border-dark bg-white dark:bg-[#111] text-text-primary dark:text-text-darkPrimary text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 min-w-[200px]"
+          className="px-3 min-h-[44px] sm:min-h-[38px] rounded-xl border border-[#DCE5E0] dark:border-[#273B31] bg-[#F2F6F4] dark:bg-[#0A110E] text-[#0F1F18] dark:text-[#EDF4F0] text-base md:text-sm focus:outline-none focus:ring-2 focus:ring-[#059669]/30 min-w-[200px] flex-1 sm:flex-initial"
         >
           <option value="">Pilih pengguna...</option>
           {users.map((u) => (
@@ -488,36 +564,70 @@ function SessionsTab() {
         </select>
         {selectedUser && sessions.length > 0 && (
           <button
+            type="button"
             onClick={handleRevokeAll}
-            className="px-3 py-1.5 text-xs font-medium text-red-600 border border-red-200 dark:border-red-800 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
+            className="px-3.5 min-h-[44px] sm:min-h-[38px] text-xs font-semibold text-red-600 border border-red-200 dark:border-red-800 rounded-xl hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
           >
             Revoke Semua
           </button>
         )}
       </div>
-      <div className="overflow-x-auto">
+      {/* Mobile Cards (<md) */}
+      <div className="md:hidden divide-y divide-[#DCE5E0]/70 dark:divide-[#273B31]">
+        {!selectedUser ? (
+          <div className="text-center py-10 text-sm text-[#4A6156] dark:text-[#9BB2A7]">Pilih pengguna untuk melihat sessions.</div>
+        ) : sessionsLoading ? (
+          <div className="text-center py-10 text-sm text-[#4A6156] dark:text-[#9BB2A7]">Memuat...</div>
+        ) : sessions.length === 0 ? (
+          <div className="text-center py-10 text-sm text-[#4A6156] dark:text-[#9BB2A7]">Tidak ada session aktif.</div>
+        ) : (
+          sessions.map((s) => (
+            <div key={s.id} className="p-3.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-mono font-semibold text-[#101C16] dark:text-[#E8F1EC]">{s.id?.slice(0, 12)}...</span>
+                <span className="text-xs font-mono text-[#4A6156] dark:text-[#9BB2A7]">{s.ipAddress || '-'}</span>
+              </div>
+              <p className="text-xs text-[#4A6156] dark:text-[#9BB2A7] line-clamp-2">{s.userAgent || '-'}</p>
+              <div className="flex items-center justify-between text-[11px] text-[#4A6156] dark:text-[#9BB2A7]">
+                <span>Dibuat: {new Date(s.createdAt).toLocaleString('id-ID')}</span>
+              </div>
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <span className="text-[11px] text-[#4A6156] dark:text-[#9BB2A7]">Exp: {new Date(s.expiresAt).toLocaleString('id-ID')}</span>
+                <button
+                  type="button"
+                  onClick={() => handleRevoke(s.token)}
+                  className="px-3 min-h-[40px] text-xs font-semibold text-red-600 border border-red-200 dark:border-red-800 rounded-xl hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
+                >
+                  Revoke
+                </button>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+      <div className="hidden md:block overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b border-border-light dark:border-border-dark bg-gray-50 dark:bg-[#111]">
-              <th className="text-left px-4 py-3 font-semibold text-text-secondary">Session ID</th>
-              <th className="text-left px-4 py-3 font-semibold text-text-secondary">IP Address</th>
-              <th className="text-left px-4 py-3 font-semibold text-text-secondary">User Agent</th>
-              <th className="text-left px-4 py-3 font-semibold text-text-secondary">Dibuat</th>
-              <th className="text-left px-4 py-3 font-semibold text-text-secondary">Kedaluwarsa</th>
-              <th className="text-right px-4 py-3 font-semibold text-text-secondary">Aksi</th>
+            <tr className="border-b border-[#DCE5E0] dark:border-[#273B31] bg-[#F2F6F4] dark:bg-[#0A110E]">
+              <th className="text-left px-4 py-3 font-semibold text-[#4A6156] dark:text-[#9BB2A7]">Session ID</th>
+              <th className="text-left px-4 py-3 font-semibold text-[#4A6156] dark:text-[#9BB2A7]">IP Address</th>
+              <th className="text-left px-4 py-3 font-semibold text-[#4A6156] dark:text-[#9BB2A7]">User Agent</th>
+              <th className="text-left px-4 py-3 font-semibold text-[#4A6156] dark:text-[#9BB2A7]">Dibuat</th>
+              <th className="text-left px-4 py-3 font-semibold text-[#4A6156] dark:text-[#9BB2A7]">Kedaluwarsa</th>
+              <th className="text-right px-4 py-3 font-semibold text-[#4A6156] dark:text-[#9BB2A7]">Aksi</th>
             </tr>
           </thead>
           <tbody>
             {!selectedUser ? (
-              <tr><td colSpan={6} className="text-center py-12 text-text-secondary">Pilih pengguna untuk melihat sessions.</td></tr>
+              <tr><td colSpan={6} className="text-center py-12 text-[#4A6156] dark:text-[#9BB2A7]">Pilih pengguna untuk melihat sessions.</td></tr>
             ) : sessionsLoading ? (
-              <tr><td colSpan={6} className="text-center py-12 text-text-secondary">Memuat...</td></tr>
+              <tr><td colSpan={6} className="text-center py-12 text-[#4A6156] dark:text-[#9BB2A7]">Memuat...</td></tr>
             ) : sessions.length === 0 ? (
-              <tr><td colSpan={6} className="text-center py-12 text-text-secondary">Tidak ada session aktif.</td></tr>
+              <tr><td colSpan={6} className="text-center py-12 text-[#4A6156] dark:text-[#9BB2A7]">Tidak ada session aktif.</td></tr>
             ) : (
               sessions.map((s) => (
-                <tr key={s.id} className="border-b border-border-light dark:border-border-dark hover:bg-gray-50 dark:hover:bg-[#111] transition-colors">
-                  <td className="px-4 py-3 text-xs font-mono text-text-secondary">{s.id?.slice(0, 12)}...</td>
+                <tr key={s.id} className="border-b border-[#DCE5E0]/60 dark:border-[#273B31]/60 hover:bg-[#F2F6F4]/50 dark:hover:bg-[#182921]/40 transition-colors">
+                  <td className="px-4 py-3 text-xs font-mono text-[#4A6156] dark:text-[#9BB2A7]">{s.id?.slice(0, 12)}...</td>
                   <td className="px-4 py-3 text-text-secondary text-xs font-mono">{s.ipAddress || '-'}</td>
                   <td className="px-4 py-3 text-text-secondary text-xs max-w-[200px] truncate">{s.userAgent || '-'}</td>
                   <td className="px-4 py-3 text-text-secondary text-xs">{new Date(s.createdAt).toLocaleString('id-ID')}</td>
@@ -536,6 +646,22 @@ function SessionsTab() {
           </tbody>
         </table>
       </div>
+
+      <ConfirmSheet
+        isOpen={!!confirmAction}
+        onClose={() => !revoking && setConfirmAction(null)}
+        onConfirm={executeRevoke}
+        title={confirmAction?.type === 'all' ? 'Revoke Semua Session?' : 'Revoke Session Ini?'}
+        message={
+          confirmAction?.type === 'all'
+            ? 'Semua sesi aktif milik pengguna ini akan dihentikan dan pengguna harus login ulang.'
+            : 'Yakin ingin menghentikan sesi aktif ini?'
+        }
+        confirmLabel="Ya, Revoke"
+        cancelLabel="Batal"
+        variant="danger"
+        isLoading={revoking}
+      />
     </div>
   );
 }

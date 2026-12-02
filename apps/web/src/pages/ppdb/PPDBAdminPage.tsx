@@ -7,8 +7,10 @@ import {
   GraduationCap, Users, Trophy, ClipboardList, Settings, BarChart3,
   Search, ChevronDown, Filter, Eye, Check, X, Loader2, RefreshCw,
   CheckCircle, Clock, XCircle, AlertCircle, Upload, ImageIcon,
-  Plus, Trash2, Phone, FileDown, Mail, ArrowLeft
+  Plus, Trash2, Phone, FileDown, Mail
 } from 'lucide-react';
+import { ModuleHeaderChips } from '../../components/mobile/ModuleHeaderChips';
+import { ConfirmSheet } from '../../components/mobile/ConfirmSheet';
 import * as XLSX from 'xlsx';
 
 type TabKey = 'overview' | 'pendaftar' | 'daftar_ulang' | 'seleksi' | 'konfigurasi';
@@ -61,22 +63,22 @@ export const PPDBAdminPage = () => {
     <div className="flex flex-col gap-3 md:gap-4">
 
       {/* ── Mobile Context Navigation (md:hidden) ── */}
-      <div className="md:hidden -mx-3 px-3 sticky top-0 z-10">
-        <div className="bg-white dark:bg-background-dark border border-border-light dark:border-border-dark rounded-xl shadow-sm overflow-hidden">
-          <div className="flex items-center gap-2.5 px-3 py-2.5 border-b border-border-light/60 dark:border-border-dark/60">
-            <button
-              onClick={() => navigate('/dashboard')}
-              className="w-7 h-7 rounded-lg flex items-center justify-center text-text-secondary hover:text-primary hover:bg-gray-100 dark:hover:bg-white/5 transition-colors active:scale-90"
-            >
-              <ArrowLeft size={16} />
-            </button>
-            <GraduationCap size={16} className="text-primary shrink-0" />
-            <span className="text-sm font-bold text-primary truncate">PMB / SIMPMB</span>
-            {stats?.allConfigs && stats.allConfigs.length > 0 && (
+      <div className="md:hidden">
+        <ModuleHeaderChips
+          title="PMB / SIMPMB"
+          icon={<GraduationCap size={18} />}
+          tabs={TABS.map(tab => {
+            const IconComp = tab.icon;
+            return { key: tab.key, label: tab.label, icon: <IconComp size={14} /> };
+          })}
+          activeKey={activeTab}
+          onSelect={(key) => navigate(key === 'overview' ? '/dashboard/ppdb' : `/dashboard/ppdb/${key}`)}
+          rightSlot={
+            stats?.allConfigs && stats.allConfigs.length > 0 ? (
               <select
                 value={selectedConfigId}
                 onChange={(e) => setSelectedConfigId(e.target.value)}
-                className="ml-auto px-2 py-1 bg-white dark:bg-[#222] border border-border-light dark:border-border-dark rounded-lg text-[10px] font-bold text-emerald-600 dark:text-emerald-400 outline-none"
+                className="px-2.5 min-h-[36px] bg-[#F2F6F4] dark:bg-[#0A110E] border border-[#DCE5E0] dark:border-[#273B31] rounded-xl text-xs font-bold text-[#059669] dark:text-[#34D399] outline-none"
               >
                 {stats.allConfigs.map((c: any) => (
                   <option key={c.id} value={c.id}>
@@ -84,25 +86,9 @@ export const PPDBAdminPage = () => {
                   </option>
                 ))}
               </select>
-            )}
-          </div>
-          <div className="flex overflow-x-auto hide-scrollbar px-2 py-2 gap-1.5">
-            {TABS.map(tab => (
-              <button
-                key={tab.key}
-                onClick={() => navigate(tab.key === 'overview' ? '/dashboard/ppdb' : `/dashboard/ppdb/${tab.key}`)}
-                className={`shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 active:scale-95 ${
-                  activeTab === tab.key
-                    ? 'bg-primary text-white shadow-sm shadow-primary/20'
-                    : 'bg-gray-100 dark:bg-white/5 text-text-secondary hover:bg-gray-200 dark:hover:bg-white/10'
-                }`}
-              >
-                <tab.icon size={13} />
-                {tab.label}
-              </button>
-            ))}
-          </div>
-        </div>
+            ) : undefined
+          }
+        />
       </div>
 
       {/* Desktop: Tahun Ajaran Selector */}
@@ -661,6 +647,7 @@ const SeleksiTab = ({ stats }: { stats: any }) => {
   const [loading, setLoading] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [jumlahCadangan, setJumlahCadangan] = useState<number>(0);
+  const [confirmMode, setConfirmMode] = useState<'ranking' | 'kelulusan' | null>(null);
 
   useEffect(() => {
     if (stats?.jalurStats?.length > 0 && !selectedJalur) {
@@ -687,23 +674,28 @@ const SeleksiTab = ({ stats }: { stats: any }) => {
 
   useEffect(() => { fetchRankedData(); }, [selectedJalur]);
 
-  const handleGenerateRanking = async () => {
-    if (!selectedJalur || !window.confirm('Yakin ingin generate ulang peringkat untuk jalur ini?')) return;
-    setProcessing(true);
-    try {
-      await apiClient(`/ppdb/admin/jalur/${selectedJalur}/ranking`, { method: 'POST' });
-      toast.success('Peringkat berhasil di-generate!');
-      fetchRankedData();
-    } catch (err: any) { toast.error(err.message); }
-    finally { setProcessing(false); }
+  const handleGenerateRanking = () => {
+    if (!selectedJalur) return;
+    setConfirmMode('ranking');
   };
 
-  const handleTetapkanKelulusan = async () => {
-    if (!selectedJalur || !window.confirm(`Yakin ingin menetapkan status Kelulusan (Diterima/Cadangan) berdasarkan Kuota dan Cadangan (${jumlahCadangan})?`)) return;
+  const handleTetapkanKelulusan = () => {
+    if (!selectedJalur) return;
+    setConfirmMode('kelulusan');
+  };
+
+  const executeConfirmMode = async () => {
+    if (!selectedJalur || !confirmMode) return;
     setProcessing(true);
     try {
-      await apiClient(`/ppdb/admin/jalur/${selectedJalur}/kelulusan`, { method: 'POST', data: { jumlahCadangan } });
-      toast.success('Kelulusan berhasil ditetapkan!');
+      if (confirmMode === 'ranking') {
+        await apiClient(`/ppdb/admin/jalur/${selectedJalur}/ranking`, { method: 'POST' });
+        toast.success('Peringkat berhasil di-generate!');
+      } else {
+        await apiClient(`/ppdb/admin/jalur/${selectedJalur}/kelulusan`, { method: 'POST', data: { jumlahCadangan } });
+        toast.success('Kelulusan berhasil ditetapkan!');
+      }
+      setConfirmMode(null);
       fetchRankedData();
     } catch (err: any) { toast.error(err.message); }
     finally { setProcessing(false); }
@@ -811,7 +803,7 @@ const SeleksiTab = ({ stats }: { stats: any }) => {
                     {(p.status === 'diterima' || p.status === 'cadangan') && (
                       <button
                         onClick={() => window.open(`/dashboard/print-bukti-kelulusan/${p.id}`, '_blank')}
-                        className="px-2.5 py-1 bg-emerald-50 text-emerald-600 hover:bg-emerald-100 hover:text-emerald-700 rounded text-[10px] font-bold transition-colors"
+                        className="px-2.5 py-1.5 min-h-[34px] bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-lg text-xs font-bold transition-colors"
                         title="Cetak Bukti Kelulusan"
                       >
                         🖨️ Cetak
@@ -824,6 +816,22 @@ const SeleksiTab = ({ stats }: { stats: any }) => {
           </tbody>
         </table>
       </div>
+
+      <ConfirmSheet
+        isOpen={!!confirmMode}
+        onClose={() => !processing && setConfirmMode(null)}
+        onConfirm={executeConfirmMode}
+        title={confirmMode === 'ranking' ? 'Generate Ulang Peringkat?' : 'Tetapkan Kelulusan Seleksi?'}
+        message={
+          confirmMode === 'ranking'
+            ? 'Yakin ingin generate ulang peringkat untuk jalur ini?'
+            : `Yakin ingin menetapkan status Kelulusan (Diterima/Cadangan) berdasarkan Kuota dan Cadangan (${jumlahCadangan})?`
+        }
+        confirmLabel={confirmMode === 'ranking' ? 'Ya, Generate Peringkat' : 'Ya, Tetapkan Kelulusan'}
+        cancelLabel="Batal"
+        variant="primary"
+        isLoading={processing}
+      />
     </div>
   );
 };
@@ -839,6 +847,8 @@ const JalurTesConfigManager = ({ jalurId }: { jalurId: string }) => {
   const [bobot, setBobot] = useState<number>(10);
   const [pengujiId, setPengujiId] = useState<string>('');
   const [isActive, setIsActive] = useState(true);
+  const [deleteTestId, setDeleteTestId] = useState<string | null>(null);
+  const [deletingTest, setDeletingTest] = useState(false);
 
   const [pengujiOptions, setPengujiOptions] = useState<any[]>([]);
 
@@ -906,14 +916,21 @@ const JalurTesConfigManager = ({ jalurId }: { jalurId: string }) => {
     } catch(e: any) { toast.error(e.message); }
   };
 
-   const handleDelete = async (id: string) => {
-    if(!window.confirm('Yakin hapus tes ini? Semua nilai peserta untuk tes ini juga akan terhapus.')) return;
+   const handleDelete = (id: string) => {
+    setDeleteTestId(id);
+  };
+
+  const confirmDeleteTest = async () => {
+    if (!deleteTestId) return;
+    setDeletingTest(true);
     try {
-      await apiClient(`/ppdb/admin/tes-config/${id}`, { method: 'DELETE' });
+      await apiClient(`/ppdb/admin/tes-config/${deleteTestId}`, { method: 'DELETE' });
       toast.success('Tes dihapus');
+      setDeleteTestId(null);
       fetchConfigsAndUsers();
     } catch(e: any) { toast.error(e.message); }
-  }
+    finally { setDeletingTest(false); }
+  };
 
   if (loading) return <div className="p-4 text-center"><Loader2 className="animate-spin mx-auto text-emerald-500" size={16}/></div>;
 
@@ -994,13 +1011,26 @@ const JalurTesConfigManager = ({ jalurId }: { jalurId: string }) => {
           ))}
         </select>
         <button 
+          type="button"
           onClick={handleAdd}
           disabled={saving || !namaTes}
-          className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-xs font-bold disabled:opacity-50 flex items-center justify-center gap-1"
+          className="px-3.5 py-2 min-h-[40px] bg-[#059669] hover:bg-[#047857] text-white rounded-lg text-xs font-bold disabled:opacity-50 flex items-center justify-center gap-1"
         >
-          {saving ? <Loader2 size={12} className="animate-spin"/> : <Plus size={12}/>} Tambah 
+          {saving ? <Loader2 size={14} className="animate-spin"/> : <Plus size={14}/>} Tambah 
         </button>
       </div>
+
+      <ConfirmSheet
+        isOpen={!!deleteTestId}
+        onClose={() => !deletingTest && setDeleteTestId(null)}
+        onConfirm={confirmDeleteTest}
+        title="Hapus Konfigurasi Tes?"
+        message="Yakin hapus tes ini? Semua nilai peserta untuk tes ini juga akan terhapus permanen."
+        confirmLabel="Ya, Hapus Tes"
+        cancelLabel="Batal"
+        variant="danger"
+        isLoading={deletingTest}
+      />
     </div>
   );
 };

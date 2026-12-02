@@ -201,6 +201,12 @@ const PageSpinner = () => (
   </div>
 );
 
+const PublicScrollToTop = () => {
+  const { pathname } = useLocation();
+  if (pathname.startsWith('/dashboard')) return null;
+  return <ScrollToTopButton />;
+};
+
 function App() {
   useFavicon();
 
@@ -387,7 +393,7 @@ function App() {
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
         </Suspense>
-        <ScrollToTopButton />
+        <PublicScrollToTop />
         <Toaster richColors position="top-center" toastOptions={{ className: 'text-sm', style: { maxWidth: '92vw' } }} />
         <PwaInstallPrompt />
     </>

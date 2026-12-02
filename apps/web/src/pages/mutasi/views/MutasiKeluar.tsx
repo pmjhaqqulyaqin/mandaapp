@@ -5,6 +5,7 @@ import { Button } from '@mandaapp/ui/src/components/Button';
 import { Search, Plus, Trash2, Edit, Loader2, ArrowUpFromLine } from 'lucide-react';
 import { MutasiFormModal } from '../components/MutasiFormModal';
 import { DataTableToolbar } from '../../../components/DataTableToolbar';
+import { ConfirmSheet } from '../../../components/mobile/ConfirmSheet';
 
 export const MutasiKeluar = () => {
   const queryClient = useQueryClient();
@@ -13,6 +14,7 @@ export const MutasiKeluar = () => {
   const [editData, setEditData] = useState<any>(null);
   const [entriesPerPage, setEntriesPerPage] = useState(10);
   const [page, setPage] = useState(1);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
 
   const { data: records = [], isLoading } = useQuery({
     queryKey: ['mutations-keluar', searchQuery],
@@ -26,13 +28,12 @@ export const MutasiKeluar = () => {
       queryClient.invalidateQueries({ queryKey: ['mutations-all'] });
       queryClient.invalidateQueries({ queryKey: ['mutations-stats'] });
       queryClient.invalidateQueries({ queryKey: ['mutations-recent'] });
+      setDeleteId(null);
     }
   });
 
   const handleDelete = (id: string) => {
-    if (window.confirm('Yakin ingin menghapus data mutasi ini?')) {
-      deleteMutation.mutate(id);
-    }
+    setDeleteId(id);
   };
 
   return (
@@ -119,6 +120,20 @@ export const MutasiKeluar = () => {
         onClose={() => setIsModalOpen(false)} 
         type="keluar" 
         initialData={editData} 
+      />
+
+      <ConfirmSheet
+        isOpen={!!deleteId}
+        onClose={() => !deleteMutation.isPending && setDeleteId(null)}
+        onConfirm={() => {
+          if (deleteId) deleteMutation.mutate(deleteId);
+        }}
+        title="Hapus Data Mutasi?"
+        message="Yakin ingin menghapus data mutasi keluar ini?"
+        confirmLabel="Ya, Hapus"
+        cancelLabel="Batal"
+        variant="danger"
+        isLoading={deleteMutation.isPending}
       />
     </div>
   );

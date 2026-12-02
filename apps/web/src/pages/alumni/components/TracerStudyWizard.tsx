@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, ChevronRight, ChevronLeft, Check, UploadCloud, Loader2, Send } from 'lucide-react';
 import { Button } from '@mandaapp/ui/src/components/Button';
 import { toast } from 'sonner';
-import { apiClient } from '../../../lib/api';
+import { apiClient, API_BASE_URL } from '../../../lib/api';
 
 interface WizardProps {
   onClose: () => void;
@@ -21,7 +21,7 @@ const STEPS = [
 export const TracerStudyWizard: React.FC<WizardProps> = ({ onClose, isOpen }) => {
   const [step, setStep] = useState(1);
   const [isLoading, setIsLoading] = useState(false);
-  
+
   // Form State
   const [formData, setFormData] = useState<any>(() => {
     const saved = localStorage.getItem('tracerDraft');
@@ -29,25 +29,25 @@ export const TracerStudyWizard: React.FC<WizardProps> = ({ onClose, isOpen }) =>
       nisn: '', birthDate: '',
       studentId: '', fullName: '', gradYear: '', major: '', status_awal: '',
       status: '', // Bekerja, Kuliah, Wirausaha, Mencari Kerja
-      
+
       // Detail Bekerja
       masaTunggu: '', namaPerusahaan: '', jenisIndustri: '', lokasiKerja: '', pendapatan: '',
-      
+
       // Detail Wirausaha
       namaUsaha: '', sektorBisnis: '', skalaUsaha: '', omzet: '',
-      
+
       // Detail Kuliah
       namaKampus: '', programStudi: '', jenjang: '', sumberDana: '',
-      
+
       // Keselarasan
       keselarasan: '', kesesuaianPendidikan: '', jumlahSertifikasi: '0',
-      
+
       // File
       buktiUrl: '',
-      
+
       // Evaluasi
       kompetensiSesuai: 5, saranAlmamater: '',
-      
+
       isVerified: false
     };
   });
@@ -66,14 +66,14 @@ export const TracerStudyWizard: React.FC<WizardProps> = ({ onClose, isOpen }) =>
       toast.error('Silakan isi NISN dan Tanggal Lahir');
       return;
     }
-    
+
     setIsLoading(true);
     try {
       const res = await apiClient<{ id: string, fullName: string, gradYear: string, major: string, status: string }>('/students/public-verify-nisn', {
         method: 'POST',
         data: { nisn: formData.nisn, birthDate: formData.birthDate }
       });
-      
+
       if (res.status !== 'Lulus' && res.status !== 'lulus') {
         toast.error('Mohon maaf, tracer study hanya untuk alumni yang telah Lulus.');
         setIsLoading(false);
@@ -104,22 +104,21 @@ export const TracerStudyWizard: React.FC<WizardProps> = ({ onClose, isOpen }) =>
       toast.error('Ukuran file maksimal 2MB');
       return;
     }
-    
+
     setIsLoading(true);
     try {
       const formDataUpload = new FormData();
       formDataUpload.append('file', file);
-      
+
       // Use standard fetch for FormData since apiClient might stringify it
-      const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
-      const response = await fetch(`${API_URL}/tracer/upload-bukti`, {
+      const response = await fetch(`${API_BASE_URL}/tracer/upload-bukti`, {
         method: 'POST',
         body: formDataUpload
       });
-      
+
       if (!response.ok) throw new Error('Gagal mengunggah file');
       const data = await response.json();
-      
+
       setFormData(prev => ({ ...prev, buktiUrl: data.url }));
       toast.success('Bukti berhasil diunggah');
     } catch (err) {
@@ -134,7 +133,7 @@ export const TracerStudyWizard: React.FC<WizardProps> = ({ onClose, isOpen }) =>
       toast.error('Mohon centang pernyataan validitas data');
       return;
     }
-    
+
     setIsLoading(true);
     try {
       // Assuming there's a global tracer study ID, or we pass "public"
@@ -155,7 +154,7 @@ export const TracerStudyWizard: React.FC<WizardProps> = ({ onClose, isOpen }) =>
         method: 'POST',
         data: payloadObj
       });
-      
+
       toast.success('Terima kasih! Kuesioner berhasil dikirim.');
       localStorage.removeItem('tracerDraft');
       onClose();
@@ -186,14 +185,13 @@ export const TracerStudyWizard: React.FC<WizardProps> = ({ onClose, isOpen }) =>
           <div className="flex items-center justify-between relative">
             <div className="absolute left-0 top-1/2 w-full h-1 bg-gray-200 -z-10 -translate-y-1/2 rounded-full"></div>
             <div className="absolute left-0 top-1/2 h-1 bg-primary -z-10 -translate-y-1/2 rounded-full transition-all duration-300" style={{ width: `${((step - 1) / (STEPS.length - 1)) * 100}%` }}></div>
-            
+
             {STEPS.map((s, idx) => (
               <div key={idx} className="flex flex-col items-center gap-2">
-                <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm border-2 transition-colors ${
-                  step > idx + 1 ? 'bg-primary border-primary text-white' : 
-                  step === idx + 1 ? 'bg-white border-primary text-primary' : 
-                  'bg-white border-gray-300 text-gray-400'
-                }`}>
+                <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm border-2 transition-colors ${step > idx + 1 ? 'bg-primary border-primary text-white' :
+                  step === idx + 1 ? 'bg-white border-primary text-primary' :
+                    'bg-white border-gray-300 text-gray-400'
+                  }`}>
                   {step > idx + 1 ? <Check size={16} /> : idx + 1}
                 </div>
                 <span className={`text-[10px] font-semibold w-20 text-center ${step === idx + 1 ? 'text-primary' : 'text-gray-500'}`}>{s}</span>
@@ -210,7 +208,7 @@ export const TracerStudyWizard: React.FC<WizardProps> = ({ onClose, isOpen }) =>
                 <h3 className="text-2xl font-bold text-gray-900">Verifikasi Identitas Alumni</h3>
                 <p className="text-gray-500 mt-2">Silakan masukkan NISN dan Tanggal Lahir Anda untuk memuat data secara otomatis.</p>
               </div>
-              
+
               <div className="max-w-md mx-auto space-y-4">
                 <div>
                   <label className="block text-sm font-semibold text-gray-700 mb-1">Nomor Induk Siswa Nasional (NISN)</label>
@@ -231,7 +229,7 @@ export const TracerStudyWizard: React.FC<WizardProps> = ({ onClose, isOpen }) =>
             <div className="space-y-6 animate-in slide-in-from-right-4">
               <h3 className="text-xl font-bold text-gray-900">Status Aktivitas Saat Ini</h3>
               <p className="text-sm text-gray-500">Halo <span className="font-bold text-primary">{formData.fullName}</span>, silakan pilih aktivitas utama Anda saat ini.</p>
-              
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {['Bekerja', 'Wirausaha', 'Kuliah', 'Mencari Kerja'].map(st => (
                   <label key={st} className={`cursor-pointer flex flex-col p-4 rounded-xl border-2 transition-all ${formData.status === st ? 'border-primary bg-primary/5' : 'border-gray-200 hover:border-primary/50'}`}>
@@ -248,7 +246,7 @@ export const TracerStudyWizard: React.FC<WizardProps> = ({ onClose, isOpen }) =>
           {step === 3 && (
             <div className="space-y-6 animate-in slide-in-from-right-4">
               <h3 className="text-xl font-bold text-gray-900">Detail Aktivitas ({formData.status})</h3>
-              
+
               {formData.status === 'Bekerja' && (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div><label className="block text-sm font-semibold mb-1">Masa Tunggu (Bulan dari lulus)</label><input type="number" name="masaTunggu" value={formData.masaTunggu} onChange={handleChange} className="w-full h-10 px-3 rounded-lg border border-gray-300" /></div>
@@ -320,7 +318,7 @@ export const TracerStudyWizard: React.FC<WizardProps> = ({ onClose, isOpen }) =>
           {step === 4 && (
             <div className="space-y-6 animate-in slide-in-from-right-4">
               <h3 className="text-xl font-bold text-gray-900">Relevansi & Dokumen Pendukung</h3>
-              
+
               <div className="space-y-4">
                 <div>
                   <label className="block text-sm font-semibold mb-2">Tingkat Keselarasan Pekerjaan/Kuliah dengan Jurusan Sekolah</label>
@@ -332,15 +330,15 @@ export const TracerStudyWizard: React.FC<WizardProps> = ({ onClose, isOpen }) =>
                     <option value="Tidak Selaras">Tidak Selaras sama sekali</option>
                   </select>
                 </div>
-                
+
                 <div>
                   <label className="block text-sm font-semibold mb-2">Unggah Dokumen Bukti (Opsional namun disarankan)</label>
                   <p className="text-xs text-gray-500 mb-2">Sertakan scan Surat Keterangan Kerja, KTM (Kartu Tanda Mahasiswa), atau foto usaha. Maks 2MB (.jpg, .pdf)</p>
-                  
+
                   {formData.buktiUrl ? (
                     <div className="flex items-center gap-3 p-3 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-xl">
                       <Check size={20} /> <span className="text-sm font-bold">Dokumen berhasil diunggah</span>
-                      <Button variant="outline" size="sm" onClick={() => setFormData(p => ({...p, buktiUrl: ''}))} className="ml-auto bg-white">Hapus</Button>
+                      <Button variant="outline" size="sm" onClick={() => setFormData(p => ({ ...p, buktiUrl: '' }))} className="ml-auto bg-white">Hapus</Button>
                     </div>
                   ) : (
                     <label className="flex flex-col items-center justify-center w-full h-32 border-2 border-dashed border-gray-300 rounded-xl cursor-pointer hover:bg-gray-50 hover:border-primary transition-all">
@@ -359,16 +357,16 @@ export const TracerStudyWizard: React.FC<WizardProps> = ({ onClose, isOpen }) =>
           {step === 5 && (
             <div className="space-y-6 animate-in slide-in-from-right-4">
               <h3 className="text-xl font-bold text-gray-900">Evaluasi & Masukan untuk Sekolah</h3>
-              
+
               <div className="space-y-5">
                 <div>
                   <label className="block text-sm font-semibold mb-2">Seberapa baik kompetensi yang diajarkan di sekolah memenuhi kebutuhan riil Anda saat ini?</label>
                   <div className="flex justify-between items-center bg-gray-50 p-4 rounded-xl">
                     <span className="text-xs text-gray-500">Sangat Kurang</span>
                     <div className="flex gap-2">
-                      {[1,2,3,4,5].map(rating => (
-                        <button 
-                          key={rating} onClick={() => setFormData(p => ({...p, kompetensiSesuai: rating}))}
+                      {[1, 2, 3, 4, 5].map(rating => (
+                        <button
+                          key={rating} onClick={() => setFormData(p => ({ ...p, kompetensiSesuai: rating }))}
                           className={`w-10 h-10 rounded-full font-bold transition-all ${formData.kompetensiSesuai === rating ? 'bg-amber-400 text-white shadow-md transform scale-110' : 'bg-white border border-gray-300 text-gray-400 hover:border-amber-400'}`}
                         >
                           {rating}
@@ -378,7 +376,7 @@ export const TracerStudyWizard: React.FC<WizardProps> = ({ onClose, isOpen }) =>
                     <span className="text-xs text-gray-500">Sangat Baik</span>
                   </div>
                 </div>
-                
+
                 <div>
                   <label className="block text-sm font-semibold mb-2">Saran & Umpan Balik</label>
                   <textarea name="saranAlmamater" value={formData.saranAlmamater} onChange={handleChange} rows={4} className="w-full p-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-primary outline-none" placeholder="Tuliskan saran Anda untuk perbaikan fasilitas, kurikulum, pelayanan, dsb..."></textarea>
@@ -397,9 +395,9 @@ export const TracerStudyWizard: React.FC<WizardProps> = ({ onClose, isOpen }) =>
                 {formData.status === 'Kuliah' && <p><strong>Kampus:</strong> {formData.namaKampus}</p>}
                 <p><strong>Dokumen Bukti:</strong> {formData.buktiUrl ? 'Terlampir' : 'Tidak Ada'}</p>
               </div>
-              
+
               <label className="flex items-start gap-3 p-4 bg-blue-50 text-blue-900 rounded-xl cursor-pointer">
-                <input type="checkbox" name="isVerified" checked={formData.isVerified} onChange={(e) => setFormData(p => ({...p, isVerified: e.target.checked}))} className="mt-1 w-5 h-5 rounded text-blue-600 focus:ring-blue-500" />
+                <input type="checkbox" name="isVerified" checked={formData.isVerified} onChange={(e) => setFormData(p => ({ ...p, isVerified: e.target.checked }))} className="mt-1 w-5 h-5 rounded text-blue-600 focus:ring-blue-500" />
                 <span className="text-sm">Saya menyatakan bahwa data yang saya isikan pada formulir ini adalah benar, jujur, dan dapat dipertanggungjawabkan sesuai keadaan yang sebenarnya.</span>
               </label>
             </div>
@@ -412,7 +410,7 @@ export const TracerStudyWizard: React.FC<WizardProps> = ({ onClose, isOpen }) =>
           <Button variant="outline" onClick={() => step > 1 ? setStep(s => s - 1) : onClose()} disabled={isLoading}>
             {step === 1 ? 'Batal' : <><ChevronLeft size={16} className="mr-1" /> Kembali</>}
           </Button>
-          
+
           {step < 6 ? (
             <Button onClick={() => setStep(s => s + 1)} disabled={step === 1 && !formData.studentId}>
               Lanjut <ChevronRight size={16} className="ml-1" />

@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { Button } from '@mandaapp/ui/src/components/Button';
 import { Modal } from '@mandaapp/ui/src/components/Modal';
 import { GraduationCap, ArrowUpRight, Loader2, Info } from 'lucide-react';
+import { toast } from 'sonner';
 import type { ClassItem } from './types';
 
 interface Props {
@@ -63,7 +64,7 @@ export const BulkPromotionModal: React.FC<Props> = ({ isOpen, onClose, selectedS
       onSuccess();
       onClose();
     } catch (err: any) {
-      alert('Gagal memproses aksi massal: ' + err.message);
+      toast.error('Gagal memproses aksi massal: ' + err.message);
     } finally {
       setSaving(false);
     }

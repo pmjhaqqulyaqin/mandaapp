@@ -5,8 +5,9 @@ import { toast } from 'sonner';
 import {
   ClipboardCheck, Plus, ChevronDown, Calendar, Users, DoorOpen,
   CreditCard, FileText, ListChecks, FileSpreadsheet, Loader2,
-  ArrowLeft, Settings as SettingsIcon
+  Settings as SettingsIcon
 } from 'lucide-react';
+import { ModuleHeaderChips } from '../../components/mobile/ModuleHeaderChips';
 
 // Tabs
 import { MasterUjianTab } from './tabs/MasterUjianTab';
@@ -117,62 +118,39 @@ export const ExamManagementPage = () => {
     <div className="flex flex-col gap-3 md:gap-4">
 
       {/* ── Mobile Context Navigation (md:hidden) ── */}
-      {/* Desktop uses sidebar from DashboardLayout; mobile needs inline sub-nav */}
-      <div className="md:hidden -mx-3 px-3 sticky top-0 z-10">
-        <div className="bg-white dark:bg-background-dark border border-border-light dark:border-border-dark rounded-xl shadow-sm overflow-hidden">
-          {/* Header row: back button + title */}
-          <div className="flex items-center gap-2.5 px-3 py-2.5 border-b border-border-light/60 dark:border-border-dark/60">
-            <button
-              onClick={() => navigate('/dashboard')}
-              className="w-7 h-7 rounded-lg flex items-center justify-center text-text-secondary hover:text-indigo-600 hover:bg-gray-100 dark:hover:bg-white/5 transition-colors active:scale-90"
-            >
-              <ArrowLeft size={16} />
-            </button>
-            <ClipboardCheck size={16} className="text-indigo-500 shrink-0" />
-            <span className="text-sm font-bold text-indigo-600 dark:text-indigo-400 truncate">Manajemen Ujian</span>
-          </div>
-          {/* Scrollable tab pills */}
-          <div className="flex overflow-x-auto hide-scrollbar px-2 py-2 gap-1.5">
-            {TABS.map(tab => (
-              <button
-                key={tab.key}
-                onClick={() => navigate(tab.key === 'master' ? '/dashboard/exams' : `/dashboard/exams/${tab.key}`)}
-                className={`shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 active:scale-95 ${
-                  activeTab === tab.key
-                    ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-500/20'
-                    : 'bg-gray-100 dark:bg-white/5 text-text-secondary hover:bg-gray-200 dark:hover:bg-white/10'
-                }`}
-              >
-                {tabIcons[tab.key]}
-                {tab.shortLabel}
-              </button>
-            ))}
-          </div>
-        </div>
+      <div className="md:hidden">
+        <ModuleHeaderChips
+          title="Manajemen Ujian"
+          icon={<ClipboardCheck size={18} />}
+          tabs={TABS.map(tab => ({ key: tab.key, label: tab.shortLabel, icon: tabIcons[tab.key] }))}
+          activeKey={activeTab}
+          onSelect={(key) => navigate(key === 'master' ? '/dashboard/exams' : `/dashboard/exams/${key}`)}
+        />
       </div>
 
       {/* Exam Selector Bar */}
-      <div className="bg-white dark:bg-[#111] rounded-xl border border-gray-200 dark:border-[#222] p-3">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
+      <div className="bg-white dark:bg-[#121D18] rounded-2xl border border-[#DCE5E0] dark:border-[#273B31] p-3 shadow-sm">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
           {/* Exam Dropdown */}
           <div className="relative flex-1 min-w-0">
             <button
+              type="button"
               onClick={() => setDropdownOpen(!dropdownOpen)}
-              className="w-full flex items-center justify-between gap-2 px-3 py-2 bg-gray-50 dark:bg-black/20 border border-gray-200 dark:border-[#333] rounded-lg text-sm hover:border-indigo-400 transition-colors"
+              className="w-full min-h-[44px] flex items-center justify-between gap-2 px-3.5 py-2 bg-[#F2F6F4] dark:bg-[#0A110E] border border-[#DCE5E0] dark:border-[#273B31] rounded-xl text-sm hover:border-[#059669]/60 transition-colors"
             >
               <div className="flex items-center gap-2 min-w-0">
-                <ClipboardCheck size={16} className="text-indigo-500 shrink-0" />
+                <ClipboardCheck size={16} className="text-[#059669] shrink-0" />
                 {selectedUjian ? (
                   <div className="text-left min-w-0">
-                    <span className="font-semibold text-text-primary dark:text-text-darkPrimary truncate block">
+                    <span className="font-semibold text-[#0F1F18] dark:text-[#EDF4F0] truncate block">
                       {selectedUjian.namaUjian}
                     </span>
-                    <span className="text-[10px] text-gray-500">
+                    <span className="text-xs text-[#4A6156] dark:text-[#9BB2A7]">
                       {selectedUjian.jenis} • {selectedUjian.tahunAjaran} • {selectedUjian.semester}
                     </span>
                   </div>
                 ) : (
-                  <span className="text-gray-400 italic">Pilih atau buat ujian...</span>
+                  <span className="text-[#4A6156] dark:text-[#9BB2A7] italic">Pilih atau buat ujian...</span>
                 )}
               </div>
               <ChevronDown size={16} className={`text-gray-400 transition-transform ${dropdownOpen ? 'rotate-180' : ''}`} />

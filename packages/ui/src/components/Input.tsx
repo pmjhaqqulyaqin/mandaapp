@@ -19,7 +19,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
         <input
           ref={ref}
           className={cn(
-            'flex h-10 w-full rounded-lg border border-border-light dark:border-border-dark bg-white dark:bg-[#1a1a1a] px-3 py-2 text-sm text-text-primary dark:text-text-darkPrimary ring-offset-background-light dark:ring-offset-background-dark placeholder:text-gray-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 transition-colors',
+            'flex min-h-[44px] h-11 md:h-10 w-full rounded-xl border border-border-light dark:border-border-dark bg-white dark:bg-[#182921] px-3.5 py-2 text-base md:text-sm text-text-primary dark:text-text-darkPrimary ring-offset-background-light dark:ring-offset-background-dark placeholder:text-gray-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 transition-colors',
             error && 'border-red-500 focus-visible:ring-red-500',
             leftIcon && 'pl-10',
             rightIcon && 'pr-10',

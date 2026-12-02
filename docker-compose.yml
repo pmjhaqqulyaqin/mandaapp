@@ -28,7 +28,7 @@ services:
     container_name: mandaapp_api
     restart: always
     ports:
-      - "3001:3001"
+      - "127.0.0.1:3001:3001"
     environment:
       - PORT=3001
       - TZ=Asia/Makassar
@@ -62,7 +62,7 @@ services:
     container_name: mandaapp_web
     restart: always
     ports:
-      - "3080:80"
+      - "127.0.0.1:3080:80"
     depends_on:
       - api
 

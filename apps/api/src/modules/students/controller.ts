@@ -554,10 +554,7 @@ export class StudentController {
         finalFilename = `${baseName}${path.extname(req.file.originalname)}`;
       }
 
-      const protocol = req.protocol;
-      const host = req.get("host");
-      const effectiveProtocol = host?.includes("localhost") ? protocol : "https";
-      const photoUrl = `${effectiveProtocol}://${host}/api/system/file/${finalFilename}`;
+      const photoUrl = `/uploads/students/${finalFilename}`;
 
       // Update student photoUrl
       await StudentService.updateStudent(studentId, { photoUrl });

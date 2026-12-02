@@ -11,12 +11,16 @@ import logger from '../../lib/logger';
 const ALLOWED_FILE_ORIGINS = [
   process.env.FRONTEND_URL,
   process.env.APP_URL,
-  'http://localhost:5173',
-  'http://localhost:5174',
   'https://mandualotim.sch.id',
-  'http://mandualotim.sch.id',
   'https://app.mandualotim.sch.id',
-  'http://app.mandualotim.sch.id',
+  ...(process.env.NODE_ENV !== 'production'
+    ? [
+      'http://localhost:5173',
+      'http://localhost:5174',
+      'http://mandualotim.sch.id',
+      'http://app.mandualotim.sch.id',
+    ]
+    : []),
 ].filter(Boolean) as string[];
 
 export const serveFileHandler = async (req: Request, res: Response) => {
@@ -110,7 +114,7 @@ export const rollbackUpdatePackage = async (req: Request, res: Response) => {
 
 export const uploadImageHandler = async (req: Request, res: Response) => {
   try {
-    const uploadedFile: Express.Multer.File | undefined = 
+    const uploadedFile: Express.Multer.File | undefined =
       req.file || (req.files && Array.isArray(req.files) ? req.files[0] : undefined);
 
     if (!uploadedFile) {
@@ -122,22 +126,24 @@ export const uploadImageHandler = async (req: Request, res: Response) => {
     let finalFilename = uploadedFile.filename;
 
     const isImage = /\.(jpg|jpeg|png|gif|webp)$/i.test(parsedPath.ext);
+    if (!isImage) {
+      fs.unlink(originalPath, () => { });
+      return res.status(400).json({ error: 'Hanya file gambar (JPG, PNG, GIF, WebP) yang diperbolehkan' });
+    }
 
-    if (isImage) {
-      if (parsedPath.ext.toLowerCase() !== '.webp') {
-        const webpFilename = `${parsedPath.name}.webp`;
-        const webpPath = path.join(parsedPath.dir, webpFilename);
+    if (parsedPath.ext.toLowerCase() !== '.webp') {
+      const webpFilename = `${parsedPath.name}.webp`;
+      const webpPath = path.join(parsedPath.dir, webpFilename);
 
-        await sharp(originalPath)
-            .webp({ quality: 80, effort: 4 })
-            .toFile(webpPath);
+      await sharp(originalPath)
+        .webp({ quality: 80, effort: 4 })
+        .toFile(webpPath);
 
-        fs.unlink(originalPath, (err) => {
-          if (err) console.error("Failed to delete original system image after WebP conversion:", err);
-        });
+      fs.unlink(originalPath, (err) => {
+        if (err) console.error("Failed to delete original system image after WebP conversion:", err);
+      });
 
-        finalFilename = webpFilename;
-      }
+      finalFilename = webpFilename;
     }
 
     const protocol = req.protocol;
