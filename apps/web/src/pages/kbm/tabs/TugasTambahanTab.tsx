@@ -196,7 +196,84 @@ export const TugasTambahanTab = ({ academicYearId, semester, canEdit }: Props) =
             <div className={`px-4 py-2.5 ${colors.bg}`}>
               <h3 className={`text-[13px] font-bold ${colors.text}`}>{KATEGORI_LABELS[cat]}</h3>
             </div>
-            <div className="overflow-x-auto">
+            <div className="md:hidden divide-y divide-gray-100 dark:divide-[#222] bg-white dark:bg-[#121D18]">
+              {items.length === 0 ? (
+                <div className="px-4 py-6 text-center text-xs text-gray-400 dark:text-gray-500">
+                  Belum ada tugas pada kategori ini
+                </div>
+              ) : (
+                <>
+                  {items.map((t, i) => (
+                    <div key={t.id} className="p-3.5 space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="text-sm font-bold text-gray-800 dark:text-gray-100 leading-snug break-words">
+                            {i + 1}. {t.guruName}
+                          </div>
+                          {t.guruNip && (
+                            <div className="text-[11px] text-gray-500 dark:text-gray-400 tabular-nums mt-0.5">
+                              NIP {t.guruNip}
+                            </div>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {editId === t.id ? (
+                            <input
+                              type="number"
+                              value={editJam}
+                              onChange={(e) => setEditJam(e.target.value)}
+                              className="w-16 h-9 text-center text-xs font-bold rounded-lg border border-purple-400 bg-white dark:bg-[#1a1a1a] text-gray-700 dark:text-gray-200 outline-none"
+                              autoFocus
+                              onBlur={() => handleEditJam(t.id)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') handleEditJam(t.id);
+                                if (e.key === 'Escape') setEditId(null);
+                              }}
+                            />
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={!canEdit}
+                              onClick={() => {
+                                if (canEdit) {
+                                  setEditId(t.id);
+                                  setEditJam(String(t.setaraJam));
+                                }
+                              }}
+                              className={`min-h-[34px] px-2.5 py-1 rounded-full bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300 text-xs font-extrabold tabular-nums ${
+                                canEdit ? 'cursor-pointer active:scale-95' : 'cursor-default'
+                              }`}
+                            >
+                              {t.setaraJam} JP
+                            </button>
+                          )}
+                          {canEdit && (
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(t.id)}
+                              aria-label={`Hapus tugas ${t.namaTugas}`}
+                              className="w-9 h-9 rounded-lg flex items-center justify-center text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10"
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <div className="text-xs font-semibold text-gray-700 dark:text-gray-200">{t.namaTugas}</div>
+                      {t.keterangan && (
+                        <div className="text-[11.5px] text-gray-500 dark:text-gray-400">{t.keterangan}</div>
+                      )}
+                    </div>
+                  ))}
+                  <div className="px-3.5 py-2.5 bg-gray-50/70 dark:bg-[#161616] flex items-center justify-between text-xs font-bold">
+                    <span className="text-gray-500 dark:text-gray-400">Subtotal Kategori:</span>
+                    <span className="text-gray-800 dark:text-white tabular-nums">{catTotal} JP</span>
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-[12px]">
                 <thead>
                   <tr className="bg-gray-50 dark:bg-[#161616]">

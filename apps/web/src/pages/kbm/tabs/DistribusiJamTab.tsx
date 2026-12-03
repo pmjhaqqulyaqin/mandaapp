@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { apiClient } from '../../../lib/api';
-import { Download, Plus, Search, Loader2, Upload, FileSpreadsheet } from 'lucide-react';
+import { Download, Plus, Search, Loader2, Upload, FileSpreadsheet, ChevronDown } from 'lucide-react';
 import { toast } from 'sonner';
 import { DataTableToolbar } from '../../../components/DataTableToolbar';
 import { GuruDetailDialog } from './components/GuruDetailDialog';
@@ -39,6 +39,7 @@ export const DistribusiJamTab = ({ academicYearId, semester, canEdit }: Props) =
   const saveTimerRef = useRef<any>(null);
   const pendingChanges = useRef<Map<string, any>>(new Map());
   const [selectedGuruDetail, setSelectedGuruDetail] = useState<{ id: string, name: string } | null>(null);
+  const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({});
 
   const loadData = useCallback(() => {
     if (!academicYearId) return;
@@ -347,8 +348,115 @@ export const DistribusiJamTab = ({ academicYearId, semester, canEdit }: Props) =
         totalEntries={filteredRows.length}
       />
 
-      {/* Grid */}
-      <div className="overflow-auto rounded-xl border border-gray-200 dark:border-[#222] max-h-[calc(100vh-320px)]">
+      {/* Mobile Card View (Prevents 26-column horizontal overflow on phone) */}
+      <div className="md:hidden space-y-2.5">
+        {filteredRows.length === 0 ? (
+          <div className="rounded-2xl border border-[#DCE5E0] dark:border-[#273B31] p-6 text-center text-xs text-text-secondary">
+            {rows.length === 0 ? 'Belum ada data. Klik "+ Atur Guru" untuk mulai.' : 'Tidak ada hasil pencarian'}
+          </div>
+        ) : (
+          filteredRows.map((row) => {
+            const realIdx = rows.indexOf(row);
+            const cardKey = `${row.guruId}-${row.subjectId}`;
+            const isOpen = !!expandedCards[cardKey];
+            const activeClasses = classList.filter((c) => (row.cells[c.id]?.jumlahJam || 0) > 0);
+
+            return (
+              <div
+                key={cardKey}
+                className="rounded-2xl border border-[#DCE5E0] dark:border-[#273B31] bg-[#F8FAF9] dark:bg-[#16241E] overflow-hidden"
+              >
+                <div className="p-3 space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedGuruDetail({ id: row.guruId, name: row.guruName })}
+                      className="text-left min-w-0 flex-1"
+                    >
+                      <div className="font-extrabold text-sm text-text-primary dark:text-text-darkPrimary leading-snug break-words hover:text-amber-600 transition-colors">
+                        {row.guruName}
+                      </div>
+                      <div className="text-xs font-semibold text-amber-600 dark:text-amber-400 mt-0.5">
+                        {row.subjectKode}. {row.subjectNama}
+                      </div>
+                    </button>
+                    <span
+                      className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-black tabular-nums ${
+                        row.totalJam > 40
+                          ? 'bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-300'
+                          : row.totalJam > 24
+                          ? 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300'
+                          : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300'
+                      }`}
+                    >
+                      {row.totalJam} JP
+                    </span>
+                  </div>
+
+                  {activeClasses.length > 0 && !isOpen && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {activeClasses.map((c) => (
+                        <span
+                          key={c.id}
+                          className="px-2 py-0.5 rounded-lg bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] text-[11px] font-semibold text-text-primary dark:text-text-darkPrimary tabular-nums"
+                        >
+                          {c.name}: <strong>{row.cells[c.id]?.jumlahJam}</strong>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setExpandedCards((prev) => ({ ...prev, [cardKey]: !prev[cardKey] }))}
+                    aria-expanded={isOpen}
+                    className="w-full min-h-[38px] px-3 rounded-xl bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] text-xs font-bold text-text-primary dark:text-text-darkPrimary flex items-center justify-between"
+                  >
+                    <span>{canEdit ? (isOpen ? 'Tutup Input Kelas' : `Atur Jam per Kelas (${classList.length} rombel)`) : (isOpen ? 'Tutup Rincian Kelas' : `Lihat Semua Kelas (${classList.length})`)}</span>
+                    <ChevronDown size={14} className={`transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+                  </button>
+                </div>
+
+                {isOpen && (
+                  <div className="px-3 pb-3 pt-2 border-t border-[#DCE5E0]/70 dark:border-[#273B31] bg-white dark:bg-[#121D18] grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {classList.map((c) => {
+                      const jam = row.cells[c.id]?.jumlahJam || 0;
+                      return (
+                        <div
+                          key={c.id}
+                          className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-[#F2F6F4] dark:bg-[#182921] border border-[#DCE5E0]/70 dark:border-[#273B31]"
+                        >
+                          <span className="text-xs font-bold text-text-primary dark:text-text-darkPrimary truncate">
+                            {c.name}
+                          </span>
+                          {canEdit ? (
+                            <input
+                              type="number"
+                              min="0"
+                              max="50"
+                              value={jam || ''}
+                              onChange={(e) => handleCellChange(realIdx, c.id, e.target.value)}
+                              className="w-12 h-8 text-center text-xs font-bold rounded-lg border border-[#DCE5E0] dark:border-[#273B31] bg-white dark:bg-[#121D18] text-text-primary dark:text-text-darkPrimary outline-none focus:border-amber-500"
+                              placeholder="0"
+                            />
+                          ) : (
+                            <span className="text-xs font-bold tabular-nums text-text-primary dark:text-text-darkPrimary">
+                              {jam || '—'}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* Desktop Grid */}
+      <div className="hidden md:block overflow-auto rounded-xl border border-gray-200 dark:border-[#222] max-h-[calc(100vh-320px)]">
         <table className="w-full text-[11px] md:text-[12px] border-collapse">
           <thead className="sticky top-0 z-20">
             <tr className="bg-gray-100 dark:bg-[#1a1a1a]">

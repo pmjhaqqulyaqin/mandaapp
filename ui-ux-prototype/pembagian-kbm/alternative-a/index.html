@@ -1,0 +1,841 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/png" href="../../assets/logo.png" />
+  <title>Alternatif A: Modern Minimalist Dashboard — Pembagian Tugas KBM</title>
+  <style>
+    :root {
+      --bg: #F8FAF9;
+      --surface: #FFFFFF;
+      --surface-soft: #F2F5F3;
+      --border: #E2E8E5;
+      --text: #111815;
+      --muted: #5C6B63;
+      --accent: #059669;
+      --accent-dark: #047857;
+      --accent-soft: #ECFDF5;
+      --accent-ink: #065F46;
+      --ok-bg: #ECFDF5; --ok-text: #065F46; --ok-bd: #A7F3D0;
+      --warn-bg: #FFFBEB; --warn-text: #92400E; --warn-bd: #FDE68A;
+      --bad-bg: #FEF2F2; --bad-text: #991B1B; --bad-bd: #FECACA;
+      --muted-bg: #F3F4F6; --muted-text: #4B5563; --muted-bd: #E5E7EB;
+    }
+    html.dark {
+      --bg: #0C110F;
+      --surface: #131B18;
+      --surface-soft: #1A2420;
+      --border: #25332D;
+      --text: #ECF5F0;
+      --muted: #93A59C;
+      --accent: #34D399;
+      --accent-dark: #10B981;
+      --accent-soft: rgba(52, 211, 153, 0.14);
+      --accent-ink: #6EE7B7;
+      --ok-bg: rgba(16,185,129,0.16); --ok-text: #6EE7B7; --ok-bd: rgba(16,185,129,0.3);
+      --warn-bg: rgba(245,158,11,0.16); --warn-text: #FCD34D; --warn-bd: rgba(245,158,11,0.3);
+      --bad-bg: rgba(239,68,68,0.16); --bad-text: #FCA5A5; --bad-bd: rgba(239,68,68,0.3);
+      --muted-bg: #1F2924; --muted-text: #9CA3AF; --muted-bd: #374151;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; max-width: 100%; overflow-x: hidden; }
+    body {
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    button, input, select { font-family: inherit; }
+    .tabnums { font-variant-numeric: tabular-nums; }
+
+    /* Shell */
+    .shell { display: flex; min-height: 100vh; width: 100%; }
+    .sidebar {
+      display: none; width: 248px; flex-shrink: 0; background: var(--surface);
+      border-right: 1px solid var(--border); padding: 18px 14px;
+      flex-direction: column; justify-content: space-between;
+      position: sticky; top: 0; height: 100vh; overflow-y: auto;
+    }
+    @media (min-width: 1024px) { .sidebar { display: flex; } }
+    .main-col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+    /* Top App Bar */
+    .topbar {
+      position: sticky; top: 0; z-index: 30; background: var(--surface);
+      border-bottom: 1px solid var(--border); padding: 10px 14px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    @media (min-width: 768px) { .topbar { padding: 12px 24px; } }
+
+    .container { width: 100%; max-width: 1120px; margin: 0 auto; padding: 14px 12px 48px; }
+    @media (min-width: 768px) { .container { padding: 24px 24px 56px; } }
+
+    /* Minimalist Surface */
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 14px;
+    }
+    @media (min-width: 768px) { .card { padding: 18px; } }
+
+    /* Buttons */
+    .btn {
+      min-height: 44px; padding: 0 14px; border-radius: 10px; font-size: 13px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface); color: var(--text);
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      transition: background 0.15s, border-color 0.15s; white-space: nowrap;
+    }
+    .btn:hover { background: var(--surface-soft); }
+    .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    html.dark .btn-primary { color: #052E22; }
+    .btn-primary:hover { background: var(--accent-dark); }
+    .btn-soft { background: var(--accent-soft); border-color: transparent; color: var(--accent-ink); }
+    .btn-sm { min-height: 38px; padding: 0 11px; font-size: 12.5px; }
+    .icon-btn {
+      width: 44px; height: 44px; padding: 0; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--surface); color: var(--text);
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .icon-btn:hover { background: var(--surface-soft); }
+
+    /* Inputs & Selects */
+    .select-wrap { position: relative; display: inline-flex; align-items: center; min-width: 0; }
+    .select-ctrl {
+      width: 100%; min-height: 44px; padding: 0 34px 0 12px; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--surface); color: var(--text);
+      font-size: 13px; font-weight: 600; appearance: none; cursor: pointer; outline: none;
+    }
+    .select-ctrl:focus { border-color: var(--accent); }
+    .select-arrow { position: absolute; right: 10px; pointer-events: none; color: var(--muted); display: flex; }
+
+    .search-wrap { position: relative; flex: 1; min-width: 0; }
+    .search-icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; display: flex; }
+    .search-input {
+      width: 100%; min-height: 44px; padding: 0 12px 0 38px; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--surface); color: var(--text);
+      font-size: 13.5px; outline: none;
+    }
+    .search-input:focus { border-color: var(--accent); }
+
+    /* Underline Tabs (Minimalist + Horizontal Scroll Safe) */
+    .tabs-bar {
+      display: flex; align-items: center; gap: 4px; overflow-x: auto;
+      border-bottom: 1px solid var(--border); margin: 0 -12px 14px; padding: 0 12px;
+      scrollbar-width: none; -webkit-overflow-scrolling: touch;
+    }
+    .tabs-bar::-webkit-scrollbar { display: none; }
+    @media (min-width: 768px) { .tabs-bar { margin: 0 0 18px; padding: 0; gap: 8px; } }
+    .tab-btn {
+      flex: 0 0 auto; min-height: 44px; padding: 0 12px; border: 0; background: transparent;
+      color: var(--muted); font-size: 13px; font-weight: 600;
+      display: inline-flex; align-items: center; gap: 7px; cursor: pointer;
+      border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap;
+    }
+    .tab-btn:hover { color: var(--text); }
+    .tab-btn.active { color: var(--accent-ink); border-bottom-color: var(--accent); font-weight: 700; }
+
+    /* Filters Row */
+    .page-head {
+      display: flex; flex-direction: column; gap: 12px; margin-bottom: 14px;
+    }
+    @media (min-width: 768px) {
+      .page-head { flex-direction: row; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+    }
+    .filter-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%;
+    }
+    @media (min-width: 768px) { .filter-grid { display: flex; width: auto; } }
+
+    /* KPI Grid */
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px;
+    }
+    @media (min-width: 768px) { .kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px; } }
+    .kpi-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px;
+      display: flex; flex-direction: column; gap: 8px; min-width: 0;
+    }
+    .kpi-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .kpi-label { font-size: 12px; font-weight: 600; color: var(--muted); }
+    .kpi-ico {
+      width: 32px; height: 32px; border-radius: 9px; background: var(--surface-soft);
+      color: var(--accent-ink); display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .kpi-val { font-size: 24px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; }
+    @media (min-width: 768px) { .kpi-val { font-size: 28px; } }
+
+    /* Compact Status Chips */
+    .status-strip {
+      display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px;
+    }
+    .st-chip {
+      flex: 1 1 auto; min-height: 44px; padding: 8px 12px; border-radius: 12px;
+      border: 1px solid var(--border); background: var(--surface);
+      display: flex; align-items: center; gap: 9px; cursor: pointer; text-align: left;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .st-chip.active { outline: 2px solid var(--accent); outline-offset: -1px; }
+    .st-chip-ok { background: var(--ok-bg); border-color: var(--ok-bd); color: var(--ok-text); }
+    .st-chip-warn { background: var(--warn-bg); border-color: var(--warn-bd); color: var(--warn-text); }
+    .st-chip-bad { background: var(--bad-bg); border-color: var(--bad-bd); color: var(--bad-text); }
+    .st-chip-title { font-size: 13px; font-weight: 700; display: block; line-height: 1.2; }
+    .st-chip-sub { font-size: 11px; opacity: 0.85; display: block; }
+
+    /* Action Row */
+    .action-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 16px;
+    }
+    @media (min-width: 640px) { .action-grid { display: flex; flex-wrap: wrap; } }
+
+    /* Status Pill Badge */
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px;
+      border-radius: 999px; font-size: 11.5px; font-weight: 700; white-space: nowrap;
+      border: 1px solid transparent;
+    }
+    .b-ok { background: var(--ok-bg); color: var(--ok-text); border-color: var(--ok-bd); }
+    .b-warn { background: var(--warn-bg); color: var(--warn-text); border-color: var(--warn-bd); }
+    .b-bad { background: var(--bad-bg); color: var(--bad-text); border-color: var(--bad-bd); }
+    .b-none { background: var(--muted-bg); color: var(--muted-text); border-color: var(--muted-bd); }
+
+    /* Desktop Table vs Mobile Minimalist List */
+    .desktop-only-table { display: none; }
+    .mobile-only-list { display: flex; flex-direction: column; gap: 8px; }
+    @media (min-width: 768px) {
+      .desktop-only-table { display: block; }
+      .mobile-only-list { display: none; }
+    }
+
+    .tbl-box { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; text-align: left; }
+    th {
+      background: var(--surface-soft); color: var(--muted); font-size: 12px; font-weight: 700;
+      padding: 11px 14px; border-bottom: 1px solid var(--border); white-space: nowrap;
+    }
+    td { padding: 11px 14px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    tr:last-child td { border-bottom: 0; }
+    tbody tr:hover { background: var(--surface-soft); }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+    /* Mobile Guru Row Card */
+    .m-row {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      overflow: hidden;
+    }
+    .m-row-head {
+      width: 100%; padding: 12px 14px; border: 0; background: transparent; color: inherit;
+      text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 8px;
+    }
+    .m-row-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+    .m-row-name { font-size: 14px; font-weight: 700; color: var(--text); line-height: 1.3; word-break: break-word; }
+    .m-row-meta {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+      font-size: 12.5px; color: var(--muted);
+    }
+    .m-row-detail {
+      padding: 10px 14px 12px; border-top: 1px solid var(--border); background: var(--surface-soft);
+      font-size: 12.5px; display: flex; flex-direction: column; gap: 6px;
+    }
+
+    /* Toolbar */
+    .toolbar {
+      display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px;
+    }
+    @media (min-width: 768px) {
+      .toolbar { flex-direction: row; align-items: center; justify-content: space-between; }
+    }
+    .toolbar-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    /* Pagination */
+    .pagination {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border);
+      font-size: 12.5px; color: var(--muted);
+    }
+
+    /* Nav Sidebar Links */
+    .s-link {
+      width: 100%; min-height: 40px; padding: 8px 10px; border-radius: 10px; border: 0;
+      background: transparent; color: var(--muted); font-size: 13px; font-weight: 600;
+      display: flex; align-items: center; gap: 9px; cursor: pointer; text-align: left;
+    }
+    .s-link.active { background: var(--accent-soft); color: var(--accent-ink); }
+
+    /* Modal */
+    .modal-bg {
+      position: fixed; inset: 0; z-index: 100; background: rgba(0,0,0,0.45);
+      display: none; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-bg.open { display: flex; }
+    .modal-box {
+      width: 100%; max-width: 480px; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 16px; padding: 18px; max-height: 85vh; overflow-y: auto;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.25);
+    }
+  </style>
+</head>
+<body>
+  <div id="app-root" class="shell">
+    <!-- Desktop Sidebar -->
+    <aside class="sidebar">
+      <div>
+        <div style="display:flex;align-items:center;gap:10px;padding:4px 6px 16px;border-bottom:1px solid var(--border);margin-bottom:12px;">
+          <img src="../../assets/logo.png" alt="Logo" style="width:32px;height:32px;object-fit:contain;" onerror="this.style.display='none'">
+          <div>
+            <div style="font-size:13.5px;font-weight:800;color:var(--accent-ink);">MANDALOTIM</div>
+            <div style="font-size:11px;color:var(--muted);">NPSN: 50222411</div>
+          </div>
+        </div>
+        <div style="font-size:11px;font-weight:700;color:var(--muted);padding:4px 10px 6px;text-transform:uppercase;">Pembagian Tugas KBM</div>
+        <div id="sidebar-tabs"></div>
+      </div>
+      <div style="border-top:1px solid var(--border);padding-top:12px;">
+        <div style="font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:6px;">Simulasi Role</div>
+        <div class="select-wrap" style="width:100%;">
+          <select id="role-select-desk" class="select-ctrl" style="min-height:38px;font-size:12.5px;">
+            <option value="guru">Muhammad • Guru</option>
+            <option value="admin">Admin / Waka Kurikulum</option>
+          </select>
+          <span class="select-arrow" id="arrow-role-desk"></span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="main-col">
+      <!-- App Header -->
+      <header class="topbar">
+        <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+          <button class="icon-btn" onclick="MANDA_UI.toast('Kembali ke Dashboard Utama')" aria-label="Kembali ke Dashboard" id="btn-back"></button>
+          <div style="min-width:0;">
+            <div style="font-size:15px;font-weight:800;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Pembagian Tugas KBM</div>
+            <div id="topbar-sub" style="font-size:12px;color:var(--accent-ink);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Muhammad • Guru</div>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button class="btn btn-sm" id="btn-role-toggle" title="Ganti simulasi role">Guru</button>
+          <button class="icon-btn" id="btn-theme" aria-label="Mode Gelap"></button>
+        </div>
+      </header>
+
+      <main class="container">
+        <!-- Context & Semester Selector -->
+        <div class="page-head">
+          <div>
+            <h1 style="margin:0;font-size:18px;font-weight:800;letter-spacing:-0.01em;" id="page-title">Ringkasan Tugas KBM</h1>
+            <p style="margin:2px 0 0;font-size:12.5px;color:var(--muted);" id="page-subtitle">Semester Genap Tahun Pelajaran 2026/2027</p>
+          </div>
+          <div class="filter-grid">
+            <div class="select-wrap">
+              <select id="sel-ay" class="select-ctrl" aria-label="Pilih Tahun Pelajaran"></select>
+              <span class="select-arrow" data-chevron></span>
+            </div>
+            <div class="select-wrap">
+              <select id="sel-sem" class="select-ctrl" aria-label="Pilih Semester">
+                <option value="genap">Genap</option>
+                <option value="ganjil">Ganjil</option>
+              </select>
+              <span class="select-arrow" data-chevron></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tabs Navigation -->
+        <nav class="tabs-bar" id="tabs-bar" aria-label="Navigasi Modul KBM"></nav>
+
+        <!-- Dynamic Tab Content -->
+        <div id="tab-content"></div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Guru Detail Modal -->
+  <div class="modal-bg" id="guru-modal" onclick="closeGuruModal()">
+    <div class="modal-box" onclick="event.stopPropagation()">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:12px;">
+        <div>
+          <h3 id="gm-name" style="margin:0;font-size:16px;font-weight:800;"></h3>
+          <p id="gm-meta" style="margin:2px 0 0;font-size:12.5px;color:var(--muted);"></p>
+        </div>
+        <button class="icon-btn" style="width:36px;height:36px;" onclick="closeGuruModal()" id="gm-close"></button>
+      </div>
+      <div id="gm-body"></div>
+    </div>
+  </div>
+
+  <script src="../../shared/icons.js"></script>
+  <script src="../shared/kbm-data.js"></script>
+  <script src="../shared/kbm-preview.js"></script>
+  <script>
+    (function () {
+      var state = {
+        tab: 'dashboard',
+        role: 'guru',
+        ayId: 'ay-2627',
+        semester: 'genap',
+        search: '',
+        statusFilter: 'all', // all | active | tinggi | overload
+        perPage: 10,
+        page: 1,
+        expandedIds: {},
+        distSearch: '',
+        distClass: 'ALL',
+        jadwalDay: 'Senin',
+        settingsSub: 'kodeGuru'
+      };
+
+      function canEdit() { return state.role === 'admin'; }
+
+      function getTabs() {
+        var list = [
+          { key: 'dashboard', label: 'Dashboard', icon: 'home' },
+          { key: 'distribusi', label: 'Distribusi Jam', icon: 'bookOpen' },
+          { key: 'tugas', label: 'Tugas Tambahan', icon: 'users' },
+          { key: 'jadwal', label: 'Jadwal', icon: 'calendarClock' }
+        ];
+        if (canEdit()) list.push({ key: 'settings', label: 'Pengaturan', icon: 'settings' });
+        return list;
+      }
+
+      function statusBadge(guru) {
+        if (guru.status === 'overload') {
+          return '<span class="badge b-bad">' + MANDA_UI.icon('shieldAlert', 12) + ' Overload</span>';
+        }
+        if (guru.status === 'tinggi') {
+          return '<span class="badge b-warn">' + MANDA_UI.icon('clock', 12) + ' Tinggi</span>';
+        }
+        if (guru.totalJtm > 0) {
+          return '<span class="badge b-ok">' + MANDA_UI.icon('checkCircle', 12) + ' Normal</span>';
+        }
+        return '<span class="badge b-none">Belum</span>';
+      }
+
+      function getFilteredGurus(rows) {
+        var q = state.search.trim().toLowerCase();
+        return rows.filter(function (g) {
+          if (state.statusFilter === 'active' && g.totalJtm <= 0) return false;
+          if (state.statusFilter === 'tinggi' && g.status !== 'tinggi') return false;
+          if (state.statusFilter === 'overload' && g.status !== 'overload') return false;
+          if (q) {
+            return g.name.toLowerCase().indexOf(q) !== -1 ||
+              (g.nip || '').toLowerCase().indexOf(q) !== -1 ||
+              (g.mapel || '').toLowerCase().indexOf(q) !== -1;
+          }
+          return true;
+        });
+      }
+
+      window.openGuruModal = function (guruId) {
+        var ds = KBM_DATA.buildDataset(state.ayId, state.semester);
+        var g = ds.jtmSummary.find(function (x) { return x.id === guruId; });
+        if (!g) return;
+        document.getElementById('gm-name').textContent = g.name;
+        document.getElementById('gm-meta').textContent = 'NIP ' + g.nip + ' • Gol. ' + g.grade + ' • Kode ' + g.kode;
+        document.getElementById('gm-body').innerHTML = [
+          '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px;">',
+          '  <div class="card" style="padding:10px;text-align:center;"><div style="font-size:11px;color:var(--muted);">Mengajar</div><div class="tabnums" style="font-size:18px;font-weight:800;">' + g.jamMengajar + '</div></div>',
+          '  <div class="card" style="padding:10px;text-align:center;"><div style="font-size:11px;color:var(--muted);">Tugas</div><div class="tabnums" style="font-size:18px;font-weight:800;">' + g.setaraTugas + '</div></div>',
+          '  <div class="card" style="padding:10px;text-align:center;"><div style="font-size:11px;color:var(--muted);">Total JTM</div><div class="tabnums" style="font-size:18px;font-weight:800;color:var(--accent-ink);">' + g.totalJtm + '</div></div>',
+          '</div>',
+          '<div style="margin-bottom:10px;"><div style="font-size:12px;font-weight:700;color:var(--muted);margin-bottom:4px;">Mata Pelajaran &amp; Kelas</div><div style="font-size:13px;"><strong>' + g.mapel + '</strong><br>' + g.kelasDetail + '</div></div>',
+          '<div><div style="font-size:12px;font-weight:700;color:var(--muted);margin-bottom:4px;">Tugas Tambahan</div><div style="font-size:13px;">' + (g.tugasList.length ? g.tugasList.join(', ') : 'Tidak ada tugas tambahan') + '</div></div>',
+          '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;">',
+          '  <button class="btn btn-sm" onclick="closeGuruModal()">Tutup</button>',
+          '  <button class="btn btn-sm btn-primary" onclick="closeGuruModal();switchTab(\'distribusi\')">Atur di Distribusi</button>',
+          '</div>'
+        ].join('');
+        document.getElementById('guru-modal').classList.add('open');
+      };
+
+      window.closeGuruModal = function () {
+        document.getElementById('guru-modal').classList.remove('open');
+      };
+
+      window.switchTab = function (t) {
+        state.tab = t;
+        render();
+      };
+
+      window.toggleExpand = function (id) {
+        state.expandedIds[id] = !state.expandedIds[id];
+        renderTabContent();
+      };
+
+      window.setStatusFilter = function (f) {
+        state.statusFilter = state.statusFilter === f ? 'all' : f;
+        state.page = 1;
+        renderTabContent();
+      };
+
+      function renderTabs() {
+        var tabs = getTabs();
+        if (!tabs.some(function (t) { return t.key === state.tab; })) state.tab = 'dashboard';
+        document.getElementById('tabs-bar').innerHTML = tabs.map(function (t) {
+          return '<button class="tab-btn ' + (state.tab === t.key ? 'active' : '') + '" onclick="switchTab(\'' + t.key + '\')">' +
+            MANDA_UI.icon(t.icon, 15) + '<span>' + t.label + '</span></button>';
+        }).join('');
+        document.getElementById('sidebar-tabs').innerHTML = tabs.map(function (t) {
+          return '<button class="s-link ' + (state.tab === t.key ? 'active' : '') + '" onclick="switchTab(\'' + t.key + '\')">' +
+            MANDA_UI.icon(t.icon, 16) + '<span>' + t.label + '</span></button>';
+        }).join('');
+      }
+
+      function renderDashboard() {
+        var ds = KBM_DATA.buildDataset(state.ayId, state.semester);
+        var s = ds.stats;
+        var filtered = getFilteredGurus(ds.jtmSummary);
+        var perPage = state.perPage === 9999 ? Math.max(1, filtered.length) : state.perPage;
+        var totalPages = Math.max(1, Math.ceil(filtered.length / perPage));
+        if (state.page > totalPages) state.page = totalPages;
+        var startIdx = (state.page - 1) * perPage;
+        var pageRows = filtered.slice(startIdx, startIdx + perPage);
+
+        var kpis = [
+          { label: 'Total Guru', val: s.totalGuru, icon: 'users' },
+          { label: 'Total Kelas', val: s.totalKelas, icon: 'bookOpen' },
+          { label: 'Jam Mengajar', val: s.totalJamMengajar, icon: 'clock' },
+          { label: 'Setara Tugas', val: s.totalSetaraTugas, icon: 'award' },
+        ];
+
+        return [
+          '<div class="kpi-grid">' + kpis.map(function (k) {
+            return '<div class="kpi-card">' +
+              '<div class="kpi-top"><span class="kpi-label">' + k.label + '</span><span class="kpi-ico">' + MANDA_UI.icon(k.icon, 16) + '</span></div>' +
+              '<div class="kpi-val tabnums">' + k.val + '</div>' +
+            '</div>';
+          }).join('') + '</div>',
+
+          '<div class="status-strip">' +
+            '<button class="st-chip st-chip-ok ' + (state.statusFilter === 'active' ? 'active' : '') + '" onclick="setStatusFilter(\'active\')">' +
+              MANDA_UI.icon('checkCircle', 18) +
+              '<span><span class="st-chip-title tabnums">' + s.activeGuruCount + ' Guru Aktif</span><span class="st-chip-sub">Sudah memiliki jam</span></span>' +
+            '</button>' +
+            '<button class="st-chip st-chip-warn ' + (state.statusFilter === 'tinggi' ? 'active' : '') + '" onclick="setStatusFilter(\'tinggi\')">' +
+              MANDA_UI.icon('clock', 18) +
+              '<span><span class="st-chip-title tabnums">' + s.tinggiCount + ' JTM Tinggi</span><span class="st-chip-sub">25–40 jam / minggu</span></span>' +
+            '</button>' +
+            '<button class="st-chip st-chip-bad ' + (state.statusFilter === 'overload' ? 'active' : '') + '" onclick="setStatusFilter(\'overload\')">' +
+              MANDA_UI.icon('shieldAlert', 18) +
+              '<span><span class="st-chip-title tabnums">' + s.overloadCount + ' Overload</span><span class="st-chip-sub">&gt; 40 jam / minggu</span></span>' +
+            '</button>' +
+          '</div>',
+
+          '<div class="action-grid">' +
+            '<button class="btn btn-soft" onclick="switchTab(\'distribusi\')">' + MANDA_UI.icon('bookOpen', 15) + '<span>Distribusi Jam</span>' + MANDA_UI.icon('arrowRight', 14) + '</button>' +
+            '<button class="btn" onclick="switchTab(\'tugas\')">' + MANDA_UI.icon('users', 15) + '<span>Tugas Tambahan</span>' + MANDA_UI.icon('arrowRight', 14) + '</button>' +
+          '</div>',
+
+          '<section class="card">' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px;">' +
+              '<div>' +
+                '<h2 style="margin:0;font-size:15px;font-weight:800;">Rekap JTM Guru — ' + KBM_DATA.getSemesterLabel(state.ayId, state.semester) + '</h2>' +
+                '<p style="margin:2px 0 0;font-size:12px;color:var(--muted);">Menampilkan ' + filtered.length + ' dari ' + ds.jtmSummary.length + ' guru' + (state.statusFilter !== 'all' ? ' (Filter: ' + state.statusFilter + ')' : '') + '</p>' +
+              '</div>' +
+              (state.statusFilter !== 'all' ? '<button class="btn btn-sm" onclick="setStatusFilter(\'all\')">Reset Filter</button>' : '') +
+            '</div>' +
+
+            '<div class="toolbar">' +
+              '<div class="search-wrap">' +
+                '<span class="search-icon">' + MANDA_UI.icon('search', 15) + '</span>' +
+                '<input id="inp-search" type="search" class="search-input" value="' + state.search.replace(/"/g, '&quot;') + '" placeholder="Cari nama guru, NIP, atau mapel..." />' +
+              '</div>' +
+              '<div class="toolbar-actions">' +
+                '<button class="btn btn-sm" id="btn-copy">' + MANDA_UI.icon('copy', 14) + '<span>Copy</span></button>' +
+                '<button class="btn btn-sm" id="btn-print">' + MANDA_UI.icon('printer', 14) + '<span>Print</span></button>' +
+                '<button class="btn btn-sm" id="btn-excel">' + MANDA_UI.icon('fileSpreadsheet', 14) + '<span>Excel</span></button>' +
+                '<div class="select-wrap" style="width:92px;">' +
+                  '<select id="sel-entries" class="select-ctrl" style="min-height:38px;font-size:12.5px;" aria-label="Jumlah baris">' +
+                    '<option value="10" ' + (state.perPage === 10 ? 'selected' : '') + '>10 / hal</option>' +
+                    '<option value="25" ' + (state.perPage === 25 ? 'selected' : '') + '>25 / hal</option>' +
+                    '<option value="50" ' + (state.perPage === 50 ? 'selected' : '') + '>50 / hal</option>' +
+                    '<option value="9999" ' + (state.perPage === 9999 ? 'selected' : '') + '>Semua</option>' +
+                  '</select>' +
+                  '<span class="select-arrow">' + MANDA_UI.icon('chevronDown', 13) + '</span>' +
+                '</div>' +
+              '</div>' +
+            '</div>' +
+
+            '<!-- Desktop Table -->' +
+            '<div class="desktop-only-table tbl-box">' +
+              '<table>' +
+                '<thead><tr>' +
+                  '<th style="width:48px;">No</th>' +
+                  '<th>Nama Guru</th>' +
+                  '<th>NIP</th>' +
+                  '<th class="num">Mengajar</th>' +
+                  '<th class="num">Tugas</th>' +
+                  '<th class="num">Total</th>' +
+                  '<th>Status</th>' +
+                '</tr></thead>' +
+                '<tbody>' + (pageRows.length === 0
+                  ? '<tr><td colspan="7" style="text-align:center;padding:28px;color:var(--muted);">Tidak ada guru yang sesuai pencarian atau filter.</td></tr>'
+                  : pageRows.map(function (g, i) {
+                      return '<tr style="cursor:pointer;" onclick="openGuruModal(\'' + g.id + '\')">' +
+                        '<td class="tabnums" style="color:var(--muted);">' + (startIdx + i + 1) + '</td>' +
+                        '<td><div style="font-weight:700;">' + g.name + '</div><div style="font-size:11.5px;color:var(--muted);">' + g.mapel + '</div></td>' +
+                        '<td class="tabnums" style="color:var(--muted);font-size:12.5px;">' + g.nip + '</td>' +
+                        '<td class="num"><strong>' + g.jamMengajar + '</strong></td>' +
+                        '<td class="num" style="color:var(--muted);">' + g.setaraTugas + '</td>' +
+                        '<td class="num"><strong style="font-size:14px;">' + g.totalJtm + '</strong></td>' +
+                        '<td>' + statusBadge(g) + '</td>' +
+                      '</tr>';
+                    }).join('')
+                ) + '</tbody>' +
+              '</table>' +
+            '</div>' +
+
+            '<!-- Mobile Minimalist List -->' +
+            '<div class="mobile-only-list">' + (pageRows.length === 0
+              ? '<div class="card" style="text-align:center;color:var(--muted);padding:24px;">Tidak ada data yang sesuai filter.</div>'
+              : pageRows.map(function (g, i) {
+                  var isOpen = !!state.expandedIds[g.id];
+                  return '<div class="m-row">' +
+                    '<button type="button" class="m-row-head" onclick="toggleExpand(\'' + g.id + '\')" aria-expanded="' + isOpen + '">' +
+                      '<div class="m-row-top">' +
+                        '<div class="m-row-name">' + (startIdx + i + 1) + '. ' + g.name + '</div>' +
+                        statusBadge(g) +
+                      '</div>' +
+                      '<div class="m-row-meta">' +
+                        '<span>Mengajar: <strong class="tabnums" style="color:var(--text);">' + g.jamMengajar + ' JP</strong> &bull; Tugas: <strong class="tabnums" style="color:var(--text);">' + g.setaraTugas + '</strong></span>' +
+                        '<span style="font-weight:800;color:var(--accent-ink);" class="tabnums">Total: ' + g.totalJtm + ' JP ' + (isOpen ? '▴' : '▾') + '</span>' +
+                      '</div>' +
+                    '</button>' +
+                    (isOpen
+                      ? '<div class="m-row-detail">' +
+                          '<div><strong>NIP:</strong> <span class="tabnums">' + g.nip + '</span> (Gol. ' + g.grade + ')</div>' +
+                          '<div><strong>Mapel &amp; Kelas:</strong> ' + g.mapel + ' — ' + g.kelasDetail + '</div>' +
+                          '<div><strong>Tugas Tambahan:</strong> ' + (g.tugasList.length ? g.tugasList.join(', ') : 'Tidak ada') + '</div>' +
+                          '<div style="padding-top:4px;"><button class="btn btn-sm btn-soft" onclick="openGuruModal(\'' + g.id + '\')">Detail Guru &amp; Ketersediaan</button></div>' +
+                        '</div>'
+                      : '') +
+                  '</div>';
+                }).join('')
+            ) + '</div>' +
+
+            '<div class="pagination">' +
+              '<span class="tabnums">Halaman ' + state.page + ' dari ' + totalPages + ' (' + filtered.length + ' guru)</span>' +
+              '<div style="display:flex;gap:6px;">' +
+                '<button class="btn btn-sm" id="pg-prev" ' + (state.page <= 1 ? 'disabled style="opacity:0.45;cursor:not-allowed;"' : '') + '>Sebelumnya</button>' +
+                '<button class="btn btn-sm" id="pg-next" ' + (state.page >= totalPages ? 'disabled style="opacity:0.45;cursor:not-allowed;"' : '') + '>Berikutnya</button>' +
+              '</div>' +
+            '</div>' +
+          '</section>'
+        ].join('');
+      }
+
+      function renderDistribusi() {
+        var list = KBM_DATA.DISTRIBUSI_SAMPLE.filter(function (r) {
+          var q = state.distSearch.trim().toLowerCase();
+          return !q || r.guruName.toLowerCase().indexOf(q) !== -1 || r.mapelNama.toLowerCase().indexOf(q) !== -1;
+        });
+        var classes = ['X A', 'X B', 'X C', 'X D', 'XI IPA 1', 'XI IPA 2', 'XII IPA 1'];
+        return [
+          '<div class="card">' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px;">' +
+              '<div><h2 style="margin:0;font-size:15px;font-weight:800;">Distribusi Jam Pelajaran</h2><p style="margin:2px 0 0;font-size:12px;color:var(--muted);">Kelola jam mengajar per guru &amp; rombel (24 kelas)</p></div>' +
+              (canEdit() ? '<button class="btn btn-sm btn-primary" onclick="MANDA_UI.toast(\'Modal Tambah Guru/Mapel dibuka\')">+ Tambah Guru/Mapel</button>' : '') +
+            '</div>' +
+            '<div class="search-wrap" style="margin-bottom:12px;"><span class="search-icon">' + MANDA_UI.icon('search', 15) + '</span><input id="dist-search" type="search" class="search-input" value="' + state.distSearch + '" placeholder="Cari guru atau mapel..."></div>' +
+            '<div class="desktop-only-table tbl-box"><table><thead><tr><th>Guru / Mapel</th>' + classes.map(function (c) { return '<th class="num">' + c + '</th>'; }).join('') + '<th class="num">Total</th></tr></thead><tbody>' +
+            list.map(function (r) {
+              var tot = Object.values(r.cells).reduce(function (a, b) { return a + b; }, 0);
+              return '<tr><td><div style="font-weight:700;">' + r.guruName + '</div><div style="font-size:11.5px;color:var(--muted);">' + r.mapelKode + '. ' + r.mapelNama + '</div></td>' +
+                classes.map(function (c) { return '<td class="num">' + (r.cells[c] || '—') + '</td>'; }).join('') +
+                '<td class="num"><strong>' + tot + '</strong></td></tr>';
+            }).join('') +
+            '</tbody></table></div>' +
+            '<div class="mobile-only-list">' + list.map(function (r) {
+              var entries = Object.keys(r.cells).filter(function (c) { return r.cells[c] > 0; });
+              var tot = entries.reduce(function (a, c) { return a + r.cells[c]; }, 0);
+              return '<div class="m-row" style="padding:12px 14px;">' +
+                '<div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;">' +
+                  '<div><div style="font-weight:700;font-size:14px;">' + r.guruName + '</div><div style="font-size:12px;color:var(--accent-ink);font-weight:600;">' + r.mapelKode + '. ' + r.mapelNama + '</div></div>' +
+                  '<span class="badge b-ok tabnums">' + tot + ' JP</span>' +
+                '</div>' +
+                '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">' +
+                  entries.map(function (c) { return '<span style="font-size:11.5px;padding:4px 8px;border-radius:8px;background:var(--surface-soft);border:1px solid var(--border);">' + c + ': <strong>' + r.cells[c] + '</strong></span>'; }).join('') +
+                '</div>' +
+              '</div>';
+            }).join('') + '</div>' +
+          '</div>'
+        ].join('');
+      }
+
+      function renderTugas() {
+        var list = KBM_DATA.TUGAS_TAMBAHAN_LIST;
+        var grand = list.reduce(function (a, b) { return a + b.setaraJam; }, 0);
+        return [
+          '<div class="card">' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:14px;">' +
+              '<div><h2 style="margin:0;font-size:15px;font-weight:800;">Tugas Tambahan Guru</h2><p style="margin:2px 0 0;font-size:12px;color:var(--muted);">Total Setara Tugas: <strong class="tabnums">' + grand + ' JP</strong></p></div>' +
+              (canEdit() ? '<button class="btn btn-sm btn-primary" onclick="MANDA_UI.toast(\'Modal Tambah Tugas Tambahan dibuka\')">+ Tambah Tugas</button>' : '') +
+            '</div>' +
+            '<div class="mobile-only-list">' + list.map(function (t) {
+              return '<div class="m-row" style="padding:12px 14px;">' +
+                '<div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;">' +
+                  '<div><div style="font-weight:700;font-size:14px;">' + t.guruName + '</div><div style="font-size:12.5px;color:var(--text);">' + t.namaTugas + '</div><div style="font-size:11.5px;color:var(--muted);">' + t.keterangan + '</div></div>' +
+                  '<span class="badge b-ok tabnums">' + t.setaraJam + ' JP</span>' +
+                '</div>' +
+              '</div>';
+            }).join('') + '</div>' +
+            '<div class="desktop-only-table tbl-box"><table><thead><tr><th>Guru</th><th>NIP</th><th>Nama Tugas</th><th>Kategori</th><th class="num">Setara</th></tr></thead><tbody>' +
+            list.map(function (t) {
+              return '<tr><td style="font-weight:700;">' + t.guruName + '</td><td class="tabnums" style="color:var(--muted);">' + t.guruNip + '</td><td>' + t.namaTugas + '<div style="font-size:11.5px;color:var(--muted);">' + t.keterangan + '</div></td><td style="text-transform:capitalize;">' + t.kategori + '</td><td class="num"><strong>' + t.setaraJam + ' JP</strong></td></tr>';
+            }).join('') +
+            '</tbody></table></div>' +
+          '</div>'
+        ].join('');
+      }
+
+      function renderJadwal() {
+        var days = Object.keys(KBM_DATA.JADWAL_SAMPLE);
+        var items = KBM_DATA.JADWAL_SAMPLE[state.jadwalDay] || [];
+        return [
+          '<div class="card">' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px;">' +
+              '<div><h2 style="margin:0;font-size:15px;font-weight:800;">Jadwal Pelajaran</h2><p style="margin:2px 0 0;font-size:12px;color:var(--muted);">Tampilan per hari agar mudah dibaca di smartphone</p></div>' +
+              '<div style="display:flex;gap:6px;">' + days.map(function (d) {
+                return '<button class="btn btn-sm ' + (state.jadwalDay === d ? 'btn-primary' : '') + '" onclick="window._setDay(\'' + d + '\')">' + d + '</button>';
+              }).join('') + '</div>' +
+            '</div>' +
+            '<div style="display:flex;flex-direction:column;gap:8px;">' + items.map(function (slot) {
+              return '<div class="m-row" style="padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">' +
+                '<div><div style="font-size:12px;color:var(--accent-ink);font-weight:700;">' + slot.jam + ' • ' + slot.kelas + '</div><div style="font-size:14px;font-weight:700;">' + slot.mapel + '</div><div style="font-size:12px;color:var(--muted);">' + slot.guru + '</div></div>' +
+                '<span class="badge b-none">' + slot.ruang + '</span>' +
+              '</div>';
+            }).join('') + '</div>' +
+          '</div>'
+        ].join('');
+      }
+
+      function renderSettings() {
+        var sections = ['Kode Guru', 'Waktu Pelajaran', 'Master Tugas', 'Ruangan', 'Scheduler', 'Copy Semester'];
+        return [
+          '<div class="card">' +
+            '<h2 style="margin:0 0 10px;font-size:15px;font-weight:800;">Pengaturan KBM (Khusus Admin / Waka / TU)</h2>' +
+            '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;">' + sections.map(function (s, idx) {
+              return '<button class="btn btn-sm ' + (idx === 0 ? 'btn-soft' : '') + '" onclick="MANDA_UI.toast(\'Sub-menu: ' + s + '\')">' + s + '</button>';
+            }).join('') + '</div>' +
+            '<p style="margin:0;color:var(--muted);font-size:13px;">Seluruh sub-tab pengaturan (Kode Guru, Waktu Pelajaran, Master Tugas, Ruangan, Scheduler, Copy Semester) tetap tersedia dan berfungsi penuh sesuai hak akses role.</p>' +
+          '</div>'
+        ].join('');
+      }
+
+      window._setDay = function (d) { state.jadwalDay = d; renderTabContent(); };
+
+      function bindTabEvents() {
+        var inp = document.getElementById('inp-search');
+        if (inp) {
+          inp.addEventListener('input', function (e) {
+            state.search = e.target.value;
+            state.page = 1;
+            var pos = inp.selectionStart;
+            renderTabContent();
+            var nextInp = document.getElementById('inp-search');
+            if (nextInp) { nextInp.focus(); try { nextInp.setSelectionRange(pos, pos); } catch (er) {} }
+          });
+        }
+        var dInp = document.getElementById('dist-search');
+        if (dInp) {
+          dInp.addEventListener('input', function (e) {
+            state.distSearch = e.target.value;
+            renderTabContent();
+            var nextD = document.getElementById('dist-search');
+            if (nextD) nextD.focus();
+          });
+        }
+        var selEnt = document.getElementById('sel-entries');
+        if (selEnt) {
+          selEnt.addEventListener('change', function (e) {
+            state.perPage = parseInt(e.target.value, 10);
+            state.page = 1;
+            renderTabContent();
+          });
+        }
+        var prev = document.getElementById('pg-prev');
+        var next = document.getElementById('pg-next');
+        if (prev) prev.addEventListener('click', function () { if (state.page > 1) { state.page--; renderTabContent(); } });
+        if (next) next.addEventListener('click', function () { state.page++; renderTabContent(); });
+
+        var ds = KBM_DATA.buildDataset(state.ayId, state.semester);
+        var filtered = getFilteredGurus(ds.jtmSummary);
+        var bCopy = document.getElementById('btn-copy');
+        var bPrint = document.getElementById('btn-print');
+        var bExcel = document.getElementById('btn-excel');
+        if (bCopy) bCopy.addEventListener('click', function () {
+          var n = KBM_DATA.exportCopy(filtered);
+          MANDA_UI.toast(n + ' baris Rekap JTM disalin ke clipboard');
+        });
+        if (bPrint) bPrint.addEventListener('click', function () {
+          MANDA_UI.toast('Membuka pratinjau cetak untuk ' + filtered.length + ' guru');
+        });
+        if (bExcel) bExcel.addEventListener('click', function () {
+          KBM_DATA.exportCsv(filtered, 'Rekap_JTM_' + state.semester);
+          MANDA_UI.toast('File Excel/CSV berhasil diunduh');
+        });
+      }
+
+      function renderTabContent() {
+        var host = document.getElementById('tab-content');
+        if (state.tab === 'dashboard') host.innerHTML = renderDashboard();
+        else if (state.tab === 'distribusi') host.innerHTML = renderDistribusi();
+        else if (state.tab === 'tugas') host.innerHTML = renderTugas();
+        else if (state.tab === 'jadwal') host.innerHTML = renderJadwal();
+        else host.innerHTML = renderSettings();
+        bindTabEvents();
+      }
+
+      function render() {
+        document.getElementById('topbar-sub').textContent = state.role === 'admin' ? 'Admin • Waka Kurikulum' : 'Muhammad • Guru';
+        document.getElementById('btn-role-toggle').textContent = state.role === 'admin' ? 'Mode: Admin' : 'Mode: Guru';
+        document.getElementById('role-select-desk').value = state.role;
+        document.getElementById('page-subtitle').textContent = 'Semester ' + KBM_DATA.getSemesterLabel(state.ayId, state.semester);
+        renderTabs();
+        renderTabContent();
+      }
+
+      // Init static icons & dropdowns
+      document.getElementById('btn-back').innerHTML = MANDA_UI.icon('arrowLeft', 18);
+      document.getElementById('gm-close').innerHTML = MANDA_UI.icon('x', 16);
+      document.getElementById('arrow-role-desk').innerHTML = MANDA_UI.icon('chevronDown', 14);
+      document.querySelectorAll('[data-chevron]').forEach(function (el) { el.innerHTML = MANDA_UI.icon('chevronDown', 14); });
+
+      var btnTheme = document.getElementById('btn-theme');
+      function syncThemeIcon() {
+        btnTheme.innerHTML = MANDA_UI.icon(document.documentElement.classList.contains('dark') ? 'sun' : 'moon', 17);
+      }
+      btnTheme.addEventListener('click', function () {
+        document.documentElement.classList.toggle('dark');
+        syncThemeIcon();
+      });
+      syncThemeIcon();
+
+      var selAy = document.getElementById('sel-ay');
+      selAy.innerHTML = KBM_DATA.ACADEMIC_YEARS.map(function (ay) {
+        return '<option value="' + ay.id + '">' + ay.tahunAjaran + (ay.isActive ? ' ★' : '') + '</option>';
+      }).join('');
+      selAy.addEventListener('change', function (e) { state.ayId = e.target.value; state.page = 1; render(); });
+      document.getElementById('sel-sem').addEventListener('change', function (e) { state.semester = e.target.value; state.page = 1; render(); });
+
+      document.getElementById('btn-role-toggle').addEventListener('click', function () {
+        state.role = state.role === 'guru' ? 'admin' : 'guru';
+        render();
+      });
+      document.getElementById('role-select-desk').addEventListener('change', function (e) {
+        state.role = e.target.value;
+        render();
+      });
+
+      KBM_PREVIEW.init({
+        title: 'Alternatif A — Modern Minimalist Dashboard',
+        onTabParam: function (t) { state.tab = t; },
+        onRoleParam: function (r) { state.role = r; },
+        getCurrentTab: function () { return state.tab; },
+        getCurrentRole: function () { return state.role; }
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>
