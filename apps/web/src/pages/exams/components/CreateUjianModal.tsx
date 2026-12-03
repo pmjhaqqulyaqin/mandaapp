@@ -95,8 +95,8 @@ export const CreateUjianModal = ({ isOpen, onClose, onSuccess, editData }: Props
     }
   };
 
-  const inputClass = "w-full h-9 px-3 rounded-lg border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#0a0a0a] text-sm outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition-all";
-  const labelClass = "text-[11px] font-semibold uppercase tracking-wider text-text-secondary mb-1 block";
+  const inputClass = "w-full min-h-[42px] px-3 py-2 rounded-xl border border-[#DCE5E0] dark:border-[#273B31] bg-[#F6FAF8] dark:bg-[#14221B] text-sm outline-none focus:ring-2 focus:ring-[#059669]/25 focus:border-[#059669] transition-all";
+  const labelClass = "text-[11px] font-bold uppercase tracking-wider text-text-secondary mb-1 block";
 
   return (
     <Modal
@@ -123,7 +123,7 @@ export const CreateUjianModal = ({ isOpen, onClose, onSuccess, editData }: Props
                 {JENIS_PRESETS.map(j => <option key={j} value={j}>{j}</option>)}
               </select>
               <button onClick={() => setUseCustomJenis(true)}
-                className="text-[11px] text-indigo-500 hover:text-indigo-600 font-medium">
+                className="text-xs text-[#059669] hover:text-[#047857] font-semibold">
                 + Input jenis lainnya secara manual
               </button>
             </div>
@@ -132,14 +132,14 @@ export const CreateUjianModal = ({ isOpen, onClose, onSuccess, editData }: Props
               <input className={inputClass} placeholder="Ketik jenis ujian..."
                 value={form.jenisCustom} onChange={e => setForm({...form, jenisCustom: e.target.value})} />
               <button onClick={() => setUseCustomJenis(false)}
-                className="text-[11px] text-indigo-500 hover:text-indigo-600 font-medium">
+                className="text-xs text-[#059669] hover:text-[#047857] font-semibold">
                 ← Pilih dari daftar
               </button>
             </div>
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className={labelClass}>Tahun Ajaran *</label>
             <input className={inputClass} placeholder="2025/2026"
@@ -147,12 +147,12 @@ export const CreateUjianModal = ({ isOpen, onClose, onSuccess, editData }: Props
           </div>
           <div>
             <label className={labelClass}>Semester *</label>
-            <div className="flex gap-3 h-9 items-center">
+            <div className="flex gap-4 min-h-[42px] items-center">
               {['Ganjil', 'Genap'].map(s => (
-                <label key={s} className="flex items-center gap-1.5 cursor-pointer">
+                <label key={s} className="flex items-center gap-2 cursor-pointer">
                   <input type="radio" name="semester" value={s} checked={form.semester === s}
                     onChange={() => setForm({...form, semester: s})}
-                    className="accent-indigo-600 w-3.5 h-3.5" />
+                    className="accent-[#059669] w-4 h-4" />
                   <span className="text-sm text-text-primary dark:text-text-darkPrimary">{s}</span>
                 </label>
               ))}
@@ -160,7 +160,7 @@ export const CreateUjianModal = ({ isOpen, onClose, onSuccess, editData }: Props
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 relative z-10">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 relative z-10">
           <div>
             <label className={labelClass}>Tanggal Mulai *</label>
             <EventCalendarPicker 
@@ -205,13 +205,13 @@ export const CreateUjianModal = ({ isOpen, onClose, onSuccess, editData }: Props
 
         <div>
           <label className={labelClass}>Kelas Peserta Ujian</label>
-          <div className="border border-gray-200 dark:border-[#333] rounded-lg p-3 bg-white dark:bg-[#0a0a0a] max-h-32 overflow-y-auto w-full">
-            <div className="grid grid-cols-3 gap-2">
+          <div className="border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl p-3 bg-[#F6FAF8] dark:bg-[#14221B] max-h-36 overflow-y-auto w-full">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {classList.map(cls => {
                 const checked = (form.pengaturan.kelasPeserta || []).includes(cls.id);
                 return (
-                  <label key={cls.id} className="flex items-center gap-2 cursor-pointer">
-                    <input type="checkbox" className="accent-indigo-600 rounded text-indigo-600"
+                  <label key={cls.id} className="flex items-center gap-2 cursor-pointer min-h-[32px]">
+                    <input type="checkbox" className="accent-[#059669] rounded text-[#059669] w-4 h-4"
                       checked={checked}
                       onChange={(e) => {
                         const newSettings = { ...form.pengaturan };
@@ -223,7 +223,7 @@ export const CreateUjianModal = ({ isOpen, onClose, onSuccess, editData }: Props
                         }
                         setForm({ ...form, pengaturan: newSettings });
                       }} />
-                    <span className="text-xs text-text-primary dark:text-text-darkPrimary">
+                    <span className="text-xs font-medium text-text-primary dark:text-text-darkPrimary">
                       {cls.name}
                     </span>
                   </label>
@@ -231,17 +231,17 @@ export const CreateUjianModal = ({ isOpen, onClose, onSuccess, editData }: Props
               })}
             </div>
           </div>
-          <p className="text-[10px] text-gray-400 mt-1">Kosongkan jika melibatkan seluruh kelas</p>
+          <p className="text-[11px] text-gray-400 mt-1">Kosongkan jika melibatkan seluruh kelas</p>
         </div>
       </div>
 
-      <div className="flex justify-end gap-2 mt-5 pt-4 border-t border-gray-100 dark:border-[#222]">
+      <div className="flex justify-end gap-2.5 mt-5 pt-4 border-t border-[#DCE5E0] dark:border-[#273B31]">
         <button onClick={onClose}
-          className="px-4 py-2 text-xs font-medium rounded-lg border border-gray-200 dark:border-[#333] hover:bg-gray-50 dark:hover:bg-[#1a1a1a] transition-colors">
+          className="min-h-[42px] px-4 py-2 text-xs font-bold rounded-2xl border border-[#DCE5E0] dark:border-[#273B31] hover:bg-gray-50 dark:hover:bg-[#182921] transition-colors">
           Batal
         </button>
         <button onClick={handleSubmit} disabled={saving}
-          className="px-5 py-2 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition-all active:scale-95 disabled:opacity-50 shadow-sm">
+          className="min-h-[42px] px-5 py-2 text-xs font-bold rounded-2xl bg-gradient-to-r from-[#065F46] to-[#059669] hover:brightness-105 text-white transition-all active:scale-95 disabled:opacity-50 shadow-sm">
           {saving ? 'Menyimpan...' : (editData ? 'Simpan Perubahan' : 'Buat Ujian')}
         </button>
       </div>

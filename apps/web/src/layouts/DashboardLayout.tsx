@@ -137,6 +137,11 @@ export const DashboardLayout = () => {
   const [subMenuSheetItem, setSubMenuSheetItem] = useState<MenuItemConfig | null>(null);
   const isSubSheetOpenRef = useRef(false);
   isSubSheetOpenRef.current = Boolean(subMenuSheetItem);
+  const [isBottomNavHidden, setIsBottomNavHidden] = useState(false);
+  const lastScrollTopRef = useRef(0);
+  const scrollAnchorRef = useRef(0);
+  const scrollDirRef = useRef<0 | 1 | -1>(0);
+  const mainContentRef = useRef<HTMLDivElement>(null);
   
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -298,6 +303,37 @@ export const DashboardLayout = () => {
     () => ALL_MENU_ITEMS.filter((item) => finalAllowedMenusForRender.includes(item.key)),
     [finalAllowedMenusForRender]
   );
+
+  // Route protection: redirect immediately once permissions settle
+  useEffect(() => {
+    setIsBottomNavHidden(false);
+    lastScrollTopRef.current = 0;
+    scrollAnchorRef.current = 0;
+    scrollDirRef.current = 0;
+    if (mainContentRef.current) mainContentRef.current.scrollTop = 0;
+  }, [location.pathname]);
+
+  const handleMainScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
+    const target = e.currentTarget;
+    const y = target.scrollTop;
+    const prevY = lastScrollTopRef.current;
+    const dir: 0 | 1 | -1 = y > prevY ? 1 : y < prevY ? -1 : scrollDirRef.current;
+
+    if (dir !== scrollDirRef.current) {
+      scrollAnchorRef.current = prevY;
+      scrollDirRef.current = dir;
+    }
+
+    if (y <= 48) {
+      setIsBottomNavHidden(false);
+    } else if (dir === 1 && y > 80 && y - scrollAnchorRef.current > 20) {
+      setIsBottomNavHidden(true);
+    } else if (dir === -1 && scrollAnchorRef.current - y > 12) {
+      setIsBottomNavHidden(false);
+    }
+
+    lastScrollTopRef.current = y;
+  }, []);
 
   // Route protection: redirect immediately once permissions settle
   useEffect(() => {
@@ -931,7 +967,13 @@ export const DashboardLayout = () => {
           </div>
         </header>
         <NetworkStatusBanner />
-        <div id="main-content" tabIndex={-1} className="flex-1 px-3.5 pt-3 pb-28 md:p-5 md:pb-6 print:p-0 overflow-auto print:overflow-visible print:block custom-scrollbar">
+        <div
+          id="main-content"
+          ref={mainContentRef}
+          onScroll={handleMainScroll}
+          tabIndex={-1}
+          className="flex-1 px-3.5 pt-3 pb-28 md:p-5 md:pb-6 print:p-0 overflow-auto print:overflow-visible print:block custom-scrollbar"
+        >
           <Outlet />
         </div>
       </main>
@@ -946,7 +988,9 @@ export const DashboardLayout = () => {
           <button
             type="button"
             onClick={() => navigate(targetHref)}
-            className="md:hidden fixed right-4 bottom-[86px] z-40 h-12 px-4 rounded-2xl bg-primary text-white font-bold text-xs shadow-lg shadow-emerald-600/30 flex items-center gap-2 active:scale-95 transition-transform print:hidden"
+            className={`md:hidden fixed right-4 z-40 h-12 px-4 rounded-2xl bg-primary text-white font-bold text-xs shadow-lg shadow-emerald-600/30 flex items-center gap-2 active:scale-95 transition-all duration-200 print:hidden ${
+              isBottomNavHidden ? 'bottom-4' : 'bottom-[86px]'
+            }`}
             aria-label={canScan ? 'Buka Scanner Presensi' : 'Buka Jurnal Mengajar'}
           >
             {canScan ? <QrCode size={18} /> : <NotebookPen size={18} />}
@@ -955,9 +999,13 @@ export const DashboardLayout = () => {
         );
       })()}
 
-      {/* --- MATERIAL 3 ROLE-AWARE MOBILE BOTTOM NAVIGATION --- */}
+      {/* --- MATERIAL 3 ROLE-AWARE SCROLL-AWARE MOBILE BOTTOM NAVIGATION --- */}
       <nav
-        className="md:hidden fixed bottom-0 left-0 right-0 min-h-[70px] bg-white dark:bg-[#121D18] border-t border-[#DCE5E0] dark:border-[#273B31] z-50 flex items-center justify-around px-1 pt-1 pb-safe shadow-[0_-4px_20px_rgba(5,46,30,0.06)] dark:shadow-[0_-4px_20px_rgba(0,0,0,0.45)] print:hidden"
+        className={`md:hidden fixed bottom-0 left-0 right-0 min-h-[70px] bg-white/95 dark:bg-[#121D18]/95 backdrop-blur-md border-t border-[#DCE5E0] dark:border-[#273B31] z-50 flex items-center justify-around px-1 pt-1 pb-safe shadow-[0_-4px_20px_rgba(5,46,30,0.06)] dark:shadow-[0_-4px_20px_rgba(0,0,0,0.45)] transition-all duration-200 ease-out print:hidden ${
+          isBottomNavHidden && activeBottomSheet === null && !isProfileModalOpen
+            ? 'translate-y-full opacity-0 pointer-events-none'
+            : 'translate-y-0 opacity-100'
+        }`}
         aria-label="Navigasi utama mobile"
       >
         {roleBottomItems.map((item) => {
