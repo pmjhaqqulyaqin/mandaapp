@@ -4,6 +4,7 @@ import { Download, FileSpreadsheet, RefreshCw, Zap, Trash2, AlertTriangle, Loade
 import { toast } from 'sonner';
 import { DndContext, DragOverlay, useDraggable, useDroppable, PointerSensor, useSensor, useSensors, type DragStartEvent, type DragEndEvent } from '@dnd-kit/core';
 import { ConfirmSheet } from '../../../components/mobile/ConfirmSheet';
+import { MobileScheduleAltB } from './components/MobileScheduleAltB';
 
 interface Props {
   academicYearId: string;
@@ -459,6 +460,8 @@ export const JadwalTab = ({ academicYearId, semester, canEdit }: Props) => {
   return (
     <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
     <div className="space-y-3">
+      {/* ── DESKTOP & TABLET PRESENTATION LAYER (>= 768px): 100% PRESERVED MATRIX VIEW ── */}
+      <div className="hidden md:block space-y-3">
       {/* Toolbar — hidden in fullscreen */}
       {!isFullscreen && <div className="flex flex-wrap items-center gap-2">
         {/* View mode toggle */}
@@ -904,6 +907,103 @@ export const JadwalTab = ({ academicYearId, semester, canEdit }: Props) => {
           </DragOverlay>
         </>
       )}
+      </div>
+
+      {/* ── SMARTPHONE PRESENTATION LAYER (< 768px): ALTERNATIF B NATIVE MOBILE SCHEDULE ── */}
+      <div className="md:hidden !mt-0 space-y-3">
+        <MobileScheduleAltB
+          jadwal={jadwal}
+          classList={classList}
+          gridClasses={gridClasses}
+          classLevels={classLevels}
+          guruList={guruList}
+          viewMode={viewMode}
+          setViewMode={setViewMode}
+          selectedFilter={selectedFilter}
+          setSelectedFilter={setSelectedFilter}
+          classLevelFilter={classLevelFilter}
+          setClassLevelFilter={setClassLevelFilter}
+          canEdit={canEdit}
+          generating={generating}
+          syncing={syncing}
+          importing={importing}
+          qualityScore={qualityScore}
+          conflicts={conflicts}
+          onRefresh={loadData}
+          onCheckQuality={async () => {
+            try {
+              const res = await apiClient<any>(`/kbm/jadwal/score?academicYearId=${academicYearId}&semester=${semester}`);
+              setQualityScore(res);
+            } catch (err: any) { toast.error(err?.message || 'Gagal cek kualitas'); }
+          }}
+          onCheckConflicts={handleCheckConflicts}
+          onOpenGenerate={() => setShowConfirmGenerate(true)}
+          onOpenSync={() => setShowConfirmSync(true)}
+          onOpenClear={() => setShowConfirmClear(true)}
+          onOpenVersions={async () => {
+            try {
+              const res = await apiClient<any[]>(`/kbm/jadwal/versions?academicYearId=${academicYearId}&semester=${semester}`);
+              setVersions(res);
+              setShowVersions(true);
+            } catch {}
+          }}
+          onExport={handleExport}
+          onExportGrid={handleExportGrid}
+          onDownloadTemplate={handleDownloadTemplate}
+          onTriggerImport={() => importFileRef.current?.click()}
+          onDeleteSlot={handleDeleteSlot}
+        />
+
+        {showVersions && (
+          <div className="rounded-2xl border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50/70 dark:bg-indigo-500/10 p-3.5 space-y-2">
+            <div className="flex items-center justify-between">
+              <h4 className="text-xs font-bold text-indigo-700 dark:text-indigo-300">Riwayat Versi Jadwal</h4>
+              <button type="button" onClick={() => setShowVersions(false)} className="text-xs px-2 py-1 text-gray-500">Tutup</button>
+            </div>
+            {versions.length === 0 ? (
+              <p className="text-xs text-gray-500">Belum ada versi tersimpan</p>
+            ) : (
+              <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                {versions.map((v: any) => (
+                  <div key={v.id} className={`flex items-center justify-between gap-2 p-2.5 rounded-xl text-xs ${v.isAktif ? 'bg-white dark:bg-[#121D18] border border-indigo-300' : 'bg-white/80 dark:bg-[#121D18] border border-gray-200 dark:border-[#273B31]'}`}>
+                    <div className="min-w-0 flex-1">
+                      <div className="font-bold truncate">{v.nama} {v.isAktif ? '(AKTIF)' : ''}</div>
+                      <div className="text-[11px] text-gray-500">{v.totalSlots} slot • {new Date(v.createdAt).toLocaleDateString('id-ID')}</div>
+                    </div>
+                    {!v.isAktif && canEdit && (
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await apiClient<any>(`/kbm/jadwal/versions/${v.id}/activate`, { method: 'POST' });
+                              toast.success(`Versi "${v.nama}" diaktifkan`);
+                              loadData();
+                              const res = await apiClient<any[]>(`/kbm/jadwal/versions?academicYearId=${academicYearId}&semester=${semester}`);
+                              setVersions(res);
+                            } catch (err: any) { toast.error(err?.message || 'Gagal aktivasi'); }
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg bg-indigo-600 text-white text-[11px] font-bold"
+                        >
+                          Aktifkan
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteVersionTarget(v)}
+                          className="p-1.5 rounded-lg text-red-500 border border-red-200"
+                          aria-label="Hapus versi"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
 
       {/* Confirm Generate Modal */}
       {showConfirmGenerate && (

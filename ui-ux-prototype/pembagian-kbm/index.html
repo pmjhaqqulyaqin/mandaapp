@@ -4,300 +4,294 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="icon" type="image/png" href="../assets/logo.png" />
-  <title>Galeri Perbandingan UI/UX — Pembagian Tugas KBM MandaApp</title>
+  <title>Galeri Perbandingan Mobile Redesign — Tab Jadwal KBM MandaApp</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #0B1120;
-      --surface: #111827;
-      --surface-2: #1E293B;
-      --border: #273449;
-      --text: #F8FAFC;
-      --muted: #94A3B8;
-      --emerald: #10B981;
-      --teal: #14B8A6;
-      --blue: #3B82F6;
-      --amber: #F59E0B;
-      --rose: #F43F5E;
+      --bg: #F8FAFC;
+      --surface: #FFFFFF;
+      --surface-soft: #F1F5F9;
+      --border: #E2E8F0;
+      --text-main: #0F172A;
+      --text-sub: #475569;
+      --emerald: #059669;
+      --emerald-soft: #ECFDF5;
+      --emerald-border: #A7F3D0;
     }
     *, *::before, *::after { box-sizing: border-box; }
-    html, body { margin: 0; padding: 0; max-width: 100%; overflow-x: hidden; }
-    body {
-      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.5;
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text-main);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
     }
-    .wrap { max-width: 1380px; margin: 0 auto; padding: 18px 14px 70px; }
-    @media (min-width: 768px) { .wrap { padding: 26px 24px 80px; } }
+    button { font: inherit; cursor: pointer; }
+    .container { width: 100%; max-width: 1220px; margin: 0 auto; padding: 0 12px; }
+    @media (min-width: 640px) { .container { padding: 0 20px; } }
 
-    .hero {
-      background: linear-gradient(135deg, #064E3B 0%, #0F172A 55%, #1E293B 100%);
-      border: 1px solid var(--border); border-radius: 20px; padding: 22px 18px; margin-bottom: 22px;
+    .hero-top {
+      background: linear-gradient(135deg, #064E3B 0%, #0F172A 100%);
+      color: #FFFFFF;
+      padding: 24px 0 28px;
+      border-bottom: 1px solid #1E293B;
     }
-    @media (min-width: 768px) { .hero { padding: 28px; } }
+    .hero-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .hero-logo { width: 42px; height: 42px; border-radius: 10px; background: #fff; padding: 4px; object-fit: contain; }
+    .hero-h1 { margin: 4px 0 0; font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; font-size: 20px; font-weight: 800; line-height: 1.25; }
+    @media (min-width: 640px) { .hero-h1 { font-size: 25px; } }
 
-    .btn {
-      min-height: 40px; padding: 0 14px; border-radius: 10px; font-size: 12.5px; font-weight: 700;
-      border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
-      cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-      white-space: nowrap;
+    .guarantee-pill {
+      display: inline-flex;
+      margin-top: 12px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.2);
+      border: 1px solid rgba(52, 211, 153, 0.45);
+      color: #A7F3D0;
+      font-size: 12px;
+      font-weight: 700;
     }
-    .btn:hover { border-color: #475569; }
-    .btn-emerald { background: #059669; border-color: #059669; color: #fff; }
-    .btn-blue { background: #2563EB; border-color: #2563EB; color: #fff; }
-    .btn-teal { background: #0F766E; border-color: #0F766E; color: #fff; }
-    .btn.active { background: #059669; border-color: #059669; color: #fff; }
 
-    .grid-4 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 22px; }
-    @media (min-width: 768px) { .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; } }
+    main.page-body { padding: 20px 0 56px; display: flex; flex-direction: column; gap: 20px; }
+    .sec-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 16px; box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04); }
+    @media (min-width: 640px) { .sec-card { padding: 22px; } }
+    .sec-title { margin: 0 0 6px; font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; font-size: 17px; font-weight: 800; }
+    .sec-sub { margin: 0 0 14px; color: var(--text-sub); font-size: 13px; }
 
-    .grid-3 { display: grid; grid-template-columns: 1fr; gap: 14px; margin-bottom: 26px; }
-    @media (min-width: 960px) { .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    .audit-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    @media (min-width: 640px) { .audit-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (min-width: 1024px) { .audit-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    .audit-item { padding: 12px; border-radius: 12px; background: var(--surface-soft); border: 1px solid var(--border); font-size: 12.5px; color: var(--text-sub); }
+    .audit-item strong { display: block; color: var(--text-main); margin-bottom: 4px; }
 
-    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 18px; }
-    .audit-num { font-size: 22px; font-weight: 900; font-variant-numeric: tabular-nums; margin-bottom: 4px; }
+    .alt-grid { display: grid; grid-template-columns: 1fr; gap: 14px; }
+    @media (min-width: 900px) { .alt-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    .alt-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+    .alt-card.featured { border-color: var(--emerald); box-shadow: 0 8px 24px rgba(5, 150, 105, 0.12); }
+    .alt-tag { display: inline-flex; width: fit-content; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+    .alt-card h3 { margin: 0; font-size: 16px; font-weight: 800; }
+    .alt-card ul { margin: 0; padding-left: 18px; font-size: 12.5px; color: var(--text-sub); flex: 1; }
+    .alt-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
-    .stage-scroll {
-      display: flex; gap: 20px; overflow-x: auto; padding: 16px 6px 24px;
-      scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch;
+    .btn-primary {
+      min-height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--emerald);
+      background: var(--emerald); color: #fff; font-size: 12.5px; font-weight: 700;
+      text-decoration: none; display: inline-flex; align-items: center; justify-content: center;
     }
-    .stage-col { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 10px; scroll-snap-align: start; }
-    .bezel {
-      background: #020617; border: 2px solid #334155; border-radius: 28px; padding: 10px;
-      box-shadow: 0 24px 55px rgba(0,0,0,0.45);
+    .btn-outline {
+      min-height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface-soft); color: var(--text-main); font-size: 12.5px; font-weight: 600;
+      text-decoration: none; display: inline-flex; align-items: center; justify-content: center;
     }
-    .bezel iframe { border: 0; border-radius: 20px; background: #fff; display: block; }
 
-    .tbl-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); margin-bottom: 24px; }
-    table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; min-width: 740px; }
-    th, td { padding: 11px 14px; border-bottom: 1px solid var(--border); vertical-align: top; }
-    th { background: var(--surface-2); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
-    tr:last-child td { border-bottom: 0; }
+    .controls-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; align-items: center; justify-content: space-between; }
+    .btn-group { display: flex; flex-wrap: wrap; gap: 5px; }
+    .ctrl-btn { padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-soft); color: var(--text-sub); font-size: 12px; font-weight: 600; }
+    .ctrl-btn.active { background: var(--emerald); color: #fff; border-color: var(--emerald); }
 
-    .pill { display: inline-flex; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 800; }
-    .p-rec { background: rgba(16,185,129,0.2); color: #34D399; }
-    .p-alt { background: rgba(59,130,246,0.2); color: #93C5FD; }
+    .stage-scroll-wrap {
+      width: 100%; max-width: 100%; overflow-x: auto; background: #0F172A;
+      border-radius: 14px; padding: 16px; display: flex; flex-direction: column; align-items: center; gap: 10px;
+    }
+    .device-shell { padding: 8px; border-radius: 22px; background: #1E293B; border: 2px solid #334155; max-width: 100%; overflow-x: auto; }
+    iframe.sim-frame { display: block; border: 0; border-radius: 14px; background: #fff; }
+
+    .table-scroll { width: 100%; overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
+    table.cmp-table { width: 100%; min-width: 680px; border-collapse: collapse; font-size: 12.5px; }
+    table.cmp-table th { text-align: left; padding: 10px 12px; background: var(--surface-soft); border-bottom: 1px solid var(--border); font-weight: 700; }
+    table.cmp-table td { padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; color: var(--text-sub); }
+    table.cmp-table tr:last-child td { border-bottom: 0; }
+
+    .rec-box { padding: 16px; border-radius: 14px; background: var(--emerald-soft); border: 1px solid var(--emerald-border); font-size: 13px; }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <!-- Hero -->
-    <section class="hero">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;">
-        <div style="max-width:780px;">
-          <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
-            <img src="../assets/logo.png" alt="Logo MAN 2 Lombok Timur" style="width:36px;height:36px;object-fit:contain;" onerror="this.style.display='none'">
-            <span style="font-size:12px;font-weight:800;letter-spacing:0.06em;color:var(--emerald);text-transform:uppercase;">Tahap 1–6 Audit &amp; Prototype Interaktif • Modul Pembagian Tugas KBM</span>
-          </div>
-          <h1 style="margin:0 0 8px;font-size:25px;font-weight:900;letter-spacing:-0.02em;">Perbandingan 3 Alternatif Desain UI/UX — Pembagian Tugas KBM</h1>
-          <p style="margin:0;color:var(--muted);font-size:13.5px;">
-            Seluruh prototype dibangun berdasarkan audit nyata <code>DashboardKBM.tsx</code>, <code>KBMDashboardTab.tsx</code>, <code>SemesterSelector.tsx</code>, <code>DataTableToolbar.tsx</code>, <code>DistribusiJamTab.tsx</code>, <code>TugasTambahanTab.tsx</code>, dan <code>KbmService</code> (43 guru, 24 kelas, 1134 JP mengajar, 54 setara tugas). Aplikasi utama <strong>belum diubah</strong> sambil menunggu pilihan Anda.
-          </p>
+  <header class="hero-top">
+    <div class="container">
+      <div class="hero-row">
+        <img class="hero-logo" src="../assets/logo.png" alt="Logo MandaApp" />
+        <div>
+          <span style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#6EE7B7;">Redesign Khusus Smartphone &bull; Pembagian Tugas KBM</span>
+          <h1 class="hero-h1">Tab Jadwal — 3 Alternatif Prototipe Interaktif</h1>
         </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <a href="../index.html" class="btn">← Portal Prototype MandaApp</a>
+      </div>
+      <div class="guarantee-pill">Aturan Wajib Terpenuhi: Matrix View Desktop (>= 768px) Tetap Asli 100% Tanpa Perubahan Desain</div>
+    </div>
+  </header>
+
+  <main class="container page-body">
+    <section class="sec-card">
+      <h2 class="sec-title">1. Hasil Audit Kode Sumber Tab Jadwal (JadwalTab.tsx)</h2>
+      <p class="sec-sub">Ditemukan penyebab masalah pada layar smartphone (sesuai lingkaran kuning di screenshot), sementara desktop Matrix View tetap dipertahankan utuh:</p>
+      <div class="audit-grid">
+        <div class="audit-item">
+          <strong>Matrix Desktop Dipaksa ke Mobile</strong>
+          <code>JadwalTab.tsx</code> merender tabel matriks lebar (kolom <code>Hari</code> + <code>Jam</code> + 15 kolom kelas <code>min-w-[110px]</code> &approx; 1.730px) di semua ukuran layar tanpa breakpoint mobile terpisah.
+        </div>
+        <div class="audit-item">
+          <strong>Teks Mapel &amp; Guru Terpotong</strong>
+          Komponen <code>DraggableSlot</code> menggunakan <code>truncate</code> dengan font <code>10px/9px</code>, memotong judul panjang seperti <em>Koding dan Kecerdasan Artifisial</em> serta kolom sebelah.
+        </div>
+        <div class="audit-item">
+          <strong>Mode Per Kelas &amp; Per Guru Tersedia</strong>
+          Kedua mode nyata, filter jenjang (<code>X</code>, <code>XI</code>, <code>XII</code>), dropdown guru, data ruangan, serta ringkasan kualitas jadwal semuanya dipertahankan dan interaktif pada 3 prototipe mobile.
         </div>
       </div>
     </section>
 
-    <!-- Audit Findings Summary -->
-    <div class="grid-4">
-      <div class="card">
-        <div class="audit-num" style="color:var(--rose);">Terpotong</div>
-        <div style="font-weight:700;font-size:13px;">Kolom Total &amp; Status di HP</div>
-        <div style="font-size:12px;color:var(--muted);">Pada layar 360–375px tabel terpotong di kolom Tugas; Total JTM &amp; Status tersembunyi horizontal.</div>
-      </div>
-      <div class="card">
-        <div class="audit-num" style="color:var(--amber);">Bug Show 10</div>
-        <div style="font-weight:700;font-size:13px;">Pagination Tidak Aktif</div>
-        <div style="font-size:12px;color:var(--muted);">Dropdown Show 10 tidak berfungsi (<code>onEntriesPerPageChange=&#123;()=&gt;&#123;&#125;&#125;</code>); seluruh 43 baris dirender sekaligus.</div>
-      </div>
-      <div class="card">
-        <div class="audit-num" style="color:var(--blue);">+470 px</div>
-        <div style="font-weight:700;font-size:13px;">Stack Banner &amp; Tombol Vertikal</div>
-        <div style="font-size:12px;color:var(--muted);">3 banner status + 2 tombol besar bertumpuk sebelum tabel sehingga scroll HP sangat panjang.</div>
-      </div>
-      <div class="card">
-        <div class="audit-num" style="color:var(--teal);">No Search</div>
-        <div style="font-weight:700;font-size:13px;">Tanpa Cari &amp; Filter Status</div>
-        <div style="font-size:12px;color:var(--muted);">Belum ada pencarian guru di Rekap JTM serta chip tab ke-3/4 terpotong di tepi kanan mobile.</div>
-      </div>
-    </div>
-
-    <!-- 3 Alternative Launch Cards -->
-    <div class="grid-3">
-      <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:14px;">
-        <div>
-          <span class="pill p-alt">Alternatif A</span>
-          <h2 style="margin:8px 0 6px;font-size:18px;font-weight:800;">Modern Minimalist Dashboard</h2>
-          <p style="margin:0;color:var(--muted);font-size:13px;">Dominasi putih bersih, border halus, tab garis bawah, status chip ringkas yang dapat diklik untuk filter, dan list-card expandable minimalis di HP.</p>
-        </div>
-        <a href="alternative-a/index.html" target="_blank" class="btn btn-teal">Buka Alternatif A Fullscreen →</a>
-      </div>
-
-      <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:14px;border-color:rgba(16,185,129,0.55);box-shadow:0 0 0 1px rgba(16,185,129,0.25);">
-        <div>
-          <span class="pill p-rec">Alternatif B ★ Direkomendasikan Mobile</span>
-          <h2 style="margin:8px 0 6px;font-size:18px;font-weight:800;">Modern Mobile App Experience</h2>
-          <p style="margin:0;color:var(--muted);font-size:13px;">Nuansa aplikasi Android / Manda Pocket dengan hero filter Bottom Sheet, bar progres 40 JP per guru, tombol ekspor ActionSheet, navigasi bawah adaptif, &amp; kartu interaktif.</p>
-        </div>
-        <a href="alternative-b/index.html" target="_blank" class="btn btn-emerald">Buka Alternatif B Fullscreen →</a>
-      </div>
-
-      <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:14px;">
-        <div>
-          <span class="pill p-alt">Alternatif C</span>
-          <h2 style="margin:8px 0 6px;font-size:18px;font-weight:800;">Professional Administrative Dashboard</h2>
-          <p style="margin:0;color:var(--muted);font-size:13px;">Tata kelola akademik berstruktur tegas: tab berpenghitung data, analitik persentase status, tabel enterprise sortable di desktop, dan ledger card teratur di smartphone.</p>
-        </div>
-        <a href="alternative-c/index.html" target="_blank" class="btn btn-blue">Buka Alternatif C Fullscreen →</a>
-      </div>
-    </div>
-
-    <!-- Interactive Multi-Viewport Stage (Tahap 5) -->
-    <section class="card" style="margin-bottom:24px;">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px;">
-        <div>
-          <h2 style="margin:0;font-size:17px;font-weight:800;">Simulasi &amp; Pengujian Responsif Berdampingan (Tahap 5)</h2>
-          <p style="margin:2px 0 0;font-size:12.5px;color:var(--muted);">Pilih ukuran layar target (320px–1920px), tab modul, atau simulasi role untuk mencoba ketiga alternatif secara langsung.</p>
-        </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;" id="vp-controls"></div>
-      </div>
-
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
-        <span style="font-size:12px;color:var(--muted);font-weight:700;">Tab Awal:</span>
-        <button class="btn" data-tab="dashboard" style="min-height:34px;font-size:12px;">Dashboard</button>
-        <button class="btn" data-tab="distribusi" style="min-height:34px;font-size:12px;">Distribusi Jam</button>
-        <button class="btn" data-tab="tugas" style="min-height:34px;font-size:12px;">Tugas Tambahan</button>
-        <button class="btn" data-tab="jadwal" style="min-height:34px;font-size:12px;">Jadwal</button>
-        <span style="font-size:12px;color:var(--muted);font-weight:700;margin-left:8px;">Role:</span>
-        <button class="btn" data-role="guru" style="min-height:34px;font-size:12px;">Guru</button>
-        <button class="btn" data-role="admin" style="min-height:34px;font-size:12px;">Admin / Waka</button>
-      </div>
-
-      <div class="stage-scroll" id="stage"></div>
-    </section>
-
-    <!-- Comparison Matrix (Tahap 6) -->
     <section>
-      <h2 style="margin:0 0 10px;font-size:18px;font-weight:800;">Tabel Perbandingan &amp; Rekomendasi (Tahap 6)</h2>
-      <div class="tbl-wrap">
-        <table>
+      <h2 class="sec-title">2. Tiga Alternatif Desain Mobile (&lt; 768px)</h2>
+      <p class="sec-sub">Pada lebar &ge; 768px (768px, 1366px, 1920px), ketiga prototipe otomatis menampilkan <strong>Desktop Matrix View Asli</strong>.</p>
+      <div class="alt-grid">
+        <article class="alt-card">
+          <span class="alt-tag" style="background:#ECFDF5;color:#059669;border:1px solid #A7F3D0;">Alternatif A</span>
+          <h3>Daily Timetable Card</h3>
+          <ul>
+            <li>Kartu harian vertikal minimalis (<code>&lt; Jam 1 &gt;</code>, Nama Mapel fokus utama, Guru &amp; Kelas jelas).</li>
+            <li>Navigasi hari horizontal + filter Per Kelas/Per Guru + opsi Semua Kelas.</li>
+            <li>Sangat lapang, mudah dipindai tanpa teks terpotong maupun scroll horizontal.</li>
+          </ul>
+          <div class="alt-actions">
+            <a class="btn-primary" href="./alternative-a/index.html">Coba Alternatif A</a>
+            <button type="button" class="btn-outline" onclick="GalleryKBM.load('a')">Muat di Simulator</button>
+          </div>
+        </article>
+
+        <article class="alt-card featured">
+          <span class="alt-tag" style="background:#059669;color:#fff;">Alternatif B &bull; Rekomendasi</span>
+          <h3>Native Mobile Schedule</h3>
+          <ul>
+            <li>Gaya Android Material You selaras Hero KBM MandaApp.</li>
+            <li>Segmented 6-hari muat 1 layar + Bottom Sheet Pemilih Kelas/Guru + Pencarian.</li>
+            <li>Kartu ringkas bernomor jam (<code>01 | Mapel</code>), tap baris untuk expand ruang &amp; loncat ke mode Guru.</li>
+          </ul>
+          <div class="alt-actions">
+            <a class="btn-primary" href="./alternative-b/index.html">Coba Alternatif B</a>
+            <button type="button" class="btn-outline" onclick="GalleryKBM.load('b')">Muat di Simulator</button>
+          </div>
+        </article>
+
+        <article class="alt-card">
+          <span class="alt-tag" style="background:#0F172A;color:#fff;">Alternatif C</span>
+          <h3>Compact Class Schedule</h3>
+          <ul>
+            <li>Daftar jadwal terkelompok per kelas (<code>SENIN | X-1</code>) dengan pemisah hairline rapi.</li>
+            <li>Kolom <code>JAM 01</code> terstruktur; 6–8 pelajaran tampil langsung dalam satu layar HP.</li>
+            <li>Toggle global <em>Info Ruang</em> &amp; filter jenjang ringkas untuk pemeriksaan administratif cepat.</li>
+          </ul>
+          <div class="alt-actions">
+            <a class="btn-primary" href="./alternative-c/index.html">Coba Alternatif C</a>
+            <button type="button" class="btn-outline" onclick="GalleryKBM.load('c')">Muat di Simulator</button>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="sec-card">
+      <h2 class="sec-title">3. Simulator Interaktif 8 Ukuran Layar (Mobile &harr; Desktop Matrix)</h2>
+      <p class="sec-sub">Pilih ukuran <strong>320px–430px</strong> untuk melihat desain mobile baru, atau pilih <strong>768px / 1366px / 1920px</strong> untuk membuktikan Desktop Matrix View asli tetap utuh 100%.</p>
+
+      <div class="controls-row">
+        <div class="btn-group" id="kbm-alt-group">
+          <button type="button" class="ctrl-btn" data-alt="a">Alternatif A</button>
+          <button type="button" class="ctrl-btn active" data-alt="b">Alternatif B</button>
+          <button type="button" class="ctrl-btn" data-alt="c">Alternatif C</button>
+        </div>
+        <div class="btn-group" id="kbm-vp-group">
+          <button type="button" class="ctrl-btn" data-w="320" data-h="600">320px</button>
+          <button type="button" class="ctrl-btn" data-w="360" data-h="680">360px</button>
+          <button type="button" class="ctrl-btn" data-w="375" data-h="680">375px</button>
+          <button type="button" class="ctrl-btn active" data-w="390" data-h="720">390px</button>
+          <button type="button" class="ctrl-btn" data-w="430" data-h="740">430px</button>
+          <button type="button" class="ctrl-btn" data-w="768" data-h="720">768px (Matrix)</button>
+          <button type="button" class="ctrl-btn" data-w="1366" data-h="720">1366px (Matrix)</button>
+          <button type="button" class="ctrl-btn" data-w="1920" data-h="720">1920px (Matrix)</button>
+        </div>
+      </div>
+
+      <div class="stage-scroll-wrap">
+        <div id="sim-caption" style="color:#CBD5E1;font-size:12px;font-weight:600;">Alternatif B &bull; Viewport 390px &times; 720px</div>
+        <div class="device-shell">
+          <iframe id="kbm-sim-frame" class="sim-frame" title="Simulasi Tab Jadwal" width="390" height="720" src="./alternative-b/index.html?embed=1"></iframe>
+        </div>
+      </div>
+    </section>
+
+    <section class="sec-card">
+      <h2 class="sec-title">4. Tabel Perbandingan &amp; Rekomendasi</h2>
+      <div class="table-scroll" style="margin-bottom:14px;">
+        <table class="cmp-table">
           <thead>
             <tr>
-              <th>Kriteria Evaluasi</th>
-              <th>Alternatif A (Minimalist)</th>
-              <th>Alternatif B (Mobile App ★)</th>
-              <th>Alternatif C (Admin Pro)</th>
+              <th>Kriteria</th>
+              <th>A — Daily Card</th>
+              <th>B — Native Mobile</th>
+              <th>C — Compact Class</th>
             </tr>
           </thead>
           <tbody>
-            <tr><td><strong>1. Estetika Visual</strong></td><td>Bersih, lega, tenang, modern</td><td>Hangat, ramah disentuh, serasi Manda Pocket</td><td>Tegas, formal, tata kelola madrasah kuat</td></tr>
-            <tr><td><strong>2. Kenyamanan Smartphone</strong></td><td>Sangat baik (list ringan + expand)</td><td><strong>Terbaik</strong> (Bottom Sheet + thumb bar + progress card)</td><td>Baik (ledger card rapi namun lebih padat)</td></tr>
-            <tr><td><strong>3. Kemudahan Navigasi</strong></td><td>Tab garis bawah scroll horizontal</td><td>Bottom Nav adaptif + chip scroll sentuh besar</td><td>Tab bar berbadge angka + sidebar dark desktop</td></tr>
-            <tr><td><strong>4. Keterbacaan Informasi</strong></td><td>Tinggi (sedikit distraksi visual)</td><td>Sangat tinggi (indikator warna + ikon + progress bar)</td><td>Tinggi untuk audit angka detail</td></tr>
-            <tr><td><strong>5. Pengelolaan Tabel / JTM</strong></td><td>Card ringkas + tabel minimalis</td><td>Card JTM visual + tabel adaptif + ActionSheet</td><td>Tabel sortable desktop + ledger card 3 kolom</td></tr>
-            <tr><td><strong>6. Efisiensi Ruang Layar</strong></td><td>Sangat hemat ruang vertikal</td><td>Optimal di layar HP kecil (320–390px)</td><td>Menampilkan banyak metadata per card</td></tr>
-            <tr><td><strong>7. Kemudahan Guru &amp; Staf TU</strong></td><td>Mudah bagi pengguna baru</td><td>Paling intuitif untuk guru pengguna HP Android</td><td>Disukai Waka Kurikulum &amp; Operator</td></tr>
-            <tr><td><strong>8. Konsistensi Identitas MandaApp</strong></td><td>Selaras warna hijau &amp; layout bersih</td><td><strong>100% menyatu</strong> dengan Manda Pocket (Alt 2)</td><td>Selaras mode admin sistem</td></tr>
-            <tr><td><strong>9. Pemeliharaan Kode</strong></td><td>Sederhana &amp; komponen ringan</td><td>Menggunakan kembali <code>ActionSheet</code> &amp; <code>ModuleHeaderChips</code></td><td>Sedikit lebih banyak kontrol &amp; varian layout</td></tr>
+            <tr><td><strong>Estetika visual</strong></td><td>Bersih &amp; minimalis</td><td><strong>Modern Android / Manda Pocket</strong></td><td>Tegas &amp; administratif</td></tr>
+            <tr><td><strong>Kenyamanan smartphone</strong></td><td>Sangat baik</td><td><strong>Terbaik (Bottom Sheet + Thumb Zone)</strong></td><td>Baik</td></tr>
+            <tr><td><strong>Kemudahan navigasi</strong></td><td>Horizontal day scroll + select</td><td><strong>6-day segmented + quick picker + search</strong></td><td>2-bar filter sangat ringkas</td></tr>
+            <tr><td><strong>Keterbacaan informasi</strong></td><td><strong>Terbaik (kartu lapang)</strong></td><td>Sangat tinggi (hierarki + expand)</td><td>Baik (padat rapi)</td></tr>
+            <tr><td><strong>Efisiensi ruang layar</strong></td><td>Cukup (lebih panjang)</td><td>Sangat efisien</td><td><strong>Maksimal (6–8 slot/layar)</strong></td></tr>
+            <tr><td><strong>Kemudahan melihat banyak jadwal</strong></td><td>Perlu banyak scroll</td><td>Baik</td><td><strong>Terbaik (panel terkelompok)</strong></td></tr>
+            <tr><td><strong>Kemudahan penggunaan guru</strong></td><td>Sangat baik</td><td><strong>Terbaik (1-tap loncat ke jadwal guru)</strong></td><td>Baik</td></tr>
+            <tr><td><strong>Kemudahan pemeliharaan kode</strong></td><td><strong>Paling sederhana</strong></td><td>Moderat (komponen Bottom Sheet)</td><td>Ringkas &amp; ringan</td></tr>
           </tbody>
         </table>
       </div>
 
-      <div class="card" style="border-color:rgba(16,185,129,0.5);background:rgba(16,185,129,0.06);">
-        <h3 style="margin:0 0 6px;font-size:16px;font-weight:800;color:var(--emerald);">Rekomendasi Terbaik: Alternatif B (Modern Mobile App Experience) — atau Hybrid B (Mobile) + Elemen Sort/Detail C (Desktop)</h3>
-        <p style="margin:0;color:var(--text);font-size:13.5px;">
-          Karena MandaApp sudah menerapkan bahasa desain <strong>Manda Pocket (Alt 2)</strong> pada shell utama, <strong>Alternatif B</strong> memberikan pengalaman paling konsisten, paling nyaman untuk guru di smartphone (termasuk layar kecil 320–375px), mengatasi terpotongnya kolom <em>Total JTM &amp; Status</em> dengan kartu ber-progress bar, menyatukan kontrol ekspor + pagination lewat Bottom Sheet tanpa memperpanjang scroll, dan tetap mempertahankan tabel lengkap pada tablet serta desktop.
-          <br><br>
-          <strong>Langkah Berikutnya:</strong> Silakan uji ketiga link prototype di atas. Beri tahu saya alternatif mana yang Anda pilih (A, B, C, atau kombinasi spesifik) sebelum saya menyentuh kode aplikasi utama.
-        </p>
+      <div class="rec-box">
+        <strong>Rekomendasi Alternatif Terbaik: Alternatif B (Native Mobile Schedule)</strong><br />
+        Paling seimbang untuk penggunaan guru &amp; waka kurikulum lewat HP: navigasi hari 6-kolom selalu terjangkau ibu jari tanpa scroll menyamping, penggantian kelas/guru nyaman lewat Bottom Sheet berfitur cari, judul panjang seperti <em>Koding dan Kecerdasan Artifisial</em> tidak pernah terpotong, detail ruangan muncul saat diketuk, serta mendukung tombol pintas melihat seluruh jadwal mengajar guru terkait. Saat diimplementasikan ke <code>apps/web</code> nanti, tampilan Desktop Matrix (<code>&ge; 768px</code>) tetap dipertahankan 100% utuh melalui wrapper terpisah berbasis breakpoint Tailwind (<code>md:hidden</code> vs <code>hidden md:block</code>).
       </div>
     </section>
-  </div>
+  </main>
 
-  <script src="shared/kbm-preview.js"></script>
   <script>
     (function () {
-      var curVp = '375';
-      var curTab = 'dashboard';
-      var curRole = 'guru';
+      'use strict';
+      var curAlt = 'b';
+      var curW = 390;
+      var curH = 720;
 
-      var vps = [
-        { key: '320', w: 320, h: 620, label: '320px' },
-        { key: '360', w: 360, h: 680, label: '360px' },
-        { key: '375', w: 375, h: 700, label: '375px' },
-        { key: '390', w: 390, h: 720, label: '390px' },
-        { key: '430', w: 430, h: 740, label: '430px' },
-        { key: '768', w: 768, h: 780, label: '768px' },
-        { key: '1366', w: 1366, h: 760, label: '1366px' },
-        { key: '1920', w: 1920, h: 800, label: '1920px' }
-      ];
+      function updateSim() {
+        var frame = document.getElementById('kbm-sim-frame');
+        var cap = document.getElementById('sim-caption');
+        var label = curAlt === 'a' ? 'Alternatif A (Daily Card)' : curAlt === 'b' ? 'Alternatif B (Native Schedule)' : 'Alternatif C (Compact Schedule)';
+        frame.width = String(curW);
+        frame.height = String(curH);
+        frame.src = './alternative-' + curAlt + '/index.html?embed=1&t=' + Date.now();
+        cap.textContent = label + ' • Viewport ' + curW + 'px × ' + curH + 'px' + (curW >= 768 ? ' (Desktop Matrix View Asli)' : ' (Mobile Redesign)');
 
-      function renderControls() {
-        document.getElementById('vp-controls').innerHTML = vps.map(function (v) {
-          return '<button class="btn ' + (curVp === v.key ? 'active' : '') + '" style="min-height:34px;padding:0 10px;font-size:12px;" data-vp="' + v.key + '">' + v.label + '</button>';
-        }).join('');
-        document.querySelectorAll('#vp-controls [data-vp]').forEach(function (b) {
-          b.addEventListener('click', function () { curVp = b.getAttribute('data-vp'); renderAll(); });
+        document.querySelectorAll('#kbm-alt-group .ctrl-btn').forEach(function (b) {
+          b.classList.toggle('active', b.getAttribute('data-alt') === curAlt);
         });
-        document.querySelectorAll('[data-tab]').forEach(function (b) {
-          b.classList.toggle('active', b.getAttribute('data-tab') === curTab);
-        });
-        document.querySelectorAll('[data-role]').forEach(function (b) {
-          b.classList.toggle('active', b.getAttribute('data-role') === curRole);
+        document.querySelectorAll('#kbm-vp-group .ctrl-btn').forEach(function (b) {
+          b.classList.toggle('active', Number(b.getAttribute('data-w')) === curW);
         });
       }
 
-      function renderStage() {
-        var spec = vps.find(function (v) { return v.key === curVp; }) || vps[2];
-        var alts = [
-          { name: 'Alternatif A — Modern Minimalist', dir: 'alternative-a' },
-          { name: 'Alternatif B — Mobile App ★', dir: 'alternative-b' },
-          { name: 'Alternatif C — Admin Pro', dir: 'alternative-c' }
-        ];
-        document.getElementById('stage').innerHTML = alts.map(function (a, idx) {
-          var src = a.dir + '/index.html?embed=1&tab=' + encodeURIComponent(curTab) + '&role=' + encodeURIComponent(curRole);
-          var badgeId = 'ov-badge-' + idx;
-          return '<div class="stage-col">' +
-            '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
-              '<strong style="font-size:13px;">' + a.name + '</strong>' +
-              '<span id="' + badgeId + '" style="font-size:11px;padding:2px 8px;border-radius:999px;background:#1E293B;color:#94A3B8;font-weight:700;">' + spec.w + 'px</span>' +
-            '</div>' +
-            '<div class="bezel"><iframe data-ov="' + badgeId + '" title="' + a.name + '" src="' + src + '" style="width:' + spec.w + 'px;height:' + spec.h + 'px;"></iframe></div>' +
-          '</div>';
-        }).join('');
-
-        document.querySelectorAll('#stage iframe').forEach(function (ifr) {
-          ifr.addEventListener('load', function () {
-            setTimeout(function () {
-              var b = document.getElementById(ifr.getAttribute('data-ov'));
-              try {
-                var sw = ifr.contentDocument.documentElement.scrollWidth;
-                var cw = ifr.contentDocument.documentElement.clientWidth;
-                if (sw <= cw) {
-                  b.textContent = '✓ ' + sw + '/' + cw + 'px';
-                  b.style.background = 'rgba(16,185,129,0.2)';
-                  b.style.color = '#34D399';
-                } else {
-                  b.textContent = '⚠ Overflow +' + (sw - cw) + 'px';
-                  b.style.background = 'rgba(239,68,68,0.25)';
-                  b.style.color = '#FCA5A5';
-                }
-              } catch (e) {}
-            }, 140);
-          });
-        });
-      }
-
-      function renderAll() { renderControls(); renderStage(); }
-
-      document.querySelectorAll('[data-tab]').forEach(function (b) {
-        b.addEventListener('click', function () { curTab = b.getAttribute('data-tab'); renderAll(); });
+      document.querySelectorAll('#kbm-alt-group .ctrl-btn').forEach(function (b) {
+        b.addEventListener('click', function () { curAlt = b.getAttribute('data-alt'); updateSim(); });
       });
-      document.querySelectorAll('[data-role]').forEach(function (b) {
-        b.addEventListener('click', function () { curRole = b.getAttribute('data-role'); renderAll(); });
+      document.querySelectorAll('#kbm-vp-group .ctrl-btn').forEach(function (b) {
+        b.addEventListener('click', function () { curW = Number(b.getAttribute('data-w')); curH = Number(b.getAttribute('data-h')); updateSim(); });
       });
 
-      renderAll();
+      window.GalleryKBM = {
+        load: function (alt) {
+          curAlt = alt;
+          updateSim();
+          document.getElementById('sim-caption').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      };
     })();
   </script>
 </body>
