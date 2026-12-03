@@ -360,14 +360,14 @@ function App() {
               <Route path="student-card/*" element={<DashboardStudentCard />} />
               <Route path="gallery" element={<DashboardGallery />} />
               <Route path="contacts" element={<DashboardContacts />} />
-              <Route path="settings/*" element={<ProtectedRoute allowedRoles={['admin','kepala_madrasah']}><DashboardSettings /></ProtectedRoute>} />
+              <Route path="settings/*" element={<DashboardSettings />} />
               <Route path="users/*" element={<ProtectedRoute allowedRoles={['admin']}><DashboardUsers /></ProtectedRoute>} />
-              <Route path="subjects" element={<ProtectedRoute allowedRoles={['admin','kepala_madrasah','wakil_kepala','kepala_tu','pegawai_tu','operator']}><DashboardSubjects /></ProtectedRoute>} />
-              <Route path="students" element={<ProtectedRoute allowedRoles={['admin','kepala_madrasah','wakil_kepala','kepala_tu','pegawai_tu','operator']}><DashboardStudents /></ProtectedRoute>} />
-              <Route path="students/classes" element={<ProtectedRoute allowedRoles={['admin','kepala_madrasah','wakil_kepala','kepala_tu','pegawai_tu','operator']}><DashboardStudents /></ProtectedRoute>} />
-              <Route path="students/:id" element={<ProtectedRoute allowedRoles={['admin','kepala_madrasah','wakil_kepala','kepala_tu','pegawai_tu','operator']}><StudentDetailPage /></ProtectedRoute>} />
-              <Route path="alumni/*" element={<ProtectedRoute allowedRoles={['admin','kepala_madrasah','wakil_kepala','kepala_tu','pegawai_tu','operator']}><DashboardAlumniLayout /></ProtectedRoute>} />
-              <Route path="mutasi/*" element={<ProtectedRoute allowedRoles={['admin','kepala_madrasah','wakil_kepala','kepala_tu','pegawai_tu','operator']}><DashboardMutasiLayout /></ProtectedRoute>} />
+              <Route path="subjects" element={<DashboardSubjects />} />
+              <Route path="students" element={<DashboardStudents />} />
+              <Route path="students/classes" element={<DashboardStudents />} />
+              <Route path="students/:id" element={<StudentDetailPage />} />
+              <Route path="alumni/*" element={<DashboardAlumniLayout />} />
+              <Route path="mutasi/*" element={<DashboardMutasiLayout />} />
               <Route path="buku-induk" element={<DashboardStudents />} />
               <Route path="ijazah/*" element={<DashboardIjazah />} />
               <Route path="nis/*" element={<DashboardNIS />} />

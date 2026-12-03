@@ -9,22 +9,22 @@ import { SettingsService } from "../settings/service";
 
 // All available menu keys
 const ALL_MENU_KEYS = [
-  "overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "buku-induk", "classes", "employees", "nis",
+  "overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "classes", "employees", "nis",
   "gallery", "contacts", "pages", "menus", "settings", "users", "updates", "e-office", "ptsp", "exams", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads", "integrations", "rapor", "wa-settings"
 ];
 
 const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
   admin: ALL_MENU_KEYS,
-  kepala_madrasah: ["overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "buku-induk", "classes", "employees", "gallery", "contacts", "e-office", "exams", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads"],
-  wakil_kepala: ["overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "buku-induk", "classes", "employees", "gallery", "contacts", "e-office", "exams", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads"],
+  kepala_madrasah: ["overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "classes", "employees", "gallery", "contacts", "e-office", "exams", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads"],
+  wakil_kepala: ["overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "classes", "employees", "gallery", "contacts", "e-office", "exams", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads"],
   kepala_unit: ["overview", "news", "calendar", "teacher-duties", "student-card", "gallery", "contacts", "exams", "penilaian-pmb", "attendance", "downloads"],
-  wali_kelas: ["overview", "news", "calendar", "teacher-duties", "student-card", "students", "buku-induk", "gallery", "penilaian-pmb", "ijazah", "attendance", "jurnal", "rapor", "downloads"],
+  wali_kelas: ["overview", "news", "calendar", "teacher-duties", "student-card", "students", "gallery", "penilaian-pmb", "ijazah", "attendance", "jurnal", "rapor", "downloads"],
   pembina_ekstra: ["overview", "news", "calendar", "teacher-duties", "student-card", "gallery", "penilaian-pmb", "downloads"],
   guru: ["overview", "news", "calendar", "teacher-duties", "student-card", "exams", "penilaian-pmb", "attendance", "jurnal", "rapor", "downloads"],
   student: ["overview", "calendar", "student-card"],
-  kepala_tu: ["overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "buku-induk", "classes", "employees", "gallery", "contacts", "e-office", "exams", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads"],
-  pegawai_tu: ["overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "buku-induk", "employees", "e-office", "ppdb", "penilaian-pmb", "ijazah", "attendance", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads"],
-  operator: ["overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "buku-induk", "employees", "gallery", "e-office", "ppdb", "penilaian-pmb", "ijazah", "attendance", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads"],
+  kepala_tu: ["overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "classes", "employees", "gallery", "contacts", "e-office", "exams", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads"],
+  pegawai_tu: ["overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "employees", "e-office", "ppdb", "penilaian-pmb", "ijazah", "attendance", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads"],
+  operator: ["overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "employees", "gallery", "e-office", "ppdb", "penilaian-pmb", "ijazah", "attendance", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads"],
   orang_tua: ["overview", "calendar", "student-card"],
 };
 
@@ -254,43 +254,163 @@ export async function getUsersDropdownHandler(_req: Request, res: Response) {
 // ─── Role Menu Permissions ───
 
 const ROLE_PERMISSIONS_KEY = "role_menu_permissions";
+const ROLE_KNOWN_MENUS_KEY = "role_menu_known_keys";
 const USER_PERMISSIONS_KEY = "user_menu_permissions";
 const ROLE_PERMISSIONS_GROUP = "permissions";
 
-export async function getRoleMenuPermissionsHandler(_req: Request, res: Response) {
-  try {
-    const settings = await SettingsService.getAll();
-    const setting = settings.find((s) => s.key === ROLE_PERMISSIONS_KEY);
+function sanitizeMenuList(menus: unknown): string[] {
+  if (!Array.isArray(menus)) return [];
+  const valid = new Set(ALL_MENU_KEYS);
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of menus) {
+    if (typeof item === "string" && valid.has(item) && !seen.has(item)) {
+      seen.add(item);
+      result.push(item);
+    }
+  }
+  return result;
+}
 
-    let permissions: Record<string, string[]>;
-    if (setting?.value) {
-      permissions = JSON.parse(setting.value);
-      // Merge in any new menu keys from defaults that weren't in the saved DB version
-      // This ensures newly added menus (e.g. "attendance") appear automatically
-      for (const [role, defaultMenus] of Object.entries(DEFAULT_ROLE_PERMISSIONS)) {
-        if (!permissions[role]) {
-          permissions[role] = defaultMenus;
-        } else {
-          for (const menuKey of defaultMenus) {
-            if (!permissions[role].includes(menuKey)) {
-              permissions[role].push(menuKey);
-            }
+function buildDefaultPermissionsCopy(): Record<string, string[]> {
+  const copy: Record<string, string[]> = {};
+  for (const [role, menus] of Object.entries(DEFAULT_ROLE_PERMISSIONS)) {
+    copy[role] = [...menus];
+  }
+  return copy;
+}
+
+async function loadPermissionsState(): Promise<{
+  permissions: Record<string, string[]>;
+  userPermissions: Record<string, string[]>;
+}> {
+  const settings = await SettingsService.getAll();
+  const roleSetting = settings.find((s) => s.key === ROLE_PERMISSIONS_KEY);
+  const knownSetting = settings.find((s) => s.key === ROLE_KNOWN_MENUS_KEY);
+  const userSetting = settings.find((s) => s.key === USER_PERMISSIONS_KEY);
+
+  let permissions: Record<string, string[]>;
+  if (roleSetting?.value) {
+    let parsed: Record<string, unknown> = {};
+    try {
+      parsed = JSON.parse(roleSetting.value);
+    } catch {
+      parsed = {};
+    }
+
+    permissions = {};
+    for (const [role, value] of Object.entries(parsed)) {
+      permissions[role] = sanitizeMenuList(value);
+    }
+
+    // Track known menu keys so intentionally disabled existing menus are NEVER re-enabled on GET.
+    // Only genuinely brand-new menu keys introduced in later releases are auto-enrolled once.
+    let knownKeys: string[] | null = null;
+    if (knownSetting?.value) {
+      try {
+        const parsedKnown = JSON.parse(knownSetting.value);
+        if (Array.isArray(parsedKnown)) {
+          knownKeys = parsedKnown.filter((k): k is string => typeof k === "string");
+        }
+      } catch {
+        knownKeys = null;
+      }
+    }
+
+    let roleConfigChanged = false;
+    for (const [role, defaultMenus] of Object.entries(DEFAULT_ROLE_PERMISSIONS)) {
+      if (!Array.isArray(permissions[role])) {
+        permissions[role] = [...defaultMenus];
+        roleConfigChanged = true;
+      } else if (knownKeys) {
+        const knownSet = new Set(knownKeys);
+        for (const menuKey of defaultMenus) {
+          if (!knownSet.has(menuKey) && !permissions[role].includes(menuKey)) {
+            permissions[role].push(menuKey);
+            roleConfigChanged = true;
           }
         }
       }
-    } else {
-      permissions = { ...DEFAULT_ROLE_PERMISSIONS };
     }
 
-    // Admin always has all menus
-    permissions.admin = ALL_MENU_KEYS;
-
-    // Also load user-level permission overrides
-    let userPermissions: Record<string, string[]> = {};
-    const userSetting = settings.find((s) => s.key === USER_PERMISSIONS_KEY);
-    if (userSetting?.value) {
-      try { userPermissions = JSON.parse(userSetting.value); } catch {}
+    if (!knownKeys || ALL_MENU_KEYS.some((k) => !knownKeys!.includes(k))) {
+      await SettingsService.upsert(
+        ROLE_KNOWN_MENUS_KEY,
+        JSON.stringify(ALL_MENU_KEYS),
+        ROLE_PERMISSIONS_GROUP
+      );
     }
+    if (roleConfigChanged) {
+      permissions.admin = [...ALL_MENU_KEYS];
+      await SettingsService.upsert(
+        ROLE_PERMISSIONS_KEY,
+        JSON.stringify(permissions),
+        ROLE_PERMISSIONS_GROUP
+      );
+    }
+  } else {
+    permissions = buildDefaultPermissionsCopy();
+    await SettingsService.upsert(
+      ROLE_PERMISSIONS_KEY,
+      JSON.stringify(permissions),
+      ROLE_PERMISSIONS_GROUP
+    );
+    await SettingsService.upsert(
+      ROLE_KNOWN_MENUS_KEY,
+      JSON.stringify(ALL_MENU_KEYS),
+      ROLE_PERMISSIONS_GROUP
+    );
+  }
+
+  permissions.admin = [...ALL_MENU_KEYS];
+
+  let userPermissions: Record<string, string[]> = {};
+  if (userSetting?.value) {
+    try {
+      const parsedUsers = JSON.parse(userSetting.value);
+      if (parsedUsers && typeof parsedUsers === "object") {
+        for (const [uid, value] of Object.entries(parsedUsers)) {
+          if (Array.isArray(value)) {
+            userPermissions[uid] = sanitizeMenuList(value);
+          }
+        }
+      }
+    } catch {}
+  }
+
+  return { permissions, userPermissions };
+}
+
+export async function getMyMenuPermissionsHandler(req: Request, res: Response) {
+  try {
+    if (!req.authUser) {
+      return res.status(401).json({ error: "Tidak terautentikasi" });
+    }
+
+    const { id: userId, role } = req.authUser;
+    const { permissions, userPermissions } = await loadPermissionsState();
+
+    const hasUserOverride = Object.prototype.hasOwnProperty.call(userPermissions, userId);
+    const allowedMenus = hasUserOverride
+      ? userPermissions[userId]
+      : role === "admin"
+        ? [...ALL_MENU_KEYS]
+        : (permissions[role] ?? []);
+
+    res.json({
+      allowedMenus,
+      hasUserOverride,
+      role,
+    });
+  } catch (error) {
+    console.error("Error fetching current user menu permissions:", error);
+    res.status(500).json({ error: "Gagal mengambil hak akses menu pengguna" });
+  }
+}
+
+export async function getRoleMenuPermissionsHandler(_req: Request, res: Response) {
+  try {
+    const { permissions, userPermissions } = await loadPermissionsState();
 
     res.json({
       permissions,
@@ -322,25 +442,22 @@ export async function updateRoleMenuPermissionsHandler(req: Request, res: Respon
       return res.status(400).json({ error: `Menu tidak valid: ${invalidMenus.join(", ")}` });
     }
 
-    // Get existing permissions
-    const settings = await SettingsService.getAll();
-    const setting = settings.find((s) => s.key === ROLE_PERMISSIONS_KEY);
-    let permissions: Record<string, string[]>;
-    if (setting?.value) {
-      permissions = JSON.parse(setting.value);
-    } else {
-      permissions = { ...DEFAULT_ROLE_PERMISSIONS };
-    }
+    const { permissions } = await loadPermissionsState();
 
     // Update the specific role
-    permissions[role] = menus;
+    permissions[role] = sanitizeMenuList(menus);
     // Admin is always complete
-    permissions.admin = ALL_MENU_KEYS;
+    permissions.admin = [...ALL_MENU_KEYS];
 
     // Save
     await SettingsService.upsert(
       ROLE_PERMISSIONS_KEY,
       JSON.stringify(permissions),
+      ROLE_PERMISSIONS_GROUP
+    );
+    await SettingsService.upsert(
+      ROLE_KNOWN_MENUS_KEY,
+      JSON.stringify(ALL_MENU_KEYS),
       ROLE_PERMISSIONS_GROUP
     );
 
@@ -352,7 +469,7 @@ export async function updateRoleMenuPermissionsHandler(req: Request, res: Respon
         action: "update_role_permissions",
         targetType: "role",
         targetId: role,
-        details: JSON.stringify({ menus }),
+        details: JSON.stringify({ menus: permissions[role] }),
         ipAddress: req.ip || undefined,
       });
     }
@@ -368,13 +485,7 @@ export async function updateRoleMenuPermissionsHandler(req: Request, res: Respon
 
 export async function getUserMenuPermissionsHandler(_req: Request, res: Response) {
   try {
-    const settings = await SettingsService.getAll();
-    const setting = settings.find((s) => s.key === USER_PERMISSIONS_KEY);
-
-    let userPermissions: Record<string, string[]> = {};
-    if (setting?.value) {
-      try { userPermissions = JSON.parse(setting.value); } catch {}
-    }
+    const { userPermissions } = await loadPermissionsState();
 
     res.json({ userPermissions, allMenus: ALL_MENU_KEYS });
   } catch (error) {
@@ -391,13 +502,8 @@ export async function updateUserMenuPermissionsHandler(req: Request, res: Respon
       return res.status(400).json({ error: "userId harus disediakan" });
     }
 
-    // Get existing user permissions
-    const settings = await SettingsService.getAll();
-    const setting = settings.find((s) => s.key === USER_PERMISSIONS_KEY);
-    let userPermissions: Record<string, string[]> = {};
-    if (setting?.value) {
-      try { userPermissions = JSON.parse(setting.value); } catch {}
-    }
+    // Get existing user permissions (sanitized)
+    const { userPermissions } = await loadPermissionsState();
 
     if (menus === null || menus === undefined) {
       // Remove user override (revert to role-based)
@@ -408,7 +514,7 @@ export async function updateUserMenuPermissionsHandler(req: Request, res: Respon
       if (invalidMenus.length > 0) {
         return res.status(400).json({ error: `Menu tidak valid: ${invalidMenus.join(", ")}` });
       }
-      userPermissions[targetUserId] = menus;
+      userPermissions[targetUserId] = sanitizeMenuList(menus);
     } else {
       return res.status(400).json({ error: "menus harus berupa array atau null" });
     }

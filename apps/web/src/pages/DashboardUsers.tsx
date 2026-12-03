@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { ModuleHeaderChips } from '../components/mobile/ModuleHeaderChips';
 import { ConfirmSheet } from '../components/mobile/ConfirmSheet';
+import { ALL_MENU_ITEMS } from '../layouts/menuConfig';
 import {
   useListUsers,
   useUsersDropdown,
@@ -1034,16 +1035,12 @@ function ActionButton({ children, title, onClick, className = '' }: { children: 
 // TAB 4: HAK AKSES MENU
 // ══════════════════════════════════════════
 
-const MENU_LABELS: Record<string, { label: string; description: string }> = {
-  overview: { label: 'Overview', description: 'Dashboard utama & statistik' },
-  news: { label: 'News Portal', description: 'Berita & pengumuman' },
-  calendar: { label: 'Calendar', description: 'Jadwal & kalender akademik' },
-  'student-card': { label: 'Kartu Pelajar', description: 'Kartu identitas siswa' },
-  gallery: { label: 'Galeri', description: 'Galeri foto & media' },
-  contacts: { label: 'Pesan Masuk', description: 'Pesan dari pengunjung' },
-  settings: { label: 'Pengaturan', description: 'Konfigurasi sistem' },
-  users: { label: 'Manajemen Users', description: 'Kelola pengguna & role' },
-};
+const MENU_LABELS: Record<string, { label: string; description: string }> = Object.fromEntries(
+  ALL_MENU_ITEMS.map((item) => [item.key, { label: item.label, description: item.desc }])
+);
+const MENU_ICONS: Record<string, React.ReactNode> = Object.fromEntries(
+  ALL_MENU_ITEMS.map((item) => [item.key, item.icon])
+);
 
 function PermissionsTab() {
   const { roles, fetchRoles } = useRoles();
@@ -1089,7 +1086,9 @@ function PermissionsTab() {
   }, [roles, selectedRole]);
 
   const currentMenus = localMenus[selectedRole] || [];
-  const allMenus = data?.allMenus || [];
+  const rawAllMenus = data?.allMenus || [];
+  const orderedKnownMenus = ALL_MENU_ITEMS.map((item) => item.key).filter((k) => rawAllMenus.includes(k));
+  const allMenus = [...orderedKnownMenus, ...rawAllMenus.filter((k) => !orderedKnownMenus.includes(k))];
   const isAdmin = selectedRole === 'admin';
 
   const handleToggle = async (menuKey: string) => {
@@ -1490,7 +1489,7 @@ function PermissionsTab() {
                           ? (activeMode === 'user' ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400' : 'bg-primary/10 text-primary')
                           : 'bg-gray-100 dark:bg-gray-800 text-text-secondary'
                       }`}>
-                        <MenuItemIcon menuKey={menuKey} />
+                        {MENU_ICONS[menuKey] || <MenuItemIcon menuKey={menuKey} />}
                       </div>
                       <div>
                         <div className="text-sm font-medium text-text-primary dark:text-text-darkPrimary">

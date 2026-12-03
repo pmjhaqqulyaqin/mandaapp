@@ -23,7 +23,7 @@ interface CachedResponse {
 const TTL_CONFIG: { pattern: RegExp; ttl: number }[] = [
   // User/Profile
   { pattern: /\/employees\/me/, ttl: 7 * 24 * 60 * 60 * 1000 },            // 7 days
-  { pattern: /\/users\/role-permissions/, ttl: 7 * 24 * 60 * 60 * 1000 },   // 7 days
+  { pattern: /\/users\/(my|role)-permissions/, ttl: 7 * 24 * 60 * 60 * 1000 },   // 7 days
   // Jurnal
   { pattern: /\/jurnal\/schedule-today/, ttl: 12 * 60 * 60 * 1000 },        // 12 hours
   { pattern: /\/jurnal\/entries/, ttl: 24 * 60 * 60 * 1000 },               // 1 day
@@ -177,9 +177,31 @@ export async function getCachedApiResponse(url: string): Promise<{ data: any; is
 }
 
 /**
+ * Invalidate cached API responses matching a URL pattern
+ */
+export async function invalidateApiCache(urlPattern: RegExp): Promise<void> {
+  writeQueue = writeQueue.filter((item) => !urlPattern.test(item.url));
+  try {
+    const db = await getDB();
+    const tx = db.transaction(STORE_NAME, 'readwrite');
+    const store = tx.objectStore(STORE_NAME);
+    const keysReq = store.getAllKeys();
+    keysReq.onsuccess = () => {
+      const keys = keysReq.result || [];
+      for (const key of keys) {
+        if (typeof key === 'string' && urlPattern.test(key)) {
+          store.delete(key);
+        }
+      }
+    };
+  } catch {}
+}
+
+/**
  * Clear all cached API responses
  */
 export async function clearApiCache(): Promise<void> {
+  writeQueue = [];
   try {
     const db = await getDB();
     const tx = db.transaction(STORE_NAME, 'readwrite');

@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react';
 import { authClient } from '../../lib/auth-client';
 import { apiClient } from '../../lib/api';
+import { invalidateApiCache } from '../../lib/apiCache';
 
 // ─── Types ───
 export interface UserItem {
@@ -383,6 +384,12 @@ export function useRoleMenuPermissions() {
       if (result.success && data) {
         setData({ ...data, permissions: result.permissions });
       }
+      if (result.success) {
+        invalidateApiCache(/\/users\/(my|role|user)-permissions/).catch(() => {});
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('mandaapp:permissions-updated'));
+        }
+      }
       return result;
     } finally {
       setSaving(false);
@@ -407,6 +414,12 @@ export function useUserMenuPermissions() {
           headers: { 'Content-Type': 'application/json' },
         }
       );
+      if (result.success) {
+        invalidateApiCache(/\/users\/(my|role|user)-permissions/).catch(() => {});
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('mandaapp:permissions-updated'));
+        }
+      }
       return result;
     } finally {
       setSaving(false);

@@ -58,11 +58,57 @@ import {
 // Extracted from DashboardLayout for better maintainability.
 // ═══════════════════════════════════════════════════════════════
 
-// All menu items definition with their route paths and icons
-export const ALL_MENU_ITEMS = [
+export interface SubMenuItem {
+  key: string;
+  label: string;
+  href: string;
+  exact?: boolean;
+  icon: React.ReactNode;
+  roles?: string[];
+}
+
+export interface MenuItemConfig {
+  key: string;
+  label: string;
+  desc: string;
+  href: string;
+  exact?: boolean;
+  icon: React.ReactNode;
+  group: 'main' | 'master' | 'system';
+  subItems?: SubMenuItem[];
+}
+
+const STUDENT_CARD_SUB_ITEMS: SubMenuItem[] = [
+  { key: 'preview', label: 'Preview Kartu', href: '/dashboard/student-card', exact: true, icon: <Eye size={16} /> },
+  { key: 'edit', label: 'Edit Identitas', href: '/dashboard/student-card/edit', icon: <Pencil size={16} /> },
+  { key: 'settings', label: 'Pengaturan Layout', href: '/dashboard/student-card/settings', icon: <SettingsIcon size={16} />, roles: ['admin'] },
+  { key: 'batch', label: 'Cetak Batch', href: '/dashboard/student-card/batch', icon: <Printer size={16} />, roles: ['admin', 'guru'] },
+  { key: 'history', label: 'Riwayat Cetak', href: '/dashboard/student-card/history', icon: <History size={16} />, roles: ['admin', 'guru'] },
+  { key: 'templates', label: 'Template Kartu', href: '/dashboard/student-card/templates', icon: <Palette size={16} />, roles: ['admin'] },
+];
+
+const EXAMS_SUB_ITEMS: SubMenuItem[] = [
+  { key: 'master', label: 'Master Ujian', href: '/dashboard/exams', exact: true, icon: <ClipboardCheck size={16} /> },
+  { key: 'jadwal', label: 'Jadwal Ujian', href: '/dashboard/exams/jadwal', icon: <Calendar size={16} /> },
+  { key: 'pengawas', label: 'Pengawas', href: '/dashboard/exams/pengawas', icon: <Users size={16} /> },
+  { key: 'ruang', label: 'Ruang & Peserta', href: '/dashboard/exams/ruang', icon: <DoorOpen size={16} /> },
+  { key: 'kartu', label: 'Kartu & ID', href: '/dashboard/exams/kartu', icon: <CreditCard size={16} /> },
+  { key: 'ba', label: 'Berita Acara', href: '/dashboard/exams/ba', icon: <FileText size={16} /> },
+  { key: 'dh', label: 'Daftar Hadir', href: '/dashboard/exams/dh', icon: <ListChecks size={16} /> },
+  { key: 'nilai', label: 'Format Nilai', href: '/dashboard/exams/nilai', icon: <FileSpreadsheet size={16} /> },
+];
+
+export function getVisibleSubItems(item: MenuItemConfig, userRole?: string): SubMenuItem[] {
+  if (!item.subItems || item.subItems.length === 0) return [];
+  return item.subItems.filter((sub) => !sub.roles || (userRole ? sub.roles.includes(userRole) : false));
+}
+
+// All menu items definition with their route paths, descriptions and icons
+export const ALL_MENU_ITEMS: MenuItemConfig[] = [
   {
     key: 'overview',
     label: 'Overview',
+    desc: 'Monitor kelas real-time, KPI madrasah & aktivitas',
     href: '/dashboard',
     exact: true,
     icon: <Home size={16} />,
@@ -71,6 +117,7 @@ export const ALL_MENU_ITEMS = [
   {
     key: 'identity',
     label: 'Identitas Sekolah',
+    desc: 'Profil madrasah, kepala madrasah, NPSN & NSM',
     href: '/dashboard/settings',
     exact: true,
     icon: <Home size={16} />,
@@ -79,6 +126,7 @@ export const ALL_MENU_ITEMS = [
   {
     key: 'classes',
     label: 'Kelas & Rombel',
+    desc: 'Manajemen rombongan belajar, wali kelas & jurusan',
     href: '/dashboard/students/classes',
     icon: <LayoutGrid size={16} />,
     group: 'main',
@@ -86,6 +134,7 @@ export const ALL_MENU_ITEMS = [
   {
     key: 'news',
     label: 'Manajemen Berita',
+    desc: 'Kelola publikasi berita & artikel portal informasi madrasah',
     href: '/dashboard/news',
     icon: <Newspaper size={16} />,
     group: 'main',
@@ -93,6 +142,7 @@ export const ALL_MENU_ITEMS = [
   {
     key: 'gallery',
     label: 'Galeri Sekolah',
+    desc: 'Foto kegiatan & arsip visual madrasah',
     href: '/dashboard/gallery',
     icon: <ImageIcon size={16} />,
     group: 'main',
@@ -100,6 +150,7 @@ export const ALL_MENU_ITEMS = [
   {
     key: 'calendar',
     label: 'Jadwal Kegiatan Madrasah',
+    desc: 'Agenda semester, ujian & hari libur madrasah',
     href: '/dashboard/calendar',
     icon: <Calendar size={16} />,
     group: 'main',
@@ -107,6 +158,7 @@ export const ALL_MENU_ITEMS = [
   {
     key: 'teacher-duties',
     label: 'Jadwal Tugas Guru',
+    desc: 'Jadwal piket, tugas tambahan & jam mengajar guru',
     href: '/dashboard/teacher-duties',
     icon: <ClipboardList size={16} />,
     group: 'main',
@@ -114,13 +166,16 @@ export const ALL_MENU_ITEMS = [
   {
     key: 'student-card',
     label: 'Kartu Pelajar',
+    desc: 'Desain & cetak massal kartu pelajar QR',
     href: '/dashboard/student-card',
     icon: <CreditCard size={16} />,
     group: 'main',
+    subItems: STUDENT_CARD_SUB_ITEMS,
   },
   {
     key: 'employees',
     label: 'Data Pegawai',
+    desc: 'Direktori GTK, NIP & status kepegawaian',
     href: '/dashboard/employees',
     icon: <UserSquare2 size={16} />,
     group: 'main',
@@ -128,6 +183,7 @@ export const ALL_MENU_ITEMS = [
   {
     key: 'subjects',
     label: 'Mata Pelajaran',
+    desc: 'Daftar mapel aktif per kurikulum & jurusan',
     href: '/dashboard/subjects',
     icon: <BookOpen size={16} />,
     group: 'master',
@@ -135,6 +191,7 @@ export const ALL_MENU_ITEMS = [
   {
     key: 'attendance',
     label: 'Presensi Siswa',
+    desc: 'Scanner QR, input manual, rekap harian & pengingat',
     href: '/dashboard/attendance',
     icon: <QrCode size={16} />,
     group: 'main',
@@ -142,6 +199,7 @@ export const ALL_MENU_ITEMS = [
   {
     key: 'jurnal',
     label: 'Jurnal Mengajar',
+    desc: 'Catat materi KBM berbasis jadwal real-time guru',
     href: '/dashboard/jurnal',
     icon: <NotebookPen size={16} />,
     group: 'main',
@@ -149,6 +207,7 @@ export const ALL_MENU_ITEMS = [
   {
     key: 'kbm',
     label: 'Pembagian Tugas KBM',
+    desc: 'Distribusi jam mengajar, jadwal & tugas tambahan',
     href: '/dashboard/kbm',
     icon: <ClipboardList size={16} />,
     group: 'main',
@@ -163,6 +222,7 @@ export const ALL_MENU_ITEMS = [
   {
     key: 'rapor',
     label: 'e-Nilai',
+    desc: 'Input nilai sumatif, tujuan pembelajaran & konfigurasi rapor',
     href: '/dashboard/rapor',
     icon: <FileSpreadsheet size={16} />,
     group: 'main',
@@ -175,6 +235,7 @@ export const ALL_MENU_ITEMS = [
   {
     key: 'nis',
     label: 'Manajemen NIS',
+    desc: 'Penomoran NIS terpusat, batch & tahun ajaran',
     href: '/dashboard/nis',
     icon: <Hash size={16} />,
     group: 'main',
@@ -187,6 +248,7 @@ export const ALL_MENU_ITEMS = [
   {
     key: 'students',
     label: 'Manajemen Siswa & Buku Induk',
+    desc: 'Buku induk, kelas/rombel, QR portal & data mandiri',
     href: '/dashboard/students',
     exact: true,
     icon: <Users size={16} />,
@@ -195,6 +257,7 @@ export const ALL_MENU_ITEMS = [
   {
     key: 'alumni',
     label: 'Data Alumni',
+    desc: 'Direktori alumni, tracer study & pengaturan alumni',
     href: '/dashboard/alumni',
     icon: <GraduationCap size={16} />,
     group: 'main',
@@ -208,6 +271,7 @@ export const ALL_MENU_ITEMS = [
   {
     key: 'mutasi',
     label: 'Data Mutasi',
+    desc: 'Mutasi masuk, mutasi keluar, mutasi internal & laporan',
     href: '/dashboard/mutasi',
     icon: <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 3h5v5"/><path d="M8 3H3v5"/><path d="M12 22v-8.3a4 4 0 0 0-1.172-2.828l-6.536-6.536"/><path d="M12 13.7a4 4 0 0 1 1.172-2.828l6.536-6.536"/></svg>,
     group: 'main',
@@ -224,6 +288,7 @@ export const ALL_MENU_ITEMS = [
   {
     key: 'e-office',
     label: 'Korespondensi Dinas',
+    desc: 'Penomoran surat otomatis, arsip keluar/masuk & disposisi',
     href: '/dashboard/e-office',
     icon: <FileText size={16} />,
     group: 'main',
@@ -231,13 +296,16 @@ export const ALL_MENU_ITEMS = [
   {
     key: 'exams',
     label: 'Manajemen Ujian',
+    desc: 'Master ujian, jadwal, pengawas, ruang, kartu & berita acara',
     href: '/dashboard/exams',
     icon: <ClipboardCheck size={16} />,
     group: 'main',
+    subItems: EXAMS_SUB_ITEMS,
   },
   {
     key: 'ppdb',
     label: 'PMB / SIMPMB',
+    desc: 'Pendaftaran peserta didik baru, verifikasi & seleksi',
     href: '/dashboard/ppdb',
     icon: <GraduationCap size={16} />,
     group: 'main',
@@ -252,6 +320,7 @@ export const ALL_MENU_ITEMS = [
   {
     key: 'penilaian-pmb',
     label: 'Penilaian PMB',
+    desc: 'Input skor tes wawancara, BTQ & akademik calon siswa',
     href: '/dashboard/ppdb/penilaian',
     icon: <Star size={16} />,
     group: 'main',
@@ -259,6 +328,7 @@ export const ALL_MENU_ITEMS = [
   {
     key: 'ijazah',
     label: 'Pengolahan Ijazah',
+    desc: 'Pendataan ijazah per rombel, semester, validasi & ekspor',
     href: '/dashboard/ijazah',
     icon: <BookOpen size={16} />,
     group: 'main',
@@ -273,6 +343,7 @@ export const ALL_MENU_ITEMS = [
   {
     key: 'ptsp',
     label: 'Pusat Layanan',
+    desc: 'Pelayanan terpadu satu pintu, loket & antrean tiket',
     href: '/dashboard/services',
     icon: <MessageSquare size={16} />,
     group: 'main',
@@ -280,6 +351,7 @@ export const ALL_MENU_ITEMS = [
   {
     key: 'contacts',
     label: 'Pesan Kontak',
+    desc: 'Kotak masuk pesan masyarakat & orang tua',
     href: '/dashboard/contacts',
     icon: <MessageSquare size={16} />,
     group: 'main',
@@ -287,6 +359,7 @@ export const ALL_MENU_ITEMS = [
   {
     key: 'announcements',
     label: 'Popup Pengumuman',
+    desc: 'Siaran pengumuman penting di portal & aplikasi',
     href: '/dashboard/announcements',
     icon: <Megaphone size={16} />,
     group: 'main',
@@ -294,6 +367,7 @@ export const ALL_MENU_ITEMS = [
   {
     key: 'downloads',
     label: 'Unduhan',
+    desc: 'Dokumen & berkas publik untuk diunduh',
     href: '/dashboard/downloads',
     icon: <Download size={16} />,
     group: 'main',
@@ -301,6 +375,7 @@ export const ALL_MENU_ITEMS = [
   {
     key: 'pages',
     label: 'Manajemen Halaman',
+    desc: 'Editor halaman statis website & portal dinamis',
     href: '/dashboard/pages',
     icon: <FileText size={16} />,
     group: 'system',
@@ -308,6 +383,7 @@ export const ALL_MENU_ITEMS = [
   {
     key: 'menus',
     label: 'Manajemen Menu',
+    desc: 'Susunan navigasi situs resmi madrasah',
     href: '/dashboard/menus',
     icon: <ListTree size={16} />,
     group: 'system',
@@ -315,6 +391,7 @@ export const ALL_MENU_ITEMS = [
   {
     key: 'settings',
     label: 'Pengaturan Sistem',
+    desc: 'Identitas madrasah, logo & kop surat, sosmed & sistem',
     href: '/dashboard/settings',
     icon: <SettingsIcon size={16} />,
     group: 'system',
@@ -329,6 +406,7 @@ export const ALL_MENU_ITEMS = [
   {
     key: 'users',
     label: 'Manajemen Users',
+    desc: 'Akun pegawai/siswa, hak akses menu, audit log & sesi aktif',
     href: '/dashboard/users',
     icon: (
       <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
@@ -344,6 +422,7 @@ export const ALL_MENU_ITEMS = [
   {
     key: 'updates',
     label: 'Pusat Update',
+    desc: 'Versi rilis Web, PWA & Android APK',
     href: '/dashboard/updates',
     icon: <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>,
     group: 'system',
@@ -351,6 +430,7 @@ export const ALL_MENU_ITEMS = [
   {
     key: 'integrations',
     label: 'Integrasi API',
+    desc: 'Integrasi GTK, EMIS & layanan eksternal',
     href: '/dashboard/integrations',
     icon: <Plug size={16} />,
     group: 'system',
@@ -358,6 +438,7 @@ export const ALL_MENU_ITEMS = [
   {
     key: 'wa-settings',
     label: 'Pengaturan WhatsApp',
+    desc: 'Notifikasi WA otomatis presensi & info orang tua',
     href: '/dashboard/wa',
     icon: <MessageSquare size={16} />,
     group: 'system',
@@ -421,7 +502,7 @@ export const ROUTE_TO_MENU_KEY: Record<string, string> = {
   'users': 'users',
   'updates': 'updates',
   'students': 'students',
-  'buku-induk': 'buku-induk',
+  'buku-induk': 'students',
   'ijazah': 'ijazah',
   'nis': 'nis',
   'subjects': 'subjects',
@@ -518,29 +599,13 @@ export const SUB_APP_CONFIGS: SubAppConfig[] = [
     label: 'KARTU PELAJAR',
     icon: <CreditCard size={18} />,
     basePath: '/dashboard/student-card',
-    items: [
-      { key: 'preview', label: 'Preview Kartu', path: '/dashboard/student-card', exact: true, icon: <Eye size={16} /> },
-      { key: 'edit', label: 'Edit Identitas', path: '/dashboard/student-card/edit', icon: <Pencil size={16} /> },
-      { key: 'settings', label: 'Pengaturan Layout', path: '/dashboard/student-card/settings', icon: <SettingsIcon size={16} />, roles: ['admin'] },
-      { key: 'batch', label: 'Cetak Batch', path: '/dashboard/student-card/batch', icon: <Printer size={16} />, roles: ['admin', 'guru'] },
-      { key: 'history', label: 'Riwayat Cetak', path: '/dashboard/student-card/history', icon: <History size={16} />, roles: ['admin', 'guru'] },
-      { key: 'templates', label: 'Template Kartu', path: '/dashboard/student-card/templates', icon: <Palette size={16} />, roles: ['admin'] },
-    ],
+    items: STUDENT_CARD_SUB_ITEMS.map(({ href, ...rest }) => ({ ...rest, path: href })),
   },
   {
     label: 'MANAJEMEN UJIAN',
     icon: <ClipboardCheck size={18} />,
     basePath: '/dashboard/exams',
-    items: [
-      { key: 'master', label: 'Master Ujian', path: '/dashboard/exams', exact: true, icon: <ClipboardCheck size={16} /> },
-      { key: 'jadwal', label: 'Jadwal Ujian', path: '/dashboard/exams/jadwal', icon: <Calendar size={16} /> },
-      { key: 'pengawas', label: 'Pengawas', path: '/dashboard/exams/pengawas', icon: <Users size={16} /> },
-      { key: 'ruang', label: 'Ruang & Peserta', path: '/dashboard/exams/ruang', icon: <DoorOpen size={16} /> },
-      { key: 'kartu', label: 'Kartu & ID', path: '/dashboard/exams/kartu', icon: <CreditCard size={16} /> },
-      { key: 'ba', label: 'Berita Acara', path: '/dashboard/exams/ba', icon: <FileText size={16} /> },
-      { key: 'dh', label: 'Daftar Hadir', path: '/dashboard/exams/dh', icon: <ListChecks size={16} /> },
-      { key: 'nilai', label: 'Format Nilai', path: '/dashboard/exams/nilai', icon: <FileSpreadsheet size={16} /> },
-    ],
+    items: EXAMS_SUB_ITEMS.map(({ href, ...rest }) => ({ ...rest, path: href })),
   },
 ];
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { ThemeToggle } from '@mandaapp/ui';
 import { useAuth } from '../contexts/AuthContext';
@@ -6,6 +6,7 @@ import { apiClient, API_BASE_URL } from '../lib/api';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
 import { useSiteSettings } from '../hooks/api/useSettings';
 import { NetworkStatusBanner } from '../components/NetworkStatusBanner';
+import { ActionSheet, type ActionSheetItem } from '../components/mobile/ActionSheet';
 import {
   ALL_MENU_ITEMS,
   MENU_ICON_COLORS,
@@ -15,6 +16,8 @@ import {
   SUB_APP_CONFIGS,
   MOBILE_MENU_SECTIONS,
   ROLE_BOTTOM_BAR_KEYS,
+  getVisibleSubItems,
+  type MenuItemConfig,
 } from './menuConfig';
 import {
   Home,
@@ -78,6 +81,7 @@ import {
   Plug,
   Search,
   X,
+  MoreVertical,
 } from 'lucide-react';
 import { ProfileModal } from '../components/modals/ProfileModal';
 
@@ -129,14 +133,19 @@ export const DashboardLayout = () => {
   const [activeBottomSheet, setActiveBottomSheet] = useState<'menu' | null>(null);
   const [menuSearchQuery, setMenuSearchQuery] = useState('');
   const [openCollapsedPopover, setOpenCollapsedPopover] = useState<string | null>(null);
+  const [expandedPopoverSubMenu, setExpandedPopoverSubMenu] = useState<string | null>(null);
+  const [subMenuSheetItem, setSubMenuSheetItem] = useState<MenuItemConfig | null>(null);
+  const isSubSheetOpenRef = useRef(false);
+  isSubSheetOpenRef.current = Boolean(subMenuSheetItem);
   
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const { get } = useSiteSettings();
-  // Start with all menu keys visible so sidebar never flashes empty
-  const [allowedMenus, setAllowedMenus] = useState<string[]>(ALL_MENU_ITEMS.map((i) => i.key));
+  // Start empty until permissions settle so unauthorized menus never flash
+  const [allowedMenus, setAllowedMenus] = useState<string[]>([]);
   const [permissionsLoaded, setPermissionsLoaded] = useState(false);
+  const [hasUserOverride, setHasUserOverride] = useState(false);
   const [hasPenilaianTests, setHasPenilaianTests] = useState<boolean | null>(null);
 
   // Sidebar collapse state (persisted in localStorage)
@@ -175,12 +184,16 @@ export const DashboardLayout = () => {
       }
       if (!target.closest('[data-collapsed-popover]')) {
         setOpenCollapsedPopover(null);
+        setExpandedPopoverSubMenu(null);
       }
     };
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setOpenCollapsedPopover(null);
-        setActiveBottomSheet(null);
+        setExpandedPopoverSubMenu(null);
+        if (!isSubSheetOpenRef.current) {
+          setActiveBottomSheet(null);
+        }
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -225,6 +238,7 @@ export const DashboardLayout = () => {
       : user?.role === 'pegawai_tu' ? 'Pegawai TU'
       : user?.role === 'operator' ? 'Operator'
       : user?.role === 'guru' ? 'Guru'
+      : user?.role === 'orang_tua' ? 'Orang Tua / Wali'
       : 'Siswa';
 
   // Resolve logo URL from system settings
@@ -233,77 +247,94 @@ export const DashboardLayout = () => {
   const schoolName = get('school_name');
   const schoolNpsn = get('npsn');
 
-  // Fetch role permissions + penilaian tests in PARALLEL (not sequential)
-  useEffect(() => {
+  const loadMyPermissions = useCallback(() => {
     if (!user) return;
-
-    // Fire both requests simultaneously to avoid waterfall
-    const fetchPermissions = apiClient<{ permissions: Record<string, string[]>; allMenus: string[]; userPermissions?: Record<string, string[]> }>('/users/role-permissions')
-      .then(result => {
-        const role = user?.role || 'student';
-        const userId = user?.id || '';
-
-        // Check for user-level override first
-        if (result.userPermissions && userId && result.userPermissions[userId]) {
-          // Individual override exists — role permissions are completely ignored
-          setAllowedMenus(result.userPermissions[userId]);
-        } else if (role === 'admin') {
-          setAllowedMenus(result.allMenus);
-        } else {
-          const roleMenus = result.permissions[role] || [];
-          // If server returns empty permissions for a valid staff role, 
-          // keep all menus accessible (new user race condition)
-          setAllowedMenus(roleMenus.length > 0 ? roleMenus : ALL_MENU_ITEMS.map(i => i.key));
-        }
+    apiClient<{ allowedMenus: string[]; hasUserOverride?: boolean; role?: string }>('/users/my-permissions')
+      .then((result) => {
+        const nextMenus = Array.isArray(result.allowedMenus) ? result.allowedMenus : [];
+        setAllowedMenus(nextMenus);
+        setHasUserOverride(Boolean(result.hasUserOverride));
       })
-      .catch(err => {
+      .catch((err) => {
         console.error('Failed to fetch permissions:', err);
-        // On error, keep ALL menus visible — don't lock users out
-        setAllowedMenus(ALL_MENU_ITEMS.map((i) => i.key));
+        // Safe minimal fallback — never expose restricted admin menus on failure
+        setAllowedMenus((prev) => (prev.length > 0 ? prev : ['overview']));
       })
       .finally(() => setPermissionsLoaded(true));
+  }, [user?.id, user?.role]);
 
-    // Penilaian tests — fire in parallel, not after permissions
+  // Fetch user menu permissions + penilaian tests in PARALLEL, and refresh on permission updates
+  useEffect(() => {
+    if (!user) return;
+    setPermissionsLoaded(false);
+    loadMyPermissions();
+
     if (user.role === 'admin') {
       setHasPenilaianTests(true);
     } else {
       apiClient<any[]>('/ppdb/penguji/tes')
-        .then(res => setHasPenilaianTests(res && res.length > 0))
+        .then((res) => setHasPenilaianTests(Boolean(res && res.length > 0)))
         .catch(() => setHasPenilaianTests(false));
     }
-  }, [user?.id, user?.role]);
 
-  // Route protection: redirect only after permissions have loaded AND settled
-  // Use a mount timestamp to avoid redirecting during async permission loading
-  const [mountTime] = useState(() => Date.now());
+    const handlePermissionsUpdated = () => loadMyPermissions();
+    window.addEventListener('mandaapp:permissions-updated', handlePermissionsUpdated);
+    return () => {
+      window.removeEventListener('mandaapp:permissions-updated', handlePermissionsUpdated);
+    };
+  }, [user?.id, user?.role, loadMyPermissions]);
+
+  // Single source of truth for effective allowed menus (never force-inject disabled menus)
+  const finalAllowedMenusForRender = useMemo(() => {
+    const effective = [...allowedMenus];
+    if (!hasUserOverride && user?.role !== 'admin' && hasPenilaianTests !== true) {
+      const idx = effective.indexOf('penilaian-pmb');
+      if (idx > -1) effective.splice(idx, 1);
+    }
+    return effective;
+  }, [allowedMenus, hasUserOverride, user?.role, hasPenilaianTests]);
+
+  const allVisibleMenuItems = useMemo(
+    () => ALL_MENU_ITEMS.filter((item) => finalAllowedMenusForRender.includes(item.key)),
+    [finalAllowedMenusForRender]
+  );
+
+  // Route protection: redirect immediately once permissions settle
   useEffect(() => {
     if (!permissionsLoaded || !user) return;
-    // Don't protect until the dynamic evaluation is complete
-    if (hasPenilaianTests === null && user.role !== 'admin') return;
-    // Grace period: don't redirect within first 3 seconds of mount
-    // This prevents premature redirects when role/permissions are still settling
-    if (Date.now() - mountTime < 3000) return;
-    
-    const pathSegment = location.pathname.replace('/dashboard', '').replace(/^\//, '').split('/')[0] || '';
-    
-    // Exact path matching for nested route logic
+    if (!hasUserOverride && hasPenilaianTests === null && user.role !== 'admin') return;
+
+    const fallbackHref = finalAllowedMenusForRender.includes('overview')
+      ? '/dashboard'
+      : allVisibleMenuItems[0]?.href;
+
+    const cleanSubPath = location.pathname.replace(/^\/dashboard\/?/, '');
+    const pathSegment = cleanSubPath.split('/')[0] || '';
+
+    // Handle sub-routes mapped to distinct menu keys before generic segment mapping
+    if (location.pathname.startsWith('/dashboard/settings')) {
+      const canAccessSettings = location.pathname === '/dashboard/settings'
+        ? finalAllowedMenusForRender.includes('settings') || finalAllowedMenusForRender.includes('identity')
+        : finalAllowedMenusForRender.includes('settings');
+      if (!canAccessSettings && fallbackHref && fallbackHref !== location.pathname) {
+        navigate(fallbackHref, { replace: true });
+      }
+      return;
+    }
+
     let menuKey = ROUTE_TO_MENU_KEY[pathSegment];
-    if (location.pathname.includes('/ppdb/penilaian')) {
+    if (location.pathname.startsWith('/dashboard/ppdb/penilaian')) {
       menuKey = 'penilaian-pmb';
+    } else if (location.pathname.startsWith('/dashboard/students/classes')) {
+      menuKey = 'classes';
     }
 
-    const finalAllowed = [...allowedMenus];
-    if (hasPenilaianTests === true && !finalAllowed.includes('penilaian-pmb')) {
-      finalAllowed.push('penilaian-pmb'); // Force inject permission
-    } else if (hasPenilaianTests === false) {
-      const idx = finalAllowed.indexOf('penilaian-pmb');
-      if (idx > -1) finalAllowed.splice(idx, 1); // Force remove permission
+    if (menuKey && !finalAllowedMenusForRender.includes(menuKey)) {
+      if (fallbackHref && fallbackHref !== location.pathname) {
+        navigate(fallbackHref, { replace: true });
+      }
     }
-
-    if (menuKey && !finalAllowed.includes(menuKey)) {
-      navigate('/dashboard', { replace: true });
-    }
-  }, [permissionsLoaded, allowedMenus, hasPenilaianTests, location.pathname, navigate, user, mountTime]);
+  }, [permissionsLoaded, finalAllowedMenusForRender, allVisibleMenuItems, hasUserOverride, hasPenilaianTests, location.pathname, navigate, user]);
 
   const handleLogout = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -329,25 +360,12 @@ export const DashboardLayout = () => {
     });
   };
 
-  // Filter menu items based on permissions
-  const finalAllowedMenusForRender = [...allowedMenus];
-  if (hasPenilaianTests === true && !finalAllowedMenusForRender.includes('penilaian-pmb')) {
-    finalAllowedMenusForRender.push('penilaian-pmb'); // Force inject permission
-  } else if (hasPenilaianTests === false) {
-    const idx = finalAllowedMenusForRender.indexOf('penilaian-pmb');
-    if (idx > -1) finalAllowedMenusForRender.splice(idx, 1); // Force remove permission
-  }
-
-  // Hide until we are sure, to prevent menu flash 
-  if (hasPenilaianTests === null && user?.role !== 'admin') {
-    const idx = finalAllowedMenusForRender.indexOf('penilaian-pmb');
-    if (idx > -1) finalAllowedMenusForRender.splice(idx, 1);
-  }
-
   // Auto-expand sidebar group based on active route & close transient popovers on navigation
   useEffect(() => {
     setOpenCollapsedPopover(null);
+    setExpandedPopoverSubMenu(null);
     setActiveBottomSheet(null);
+    setSubMenuSheetItem(null);
     setMenuSearchQuery('');
     const activeItem = [...ALL_MENU_ITEMS]
       .filter(item => {
@@ -366,14 +384,14 @@ export const DashboardLayout = () => {
       });
     }
 
-    // Auto-expand sub-menu for items with subItems
+    // Auto-expand sub-menu for items with subItems (hidden by default otherwise)
     if (location.pathname.startsWith('/dashboard/settings')) {
       setExpandedSubMenu('settings');
     } else if (location.pathname.startsWith('/dashboard/users')) {
       setExpandedSubMenu('users');
     } else if (location.pathname.startsWith('/dashboard/mutasi')) {
       setExpandedSubMenu('mutasi');
-    } else if (location.pathname.startsWith('/dashboard/ppdb')) {
+    } else if (location.pathname.startsWith('/dashboard/ppdb') && !location.pathname.startsWith('/dashboard/ppdb/penilaian')) {
       setExpandedSubMenu('ppdb');
     } else if (location.pathname.startsWith('/dashboard/alumni')) {
       setExpandedSubMenu('alumni');
@@ -383,6 +401,10 @@ export const DashboardLayout = () => {
       setExpandedSubMenu('nis');
     } else if (location.pathname.startsWith('/dashboard/ijazah')) {
       setExpandedSubMenu('ijazah');
+    } else if (location.pathname.startsWith('/dashboard/rapor')) {
+      setExpandedSubMenu('rapor');
+    } else {
+      setExpandedSubMenu(null);
     }
   }, [location.pathname]);
 
@@ -395,18 +417,18 @@ export const DashboardLayout = () => {
     return acc;
   }, {} as Record<string, typeof ALL_MENU_ITEMS>);
 
-  // Detect active sub-app for contextual sidebar
-  const activeSubApp = SUB_APP_CONFIGS.find(config =>
-    location.pathname === config.basePath || location.pathname.startsWith(config.basePath + '/')
-  );
+  // Detect active sub-app for contextual sidebar (only when module permission is allowed)
+  const activeSubApp = SUB_APP_CONFIGS.find(config => {
+    const matchesRoute = location.pathname === config.basePath || location.pathname.startsWith(config.basePath + '/');
+    if (!matchesRoute) return false;
+    const requiredMenuKey = config.basePath === '/dashboard/exams' ? 'exams' : 'student-card';
+    return finalAllowedMenusForRender.includes(requiredMenuKey);
+  });
   const filteredSubAppItems = activeSubApp
     ? activeSubApp.items.filter(item => !item.roles || item.roles.includes(user?.role || ''))
     : [];
 
   // ── Unified visible menu items (main + system) for Role-Aware Mobile Nav & Searchable Launcher ──
-  const allVisibleMenuItems = ALL_MENU_ITEMS.filter((item) =>
-    finalAllowedMenusForRender.includes(item.key)
-  );
   const menuSections = MOBILE_MENU_SECTIONS;
 
   const getMenuItemsByKeys = (keys: string[]) =>
@@ -478,7 +500,15 @@ export const DashboardLayout = () => {
 
         {/* Navigation — Grouped Categories */}
         <nav className={`flex-1 py-2 flex flex-col gap-0.5 overflow-y-auto custom-scrollbar ${isSidebarCollapsed ? 'px-1.5' : 'px-2'}`} aria-label="Navigasi sidebar">
-          {/* ── Contextual Sub-App Section (when inside a sub-app) ── */}
+          {!permissionsLoaded ? (
+            <div className="space-y-2 p-2 animate-pulse" aria-label="Memuat menu">
+              {[1, 2, 3, 4].map((n) => (
+                <div key={n} className="h-9 rounded-xl bg-[#EAF4EF]/70 dark:bg-[#182921]/70" />
+              ))}
+            </div>
+          ) : (
+            <>
+              {/* ── Contextual Sub-App Section (when inside a sub-app) ── */}
           {activeSubApp && (
             <>
               {/* Back button */}
@@ -603,36 +633,73 @@ export const DashboardLayout = () => {
                       <div className="bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl shadow-2xl p-2 min-w-[230px] max-h-[70vh] overflow-y-auto">
                         <div className="text-xs font-bold text-text-secondary dark:text-text-darkSecondary uppercase tracking-wider px-2.5 py-1.5 mb-0.5">{cat.label}</div>
                         {catItems.map(item => {
-                          const subs = (item as any).subItems;
-                          if (subs && subs.length > 0) {
+                          const visibleSubs = getVisibleSubItems(item, user?.role);
+                          if (visibleSubs.length > 0) {
+                            const isPopoverSubOpen = expandedPopoverSubMenu === item.key;
                             return (
-                              <div key={item.href}>
-                                <div className="text-[11px] font-bold text-[#065F46] dark:text-emerald-400 uppercase tracking-wider px-2.5 py-1.5 mt-1">{item.label}</div>
-                                {subs.map((sub: any) => (
+                              <div key={`${item.key}-${item.href}`}>
+                                <div className="flex items-center gap-1">
                                   <NavLink
-                                    key={sub.key}
-                                    to={sub.href}
-                                    end={sub.exact}
-                                    onClick={() => setOpenCollapsedPopover(null)}
-                                    className={({ isActive }) => `flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
+                                    to={item.href}
+                                    end={item.exact}
+                                    onClick={() => {
+                                      setOpenCollapsedPopover(null);
+                                      setExpandedPopoverSubMenu(null);
+                                    }}
+                                    className={({ isActive }) => `flex-1 min-w-0 flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-semibold transition-colors ${
                                       isActive
                                         ? 'bg-[#D1FAE5] text-[#065F46] dark:bg-emerald-950/70 dark:text-emerald-300'
                                         : 'text-text-secondary dark:text-text-darkSecondary hover:bg-[#EAF4EF] dark:hover:bg-[#182921] hover:text-text-primary dark:hover:text-text-darkPrimary'
                                     }`}
                                   >
-                                    {sub.icon}
-                                    {sub.label}
+                                    {item.icon}
+                                    <span className="truncate">{item.label}</span>
                                   </NavLink>
-                                ))}
+                                  <button
+                                    type="button"
+                                    onClick={() => setExpandedPopoverSubMenu(isPopoverSubOpen ? null : item.key)}
+                                    aria-label={`Tampilkan sub-menu ${item.label}`}
+                                    aria-expanded={isPopoverSubOpen}
+                                    className="w-8 h-8 rounded-lg flex items-center justify-center text-text-secondary hover:text-primary hover:bg-[#EAF4EF] dark:hover:bg-[#182921] shrink-0"
+                                  >
+                                    <MoreVertical size={15} />
+                                  </button>
+                                </div>
+                                {isPopoverSubOpen && (
+                                  <div className="pl-3 py-1 space-y-0.5">
+                                    {visibleSubs.map(sub => (
+                                      <NavLink
+                                        key={sub.key}
+                                        to={sub.href}
+                                        end={sub.exact}
+                                        onClick={() => {
+                                          setOpenCollapsedPopover(null);
+                                          setExpandedPopoverSubMenu(null);
+                                        }}
+                                        className={({ isActive }) => `flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
+                                          isActive
+                                            ? 'bg-[#D1FAE5] text-[#065F46] dark:bg-emerald-950/70 dark:text-emerald-300'
+                                            : 'text-text-secondary dark:text-text-darkSecondary hover:bg-[#EAF4EF] dark:hover:bg-[#182921] hover:text-text-primary dark:hover:text-text-darkPrimary'
+                                        }`}
+                                      >
+                                        {sub.icon}
+                                        {sub.label}
+                                      </NavLink>
+                                    ))}
+                                  </div>
+                                )}
                               </div>
                             );
                           }
                           return (
                             <NavLink
-                              key={item.href}
+                              key={`${item.key}-${item.href}`}
                               to={item.href}
                               end={item.exact}
-                              onClick={() => setOpenCollapsedPopover(null)}
+                              onClick={() => {
+                                setOpenCollapsedPopover(null);
+                                setExpandedPopoverSubMenu(null);
+                              }}
                               className={({ isActive }) => `flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-semibold transition-colors ${
                                 isActive
                                   ? 'bg-[#D1FAE5] text-[#065F46] dark:bg-emerald-950/70 dark:text-emerald-300'
@@ -673,14 +740,14 @@ export const DashboardLayout = () => {
                 >
                   <div className="pl-2.5 flex flex-col gap-0.5">
                     {catItems.map(item => {
-                      const hasSubItems = (item as any).subItems && (item as any).subItems.length > 0;
+                      const visibleSubs = getVisibleSubItems(item, user?.role);
+                      const hasSubItems = visibleSubs.length > 0;
                       const isSubExpanded = expandedSubMenu === item.key;
                       const isSubActive = location.pathname === item.href || location.pathname.startsWith(item.href + '/');
 
                       if (hasSubItems) {
-                        const subItems = (item as any).subItems as { key: string; label: string; href: string; exact?: boolean; icon: React.ReactNode }[];
                         return (
-                          <div key={item.href}>
+                          <div key={`${item.key}-${item.href}`}>
                             <button
                               onClick={() => {
                                 setExpandedSubMenu(isSubExpanded ? null : item.key);
@@ -700,7 +767,7 @@ export const DashboardLayout = () => {
                               isSubExpanded ? 'max-h-[400px] opacity-100 mt-0.5' : 'max-h-0 opacity-0'
                             }`}>
                               <div className="pl-3.5 flex flex-col gap-0.5">
-                                {subItems.map(sub => (
+                                {visibleSubs.map(sub => (
                                   <NavLink
                                     key={sub.key}
                                     to={sub.href}
@@ -723,7 +790,7 @@ export const DashboardLayout = () => {
 
                       return (
                         <NavLink
-                          key={item.href}
+                          key={`${item.key}-${item.href}`}
                           to={item.href}
                           end={item.exact}
                           className={({ isActive }) => `sidebar-link px-3 py-2 rounded-xl text-[13px] font-semibold flex items-center gap-2.5 transition-colors ${
@@ -742,6 +809,8 @@ export const DashboardLayout = () => {
               </div>
             );
           })}
+            </>
+          )}
         </nav>
 
         {/* Sidebar Footer — Toggle Collapse */}
@@ -979,7 +1048,9 @@ export const DashboardLayout = () => {
           <div className="flex items-center justify-between gap-2 mb-2.5">
             <div>
               <h2 className="text-base font-bold text-text-primary dark:text-text-darkPrimary">Pusat Aplikasi &amp; Modul</h2>
-              <p className="text-xs text-text-secondary dark:text-text-darkSecondary">{roleLabel} • {allVisibleMenuItems.length} modul tersedia</p>
+              <p className="text-xs text-text-secondary dark:text-text-darkSecondary">
+                {permissionsLoaded ? `${roleLabel} • ${allVisibleMenuItems.length} modul tersedia` : `${roleLabel} • Memuat modul...`}
+              </p>
             </div>
             <button
               type="button"
@@ -1012,17 +1083,92 @@ export const DashboardLayout = () => {
           </div>
         </div>
 
-        {/* Scrollable Modules List (Full Labels + Sub-item Chips, No 2-word truncation) */}
+        {/* Scrollable Modules List (With Descriptions + Hidden Sub-menus via ActionSheet Trigger) */}
         <div className="flex-1 overflow-y-auto p-3.5 custom-scrollbar pb-10 space-y-5">
           {(() => {
+            if (!permissionsLoaded) {
+              return (
+                <div className="space-y-2.5 animate-pulse" aria-label="Memuat daftar modul">
+                  {[1, 2, 3, 4].map((n) => (
+                    <div key={n} className="h-[72px] rounded-2xl bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31]" />
+                  ))}
+                </div>
+              );
+            }
+
+            if (allVisibleMenuItems.length === 0) {
+              return (
+                <div className="bg-white dark:bg-[#121D18] rounded-2xl border border-[#DCE5E0] dark:border-[#273B31] p-6 text-center">
+                  <p className="text-sm font-semibold text-text-primary dark:text-text-darkPrimary">Belum ada modul yang diaktifkan</p>
+                  <p className="text-xs text-text-secondary mt-1">Hubungi Administrator untuk mengatur hak akses menu pada akun Anda.</p>
+                </div>
+              );
+            }
+
+            const renderMobileModuleCard = (item: MenuItemConfig) => {
+              const colors = MENU_ICON_COLORS[item.key] || { bg: 'bg-gradient-to-br from-emerald-500 to-teal-600', text: 'text-white' };
+              const visibleSubs = getVisibleSubItems(item, user?.role);
+              const isCurrent = item.exact
+                ? location.pathname === item.href
+                : location.pathname === item.href || location.pathname.startsWith(item.href + '/');
+
+              return (
+                <div
+                  key={`${item.key}-${item.href}`}
+                  className={`bg-white dark:bg-[#121D18] rounded-2xl border shadow-sm transition-colors flex items-center gap-1 overflow-hidden ${
+                    isCurrent
+                      ? 'border-emerald-500 ring-1 ring-emerald-500/30'
+                      : 'border-[#DCE5E0] dark:border-[#273B31]'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveBottomSheet(null);
+                      navigate(item.href);
+                    }}
+                    className="flex-1 min-w-0 flex items-center gap-3 p-3.5 text-left min-h-[64px] active:bg-[#F2F6F4]/70 dark:active:bg-[#182921]/70 transition-colors"
+                  >
+                    <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${colors.bg} ${colors.text} shadow-sm`}>
+                      <div className="[&>svg]:w-5 [&>svg]:h-5">{item.icon}</div>
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <span className="block text-sm font-bold text-text-primary dark:text-text-darkPrimary leading-snug">
+                        {item.label}
+                      </span>
+                      <span className="block text-xs text-text-secondary dark:text-text-darkSecondary mt-0.5 leading-snug line-clamp-2">
+                        {item.desc}
+                      </span>
+                    </div>
+                    {visibleSubs.length === 0 && (
+                      <ChevronRight size={16} className="text-text-secondary shrink-0" />
+                    )}
+                  </button>
+
+                  {visibleSubs.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setSubMenuSheetItem(item)}
+                      aria-label={`Tampilkan sub-menu ${item.label}`}
+                      title={`Sub-menu ${item.label}`}
+                      className="w-11 h-11 mr-1.5 rounded-xl flex items-center justify-center text-text-secondary dark:text-text-darkSecondary hover:text-primary hover:bg-[#EAF4EF] dark:hover:bg-[#182921] active:scale-95 transition-all shrink-0"
+                    >
+                      <MoreVertical size={18} />
+                    </button>
+                  )}
+                </div>
+              );
+            };
+
             const q = menuSearchQuery.trim().toLowerCase();
             if (q) {
               const matched = allVisibleMenuItems.filter((item) => {
-                const subs = (item as any).subItems as { label: string }[] | undefined;
+                const visibleSubs = getVisibleSubItems(item, user?.role);
                 return (
                   item.label.toLowerCase().includes(q) ||
+                  item.desc.toLowerCase().includes(q) ||
                   item.key.toLowerCase().includes(q) ||
-                  (subs && subs.some((s) => s.label.toLowerCase().includes(q)))
+                  visibleSubs.some((s) => s.label.toLowerCase().includes(q))
                 );
               });
               if (matched.length === 0) {
@@ -1034,40 +1180,8 @@ export const DashboardLayout = () => {
                 );
               }
               return (
-                <div className="space-y-2.5">
-                  {matched.map((item) => {
-                    const colors = MENU_ICON_COLORS[item.key] || { bg: 'bg-gradient-to-br from-emerald-500 to-teal-600', text: 'text-white' };
-                    const subs = (item as any).subItems as { key: string; label: string; href: string }[] | undefined;
-                    return (
-                      <div key={item.href} className="bg-white dark:bg-[#121D18] rounded-2xl border border-[#DCE5E0] dark:border-[#273B31] p-3 shadow-sm">
-                        <button
-                          type="button"
-                          onClick={() => { setActiveBottomSheet(null); navigate(item.href); }}
-                          className="w-full flex items-center gap-3 text-left min-h-[44px]"
-                        >
-                          <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${colors.bg} ${colors.text} shadow-sm`}>
-                            <div className="[&>svg]:w-5 [&>svg]:h-5">{item.icon}</div>
-                          </div>
-                          <span className="flex-1 min-w-0 font-bold text-sm text-text-primary dark:text-text-darkPrimary">{item.label}</span>
-                          <ChevronRight size={17} className="text-text-secondary shrink-0" />
-                        </button>
-                        {subs && subs.length > 0 && (
-                          <div className="mt-2.5 pt-2 border-t border-[#DCE5E0]/60 dark:border-[#273B31] flex flex-wrap gap-1.5">
-                            {subs.map((sub) => (
-                              <button
-                                key={sub.key}
-                                type="button"
-                                onClick={() => { setActiveBottomSheet(null); navigate(sub.href); }}
-                                className="px-3 py-1.5 rounded-full bg-[#EAF4EF] dark:bg-[#182921] text-xs font-semibold text-[#065F46] dark:text-emerald-300 active:scale-95 transition-transform"
-                              >
-                                {sub.label}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {matched.map(renderMobileModuleCard)}
                 </div>
               );
             }
@@ -1083,58 +1197,7 @@ export const DashboardLayout = () => {
                         {section.title}
                       </h3>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        {items.map((item) => {
-                          const colors = MENU_ICON_COLORS[item.key] || { bg: 'bg-gradient-to-br from-emerald-500 to-teal-600', text: 'text-white' };
-                          const subs = (item as any).subItems as { key: string; label: string; href: string }[] | undefined;
-                          const isCurrent = item.exact
-                            ? location.pathname === item.href
-                            : location.pathname === item.href || location.pathname.startsWith(item.href + '/');
-                          return (
-                            <div
-                              key={item.href}
-                              className={`bg-white dark:bg-[#121D18] rounded-2xl border p-3 shadow-sm transition-colors ${
-                                isCurrent
-                                  ? 'border-emerald-500 ring-1 ring-emerald-500/30'
-                                  : 'border-[#DCE5E0] dark:border-[#273B31]'
-                              }`}
-                            >
-                              <button
-                                type="button"
-                                onClick={() => { setActiveBottomSheet(null); navigate(item.href); }}
-                                className="w-full flex items-center gap-3 text-left min-h-[44px]"
-                              >
-                                <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${colors.bg} ${colors.text} shadow-sm`}>
-                                  <div className="[&>svg]:w-5 [&>svg]:h-5">{item.icon}</div>
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                  <span className="block text-sm font-bold text-text-primary dark:text-text-darkPrimary leading-snug">
-                                    {item.label}
-                                  </span>
-                                  {subs && subs.length > 0 && (
-                                    <span className="block text-xs text-text-secondary dark:text-text-darkSecondary mt-0.5">
-                                      {subs.length} sub-menu tersedia
-                                    </span>
-                                  )}
-                                </div>
-                                <ChevronRight size={16} className="text-text-secondary shrink-0" />
-                              </button>
-                              {subs && subs.length > 0 && (
-                                <div className="mt-2.5 pt-2 border-t border-[#DCE5E0]/60 dark:border-[#273B31] flex flex-wrap gap-1.5">
-                                  {subs.map((sub) => (
-                                    <button
-                                      key={sub.key}
-                                      type="button"
-                                      onClick={() => { setActiveBottomSheet(null); navigate(sub.href); }}
-                                      className="px-2.5 py-1.5 rounded-full bg-[#EAF4EF] dark:bg-[#182921] text-xs font-semibold text-[#065F46] dark:text-emerald-300 active:scale-95 transition-transform"
-                                    >
-                                      {sub.label}
-                                    </button>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })}
+                        {items.map(renderMobileModuleCard)}
                       </div>
                     </div>
                   );
@@ -1146,23 +1209,7 @@ export const DashboardLayout = () => {
                       Modul Lainnya
                     </h3>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {uncategorizedItems.map((item) => {
-                        const colors = MENU_ICON_COLORS[item.key] || { bg: 'bg-gradient-to-br from-emerald-500 to-teal-600', text: 'text-white' };
-                        return (
-                          <button
-                            key={item.href}
-                            type="button"
-                            onClick={() => { setActiveBottomSheet(null); navigate(item.href); }}
-                            className="bg-white dark:bg-[#121D18] rounded-2xl border border-[#DCE5E0] dark:border-[#273B31] p-3 shadow-sm flex items-center gap-3 text-left min-h-[56px]"
-                          >
-                            <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${colors.bg} ${colors.text} shadow-sm`}>
-                              <div className="[&>svg]:w-5 [&>svg]:h-5">{item.icon}</div>
-                            </div>
-                            <span className="flex-1 text-sm font-bold text-text-primary dark:text-text-darkPrimary">{item.label}</span>
-                            <ChevronRight size={16} className="text-text-secondary shrink-0" />
-                          </button>
-                        );
-                      })}
+                      {uncategorizedItems.map(renderMobileModuleCard)}
                     </div>
                   </div>
                 )}
@@ -1171,6 +1218,42 @@ export const DashboardLayout = () => {
           })()}
         </div>
       </div>
+
+      <ActionSheet
+        isOpen={Boolean(subMenuSheetItem)}
+        onClose={() => setSubMenuSheetItem(null)}
+        title={subMenuSheetItem?.label || ''}
+        subtitle={subMenuSheetItem?.desc}
+        items={(() => {
+          if (!subMenuSheetItem) return [] as ActionSheetItem[];
+          const visibleSubs = getVisibleSubItems(subMenuSheetItem, user?.role);
+          const sheetItems: ActionSheetItem[] = visibleSubs.map((sub, idx) => ({
+            id: `${subMenuSheetItem.key}-${sub.key}-${idx}`,
+            label: sub.label,
+            icon: sub.icon,
+            variant: (sub.href === subMenuSheetItem.href ? 'primary' : 'default') as 'primary' | 'default',
+            onClick: () => {
+              setActiveBottomSheet(null);
+              setSubMenuSheetItem(null);
+              navigate(sub.href);
+            },
+          }));
+          if (!visibleSubs.some((sub) => sub.href === subMenuSheetItem.href)) {
+            sheetItems.unshift({
+              id: `${subMenuSheetItem.key}-main`,
+              label: `Buka Halaman Utama ${subMenuSheetItem.label}`,
+              icon: subMenuSheetItem.icon,
+              variant: 'primary',
+              onClick: () => {
+                setActiveBottomSheet(null);
+                setSubMenuSheetItem(null);
+                navigate(subMenuSheetItem.href);
+              },
+            });
+          }
+          return sheetItems;
+        })()}
+      />
 
       <ProfileModal
         isOpen={isProfileModalOpen}

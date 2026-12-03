@@ -5,6 +5,7 @@ import {
   selectOwnRoleHandler,
   getSetupStatusHandler,
   setupAccountHandler,
+  getMyMenuPermissionsHandler,
   getRoleMenuPermissionsHandler,
   updateRoleMenuPermissionsHandler,
   getUserMenuPermissionsHandler,
@@ -16,8 +17,9 @@ import { requireAuth, requireAdmin, requireStaff } from "../auth/middleware";
 
 const router = Router();
 
-// Authenticated (any logged-in user can select their own role / set password)
+// Authenticated (any logged-in user can select their own role / set password / read own menu permissions)
 router.get("/setup-status", requireAuth(), getSetupStatusHandler);
+router.get("/my-permissions", requireAuth(), getMyMenuPermissionsHandler);
 router.post("/select-role", requireAuth(), selectOwnRoleHandler);
 router.post("/setup-account", requireAuth(), setupAccountHandler);
 
@@ -25,10 +27,10 @@ router.post("/setup-account", requireAuth(), setupAccountHandler);
 router.get("/audit-logs", requireStaff, getAuditLogsHandler);
 router.get("/roles", requireStaff, getRolesHandler);
 router.get("/dropdown", requireStaff, getUsersDropdownHandler);
-router.get("/role-permissions", requireStaff, getRoleMenuPermissionsHandler);
-router.get("/user-permissions", requireStaff, getUserMenuPermissionsHandler);
 
 // Admin only
+router.get("/role-permissions", requireAdmin, getRoleMenuPermissionsHandler);
+router.get("/user-permissions", requireAdmin, getUserMenuPermissionsHandler);
 router.put("/role-permissions", requireAdmin, updateRoleMenuPermissionsHandler);
 router.put("/user-permissions", requireAdmin, updateUserMenuPermissionsHandler);
 router.delete("/:id", requireAdmin, deleteUserHandler);
