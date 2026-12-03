@@ -1,1917 +1,468 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Alternatif A — Modern Minimalist | Manajemen Ujian MandaApp</title>
-  <link rel="icon" type="image/png" href="../../assets/logo.png" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='4' fill='%23059669'/></svg>">
+  <title>Alternatif A — Minimalist Clean Cards | Manajemen Ujian MandaApp</title>
   <style>
-    :root {
-      --bg: #F8FAF9;
-      --surface: #FFFFFF;
-      --surface-subtle: #F3F6F4;
-      --surface-hover: #EEF3F0;
-      --border: #E5E7EB;
-      --border-soft: #F1F5F9;
-      --text-main: #0F172A;
-      --text-secondary: #475569;
-      --text-muted: #64748B;
-      --emerald: #059669;
-      --emerald-hover: #047857;
-      --emerald-soft: #ECFDF5;
-      --emerald-border: #A7F3D0;
-      --amber: #B45309;
-      --amber-soft: #FFFBEB;
-      --amber-border: #FDE68A;
-      --danger: #DC2626;
-      --danger-soft: #FEF2F2;
-      --danger-border: #FECACA;
-      --radius-sm: 8px;
-      --radius-md: 12px;
-      --radius-lg: 14px;
-      --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
-      --shadow-sm: 0 4px 14px rgba(15, 23, 42, 0.06);
-      --shadow-modal: 0 20px 50px rgba(15, 23, 42, 0.18);
-    }
-
-    body.dark {
-      --bg: #0B1117;
-      --surface: #121922;
-      --surface-subtle: #18222E;
-      --surface-hover: #1E293B;
-      --border: #263242;
-      --border-soft: #1E293B;
-      --text-main: #F1F5F9;
-      --text-secondary: #CBD5E1;
-      --text-muted: #94A3B8;
-      --emerald: #10B981;
-      --emerald-hover: #059669;
-      --emerald-soft: rgba(16, 185, 129, 0.14);
-      --emerald-border: rgba(16, 185, 129, 0.32);
-      --amber: #FBBF24;
-      --amber-soft: rgba(245, 158, 11, 0.14);
-      --amber-border: rgba(245, 158, 11, 0.3);
-      --danger: #F87171;
-      --danger-soft: rgba(239, 68, 68, 0.14);
-      --danger-border: rgba(239, 68, 68, 0.3);
-      --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.25);
-      --shadow-sm: 0 6px 18px rgba(0, 0, 0, 0.35);
-    }
-
     *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #F8FAF9; color: #0F172A; overflow-x: hidden; }
+    button, input, select { font-family: inherit; }
 
-    html, body {
-      margin: 0;
-      padding: 0;
-      font-family: 'Inter', system-ui, -apple-system, sans-serif;
-      background: var(--bg);
-      color: var(--text-main);
-      -webkit-font-smoothing: antialiased;
-      line-height: 1.5;
-    }
+    /* ALTERNATIF A — MINIMALIST CLEAN CARDS (< 768px) */
+    .a-shell { min-height: 100vh; background: #F8FAF9; padding-bottom: 32px; }
+    .a-hdr { background: #FFFFFF; border-bottom: 1px solid #E2E8F0; padding: 12px 14px; position: sticky; top: 0; z-index: 40; }
+    .a-hdr-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .a-brand { min-width: 0; }
+    .a-kicker { font-size: 10.5px; font-weight: 700; color: #059669; letter-spacing: .04em; text-transform: uppercase; }
+    .a-title { font-size: 14px; font-weight: 800; color: #0F172A; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+    .a-kartu-btn { display: inline-flex; align-items: center; gap: 5px; min-height: 36px; padding: 0 10px; border-radius: 999px; border: 1px solid #A7F3D0; background: #ECFDF5; color: #047857; font-size: 11.5px; font-weight: 700; cursor: pointer; flex-shrink: 0; }
 
-    button, input, select, textarea {
-      font: inherit;
-      color: inherit;
-    }
+    .a-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 10px 0 2px; scrollbar-width: none; }
+    .a-tabs::-webkit-scrollbar { display: none; }
+    .a-tab { display: inline-flex; align-items: center; gap: 5px; padding: 7px 12px; border-radius: 999px; border: 1px solid #E2E8F0; background: #FFFFFF; color: #475569; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+    .a-tab.active { background: #059669; color: #FFFFFF; border-color: #059669; }
 
-    button { cursor: pointer; }
+    .a-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 12px; }
+    .a-act-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .a-pri-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 42px; padding: 0 14px; border-radius: 11px; border: 0; background: #059669; color: #FFFFFF; font-size: 12.5px; font-weight: 700; cursor: pointer; flex: 1; min-width: 0; }
+    .a-sec-btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 42px; padding: 0 12px; border-radius: 11px; border: 1px solid #CBD5E1; background: #FFFFFF; color: #334155; font-size: 12px; font-weight: 600; cursor: pointer; flex-shrink: 0; }
 
-    .min-w-0 { min-width: 0; }
+    .a-search-wrap { position: relative; display: flex; align-items: center; }
+    .a-search-ic { position: absolute; left: 11px; color: #94A3B8; pointer-events: none; display: flex; }
+    .a-search { width: 100%; height: 42px; border: 1px solid #E2E8F0; border-radius: 11px; padding: 0 12px 0 34px; font-size: 13px; background: #FFFFFF; color: #0F172A; }
 
-    /* App Shell */
-    .app-shell {
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-    }
+    .a-chip-row { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+    .a-chip { padding: 6px 11px; border-radius: 8px; border: 1px solid #E2E8F0; background: #FFFFFF; color: #475569; font-size: 11.5px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+    .a-chip.active { background: #ECFDF5; color: #047857; border-color: #6EE7B7; font-weight: 700; }
 
-    /* Unified Single Sticky Top Header */
-    .top-header {
-      position: sticky;
-      top: 0;
-      z-index: 40;
-      background: rgba(255, 255, 255, 0.94);
-      backdrop-filter: blur(10px);
-      border-bottom: 1px solid var(--border);
-    }
-    body.dark .top-header {
-      background: rgba(18, 25, 34, 0.94);
-    }
+    .a-card { background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 14px; overflow: hidden; box-shadow: 0 1px 3px rgba(15,23,42,0.03); }
+    .a-card-hd { padding: 11px 14px; border-bottom: 1px solid #F1F5F9; display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #FAFCFB; }
+    .a-card-hd-t { font-size: 13px; font-weight: 800; color: #0F172A; min-width: 0; }
+    .a-card-hd-s { font-size: 11px; color: #059669; font-weight: 700; white-space: nowrap; }
 
-    .header-inner {
-      max-width: 1120px;
-      margin: 0 auto;
-      padding: 8px 12px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      min-height: 58px;
-    }
-    @media (min-width: 640px) {
-      .header-inner { padding: 10px 20px; }
-    }
+    .a-ses-block { padding: 11px 14px; border-bottom: 1px solid #F1F5F9; }
+    .a-ses-block:last-child { border-bottom: 0; }
+    .a-time-pill { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 700; color: #047857; background: #ECFDF5; padding: 3px 9px; border-radius: 6px; margin-bottom: 8px; }
+    .a-mapel-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 6px 0; border-top: 1px dashed #F1F5F9; }
+    .a-mapel-row:first-of-type { border-top: 0; padding-top: 2px; }
+    .a-mapel-name { font-size: 13px; font-weight: 700; color: #0F172A; line-height: 1.3; }
+    .a-kls-badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+    .a-kls-b { font-size: 10.5px; font-weight: 700; color: #475569; background: #F1F5F9; padding: 2px 7px; border-radius: 5px; }
+    .a-del-btn { border: 1px solid #FECACA; background: #FEF2F2; color: #DC2626; border-radius: 8px; min-width: 34px; min-height: 34px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
 
-    .header-left {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      min-width: 0;
-      flex: 1;
-    }
+    .a-pw-room { padding: 8px 10px; border: 1px solid #F1F5F9; border-radius: 10px; background: #F8FAF9; margin-top: 6px; }
+    .a-pw-rname { font-size: 11.5px; font-weight: 800; color: #0F172A; margin-bottom: 4px; }
+    .a-pw-person { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #334155; padding: 2px 0; }
+    .a-code-b { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 20px; padding: 0 5px; border-radius: 5px; font-size: 10.5px; font-weight: 800; flex-shrink: 0; }
+    .a-code-b.i { background: #DBEAFE; color: #1D4ED8; }
+    .a-code-b.ii { background: #D1FAE5; color: #047857; }
 
-    .icon-btn {
-      width: 40px;
-      height: 40px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--text-secondary);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-      transition: background 0.15s, border-color 0.15s, color 0.15s;
-    }
-    .icon-btn:hover {
-      background: var(--surface-subtle);
-      color: var(--text-main);
-    }
+    .a-room-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .a-room-card { background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 12px; padding: 10px; cursor: pointer; text-align: left; }
+    .a-room-card.active { border-color: #059669; background: #ECFDF5; }
+    .a-room-nm { font-size: 12.5px; font-weight: 800; color: #0F172A; display: flex; justify-content: space-between; align-items: center; gap: 4px; }
+    .a-room-bar { height: 6px; border-radius: 999px; background: #E2E8F0; overflow: hidden; margin: 6px 0 4px; }
+    .a-room-bar > span { display: block; height: 100%; background: #059669; }
+    .a-room-sub { font-size: 10.5px; color: #64748B; }
 
-    .brand-mark {
-      width: 32px;
-      height: 32px;
-      border-radius: 8px;
-      object-fit: contain;
-      background: #FFFFFF;
-      border: 1px solid var(--border);
-      padding: 2px;
-      flex-shrink: 0;
-      display: none;
-    }
-    @media (min-width: 400px) {
-      .brand-mark { display: block; }
-    }
+    .a-stu-card { background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 12px; padding: 11px 12px; display: flex; flex-direction: column; gap: 8px; }
+    .a-stu-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+    .a-stu-nm { font-size: 13px; font-weight: 700; color: #0F172A; line-height: 1.3; }
+    .a-stu-meta { font-size: 11.5px; color: #64748B; margin-top: 2px; line-height: 1.35; }
+    .a-preview-sm { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 9px; border-radius: 8px; border: 1px solid #CBD5E1; background: #F8FAFC; color: #047857; font-size: 11px; font-weight: 700; cursor: pointer; flex-shrink: 0; }
 
-    .header-titles {
-      min-width: 0;
-      display: flex;
-      flex-direction: column;
-    }
-    .header-title {
-      font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
-      font-size: 15px;
-      font-weight: 700;
-      letter-spacing: -0.015em;
-      color: var(--text-main);
-      margin: 0;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    @media (min-width: 640px) {
-      .header-title { font-size: 16px; }
-    }
-    .header-sub {
-      font-size: 11.5px;
-      color: var(--text-muted);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
+    .a-sum-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+    .a-sum-box { background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px; padding: 8px 4px; text-align: center; cursor: pointer; }
+    .a-sum-box.active { border-color: #059669; background: #ECFDF5; }
+    .a-sum-v { font-size: 15px; font-weight: 800; color: #0F172A; }
+    .a-sum-l { font-size: 10.5px; color: #64748B; font-weight: 600; }
 
-    .header-right {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-shrink: 0;
-    }
+    .a-att-btns { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+    .a-att-b { min-height: 44px; border-radius: 9px; border: 1px solid #E2E8F0; background: #F8FAFC; color: #475569; font-size: 10.5px; font-weight: 700; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer; padding: 3px 2px; }
+    .a-att-b.active.Hadir { background: #ECFDF5; border-color: #059669; color: #047857; }
+    .a-att-b.active.Izin { background: #EFF6FF; border-color: #3B82F6; color: #1D4ED8; }
+    .a-att-b.active.Sakit { background: #FFFBEB; border-color: #F59E0B; color: #B45309; }
+    .a-att-b.active.Tidak { background: #FEF2F2; border-color: #EF4444; color: #B91C1C; }
 
-    .net-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 5px 8px;
-      border-radius: 999px;
-      background: var(--emerald-soft);
-      color: var(--emerald);
-      font-size: 11px;
-      font-weight: 600;
-      border: 1px solid var(--emerald-border);
-    }
-    .net-dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 999px;
-      background: var(--emerald);
-    }
-    .net-text { display: none; }
-    @media (min-width: 640px) {
-      .net-text { display: inline; }
-    }
+    .a-filter-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .a-sel { width: 100%; height: 40px; border: 1px solid #E2E8F0; border-radius: 10px; padding: 0 10px; font-size: 12px; background: #FFFFFF; color: #0F172A; font-weight: 600; }
 
-    .avatar-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 3px;
-      border-radius: 999px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      min-height: 40px;
-    }
-    @media (min-width: 768px) {
-      .avatar-btn { padding: 3px 10px 3px 4px; }
-    }
-    .avatar-circle {
-      width: 32px;
-      height: 32px;
-      border-radius: 999px;
-      background: var(--emerald-soft);
-      color: var(--emerald);
-      font-weight: 700;
-      font-size: 12px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .avatar-meta {
-      display: none;
-      text-align: left;
-      line-height: 1.2;
-    }
-    @media (min-width: 768px) {
-      .avatar-meta { display: block; }
-    }
-    .avatar-name { font-size: 12px; font-weight: 600; color: var(--text-main); }
-    .avatar-role { font-size: 10.5px; color: var(--text-muted); }
+    .a-cfg-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 12px; }
+    .a-cfg-grid label { font-size: 11px; color: #64748B; font-weight: 600; display: flex; flex-direction: column; gap: 4px; }
+    .a-cfg-grid input { height: 38px; border: 1px solid #CBD5E1; border-radius: 8px; padding: 0 8px; font-size: 13px; width: 100%; }
 
-    /* Horizontal Minimalist Tab Bar */
-    .tab-bar-wrap {
-      border-top: 1px solid var(--border-soft);
-      background: var(--surface);
-    }
-    .tab-bar-inner {
-      max-width: 1120px;
-      margin: 0 auto;
-      padding: 0 12px;
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      overflow-x: auto;
-      scrollbar-width: none;
-      -ms-overflow-style: none;
-    }
-    .tab-bar-inner::-webkit-scrollbar { display: none; }
-    @media (min-width: 640px) {
-      .tab-bar-inner { padding: 0 20px; gap: 6px; }
-    }
-
-    .nav-tab {
-      position: relative;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      min-height: 44px;
-      padding: 0 11px;
-      border: 0;
-      background: transparent;
-      color: var(--text-muted);
-      font-size: 13px;
-      font-weight: 500;
-      white-space: nowrap;
-      flex-shrink: 0;
-      transition: color 0.15s;
-    }
-    .nav-tab:hover { color: var(--text-main); }
-    .nav-tab.active {
-      color: var(--emerald);
-      font-weight: 600;
-    }
-    .nav-tab.active::after {
-      content: '';
-      position: absolute;
-      left: 8px;
-      right: 8px;
-      bottom: 0;
-      height: 2px;
-      border-radius: 2px 2px 0 0;
-      background: var(--emerald);
-    }
-
-    /* Main Content Container */
-    .main-container {
-      width: 100%;
-      max-width: 1120px;
-      margin: 0 auto;
-      padding: 14px 12px 92px;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-      flex: 1;
-    }
-    @media (min-width: 640px) {
-      .main-container { padding: 20px 20px 96px; gap: 18px; }
-    }
-    @media (min-width: 768px) {
-      .main-container { padding-bottom: 36px; }
-    }
-
-    /* Clean Card */
-    .min-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-lg);
-      box-shadow: var(--shadow-xs);
-    }
-
-    /* Exam Selector Bar */
-    .selector-card {
-      padding: 12px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-    @media (min-width: 640px) {
-      .selector-card {
-        padding: 14px 16px;
-        flex-direction: row;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-      }
-    }
-
-    .exam-picker-wrap {
-      position: relative;
-      flex: 1;
-      min-width: 0;
-    }
-
-    .exam-trigger {
-      width: 100%;
-      min-height: 46px;
-      padding: 8px 12px;
-      border-radius: var(--radius-md);
-      border: 1px solid var(--border);
-      background: var(--surface-subtle);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      text-align: left;
-      transition: border-color 0.15s, background 0.15s;
-    }
-    .exam-trigger:hover {
-      border-color: var(--emerald-border);
-      background: var(--surface);
-    }
-    .exam-trigger-main {
-      min-width: 0;
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-    }
-    .exam-trigger-title {
-      font-size: 13.5px;
-      font-weight: 600;
-      color: var(--text-main);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .exam-trigger-meta {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-wrap: wrap;
-      font-size: 11.5px;
-      color: var(--text-muted);
-    }
-
-    .exam-dropdown-menu {
-      position: absolute;
-      left: 0;
-      right: 0;
-      top: calc(100% + 6px);
-      z-index: 35;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-md);
-      box-shadow: var(--shadow-sm);
-      padding: 6px;
-      max-height: 300px;
-      overflow-y: auto;
-      display: none;
-    }
-    .exam-dropdown-menu.open { display: block; }
-
-    .exam-option {
-      width: 100%;
-      padding: 10px 11px;
-      border: 0;
-      border-radius: 9px;
-      background: transparent;
-      text-align: left;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      transition: background 0.12s;
-    }
-    .exam-option:hover { background: var(--surface-subtle); }
-    .exam-option.selected { background: var(--emerald-soft); }
-    .exam-option-top {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 8px;
-    }
-    .exam-option-name {
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--text-main);
-      line-height: 1.35;
-    }
-    .exam-option-sub {
-      font-size: 11.5px;
-      color: var(--text-muted);
-    }
-
-    .btn-create-exam {
-      min-height: 44px;
-      padding: 0 14px;
-      border-radius: var(--radius-md);
-      border: 1px solid var(--emerald-border);
-      background: var(--emerald-soft);
-      color: var(--emerald);
-      font-size: 13px;
-      font-weight: 600;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 7px;
-      white-space: nowrap;
-      flex-shrink: 0;
-      transition: background 0.15s, border-color 0.15s;
-    }
-    .btn-create-exam:hover {
-      background: var(--emerald);
-      color: #FFFFFF;
-      border-color: var(--emerald);
-    }
-
-    /* Status Badges */
-    .badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 3px 8px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 600;
-      white-space: nowrap;
-      line-height: 1.3;
-    }
-    .badge-aktif { background: var(--emerald-soft); color: var(--emerald); border: 1px solid var(--emerald-border); }
-    .badge-draft { background: var(--amber-soft); color: var(--amber); border: 1px solid var(--amber-border); }
-    .badge-selesai { background: var(--surface-subtle); color: var(--text-secondary); border: 1px solid var(--border); }
-
-    /* Master Two-Column Desktop Grid */
-    .master-grid {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 14px;
-      align-items: start;
-    }
-    @media (min-width: 900px) {
-      .master-grid {
-        grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-        gap: 18px;
-      }
-    }
-
-    .card-head {
-      padding: 14px 16px;
-      border-bottom: 1px solid var(--border-soft);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-    }
-    .card-head-title {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      min-width: 0;
-    }
-    .card-title-icon {
-      width: 30px;
-      height: 30px;
-      border-radius: 8px;
-      background: var(--surface-subtle);
-      color: var(--emerald);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-    }
-    .card-head h2 {
-      margin: 0;
-      font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
-      font-size: 14.5px;
-      font-weight: 700;
-      color: var(--text-main);
-    }
-
-    .card-body { padding: 14px 16px; }
-
-    /* Minimalist Paired Key-Value Grid */
-    .info-name-block {
-      padding-bottom: 12px;
-      margin-bottom: 12px;
-      border-bottom: 1px solid var(--border-soft);
-    }
-    .info-label {
-      font-size: 11px;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: var(--text-muted);
-      margin-bottom: 3px;
-    }
-    .info-main-name {
-      font-size: 15px;
-      font-weight: 700;
-      color: var(--text-main);
-      line-height: 1.4;
-      word-break: break-word;
-    }
-
-    .info-kv-grid {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 0;
-    }
-    @media (min-width: 480px) {
-      .info-kv-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 10px 16px;
-      }
-    }
-
-    .kv-item {
-      padding: 8px 0;
-      border-bottom: 1px solid var(--border-soft);
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 12px;
-      min-width: 0;
-    }
-    @media (min-width: 480px) {
-      .kv-item {
-        padding: 4px 0 10px;
-        flex-direction: column;
-        gap: 2px;
-      }
-    }
-    .kv-label {
-      font-size: 12px;
-      color: var(--text-muted);
-      flex-shrink: 0;
-    }
-    .kv-val {
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--text-main);
-      text-align: right;
-      word-break: break-word;
-    }
-    @media (min-width: 480px) {
-      .kv-val { text-align: left; }
-    }
-
-    /* Expandable extra exam details */
-    .expand-toggle-btn {
-      margin-top: 10px;
-      width: 100%;
-      min-height: 38px;
-      padding: 6px 10px;
-      border-radius: var(--radius-sm);
-      border: 1px dashed var(--border);
-      background: var(--surface-subtle);
-      color: var(--text-secondary);
-      font-size: 12px;
-      font-weight: 600;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-    .expand-panel {
-      margin-top: 10px;
-      padding: 12px;
-      border-radius: var(--radius-sm);
-      background: var(--surface-subtle);
-      border: 1px solid var(--border);
-      display: none;
-      flex-direction: column;
-      gap: 10px;
-      font-size: 12.5px;
-    }
-    .expand-panel.open { display: flex; }
-
-    .chip-wrap {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 5px;
-    }
-    .class-chip {
-      padding: 3px 8px;
-      border-radius: 6px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      font-size: 11px;
-      font-weight: 600;
-      color: var(--text-secondary);
-    }
-
-    /* Action Buttons Hierarchy */
-    .actions-section {
-      margin-top: 16px;
-      padding-top: 14px;
-      border-top: 1px solid var(--border-soft);
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .btn-primary {
-      min-height: 44px;
-      padding: 0 16px;
-      border-radius: var(--radius-sm);
-      border: 1px solid var(--emerald);
-      background: var(--emerald);
-      color: #FFFFFF;
-      font-size: 13.5px;
-      font-weight: 600;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      transition: background 0.15s;
-    }
-    .btn-primary:hover { background: var(--emerald-hover); }
-
-    .secondary-actions-grid {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 8px;
-    }
-    @media (min-width: 420px) {
-      .secondary-actions-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    }
-
-    .btn-secondary {
-      min-height: 44px;
-      padding: 8px 12px;
-      border-radius: var(--radius-sm);
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--text-main);
-      font-size: 12.5px;
-      font-weight: 600;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 7px;
-      text-align: center;
-      transition: background 0.15s, border-color 0.15s;
-    }
-    .btn-secondary:hover {
-      background: var(--surface-subtle);
-      border-color: #CBD5E1;
-    }
-    .btn-secondary.active-panel {
-      background: var(--emerald-soft);
-      color: var(--emerald);
-      border-color: var(--emerald-border);
-    }
-
-    .btn-danger-ghost {
-      min-height: 42px;
-      padding: 0 12px;
-      border-radius: var(--radius-sm);
-      border: 1px solid var(--danger-border);
-      background: var(--danger-soft);
-      color: var(--danger);
-      font-size: 12.5px;
-      font-weight: 600;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 7px;
-      margin-top: 2px;
-    }
-    .btn-danger-ghost:hover {
-      background: var(--danger);
-      color: #FFFFFF;
-    }
-
-    /* Inline Kartu Peserta Settings Panel */
-    .kartu-inline-panel {
-      margin-top: 14px;
-      padding: 14px;
-      border-radius: var(--radius-md);
-      background: var(--surface-subtle);
-      border: 1px solid var(--emerald-border);
-      display: none;
-      flex-direction: column;
-      gap: 12px;
-    }
-    .kartu-inline-panel.open { display: flex; }
-
-    /* Panitia Section */
-    .panitia-toolbar {
-      padding: 12px 16px 0;
-      display: flex;
-      gap: 8px;
-      align-items: center;
-    }
-    .search-box {
-      position: relative;
-      flex: 1;
-      min-width: 0;
-    }
-    .search-box-icon {
-      position: absolute;
-      left: 11px;
-      top: 50%;
-      transform: translateY(-50%);
-      color: var(--text-muted);
-      pointer-events: none;
-      display: inline-flex;
-    }
-    .input-field {
-      width: 100%;
-      min-height: 40px;
-      padding: 8px 12px;
-      border-radius: var(--radius-sm);
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--text-main);
-      font-size: 13px;
-      outline: none;
-      transition: border-color 0.15s;
-    }
-    .input-field:focus { border-color: var(--emerald); }
-    .input-search { padding-left: 34px; }
-
-    .btn-add-panitia {
-      min-height: 36px;
-      padding: 0 11px;
-      border-radius: var(--radius-sm);
-      border: 1px solid var(--emerald-border);
-      background: var(--emerald-soft);
-      color: var(--emerald);
-      font-size: 12px;
-      font-weight: 600;
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      white-space: nowrap;
-    }
-    .btn-add-panitia:hover {
-      background: var(--emerald);
-      color: #FFFFFF;
-    }
-
-    .panitia-list {
-      padding: 10px 16px 14px;
-      display: flex;
-      flex-direction: column;
-    }
-    .panitia-row {
-      padding: 11px 0;
-      border-bottom: 1px solid var(--border-soft);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      min-width: 0;
-    }
-    .panitia-row:last-child { border-bottom: 0; }
-    .panitia-left {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      min-width: 0;
-      flex: 1;
-    }
-    .panitia-num {
-      width: 28px;
-      height: 28px;
-      border-radius: 8px;
-      background: var(--surface-subtle);
-      border: 1px solid var(--border);
-      color: var(--text-secondary);
-      font-size: 11.5px;
-      font-weight: 700;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-    }
-    .panitia-info { min-width: 0; flex: 1; }
-    .panitia-name {
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--text-main);
-      word-break: break-word;
-      line-height: 1.35;
-    }
-    .panitia-role {
-      font-size: 11.5px;
-      color: var(--text-muted);
-      margin-top: 2px;
-    }
-    .btn-trash-row {
-      width: 38px;
-      height: 38px;
-      border-radius: 8px;
-      border: 1px solid transparent;
-      background: transparent;
-      color: var(--text-muted);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-    }
-    .btn-trash-row:hover {
-      background: var(--danger-soft);
-      color: var(--danger);
-      border-color: var(--danger-border);
-    }
-
-    /* Inline Add Panitia Drawer */
-    .add-panitia-form {
-      margin: 12px 16px 0;
-      padding: 12px;
-      border-radius: var(--radius-md);
-      background: var(--surface-subtle);
-      border: 1px solid var(--border);
-      display: none;
-      flex-direction: column;
-      gap: 10px;
-    }
-    .add-panitia-form.open { display: flex; }
-
-    /* Non-Master Tab Preview Cards */
-    .tab-sim-list {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-    .sim-row {
-      padding: 12px;
-      border-radius: var(--radius-md);
-      border: 1px solid var(--border);
-      background: var(--surface-subtle);
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-
-    /* Minimalist Fixed Slim Mobile Bottom Navigation */
-    .bottom-nav {
-      position: fixed;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      z-index: 45;
-      background: rgba(255, 255, 255, 0.96);
-      backdrop-filter: blur(10px);
-      border-top: 1px solid var(--border);
-      display: grid;
-      grid-template-columns: repeat(5, minmax(0, 1fr));
-      padding: 4px 4px calc(6px + env(safe-area-inset-bottom, 0px));
-    }
-    body.dark .bottom-nav {
-      background: rgba(18, 25, 34, 0.96);
-    }
-    @media (min-width: 768px) {
-      .bottom-nav { display: none; }
-    }
-
-    .bnav-item {
-      border: 0;
-      background: transparent;
-      min-height: 50px;
-      padding: 4px 2px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 3px;
-      color: var(--text-muted);
-      font-size: 10.5px;
-      font-weight: 500;
-      border-radius: 10px;
-    }
-    .bnav-item.active {
-      color: var(--emerald);
-      font-weight: 700;
-    }
-    .bnav-dot {
-      width: 18px;
-      height: 3px;
-      border-radius: 999px;
-      background: transparent;
-      margin-bottom: 1px;
-    }
-    .bnav-item.active .bnav-dot { background: var(--emerald); }
-
-    /* Modal Backdrop & Dialog */
-    .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      z-index: 80;
-      background: rgba(15, 23, 42, 0.52);
-      display: none;
-      align-items: flex-end;
-      justify-content: center;
-      padding: 0;
-    }
-    .modal-backdrop.open { display: flex; }
-    @media (min-width: 640px) {
-      .modal-backdrop { align-items: center; padding: 20px; }
-    }
-
-    .modal-dialog {
-      width: 100%;
-      max-width: 620px;
-      max-height: 90vh;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 18px 18px 0 0;
-      box-shadow: var(--shadow-modal);
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-    }
-    @media (min-width: 640px) {
-      .modal-dialog { border-radius: 16px; max-height: 88vh; }
-    }
-
-    .modal-header {
-      padding: 14px 16px;
-      border-bottom: 1px solid var(--border-soft);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-    }
-    .modal-title {
-      margin: 0;
-      font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
-      font-size: 15.5px;
-      font-weight: 700;
-    }
-    .modal-body {
-      padding: 16px;
-      overflow-y: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-    .modal-footer {
-      padding: 12px 16px;
-      border-top: 1px solid var(--border-soft);
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      gap: 8px;
-      background: var(--surface-subtle);
-    }
-
-    .form-grid-2 {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 10px;
-    }
-    @media (min-width: 480px) {
-      .form-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    }
-    .form-label {
-      display: block;
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--text-secondary);
-      margin-bottom: 4px;
-    }
-
-    .kelas-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 6px;
-    }
-    @media (min-width: 480px) {
-      .kelas-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    }
-    .kelas-check {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      padding: 7px 9px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--surface-subtle);
-      font-size: 12px;
-      cursor: pointer;
-    }
-
-    .section-divider {
-      font-size: 11.5px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: var(--emerald);
-      padding-top: 6px;
-      border-top: 1px solid var(--border-soft);
-    }
-
-    .session-card {
-      padding: 10px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: var(--surface-subtle);
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    .session-row {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-wrap: wrap;
-    }
-
-    .empty-state {
-      padding: 36px 16px;
-      text-align: center;
-      color: var(--text-muted);
-      font-size: 13px;
-    }
+    .a-pag { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 4px; font-size: 11.5px; color: #64748B; }
+    .a-pag-btns { display: flex; align-items: center; gap: 6px; }
+    .a-pag-b { min-height: 36px; padding: 0 10px; border-radius: 8px; border: 1px solid #CBD5E1; background: #fff; color: #0F172A; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .a-info-note { font-size: 11px; color: #475569; background: #F1F5F9; border-radius: 8px; padding: 7px 10px; line-height: 1.4; }
   </style>
 </head>
 <body>
-  <div id="app-root" class="app-shell">
-    <!-- Top Header + Horizontal Tabs -->
-    <header class="top-header">
-      <div class="header-inner">
-        <div class="header-left">
-          <button id="btn-back" class="icon-btn" type="button" title="Kembali ke Beranda" aria-label="Kembali ke Beranda"></button>
-          <img class="brand-mark" src="../../assets/logo.png" alt="Logo MandaApp" />
-          <div class="header-titles">
-            <h1 class="header-title">Manajemen Ujian</h1>
-            <div class="header-sub">MandaApp • Muhammad (Admin)</div>
-          </div>
-        </div>
-        <div class="header-right">
-          <span class="net-pill" title="Koneksi Sinkron">
-            <span class="net-dot"></span>
-            <span class="net-text">Online</span>
-          </span>
-          <button id="btn-theme" class="icon-btn" type="button" title="Ubah Tema" aria-label="Ubah Mode Tampilan"></button>
-          <button id="btn-profile" class="avatar-btn" type="button" title="Profil Pengguna">
-            <span class="avatar-circle">MY</span>
-            <span class="avatar-meta">
-              <div class="avatar-name">Muhammad Yusri</div>
-              <div class="avatar-role">Admin Ujian</div>
-            </span>
-          </button>
-        </div>
-      </div>
-
-      <nav class="tab-bar-wrap" aria-label="Navigasi Tab Manajemen Ujian">
-        <div id="tab-bar" class="tab-bar-inner"></div>
-      </nav>
-    </header>
-
-    <!-- Main Workspace -->
-    <main class="main-container">
-      <!-- Pemilihan Ujian -->
-      <section class="min-card selector-card" aria-label="Pemilihan Ujian">
-        <div class="exam-picker-wrap">
-          <button id="btn-exam-picker" class="exam-trigger" type="button" aria-expanded="false">
-            <div class="exam-trigger-main">
-              <div id="selected-exam-name" class="exam-trigger-title">-</div>
-              <div id="selected-exam-meta" class="exam-trigger-meta">-</div>
-            </div>
-            <span id="exam-picker-chevron" style="color:var(--text-muted);display:inline-flex;flex-shrink:0;"></span>
-          </button>
-          <div id="exam-dropdown" class="exam-dropdown-menu" role="listbox"></div>
-        </div>
-        <button id="btn-new-exam" class="btn-create-exam" type="button">
-          <span id="icon-plus-exam" style="display:inline-flex;"></span>
-          <span>Ujian Baru</span>
-        </button>
-      </section>
-
-      <!-- Active Tab Viewport -->
-      <div id="tab-content-area"></div>
-    </main>
-
-    <!-- Minimalist Mobile Bottom Navigation (5 core items) -->
-    <nav id="bottom-nav" class="bottom-nav" aria-label="Navigasi Bawah Aplikasi"></nav>
-  </div>
-
-  <!-- Reusable Modal: Create / Edit Ujian -->
-  <div id="modal-exam" class="modal-backdrop" role="dialog" aria-modal="true">
-    <div class="modal-dialog">
-      <div class="modal-header">
-        <h3 id="modal-exam-title" class="modal-title">Edit Ujian</h3>
-        <button type="button" class="icon-btn" onclick="AltA.closeModal('modal-exam')" aria-label="Tutup">&times;</button>
-      </div>
-      <div class="modal-body">
-        <div>
-          <label class="form-label" for="inp-nama">Nama Ujian</label>
-          <input id="inp-nama" class="input-field" type="text" placeholder="Contoh: Asesmen Sumatif Akhir Semester" />
-        </div>
-        <div class="form-grid-2">
-          <div>
-            <label class="form-label" for="inp-jenis">Jenis Ujian</label>
-            <select id="inp-jenis" class="input-field"></select>
-            <input id="inp-jenis-custom" class="input-field" type="text" placeholder="Tulis jenis ujian lain..." style="margin-top:6px;display:none;" />
-          </div>
-          <div>
-            <label class="form-label" for="inp-tahun">Tahun Ajaran</label>
-            <input id="inp-tahun" class="input-field" type="text" placeholder="2025/2026" />
-          </div>
-        </div>
-        <div class="form-grid-2">
-          <div>
-            <label class="form-label" for="inp-semester">Semester</label>
-            <select id="inp-semester" class="input-field">
-              <option value="Ganjil">Ganjil</option>
-              <option value="Genap">Genap</option>
-            </select>
-          </div>
-          <div>
-            <label class="form-label" for="inp-status">Status Ujian</label>
-            <select id="inp-status" class="input-field">
-              <option value="aktif">Aktif</option>
-              <option value="draft">Draft</option>
-              <option value="selesai">Selesai</option>
-            </select>
-          </div>
-        </div>
-        <div class="form-grid-2">
-          <div>
-            <label class="form-label" for="inp-mulai">Tanggal Mulai</label>
-            <input id="inp-mulai" class="input-field" type="date" />
-          </div>
-          <div>
-            <label class="form-label" for="inp-selesai">Tanggal Selesai</label>
-            <input id="inp-selesai" class="input-field" type="date" />
-          </div>
-        </div>
-        <div>
-          <label class="form-label" for="inp-ketua">Ketua Panitia</label>
-          <select id="inp-ketua" class="input-field"></select>
-        </div>
-        <div>
-          <span class="form-label">Kelas Peserta Ujian</span>
-          <div id="inp-kelas-grid" class="kelas-grid"></div>
-        </div>
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn-secondary" style="min-height:40px;" onclick="AltA.closeModal('modal-exam')">Batal</button>
-        <button type="button" id="btn-save-exam" class="btn-primary" style="min-height:40px;">Simpan Perubahan</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Modal: Pengaturan Cetak & Waktu -->
-  <div id="modal-cetak" class="modal-backdrop" role="dialog" aria-modal="true">
-    <div class="modal-dialog">
-      <div class="modal-header">
-        <h3 class="modal-title">Pengaturan Cetak & Waktu Ujian</h3>
-        <button type="button" class="icon-btn" onclick="AltA.closeModal('modal-cetak')" aria-label="Tutup">&times;</button>
-      </div>
-      <div class="modal-body">
-        <div class="section-divider">Kop Surat Dokumen Cetak</div>
-        <div class="form-grid-2">
-          <div>
-            <label class="form-label" for="kop-kemenag">Kementerian</label>
-            <input id="kop-kemenag" class="input-field" type="text" />
-          </div>
-          <div>
-            <label class="form-label" for="kop-instansi">Instansi</label>
-            <input id="kop-instansi" class="input-field" type="text" />
-          </div>
-        </div>
-        <div class="form-grid-2">
-          <div>
-            <label class="form-label" for="kop-panitia">Judul Panitia</label>
-            <input id="kop-panitia" class="input-field" type="text" />
-          </div>
-          <div>
-            <label class="form-label" for="kop-alamat">Alamat</label>
-            <input id="kop-alamat" class="input-field" type="text" />
-          </div>
-        </div>
-
-        <div class="section-divider">Penandatangan Dokumen Resmi</div>
-        <div class="form-grid-2">
-          <div>
-            <label class="form-label" for="ttd-tempat">Tempat</label>
-            <input id="ttd-tempat" class="input-field" type="text" />
-          </div>
-          <div>
-            <label class="form-label" for="ttd-tanggal">Tanggal</label>
-            <input id="ttd-tanggal" class="input-field" type="date" />
-          </div>
-        </div>
-        <div class="form-grid-2">
-          <div>
-            <label class="form-label" for="ttd-jabatan">Jabatan</label>
-            <input id="ttd-jabatan" class="input-field" type="text" />
-          </div>
-          <div>
-            <label class="form-label" for="ttd-nama">Nama Penandatangan</label>
-            <input id="ttd-nama" class="input-field" type="text" />
-          </div>
-        </div>
-        <div>
-          <label class="form-label" for="ttd-nip">NIP</label>
-          <input id="ttd-nip" class="input-field" type="text" />
-        </div>
-
-        <div class="section-divider">Kelompok Waktu & Sesi Ujian</div>
-        <div id="cetak-sessions-list" style="display:flex;flex-direction:column;gap:8px;"></div>
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn-secondary" style="min-height:40px;" onclick="AltA.closeModal('modal-cetak')">Batal</button>
-        <button type="button" id="btn-save-cetak" class="btn-primary" style="min-height:40px;">Simpan Pengaturan</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Reusable Confirm Sheet -->
-  <div id="modal-confirm" class="modal-backdrop" role="dialog" aria-modal="true">
-    <div class="modal-dialog" style="max-width:420px;">
-      <div class="modal-header">
-        <h3 id="confirm-title" class="modal-title">Konfirmasi</h3>
-        <button type="button" class="icon-btn" onclick="AltA.closeModal('modal-confirm')" aria-label="Tutup">&times;</button>
-      </div>
-      <div class="modal-body">
-        <p id="confirm-desc" style="margin:0;font-size:13.5px;color:var(--text-secondary);"></p>
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn-secondary" style="min-height:40px;" onclick="AltA.closeModal('modal-confirm')">Batal</button>
-        <button type="button" id="btn-confirm-ok" class="btn-danger-ghost" style="margin-top:0;min-height:40px;background:var(--danger);color:#fff;">Hapus</button>
-      </div>
-    </div>
-  </div>
+  <div id="app-root"></div>
 
   <script src="../../shared/icons.js"></script>
-  <script src="../shared/ujian-data.js"></script>
   <script src="../shared/ujian-preview.js"></script>
+  <script src="../shared/ujian-tabs-data.js"></script>
+  <script src="../shared/ujian-desktop.js"></script>
+  <script src="../shared/ujian-app-core.js"></script>
   <script>
     (function () {
-      'use strict';
+      function renderMobile(ctx) {
+        var state = ctx.state;
+        var H = ctx.helpers;
+        var D = ctx.D;
+        var esc = H.esc;
+        var ic = H.icon;
+        var tab = state.activeTab;
 
-      var state = {
-        ujians: UJIAN_DATA.cloneInitialUjians(),
-        selectedId: 'ex-1',
-        activeTab: 'master',
-        activeBottom: 'menu',
-        dark: false,
-        dropdownOpen: false,
-        infoExpanded: false,
-        kartuPanelOpen: false,
-        addPanitiaOpen: false,
-        panitiaSearch: '',
-        modalMode: 'edit',
-        confirmAction: null,
-        draftGroups: []
-      };
+        var tabs = [
+          { id: 'jadwal', label: 'Jadwal', icon: 'calendarClock' },
+          { id: 'pengawas', label: 'Pengawas', icon: 'users' },
+          { id: 'ruang', label: 'Ruang', icon: 'grid' },
+          { id: 'dh', label: 'Daftar Hadir', icon: 'clipboardCheck' },
+          { id: 'nilai', label: 'Format Nilai', icon: 'award' },
+          { id: 'kartu', label: 'Kartu', icon: 'creditCard' }
+        ];
 
-      function getActiveExam() {
-        return state.ujians.find(function (u) { return u.id === state.selectedId; }) || state.ujians[0] || null;
-      }
+        var firstStuId = (state.data.distribusi[0] && state.data.distribusi[0].id) || 'd1';
 
-      function statusBadge(status) {
-        var label = status === 'aktif' ? 'Aktif' : status === 'draft' ? 'Draft' : 'Selesai';
-        return '<span class="badge badge-' + (status || 'draft') + '">' + label + '</span>';
-      }
+        var bodyHtml = '';
+        if (tab === 'jadwal') bodyHtml = renderJadwalA(state, H, D);
+        else if (tab === 'pengawas') bodyHtml = renderPengawasA(state, H, D);
+        else if (tab === 'ruang') bodyHtml = renderRuangA(state, H, D);
+        else if (tab === 'dh') bodyHtml = renderDhA(state, H, D);
+        else if (tab === 'nilai') bodyHtml = renderNilaiA(state, H, D);
+        else bodyHtml = renderKartuA(state, H, D);
 
-      function esc(str) {
-        return String(str == null ? '' : str)
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;')
-          .replace(/"/g, '&quot;');
-      }
-
-      function renderStaticIcons() {
-        document.getElementById('btn-back').innerHTML = MANDA_UI.icon('arrowLeft', 18);
-        document.getElementById('btn-theme').innerHTML = MANDA_UI.icon(state.dark ? 'sun' : 'moon', 18);
-        document.getElementById('exam-picker-chevron').innerHTML = MANDA_UI.icon('chevronDown', 17);
-        document.getElementById('icon-plus-exam').innerHTML = MANDA_UI.icon('plus', 16);
-      }
-
-      function renderTabs() {
-        var el = document.getElementById('tab-bar');
-        el.innerHTML = UJIAN_DATA.TABS.map(function (t) {
-          var active = state.activeTab === t.key;
-          return '<button type="button" class="nav-tab ' + (active ? 'active' : '') + '" data-tab="' + t.key + '">' +
-            MANDA_UI.icon(t.icon, 15) +
-            '<span>' + esc(t.fullLabel) + '</span>' +
-          '</button>';
-        }).join('');
-
-        el.querySelectorAll('.nav-tab').forEach(function (btn) {
-          btn.addEventListener('click', function () {
-            state.activeTab = btn.getAttribute('data-tab');
-            renderAll();
-          });
-        });
-      }
-
-      function renderExamSelector() {
-        var active = getActiveExam();
-        var nameEl = document.getElementById('selected-exam-name');
-        var metaEl = document.getElementById('selected-exam-meta');
-        var ddEl = document.getElementById('exam-dropdown');
-
-        if (!active) {
-          nameEl.textContent = 'Belum ada ujian tersedia';
-          metaEl.innerHTML = '<span>Klik "+ Ujian Baru" untuk membuat agenda ujian</span>';
-          ddEl.innerHTML = '';
-          return;
-        }
-
-        nameEl.textContent = active.namaUjian;
-        metaEl.innerHTML =
-          statusBadge(active.status) +
-          '<span>' + esc(active.jenis) + '</span>' +
-          '<span>• ' + esc(active.tahunAjaran) + ' (' + esc(active.semester) + ')</span>';
-
-        ddEl.innerHTML = state.ujians.map(function (u) {
-          var isSel = u.id === active.id;
-          return '<button type="button" class="exam-option ' + (isSel ? 'selected' : '') + '" data-exam-id="' + u.id + '">' +
-            '<div class="exam-option-top">' +
-            '  <span class="exam-option-name">' + esc(u.namaUjian) + '</span>' +
-            '  ' + statusBadge(u.status) +
-            '</div>' +
-            '<div class="exam-option-sub">' + esc(u.jenis) + ' • ' + esc(u.tahunAjaran) + ' ' + esc(u.semester) + ' • ' + UJIAN_DATA.formatDateID(u.tanggalMulai) + ' – ' + UJIAN_DATA.formatDateID(u.tanggalSelesai) + '</div>' +
-          '</button>';
-        }).join('');
-
-        ddEl.querySelectorAll('.exam-option').forEach(function (btn) {
-          btn.addEventListener('click', function () {
-            state.selectedId = btn.getAttribute('data-exam-id');
-            state.dropdownOpen = false;
-            state.kartuPanelOpen = false;
-            ddEl.classList.remove('open');
-            document.getElementById('btn-exam-picker').setAttribute('aria-expanded', 'false');
-            renderAll();
-            MANDA_UI.toast('Ujian aktif diganti ke ' + getActiveExam().jenis);
-          });
-        });
-      }
-
-      function renderMasterTab(exam) {
-        if (!exam) {
-          return '<div class="min-card empty-state">Belum ada data ujian. Gunakan tombol <strong>Ujian Baru</strong> di atas untuk menambahkan ujian pertama.</div>';
-        }
-
-        var kp = (exam.pengaturan && exam.pengaturan.kartuPeserta) || {};
-        var kelasList = (exam.pengaturan && exam.pengaturan.kelasPeserta) || [];
-        var groups = (exam.pengaturan && exam.pengaturan.waktuSesi && exam.pengaturan.waktuSesi.groups) || [];
-        var kop = (exam.pengaturan && exam.pengaturan.kop) || {};
-        var filteredPanitia = (exam.panitia || []).filter(function (p) {
-          if (!state.panitiaSearch) return true;
-          var q = state.panitiaSearch.toLowerCase();
-          return (p.pegawai && p.pegawai.name.toLowerCase().indexOf(q) !== -1) ||
-                 (p.jabatan && p.jabatan.toLowerCase().indexOf(q) !== -1);
-        });
-
-        var infoCardHtml = [
-          '<section class="min-card">',
-          '  <div class="card-head">',
-          '    <div class="card-head-title">',
-          '      <span class="card-title-icon">' + MANDA_UI.icon('clipboardCheck', 17) + '</span>',
-          '      <h2>Informasi Ujian</h2>',
-          '    </div>',
-          '    ' + statusBadge(exam.status),
-          '  </div>',
-          '  <div class="card-body">',
-          '    <div class="info-name-block">',
-          '      <div class="info-label">Nama Ujian</div>',
-          '      <div class="info-main-name">' + esc(exam.namaUjian) + '</div>',
-          '    </div>',
-          '    <div class="info-kv-grid">',
-          '      <div class="kv-item"><span class="kv-label">Jenis</span><span class="kv-val">' + esc(exam.jenis) + '</span></div>',
-          '      <div class="kv-item"><span class="kv-label">Tahun Ajaran</span><span class="kv-val">' + esc(exam.tahunAjaran) + '</span></div>',
-          '      <div class="kv-item"><span class="kv-label">Semester</span><span class="kv-val">' + esc(exam.semester) + '</span></div>',
-          '      <div class="kv-item"><span class="kv-label">Periode</span><span class="kv-val">' + UJIAN_DATA.formatDateID(exam.tanggalMulai) + ' – ' + UJIAN_DATA.formatDateID(exam.tanggalSelesai) + '</span></div>',
-          '      <div class="kv-item"><span class="kv-label">Ketua Panitia</span><span class="kv-val">' + esc(exam.ketuaPanitia ? exam.ketuaPanitia.name : '-') + '</span></div>',
-          '      <div class="kv-item"><span class="kv-label">Peserta</span><span class="kv-val">' + (kelasList.length ? kelasList.length + ' Rombel' : 'Semua Kelas') + '</span></div>',
-          '    </div>',
-
-          '    <button type="button" id="btn-toggle-expand" class="expand-toggle-btn">',
-          '      <span>Detail Kop, Sesi Waktu & Kelas (' + groups.length + ' Kelompok)</span>',
-          '      <span style="display:inline-flex;transform:rotate(' + (state.infoExpanded ? '180deg' : '0deg') + ');transition:transform 0.15s;">' + MANDA_UI.icon('chevronDown', 15) + '</span>',
-          '    </button>',
-          '    <div id="expand-details" class="expand-panel ' + (state.infoExpanded ? 'open' : '') + '">',
-          '      <div><strong>Kop Panitia:</strong> ' + esc(kop.panitia || '-') + '<br><span style="color:var(--text-muted);">' + esc(kop.instansi || '') + '</span></div>',
-          '      <div><strong>Waktu Sesi:</strong> ' + groups.map(function (g) { return esc(g.label) + ' (' + g.sessions.length + ' sesi)'; }).join(' • ') + '</div>',
-          '      <div><div style="font-weight:600;margin-bottom:5px;">Kelas Terdaftar:</div><div class="chip-wrap">' + (kelasList.length ? kelasList.map(function (c) { return '<span class="class-chip">' + esc(c) + '</span>'; }).join('') : '<span class="class-chip">Semua Kelas Madrasah</span>') + '</div></div>',
-          '    </div>',
-
-          '    <div class="actions-section">',
-          '      <button type="button" id="btn-edit-exam" class="btn-primary">' + MANDA_UI.icon('edit', 16) + ' <span>Edit Ujian</span></button>',
-          '      <div class="secondary-actions-grid">',
-          '        <button type="button" id="btn-cetak-waktu" class="btn-secondary">' + MANDA_UI.icon('printer', 15) + ' <span>Cetak & Waktu</span></button>',
-          '        <button type="button" id="btn-kartu-peserta" class="btn-secondary ' + (state.kartuPanelOpen ? 'active-panel' : '') + '">' + MANDA_UI.icon('creditCard', 15) + ' <span>Kartu Peserta</span></button>',
+        return [
+          '<div class="a-shell">',
+          '  <header class="a-hdr">',
+          '    <div class="a-hdr-top">',
+          '      <div class="a-brand">',
+          '        <div class="a-kicker">Alt A &bull; Minimalist Mobile</div>',
+          '        <div class="a-title">' + esc(state.data.exam.namaUjian) + '</div>',
           '      </div>',
-          '      <button type="button" id="btn-delete-exam" class="btn-danger-ghost">' + MANDA_UI.icon('trash', 15) + ' <span>Hapus Ujian Ini</span></button>',
+          '      <button type="button" class="a-kartu-btn" data-action="open-preview-kartu" data-student="' + esc(firstStuId) + '">' + ic('creditCard', 14) + ' Preview Kartu</button>',
           '    </div>',
-
-          '    <div id="kartu-panel" class="kartu-inline-panel ' + (state.kartuPanelOpen ? 'open' : '') + '">',
-          '      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">',
-          '        <strong style="font-size:13px;color:var(--emerald);">Pengaturan Kartu Peserta</strong>',
-          '        <span class="badge badge-aktif">Kop Terpusat Aktif</span>',
-          '      </div>',
-          '      <div style="font-size:11.5px;color:var(--text-secondary);background:var(--surface);padding:9px 10px;border-radius:8px;border:1px solid var(--border);">Logo Kop Madrasah mengikuti Pengaturan Umum &amp; Identitas Madrasah secara otomatis.</div>',
-          '      <div class="form-grid-2">',
-          '        <div><label class="form-label">Tempat Cetak</label><input id="kp-tempat" class="input-field" value="' + esc(kp.tempat || '') + '" /></div>',
-          '        <div><label class="form-label">Tanggal Cetak</label><input id="kp-tanggal" type="date" class="input-field" value="' + esc(kp.tanggal || '') + '" /></div>',
-          '        <div><label class="form-label">Jabatan TTD</label><input id="kp-jabatan" class="input-field" value="' + esc(kp.jabatan || '') + '" /></div>',
-          '        <div><label class="form-label">Nama Penandatangan</label><input id="kp-nama" class="input-field" value="' + esc(kp.nama || '') + '" /></div>',
-          '      </div>',
-          '      <div><label class="form-label">NIP</label><input id="kp-nip" class="input-field" value="' + esc(kp.nip || '') + '" /></div>',
-          '      <div class="form-grid-2">',
-          '        <div style="padding:10px;border-radius:8px;border:1px solid var(--border);background:var(--surface);font-size:11.5px;">',
-          '          <div style="font-weight:600;margin-bottom:4px;">Tanda Tangan (TTD)</div>',
-          '          <div style="color:var(--text-muted);margin-bottom:6px;">' + (kp.signatureUrl ? 'Tersedia (PNG Transparan)' : 'Belum diunggah') + '</div>',
-          '          <button type="button" class="btn-secondary" style="min-height:34px;width:100%;font-size:11.5px;" onclick="AltA.simulateAsset(\'TTD Panitia\')">Unggah / Ganti TTD</button>',
-          '        </div>',
-          '        <div style="padding:10px;border-radius:8px;border:1px solid var(--border);background:var(--surface);font-size:11.5px;">',
-          '          <div style="font-weight:600;margin-bottom:4px;">Stempel Resmi</div>',
-          '          <div style="color:var(--text-muted);margin-bottom:6px;">' + (kp.stampUrl ? 'Tersedia (PNG Transparan)' : 'Belum diunggah') + '</div>',
-          '          <button type="button" class="btn-secondary" style="min-height:34px;width:100%;font-size:11.5px;" onclick="AltA.simulateAsset(\'Stempel Panitia\')">Unggah / Ganti Stempel</button>',
-          '        </div>',
-          '      </div>',
-          '      <div style="display:flex;justify-content:flex-end;gap:8px;">',
-          '        <button type="button" id="btn-save-kartu" class="btn-primary" style="min-height:40px;">Simpan Kartu Peserta</button>',
-          '      </div>',
-          '    </div>',
-          '  </div>',
-          '</section>'
+          '    <nav class="a-tabs" aria-label="Navigasi Tab Alternatif A">',
+          tabs.map(function (t) {
+            return '<button type="button" class="a-tab ' + (tab === t.id ? 'active' : '') + '" data-tab="' + t.id + '">' + ic(t.icon, 14) + '<span>' + esc(t.label) + '</span></button>';
+          }).join(''),
+          '    </nav>',
+          '  </header>',
+          '  <main class="a-body">' + bodyHtml + '</main>',
+          '</div>'
         ].join('');
+      }
 
-        var panitiaCardHtml = [
-          '<section class="min-card">',
-          '  <div class="card-head">',
-          '    <div class="card-head-title">',
-          '      <span class="card-title-icon">' + MANDA_UI.icon('users', 17) + '</span>',
-          '      <h2>Susunan Panitia (' + (exam.panitia ? exam.panitia.length : 0) + ')</h2>',
-          '    </div>',
-          '    <button type="button" id="btn-toggle-add-panitia" class="btn-add-panitia">' + MANDA_UI.icon('userPlus', 14) + ' <span>Tambah</span></button>',
+      function renderPaginationA(pag, key, state) {
+        return [
+          '<div class="a-pag">',
+          '  <span>' + pag.startNum + '–' + pag.endNum + ' dari ' + pag.total + ' data</span>',
+          '  <div class="a-pag-btns">',
+          '    <select class="a-sel" style="width:auto;height:34px;font-size:11.5px;" data-action="change-entries" aria-label="Jumlah Data">' + [10, 25, 50, 9999].map(function (n) { return '<option value="' + n + '" ' + (Number(state.entriesPerPage) === n ? 'selected' : '') + '>' + (n === 9999 ? 'Semua' : n) + '</option>'; }).join('') + '</select>',
+          '    <button type="button" class="a-pag-b" data-action="page-prev" data-page-key="' + key + '">Prev</button>',
+          '    <button type="button" class="a-pag-b" data-action="page-next" data-page-key="' + key + '">Next</button>',
           '  </div>',
-
-          '  <div id="add-panitia-drawer" class="add-panitia-form ' + (state.addPanitiaOpen ? 'open' : '') + '">',
-          '    <div>',
-          '      <label class="form-label" for="sel-panitia-pegawai">Pilih Pegawai / Guru</label>',
-          '      <select id="sel-panitia-pegawai" class="input-field">' +
-                 UJIAN_DATA.EMPLOYEES.map(function (e) { return '<option value="' + e.id + '">' + esc(e.name) + ' (' + esc(e.role) + ')</option>'; }).join('') +
-          '      </select>',
-          '    </div>',
-          '    <div>',
-          '      <label class="form-label" for="sel-panitia-jabatan">Jabatan Kepanitiaan</label>',
-          '      <select id="sel-panitia-jabatan" class="input-field">' +
-                 UJIAN_DATA.JABATAN_LIST.map(function (j) { return '<option value="' + esc(j) + '">' + esc(j) + '</option>'; }).join('') +
-          '      </select>',
-          '    </div>',
-          '    <div style="display:flex;justify-content:flex-end;gap:8px;">',
-          '      <button type="button" class="btn-secondary" style="min-height:38px;" onclick="AltA.toggleAddPanitia(false)">Batal</button>',
-          '      <button type="button" id="btn-submit-panitia" class="btn-primary" style="min-height:38px;">Tambahkan</button>',
-          '    </div>',
-          '  </div>',
-
-          '  <div class="panitia-toolbar">',
-          '    <div class="search-box">',
-          '      <span class="search-box-icon">' + MANDA_UI.icon('search', 15) + '</span>',
-          '      <input id="inp-search-panitia" class="input-field input-search" type="search" placeholder="Cari nama atau jabatan..." value="' + esc(state.panitiaSearch) + '" />',
-          '    </div>',
-          '  </div>',
-
-          '  <div class="panitia-list">',
-               filteredPanitia.length ? filteredPanitia.map(function (p, idx) {
-                 var num = idx + 1 < 10 ? '0' + (idx + 1) : String(idx + 1);
-                 return '<div class="panitia-row">' +
-                   '<div class="panitia-left">' +
-                   '  <span class="panitia-num">' + num + '</span>' +
-                   '  <div class="panitia-info">' +
-                   '    <div class="panitia-name">' + esc(p.pegawai ? p.pegawai.name : '-') + '</div>' +
-                   '    <div class="panitia-role">' + esc(p.jabatan) + '</div>' +
-                   '  </div>' +
-                   '</div>' +
-                   '<button type="button" class="btn-trash-row" data-del-panitia="' + p.id + '" data-del-name="' + esc(p.pegawai ? p.pegawai.name : '') + '" aria-label="Hapus Panitia">' +
-                     MANDA_UI.icon('trash', 16) +
-                   '</button>' +
-                 '</div>';
-               }).join('') : '<div class="empty-state">Tidak ada anggota panitia yang cocok.</div>',
-          '  </div>',
-          '</section>'
+          '</div>'
         ].join('');
-
-        return '<div class="master-grid">' + infoCardHtml + panitiaCardHtml + '</div>';
       }
 
-      function renderOtherTab(exam) {
-        var t = UJIAN_DATA.TABS.find(function (x) { return x.key === state.activeTab; }) || UJIAN_DATA.TABS[0];
-        var rowsHtml = '';
+      function renderJadwalA(state, H, D) {
+        var esc = H.esc, ic = H.icon;
+        var days = H.getFilteredJadwalDays();
+        var pag = H.paginate(days, 'jadwal');
 
-        if (state.activeTab === 'jadwal') {
-          rowsHtml = UJIAN_DATA.TAB_SIMULATIONS.jadwal.map(function (item) {
-            return '<div class="sim-row">' +
-              '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;"><strong>' + esc(item.hari) + '</strong><span class="badge badge-aktif">' + esc(item.sesi) + '</span></div>' +
-              '<div>' + esc(item.mapel) + '</div>' +
-              '<div style="font-size:11.5px;color:var(--text-muted);">' + esc(item.kelas) + '</div>' +
-            '</div>';
+        return [
+          '<div class="a-act-bar">',
+          '  <button type="button" class="a-pri-btn" data-action="open-add-jadwal">' + ic('plus', 16) + ' Input Manual</button>',
+          '  <button type="button" class="a-sec-btn" data-action="open-action-sheet" data-ctx="jadwal">' + ic('moreVertical', 16) + ' Menu</button>',
+          '</div>',
+          '<div class="a-search-wrap"><span class="a-search-ic">' + ic('search', 15) + '</span><input class="a-search" type="search" placeholder="Cari mapel, hari, atau kelas..." value="' + esc(state.jadwalSearch) + '" data-input="jadwalSearch"></div>',
+          '<div class="a-chip-row">',
+          '  <button type="button" class="a-chip ' + (state.jadwalFilterClass === 'ALL' ? 'active' : '') + '" data-action="set-jadwal-class" data-class="ALL">Semua Kelas</button>',
+          state.data.classes.map(function (c) {
+            return '<button type="button" class="a-chip ' + (state.jadwalFilterClass === c ? 'active' : '') + '" data-action="set-jadwal-class" data-class="' + esc(c) + '">' + esc(c) + '</button>';
+          }).join(''),
+          '</div>',
+          !pag.items.length ? '<div class="a-card" style="padding:20px;text-align:center;color:#64748B;">Jadwal tidak ditemukan.</div>' : pag.items.map(function (day) {
+            return [
+              '<section class="a-card">',
+              '  <div class="a-card-hd"><span class="a-card-hd-t">' + esc(day.fullDate) + '</span><span class="a-card-hd-s">' + day.sessions.length + ' Sesi</span></div>',
+              day.sessions.map(function (ses) {
+                return [
+                  '<div class="a-ses-block">',
+                  '  <div class="a-time-pill">' + ic('clock', 13) + ' ' + esc(ses.waktuMulai) + ' &ndash; ' + esc(ses.waktuSelesai) + '</div>',
+                  ses.mapelGroups.map(function (mg) {
+                    return [
+                      '<div class="a-mapel-row">',
+                      '  <div style="min-width:0;flex:1;">',
+                      '    <div class="a-mapel-name">' + esc(mg.mapel) + '</div>',
+                      '    <div class="a-kls-badges">' + mg.classes.map(function (cls) { return '<span class="a-kls-b">' + esc(cls) + '</span>'; }).join('') + '</div>',
+                      '  </div>',
+                      state.editJadwalInline ? '<button type="button" class="a-del-btn" data-action="delete-jadwal-group" data-ids="' + esc(mg.ids.join(',')) + '" aria-label="Hapus Sesi">' + ic('trash', 14) + '</button>' : '',
+                      '</div>'
+                    ].join('');
+                  }).join(''),
+                  '</div>'
+                ].join('');
+              }).join(''),
+              '</section>'
+            ].join('');
+          }).join(''),
+          renderPaginationA(pag, 'jadwal', state)
+        ].join('');
+      }
+
+      function renderPengawasA(state, H) {
+        var esc = H.esc, ic = H.icon;
+        var rows = H.getFilteredPengawasMatrix();
+        var pag = H.paginate(rows, 'pengawas');
+
+        return [
+          '<div class="a-act-bar">',
+          '  <button type="button" class="a-pri-btn" data-action="regen-pengawas">' + ic('refreshCw', 15) + ' Generate Otomatis</button>',
+          '  <button type="button" class="a-sec-btn" data-action="open-pengawas-group">' + ic('settings', 15) + ' Kelompok</button>',
+          '  <button type="button" class="a-sec-btn" data-action="open-action-sheet" data-ctx="pengawas">' + ic('moreVertical', 16) + '</button>',
+          '</div>',
+          '<div class="a-search-wrap"><span class="a-search-ic">' + ic('search', 15) + '</span><input class="a-search" type="search" placeholder="Cari tanggal, mapel, atau pengawas..." value="' + esc(state.pengawasSearch) + '" data-input="pengawasSearch"></div>',
+          '<div class="a-chip-row">',
+          '  <button type="button" class="a-chip ' + (state.pengawasFilterRoom === 'ALL' ? 'active' : '') + '" data-action="set-pengawas-room" data-room="ALL">Semua Ruang</button>',
+          state.data.rooms.map(function (r) {
+            return '<button type="button" class="a-chip ' + (state.pengawasFilterRoom === r.id ? 'active' : '') + '" data-action="set-pengawas-room" data-room="' + esc(r.id) + '">' + esc(r.namaRuang) + '</button>';
+          }).join(''),
+          '</div>',
+          pag.items.map(function (m) {
+            return [
+              '<section class="a-card">',
+              '  <div class="a-card-hd"><span class="a-card-hd-t">' + esc(m.fullDate) + '</span><span class="a-card-hd-s">Jam ' + esc(m.jamRoman) + ' &bull; ' + esc(m.waktuMulai) + '</span></div>',
+              '  <div style="padding:10px 12px;">',
+              '    <div style="font-size:11.5px;color:#475569;margin-bottom:4px;">Mapel: <strong>' + esc(m.mapelSummary) + '</strong></div>',
+              m.roomList.map(function (rm) {
+                return [
+                  '<div class="a-pw-room">',
+                  '  <div class="a-pw-rname">' + esc(rm.roomName) + '</div>',
+                  !rm.officers.length ? '<div style="font-size:11.5px;color:#94A3B8;">Belum ada pengawas</div>' : rm.officers.map(function (ofc) {
+                    return '<div class="a-pw-person"><span class="a-code-b ' + (ofc.group === 'I' ? 'i' : 'ii') + '">' + esc(ofc.code) + '</span><span style="min-width:0;flex:1;">' + esc(ofc.name) + '</span></div>';
+                  }).join(''),
+                  '</div>'
+                ].join('');
+              }).join(''),
+              '  </div>',
+              '</section>'
+            ].join('');
+          }).join(''),
+          renderPaginationA(pag, 'pengawas', state)
+        ].join('');
+      }
+
+      function renderRuangA(state, H) {
+        var esc = H.esc, ic = H.icon;
+        var list = H.getFilteredPeserta('ruang');
+        var pag = H.paginate(list, 'ruang');
+
+        return [
+          '<div class="a-act-bar">',
+          '  <button type="button" class="a-pri-btn" data-action="open-add-room">' + ic('plus', 15) + ' Tambah Ruang</button>',
+          '  <button type="button" class="a-sec-btn" data-action="open-action-sheet" data-ctx="ruang">' + ic('moreVertical', 16) + ' Distribusi</button>',
+          '</div>',
+          '<div class="a-room-grid">',
+          state.data.rooms.map(function (r) {
+            var cnt = state.data.distribusi.filter(function (d) { return d.ruangId === r.id; }).length;
+            var pct = Math.min(100, Math.round((cnt / (r.kapasitas || 1)) * 100));
+            return [
+              '<button type="button" class="a-room-card ' + (state.ruangFilterRoom === r.id ? 'active' : '') + '" data-action="filter-room" data-room="' + esc(r.id) + '">',
+              '  <div class="a-room-nm"><span>' + esc(r.namaRuang) + '</span><span style="color:#059669;">' + cnt + '/' + r.kapasitas + '</span></div>',
+              '  <div class="a-room-bar"><span style="width:' + pct + '%"></span></div>',
+              '  <div class="a-room-sub">' + (cnt === 0 ? 'Kosong' : (r.kapasitas - cnt) + ' kursi sisa (' + pct + '%)') + '</div>',
+              '</button>'
+            ].join('');
+          }).join(''),
+          '</div>',
+          '<div class="a-search-wrap"><span class="a-search-ic">' + ic('search', 15) + '</span><input class="a-search" type="search" placeholder="Cari nama peserta, NIS, no. peserta..." value="' + esc(state.ruangSearch) + '" data-input="ruangSearch"></div>',
+          pag.items.map(function (row) {
+            return [
+              '<article class="a-stu-card">',
+              '  <div class="a-stu-top">',
+              '    <div style="min-width:0;flex:1;">',
+              '      <div class="a-stu-nm">' + esc(row.siswa.fullName) + '</div>',
+              '      <div class="a-stu-meta">' + esc(row.nomorPeserta) + ' &bull; NIS ' + esc(row.siswa.nis) + '<br><strong>' + esc(H.getRoomName(row.ruangId)) + '</strong> &bull; Meja ' + row.nomorMeja + ' &bull; ' + esc(row.siswa.className) + '</div>',
+              '    </div>',
+              '    <button type="button" class="a-preview-sm" data-action="open-preview-kartu" data-student="' + esc(row.id) + '">' + ic('creditCard', 13) + ' Kartu</button>',
+              '  </div>',
+              '</article>'
+            ].join('');
+          }).join(''),
+          renderPaginationA(pag, 'ruang', state)
+        ].join('');
+      }
+
+      function renderDhA(state, H) {
+        var esc = H.esc, ic = H.icon;
+        var list = H.getFilteredPeserta('dh');
+        var sum = H.getAttendanceSummary(state.data.distribusi);
+        var pag = H.paginate(list, 'dh');
+
+        var docs = [
+          { id: 'dh-peserta', lbl: 'Peserta' },
+          { id: 'dh-pengawas', lbl: 'Pengawas' },
+          { id: 'dh-panitia', lbl: 'Panitia' },
+          { id: 'dh-kelas', lbl: 'Per Kelas' }
+        ];
+
+        var listHtml = '';
+        if (state.dhDocType === 'dh-pengawas') {
+          var pws = state.data.pengawasGroups.group1.concat(state.data.pengawasGroups.group2);
+          listHtml = pws.map(function (p) {
+            return '<div class="a-stu-card"><div class="a-stu-top"><div><div class="a-stu-nm">' + esc(p.name) + '</div><div class="a-stu-meta">Kode <strong>' + esc(p.code) + '</strong> &bull; NIP ' + esc(p.nip) + '<br>' + esc(p.pangkat) + '</div></div></div></div>';
           }).join('');
-        } else if (state.activeTab === 'pengawas') {
-          rowsHtml = UJIAN_DATA.TAB_SIMULATIONS.pengawas.map(function (item) {
-            return '<div class="sim-row">' +
-              '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;"><strong>' + esc(item.ruang) + '</strong><span class="badge badge-selesai">' + esc(item.sesi) + '</span></div>' +
-              '<div style="font-size:12.5px;">' + esc(item.kode) + '</div>' +
-            '</div>';
-          }).join('');
-        } else if (state.activeTab === 'ruang') {
-          rowsHtml = UJIAN_DATA.TAB_SIMULATIONS.ruang.map(function (item) {
-            return '<div class="sim-row">' +
-              '<div style="display:flex;justify-content:space-between;gap:8px;"><strong>' + esc(item.nama) + ' (' + esc(item.kelas) + ')</strong><span class="badge badge-aktif">' + item.terisi + '/' + item.kapasitas + ' Kursi</span></div>' +
-            '</div>';
+        } else if (state.dhDocType === 'dh-panitia') {
+          listHtml = state.data.panitia.map(function (p) {
+            return '<div class="a-stu-card"><div class="a-stu-top"><div><div class="a-stu-nm">' + esc(p.name) + '</div><div class="a-stu-meta"><strong>' + esc(p.jabatan) + '</strong> &bull; NIP ' + esc(p.nip) + '</div></div></div></div>';
           }).join('');
         } else {
-          rowsHtml = '<div class="sim-row">' +
-            '<strong>Dokumen Siap Cetak — ' + esc(t.fullLabel) + '</strong>' +
-            '<div style="font-size:12.5px;color:var(--text-secondary);">Menggunakan data ujian aktif: ' + esc(exam ? exam.namaUjian : '-') + '.</div>' +
-            '<div style="margin-top:6px;"><button type="button" class="btn-primary" style="min-height:40px;" onclick="MANDA_UI.toast(\'Membuka pratinjau ' + esc(t.fullLabel) + '\')">' + MANDA_UI.icon('printer', 15) + ' Pratinjau & Cetak ' + esc(t.shortLabel) + '</button></div>' +
-          '</div>';
+          listHtml = pag.items.map(function (row) {
+            var statuses = [
+              { val: 'Hadir', cls: 'Hadir', ic: 'check' },
+              { val: 'Izin', cls: 'Izin', ic: 'clock' },
+              { val: 'Sakit', cls: 'Sakit', ic: 'shieldAlert' },
+              { val: 'Tidak Hadir', cls: 'Tidak', ic: 'x', lbl: 'Alfa' }
+            ];
+            return [
+              '<article class="a-stu-card">',
+              '  <div class="a-stu-top">',
+              '    <div style="min-width:0;flex:1;">',
+              '      <div class="a-stu-nm">' + esc(row.siswa.fullName) + '</div>',
+              '      <div class="a-stu-meta">' + esc(row.nomorPeserta) + ' &bull; ' + esc(row.siswa.className) + ' &bull; ' + esc(H.getRoomName(row.ruangId)) + '</div>',
+              '    </div>',
+              '  </div>',
+              '  <div class="a-att-btns">',
+              statuses.map(function (st) {
+                var active = row.statusHadir === st.val;
+                return '<button type="button" class="a-att-b ' + (active ? 'active ' + st.cls : '') + '" data-action="set-attendance" data-id="' + esc(row.id) + '" data-status="' + esc(st.val) + '">' + ic(st.ic, 14) + '<span>' + esc(st.lbl || st.val) + '</span></button>';
+              }).join(''),
+              '  </div>',
+              '</article>'
+            ].join('');
+          }).join('') + renderPaginationA(pag, 'dh', state);
         }
 
-        return '<section class="min-card">' +
-          '<div class="card-head">' +
-          '  <div class="card-head-title">' +
-          '    <span class="card-title-icon">' + MANDA_UI.icon(t.icon, 17) + '</span>' +
-          '    <h2>' + esc(t.fullLabel) + '</h2>' +
-          '  </div>' +
-          '  <button type="button" class="btn-secondary" style="min-height:36px;font-size:12px;" onclick="AltA.switchTab(\'master\')">Kembali ke Master</button>' +
-          '</div>' +
-          '<div class="card-body"><div class="tab-sim-list">' + rowsHtml + '</div></div>' +
-        '</section>';
+        return [
+          '<div class="a-act-bar">',
+          '  <button type="button" class="a-pri-btn" data-action="print-table" data-ctx="daftar-hadir">' + ic('printer', 15) + ' Cetak PDF</button>',
+          '  <button type="button" class="a-sec-btn" data-action="open-action-sheet" data-ctx="dh">' + ic('moreVertical', 16) + ' Export</button>',
+          '</div>',
+          '<div class="a-chip-row">',
+          docs.map(function (d) {
+            return '<button type="button" class="a-chip ' + (state.dhDocType === d.id ? 'active' : '') + '" data-action="set-dh-doc" data-doc="' + d.id + '">' + esc(d.lbl) + '</button>';
+          }).join(''),
+          '</div>',
+          '<div class="a-sum-strip">',
+          '  <button type="button" class="a-sum-box ' + (state.dhStatusFilter === 'Hadir' ? 'active' : '') + '" data-action="set-dh-status-filter" data-status="' + (state.dhStatusFilter === 'Hadir' ? 'ALL' : 'Hadir') + '"><div class="a-sum-v" style="color:#059669;">' + sum.hadir + '</div><div class="a-sum-l">Hadir</div></button>',
+          '  <button type="button" class="a-sum-box ' + (state.dhStatusFilter === 'Izin' ? 'active' : '') + '" data-action="set-dh-status-filter" data-status="' + (state.dhStatusFilter === 'Izin' ? 'ALL' : 'Izin') + '"><div class="a-sum-v" style="color:#2563EB;">' + sum.izin + '</div><div class="a-sum-l">Izin</div></button>',
+          '  <button type="button" class="a-sum-box ' + (state.dhStatusFilter === 'Sakit' ? 'active' : '') + '" data-action="set-dh-status-filter" data-status="' + (state.dhStatusFilter === 'Sakit' ? 'ALL' : 'Sakit') + '"><div class="a-sum-v" style="color:#D97706;">' + sum.sakit + '</div><div class="a-sum-l">Sakit</div></button>',
+          '  <button type="button" class="a-sum-box ' + (state.dhStatusFilter === 'Tidak Hadir' ? 'active' : '') + '" data-action="set-dh-status-filter" data-status="' + (state.dhStatusFilter === 'Tidak Hadir' ? 'ALL' : 'Tidak Hadir') + '"><div class="a-sum-v" style="color:#DC2626;">' + sum.alfa + '</div><div class="a-sum-l">Alfa</div></button>',
+          '</div>',
+          '<div class="a-filter-2">',
+          '  <select class="a-sel" data-action="change-dh-room" aria-label="Filter Ruang"><option value="ALL">Semua Ruang</option>' + state.data.rooms.map(function (r) { return '<option value="' + esc(r.id) + '" ' + (state.dhRoom === r.id ? 'selected' : '') + '>' + esc(r.namaRuang) + '</option>'; }).join('') + '</select>',
+          '  <select class="a-sel" data-action="change-dh-class" aria-label="Filter Kelas"><option value="ALL">Semua Kelas</option>' + state.data.classes.map(function (c) { return '<option value="' + esc(c) + '" ' + (state.dhClass === c ? 'selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>',
+          '</div>',
+          '<div class="a-search-wrap"><span class="a-search-ic">' + ic('search', 15) + '</span><input class="a-search" type="search" placeholder="Cari nama / NIS / NISN..." value="' + esc(state.dhSearch) + '" data-input="dhSearch"></div>',
+          '<div class="a-info-note">Info audit: tab Daftar Hadir live saat ini bertipe generate PDF/Excel; tombol status di atas disiapkan untuk fitur absensi per ruang di mobile.</div>',
+          listHtml
+        ].join('');
       }
 
-      function renderContent() {
-        var exam = getActiveExam();
-        var host = document.getElementById('tab-content-area');
-        host.innerHTML = state.activeTab === 'master' ? renderMasterTab(exam) : renderOtherTab(exam);
+      function renderNilaiA(state, H) {
+        var esc = H.esc, ic = H.icon;
+        var activeFmt = state.data.formatNilai.find(function (f) { return f.id === state.selectedFormatId; }) || state.data.formatNilai[0];
+        var rows = H.getFilteredPeserta('nilai');
+        var pag = H.paginate(rows, 'nilai');
 
-        if (state.activeTab === 'master' && exam) {
-          document.getElementById('btn-toggle-expand').addEventListener('click', function () {
-            state.infoExpanded = !state.infoExpanded;
-            renderContent();
-          });
-          document.getElementById('btn-edit-exam').addEventListener('click', function () { openExamModal('edit'); });
-          document.getElementById('btn-cetak-waktu').addEventListener('click', openCetakModal);
-          document.getElementById('btn-kartu-peserta').addEventListener('click', function () {
-            state.kartuPanelOpen = !state.kartuPanelOpen;
-            renderContent();
-          });
-          document.getElementById('btn-delete-exam').addEventListener('click', function () {
-            openConfirm('Hapus Ujian?', 'Ujian "' + exam.namaUjian + '" beserta susunan panitia akan dihapus dari daftar.', function () {
-              state.ujians = state.ujians.filter(function (u) { return u.id !== exam.id; });
-              state.selectedId = state.ujians[0] ? state.ujians[0].id : '';
-              state.kartuPanelOpen = false;
-              renderAll();
-              MANDA_UI.toast('Ujian berhasil dihapus');
-            });
-          });
-          document.getElementById('btn-save-kartu').addEventListener('click', function () {
-            exam.pengaturan.kartuPeserta = Object.assign({}, exam.pengaturan.kartuPeserta, {
-              tempat: document.getElementById('kp-tempat').value.trim(),
-              tanggal: document.getElementById('kp-tanggal').value,
-              jabatan: document.getElementById('kp-jabatan').value.trim(),
-              nama: document.getElementById('kp-nama').value.trim(),
-              nip: document.getElementById('kp-nip').value.trim()
-            });
-            MANDA_UI.toast('Pengaturan Kartu Peserta disimpan');
-          });
-          document.getElementById('btn-toggle-add-panitia').addEventListener('click', function () {
-            state.addPanitiaOpen = !state.addPanitiaOpen;
-            renderContent();
-          });
-          document.getElementById('btn-submit-panitia').addEventListener('click', function () {
-            var empId = document.getElementById('sel-panitia-pegawai').value;
-            var jab = document.getElementById('sel-panitia-jabatan').value;
-            var emp = UJIAN_DATA.EMPLOYEES.find(function (e) { return e.id === empId; });
-            if (!emp) return;
-            exam.panitia.push({
-              id: 'p-' + Date.now(),
-              pegawaiId: emp.id,
-              jabatan: jab,
-              pegawai: { id: emp.id, name: emp.name }
-            });
-            state.addPanitiaOpen = false;
-            renderContent();
-            MANDA_UI.toast(emp.name + ' ditambahkan ke panitia');
-          });
-          var searchEl = document.getElementById('inp-search-panitia');
-          searchEl.addEventListener('input', function () {
-            var caret = searchEl.selectionStart;
-            state.panitiaSearch = searchEl.value;
-            renderContent();
-            var ref = document.getElementById('inp-search-panitia');
-            if (ref) { ref.focus(); ref.setSelectionRange(caret, caret); }
-          });
-          host.querySelectorAll('[data-del-panitia]').forEach(function (btn) {
-            btn.addEventListener('click', function () {
-              var pid = btn.getAttribute('data-del-panitia');
-              var pname = btn.getAttribute('data-del-name');
-              openConfirm('Hapus Anggota Panitia?', 'Keluarkan "' + pname + '" dari susunan panitia ujian ini?', function () {
-                exam.panitia = exam.panitia.filter(function (x) { return x.id !== pid; });
-                renderContent();
-                MANDA_UI.toast('Anggota panitia dihapus');
-              });
-            });
-          });
-        }
+        return [
+          '<div class="a-act-bar">',
+          '  <button type="button" class="a-pri-btn" data-action="print-table" data-ctx="format-nilai">' + ic('printer', 15) + ' Cetak Format PDF</button>',
+          '  <button type="button" class="a-sec-btn" data-action="open-action-sheet" data-ctx="nilai">' + ic('moreVertical', 16) + ' Menu</button>',
+          '</div>',
+          '<div class="a-chip-row">',
+          state.data.formatNilai.map(function (f) {
+            return '<button type="button" class="a-chip ' + (f.id === activeFmt.id ? 'active' : '') + '" data-action="select-mapel" data-mapel="' + esc(f.id) + '">' + esc(f.mapel) + '</button>';
+          }).join(''),
+          '</div>',
+          '<section class="a-card">',
+          '  <button type="button" class="a-card-hd" style="width:100%;border:0;cursor:pointer;text-align:left;" data-action="toggle-format-panel">',
+          '    <div><div class="a-card-hd-t">Format: ' + esc(activeFmt.mapel) + '</div><div style="font-size:11px;color:#64748B;">PG ' + activeFmt.bobotPG + '% (' + activeFmt.jumlahPG + ' soal) &bull; Esai ' + activeFmt.bobotEsai + '% (' + activeFmt.jumlahEsai + ' soal)</div></div>',
+          '    <span class="a-card-hd-s">' + (state.formatPanelOpen ? 'Tutup' : 'Ubah') + '</span>',
+          '  </button>',
+          !state.formatPanelOpen ? '' : [
+            '<div style="border-top:1px solid #F1F5F9;">',
+            '  <div class="a-chip-row" style="padding:10px 12px 0;">',
+            '    <button type="button" class="a-chip ' + (activeFmt.tipe === 'pilihan_ganda' ? 'active' : '') + '" data-action="set-format-tipe" data-tipe="pilihan_ganda">Pilihan Ganda</button>',
+            '    <button type="button" class="a-chip ' + (activeFmt.tipe === 'esai' ? 'active' : '') + '" data-action="set-format-tipe" data-tipe="esai">Esai</button>',
+            '    <button type="button" class="a-chip ' + (activeFmt.tipe === 'campuran' ? 'active' : '') + '" data-action="set-format-tipe" data-tipe="campuran">Campuran</button>',
+            '  </div>',
+            '  <div class="a-cfg-grid">',
+            '    <label>Soal PG<input type="number" value="' + activeFmt.jumlahPG + '" data-action="update-format-field" data-field="jumlahPG"></label>',
+            '    <label>Soal Esai<input type="number" value="' + activeFmt.jumlahEsai + '" data-action="update-format-field" data-field="jumlahEsai"></label>',
+            '    <label>Bobot PG (%)<input type="number" value="' + activeFmt.bobotPG + '" data-action="update-format-field" data-field="bobotPG"></label>',
+            '    <label>Bobot Esai (%)<input type="number" value="' + activeFmt.bobotEsai + '" readonly></label>',
+            '  </div>',
+            '  <div style="padding:0 12px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;">',
+            '    <label style="font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px;"><input type="checkbox" ' + (activeFmt.kolomRemedial ? 'checked' : '') + ' data-action="update-format-field" data-field="kolomRemedial"> Kolom Remedial</label>',
+            '    <button type="button" class="a-pri-btn" style="flex:0 0 auto;min-height:36px;" data-action="save-format-nilai">Simpan</button>',
+            '  </div>',
+            '</div>'
+          ].join(''),
+          '</section>',
+          '<div class="a-filter-2">',
+          '  <select class="a-sel" data-action="change-nilai-room"><option value="ALL">Semua Ruang</option>' + state.data.rooms.map(function (r) { return '<option value="' + esc(r.id) + '" ' + (state.nilaiRoom === r.id ? 'selected' : '') + '>' + esc(r.namaRuang) + '</option>'; }).join('') + '</select>',
+          '  <input class="a-search" style="padding-left:10px;height:40px;" type="search" placeholder="Cari peserta..." value="' + esc(state.nilaiSearch) + '" data-input="nilaiSearch">',
+          '</div>',
+          pag.items.map(function (r) {
+            return [
+              '<div class="a-stu-card">',
+              '  <div class="a-stu-top"><div><div class="a-stu-nm">' + esc(r.siswa.fullName) + '</div><div class="a-stu-meta">' + esc(r.nomorPeserta) + ' &bull; ' + esc(H.getRoomName(r.ruangId)) + '</div></div></div>',
+              '  <div class="a-sum-strip" style="grid-template-columns:repeat(' + (activeFmt.kolomRemedial ? 4 : 3) + ',minmax(0,1fr));">',
+              '    <div class="a-sum-box"><div class="a-sum-v" style="font-size:12px;color:#64748B;">____</div><div class="a-sum-l">PG (' + activeFmt.bobotPG + '%)</div></div>',
+              '    <div class="a-sum-box"><div class="a-sum-v" style="font-size:12px;color:#64748B;">____</div><div class="a-sum-l">Esai (' + activeFmt.bobotEsai + '%)</div></div>',
+              '    <div class="a-sum-box"><div class="a-sum-v" style="font-size:12px;color:#059669;">____</div><div class="a-sum-l">Akhir</div></div>',
+              activeFmt.kolomRemedial ? '<div class="a-sum-box"><div class="a-sum-v" style="font-size:12px;color:#64748B;">____</div><div class="a-sum-l">Rem</div></div>' : '',
+              '  </div>',
+              '</div>'
+            ].join('');
+          }).join(''),
+          renderPaginationA(pag, 'nilai', state)
+        ].join('');
       }
 
-      function renderBottomNav() {
-        var nav = document.getElementById('bottom-nav');
-        nav.innerHTML = UJIAN_DATA.BOTTOM_NAV_ITEMS.map(function (item) {
-          var active = state.activeBottom === item.key;
-          return '<button type="button" class="bnav-item ' + (active ? 'active' : '') + '" data-bnav="' + item.key + '">' +
-            '<span class="bnav-dot"></span>' +
-            MANDA_UI.icon(item.icon, 19) +
-            '<span>' + esc(item.label) + '</span>' +
-          '</button>';
-        }).join('');
-        nav.querySelectorAll('.bnav-item').forEach(function (b) {
-          b.addEventListener('click', function () {
-            state.activeBottom = b.getAttribute('data-bnav');
-            renderBottomNav();
-            var found = UJIAN_DATA.BOTTOM_NAV_ITEMS.find(function (x) { return x.key === state.activeBottom; });
-            MANDA_UI.toast('Navigasi Bottom Nav: ' + (found ? found.label : state.activeBottom));
-          });
-        });
+      function renderKartuA(state, H) {
+        var esc = H.esc, ic = H.icon;
+        return [
+          '<section class="a-card" style="padding:14px;">',
+          '  <div style="font-size:14px;font-weight:800;color:#0F172A;margin-bottom:4px;">Kartu Peserta (On-Demand Preview)</div>',
+          '  <p style="font-size:12px;color:#475569;margin:0 0 10px;line-height:1.45;">Zero auto-render aktif: kartu peserta tidak dirender otomatis di latar belakang agar perangkat Android tetap ringan.</p>',
+          '  <button type="button" class="a-pri-btn" data-action="open-preview-kartu" data-student="' + esc(state.data.distribusi[0].id) + '">' + ic('eye', 16) + ' Preview 1 Kartu Peserta</button>',
+          '</section>',
+          state.data.distribusi.slice(0, 8).map(function (row) {
+            return [
+              '<div class="a-stu-card">',
+              '  <div class="a-stu-top">',
+              '    <div><div class="a-stu-nm">' + esc(row.siswa.fullName) + '</div><div class="a-stu-meta">' + esc(row.nomorPeserta) + ' &bull; ' + esc(H.getRoomName(row.ruangId)) + ' &bull; Meja ' + row.nomorMeja + '</div></div>',
+              '    <button type="button" class="a-preview-sm" data-action="open-preview-kartu" data-student="' + esc(row.id) + '">' + ic('eye', 13) + ' Preview</button>',
+              '  </div>',
+              '</div>'
+            ].join('');
+          }).join('')
+        ].join('');
       }
 
-      function openExamModal(mode) {
-        state.modalMode = mode;
-        var exam = mode === 'edit' ? getActiveExam() : null;
-        document.getElementById('modal-exam-title').textContent = mode === 'edit' ? 'Edit Informasi Ujian' : 'Tambah Ujian Baru';
-
-        var jenisSelect = document.getElementById('inp-jenis');
-        jenisSelect.innerHTML = UJIAN_DATA.JENIS_PRESETS.map(function (j) {
-          return '<option value="' + esc(j) + '">' + esc(j) + '</option>';
-        }).join('') + '<option value="__custom">Lainnya (Ketik Manual)</option>';
-
-        var ketuaSel = document.getElementById('inp-ketua');
-        ketuaSel.innerHTML = UJIAN_DATA.EMPLOYEES.map(function (e) {
-          return '<option value="' + e.id + '">' + esc(e.name) + '</option>';
-        }).join('');
-
-        var selectedClasses = exam && exam.pengaturan ? (exam.pengaturan.kelasPeserta || []) : ['X A', 'X B'];
-        document.getElementById('inp-kelas-grid').innerHTML = UJIAN_DATA.CLASSES.map(function (cls) {
-          var chk = selectedClasses.indexOf(cls) !== -1 ? 'checked' : '';
-          return '<label class="kelas-check"><input type="checkbox" value="' + esc(cls) + '" ' + chk + ' /> <span>' + esc(cls) + '</span></label>';
-        }).join('');
-
-        if (exam) {
-          document.getElementById('inp-nama').value = exam.namaUjian;
-          var inPreset = UJIAN_DATA.JENIS_PRESETS.indexOf(exam.jenis) !== -1;
-          jenisSelect.value = inPreset ? exam.jenis : '__custom';
-          var cust = document.getElementById('inp-jenis-custom');
-          cust.style.display = inPreset ? 'none' : 'block';
-          cust.value = inPreset ? '' : exam.jenis;
-          document.getElementById('inp-tahun').value = exam.tahunAjaran;
-          document.getElementById('inp-semester').value = exam.semester;
-          document.getElementById('inp-status').value = exam.status;
-          document.getElementById('inp-mulai').value = exam.tanggalMulai;
-          document.getElementById('inp-selesai').value = exam.tanggalSelesai;
-          ketuaSel.value = exam.ketuaPanitiaId || 'e2';
-        } else {
-          document.getElementById('inp-nama').value = '';
-          jenisSelect.value = 'PTS';
-          document.getElementById('inp-jenis-custom').style.display = 'none';
-          document.getElementById('inp-tahun').value = '2026/2027';
-          document.getElementById('inp-semester').value = 'Ganjil';
-          document.getElementById('inp-status').value = 'draft';
-          document.getElementById('inp-mulai').value = '2026-09-14';
-          document.getElementById('inp-selesai').value = '2026-09-21';
-          ketuaSel.value = 'e2';
-        }
-
-        document.getElementById('modal-exam').classList.add('open');
-      }
-
-      function renderCetakSessions() {
-        var host = document.getElementById('cetak-sessions-list');
-        host.innerHTML = state.draftGroups.map(function (g, gIdx) {
-          var sRows = g.sessions.map(function (s, sIdx) {
-            return '<div class="session-row">' +
-              '<span style="font-size:11.5px;font-weight:600;min-width:52px;">Sesi ' + (sIdx + 1) + '</span>' +
-              '<input type="time" class="input-field" style="width:118px;min-height:34px;" value="' + esc(s.mulai) + '" onchange="AltA.updateSess(' + gIdx + ',' + sIdx + ',\'mulai\',this.value)" />' +
-              '<span>–</span>' +
-              '<input type="time" class="input-field" style="width:118px;min-height:34px;" value="' + esc(s.selesai) + '" onchange="AltA.updateSess(' + gIdx + ',' + sIdx + ',\'selesai\',this.value)" />' +
-            '</div>';
-          }).join('');
-          return '<div class="session-card">' +
-            '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
-            '  <strong style="font-size:12.5px;">' + esc(g.label) + '</strong>' +
-            '  <button type="button" class="btn-secondary" style="min-height:30px;padding:2px 9px;font-size:11.5px;" onclick="AltA.addSess(' + gIdx + ')">+ Tambah Sesi</button>' +
-            '</div>' +
-            sRows +
-          '</div>';
-        }).join('');
-      }
-
-      function openCetakModal() {
-        var exam = getActiveExam();
-        if (!exam) return;
-        var p = exam.pengaturan || {};
-        var kop = p.kop || {};
-        var ttd = p.ttd || {};
-        document.getElementById('kop-kemenag').value = kop.kementerian || '';
-        document.getElementById('kop-instansi').value = kop.instansi || '';
-        document.getElementById('kop-panitia').value = kop.panitia || '';
-        document.getElementById('kop-alamat').value = kop.alamat || '';
-        document.getElementById('ttd-tempat').value = ttd.tempat || '';
-        document.getElementById('ttd-tanggal').value = ttd.tanggal || '';
-        document.getElementById('ttd-jabatan').value = ttd.jabatan || '';
-        document.getElementById('ttd-nama').value = ttd.nama || '';
-        document.getElementById('ttd-nip').value = ttd.nip || '';
-        state.draftGroups = JSON.parse(JSON.stringify((p.waktuSesi && p.waktuSesi.groups) || []));
-        renderCetakSessions();
-        document.getElementById('modal-cetak').classList.add('open');
-      }
-
-      function openConfirm(title, desc, fn) {
-        document.getElementById('confirm-title').textContent = title;
-        document.getElementById('confirm-desc').textContent = desc;
-        state.confirmAction = fn;
-        document.getElementById('modal-confirm').classList.add('open');
-      }
-
-      function closeModal(id) {
-        document.getElementById(id).classList.remove('open');
-      }
-
-      function renderAll() {
-        renderStaticIcons();
-        renderTabs();
-        renderExamSelector();
-        renderContent();
-        renderBottomNav();
-      }
-
-      /* Global static bindings */
-      document.getElementById('btn-back').addEventListener('click', function () {
-        MANDA_UI.toast('Kembali ke Beranda MandaApp');
+      window.UJIAN_APP_CORE.create({
+        altKey: 'a',
+        previewTitle: 'Alternatif A — Minimalist Clean Cards',
+        renderMobile: renderMobile
       });
-      document.getElementById('btn-theme').addEventListener('click', function () {
-        state.dark = !state.dark;
-        document.body.classList.toggle('dark', state.dark);
-        renderStaticIcons();
-      });
-      document.getElementById('btn-profile').addEventListener('click', function () {
-        MANDA_UI.toast('Profil: Muhammad Yusri, SS, M.Pd');
-      });
-      document.getElementById('btn-exam-picker').addEventListener('click', function () {
-        state.dropdownOpen = !state.dropdownOpen;
-        document.getElementById('exam-dropdown').classList.toggle('open', state.dropdownOpen);
-        this.setAttribute('aria-expanded', String(state.dropdownOpen));
-      });
-      document.getElementById('btn-new-exam').addEventListener('click', function () {
-        openExamModal('create');
-      });
-      document.getElementById('inp-jenis').addEventListener('change', function () {
-        document.getElementById('inp-jenis-custom').style.display = this.value === '__custom' ? 'block' : 'none';
-      });
-      document.getElementById('btn-save-exam').addEventListener('click', function () {
-        var nama = document.getElementById('inp-nama').value.trim();
-        if (!nama) { MANDA_UI.toast('Nama ujian wajib diisi', 'warn'); return; }
-        var jSel = document.getElementById('inp-jenis').value;
-        var jenis = jSel === '__custom' ? (document.getElementById('inp-jenis-custom').value.trim() || 'Lainnya') : jSel;
-        var ketuaId = document.getElementById('inp-ketua').value;
-        var emp = UJIAN_DATA.EMPLOYEES.find(function (e) { return e.id === ketuaId; }) || UJIAN_DATA.EMPLOYEES[0];
-        var kelasChecked = Array.prototype.map.call(document.querySelectorAll('#inp-kelas-grid input:checked'), function (c) { return c.value; });
-
-        if (state.modalMode === 'edit') {
-          var exam = getActiveExam();
-          exam.namaUjian = nama;
-          exam.jenis = jenis;
-          exam.tahunAjaran = document.getElementById('inp-tahun').value.trim();
-          exam.semester = document.getElementById('inp-semester').value;
-          exam.status = document.getElementById('inp-status').value;
-          exam.tanggalMulai = document.getElementById('inp-mulai').value;
-          exam.tanggalSelesai = document.getElementById('inp-selesai').value;
-          exam.ketuaPanitiaId = emp.id;
-          exam.ketuaPanitia = { id: emp.id, name: emp.name };
-          exam.pengaturan.kelasPeserta = kelasChecked;
-          MANDA_UI.toast('Informasi Ujian diperbarui');
-        } else {
-          var newId = 'ex-' + Date.now();
-          state.ujians.unshift({
-            id: newId,
-            namaUjian: nama,
-            jenis: jenis,
-            tahunAjaran: document.getElementById('inp-tahun').value.trim(),
-            semester: document.getElementById('inp-semester').value,
-            status: document.getElementById('inp-status').value,
-            tanggalMulai: document.getElementById('inp-mulai').value,
-            tanggalSelesai: document.getElementById('inp-selesai').value,
-            ketuaPanitiaId: emp.id,
-            ketuaPanitia: { id: emp.id, name: emp.name },
-            pengaturan: {
-              kelasPeserta: kelasChecked,
-              kop: { kementerian: 'KEMENTERIAN AGAMA RI', instansi: 'MAN 2 LOMBOK TIMUR', panitia: 'PANITIA ' + jenis.toUpperCase(), alamat: 'Wanasaba, Lombok Timur' },
-              ttd: { tempat: 'Wanasaba', tanggal: document.getElementById('inp-mulai').value, jabatan: 'Kepala Madrasah', nama: 'Drs. H. Abdurrahman, M.Pd', nip: '196804021999031002' },
-              waktuSesi: { groups: [{ label: 'Senin - Sabtu', days: [1,2,3,4,5,6], sessions: [{ mulai: '07:30', selesai: '09:30' }] }] },
-              kartuPeserta: { tempat: 'Wanasaba', tanggal: document.getElementById('inp-mulai').value, jabatan: 'Ketua Panitia', nama: emp.name, nip: emp.nip }
-            },
-            panitia: [{ id: 'p-' + Date.now(), pegawaiId: emp.id, jabatan: 'Ketua', pegawai: { id: emp.id, name: emp.name } }]
-          });
-          state.selectedId = newId;
-          MANDA_UI.toast('Ujian baru berhasil dibuat');
-        }
-        closeModal('modal-exam');
-        renderAll();
-      });
-
-      document.getElementById('btn-save-cetak').addEventListener('click', function () {
-        var exam = getActiveExam();
-        if (!exam) return;
-        exam.pengaturan.kop = {
-          kementerian: document.getElementById('kop-kemenag').value,
-          instansi: document.getElementById('kop-instansi').value,
-          panitia: document.getElementById('kop-panitia').value,
-          alamat: document.getElementById('kop-alamat').value
-        };
-        exam.pengaturan.ttd = {
-          tempat: document.getElementById('ttd-tempat').value,
-          tanggal: document.getElementById('ttd-tanggal').value,
-          jabatan: document.getElementById('ttd-jabatan').value,
-          nama: document.getElementById('ttd-nama').value,
-          nip: document.getElementById('ttd-nip').value
-        };
-        exam.pengaturan.waktuSesi.groups = state.draftGroups;
-        closeModal('modal-cetak');
-        renderContent();
-        MANDA_UI.toast('Pengaturan Cetak & Waktu disimpan');
-      });
-
-      document.getElementById('btn-confirm-ok').addEventListener('click', function () {
-        if (typeof state.confirmAction === 'function') state.confirmAction();
-        closeModal('modal-confirm');
-      });
-
-      window.AltA = {
-        closeModal: closeModal,
-        switchTab: function (tab) { state.activeTab = tab; renderAll(); },
-        toggleAddPanitia: function (val) { state.addPanitiaOpen = val; renderContent(); },
-        simulateAsset: function (label) { MANDA_UI.toast('Simulasi: ' + label + ' siap dipilih (PNG transparan)'); },
-        updateSess: function (gi, si, k, v) { if (state.draftGroups[gi] && state.draftGroups[gi].sessions[si]) state.draftGroups[gi].sessions[si][k] = v; },
-        addSess: function (gi) {
-          if (state.draftGroups[gi] && state.draftGroups[gi].sessions.length < 5) {
-            state.draftGroups[gi].sessions.push({ mulai: '12:30', selesai: '14:00' });
-            renderCetakSessions();
-          } else {
-            MANDA_UI.toast('Maksimal 5 sesi per hari', 'warn');
-          }
-        }
-      };
-
-      UJIAN_PREVIEW.init({
-        title: 'Alternatif A — Modern Minimalist',
-        onTabParam: function (tab) { state.activeTab = tab; },
-        getCurrentTab: function () { return state.activeTab; }
-      });
-
-      renderAll();
     })();
   </script>
 </body>

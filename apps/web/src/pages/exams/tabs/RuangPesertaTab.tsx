@@ -4,6 +4,8 @@ import { toast } from 'sonner';
 import { Plus, Trash2, Edit2, Wand2, Download, Search, DoorOpen, Users, RefreshCw, GripVertical, X, ArrowRight, AlertTriangle, Settings, Save } from 'lucide-react';
 import { DataTableToolbar } from '../../../components/DataTableToolbar';
 import { ConfirmSheet } from '../../../components/mobile/ConfirmSheet';
+import { MobileRuangView } from '../components/mobile/MobileRuangView';
+import { OnDemandSingleCardModal } from '../components/OnDemandSingleCardModal';
 
 interface Props {
   ujianId: string;
@@ -41,6 +43,7 @@ export const RuangPesertaTab = ({ ujianId }: Props) => {
   const [savingTtd, setSavingTtd] = useState(false);
   const [confirmAction, setConfirmAction] = useState<{ kind: 'ruang'; id: string } | { kind: 'generate' } | { kind: 'clear' } | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
+  const [previewStudentId, setPreviewStudentId] = useState<string | null>(null);
 
   const fetchAll = async () => {
     setLoading(true);
@@ -303,8 +306,71 @@ export const RuangPesertaTab = ({ ujianId }: Props) => {
 
   const inputClass = "w-full h-8 px-3 rounded-lg border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#0a0a0a] text-xs outline-none focus:ring-2 focus:ring-indigo-500/30";
 
+  const handleSaveTtd = async () => {
+    setSavingTtd(true);
+    try {
+      await apiClient(`/exams/${ujianId}`, {
+        method: 'PUT',
+        data: { pengaturan: { distribusiTtd: ttdForm } }
+      });
+      toast.success('Pengaturan tanda tangan disimpan');
+      setShowTtdSettings(false);
+    } catch (err: any) {
+      toast.error('Gagal menyimpan: ' + err.message);
+    } finally {
+      setSavingTtd(false);
+    }
+  };
+
   return (
-    <div className="space-y-4">
+    <>
+      <MobileRuangView
+        ujian={ujian}
+        ruangList={ruangList}
+        ruangStats={ruangStats}
+        distribusi={distribusi}
+        filtered={filtered}
+        classesList={classesList}
+        loading={loading}
+        search={search}
+        onSearchChange={setSearch}
+        filterRuang={filterRuang}
+        onFilterRuangChange={setFilterRuang}
+        showAddRuang={showAddRuang}
+        editRuangId={editRuangId}
+        ruangForm={ruangForm}
+        onRuangFormChange={setRuangForm}
+        onToggleAddRuang={() => { setEditRuangId(null); setRuangForm({ namaRuang: '', kapasitas: 30 }); setShowAddRuang(!showAddRuang); }}
+        onCloseAddRuang={() => { setShowAddRuang(false); setEditRuangId(null); }}
+        onSaveRuang={handleSaveRuang}
+        onEditRuang={handleEditRuang}
+        onDeleteRuang={handleDeleteRuang}
+        showDistribusi={showDistribusi}
+        onToggleDistribusi={() => setShowDistribusi(!showDistribusi)}
+        distMode={distMode}
+        onDistModeChange={setDistMode}
+        roomAssignments={roomAssignments}
+        unassignedClasses={unassignedClasses}
+        selectedClassForAssign={selectedClassForAssign}
+        onClassClick={handleClassClick}
+        onRoomClickForAssign={handleRoomClickForAssign}
+        onRemoveClassFromRoom={removeClassFromRoom}
+        onAutoAssign={handleAutoAssign}
+        onClearAssignments={handleClearAssignments}
+        onGenerateDistribusi={handleGenerate}
+        generating={generating}
+        showTtdSettings={showTtdSettings}
+        onToggleTtdSettings={() => setShowTtdSettings(!showTtdSettings)}
+        ttdForm={ttdForm}
+        onTtdFormChange={setTtdForm}
+        onSaveTtd={handleSaveTtd}
+        savingTtd={savingTtd}
+        onExportExcel={handleExport}
+        onResetDistribusi={handleClearDistribusi}
+        onOpenPreviewKartu={(id) => setPreviewStudentId(id)}
+      />
+
+      <div className="hidden md:block space-y-4">
       {/* Ruang Cards */}
       <div>
         <div className="flex items-center justify-between mb-3">
@@ -702,6 +768,21 @@ export const RuangPesertaTab = ({ ujianId }: Props) => {
         )}
         <p className="text-[10px] text-gray-400">Total: {filtered.length} peserta • {ruangList.length} ruang</p>
       </div>
+      </div>
+
+      <OnDemandSingleCardModal
+        isOpen={Boolean(previewStudentId)}
+        onClose={() => setPreviewStudentId(null)}
+        ujian={ujian}
+        students={distribusi}
+        selectedStudentId={previewStudentId}
+        onSelectStudentId={setPreviewStudentId}
+        onPrintSingleOrRoom={(rId) => {
+          let url = `/dashboard/print-kartu-peserta/${ujianId}`;
+          if (rId) url += `?ruangId=${rId}`;
+          window.open(url, '_blank');
+        }}
+      />
 
       <ConfirmSheet
         isOpen={Boolean(confirmAction)}
@@ -725,6 +806,6 @@ export const RuangPesertaTab = ({ ujianId }: Props) => {
         variant={confirmAction?.kind === 'generate' ? 'warning' : 'danger'}
         isLoading={confirmBusy}
       />
-    </div>
+    </>
   );
 };

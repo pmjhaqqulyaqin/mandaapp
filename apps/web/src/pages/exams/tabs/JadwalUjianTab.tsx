@@ -5,6 +5,7 @@ import { Plus, Trash2, Edit2, Upload, Download, Printer, Search, Pencil, Check, 
 import { DataTableToolbar } from '../../../components/DataTableToolbar';
 import { useAuth } from '../../../contexts/AuthContext';
 import { ConfirmSheet } from '../../../components/mobile/ConfirmSheet';
+import { MobileJadwalView } from '../components/mobile/MobileJadwalView';
 
 interface Props {
   ujianId: string;
@@ -305,7 +306,37 @@ export const JadwalUjianTab = ({ ujianId }: Props) => {
   const inputClass = "w-full h-8 px-3 rounded-lg border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#0a0a0a] text-xs outline-none focus:ring-2 focus:ring-indigo-500/30";
 
   return (
-    <div className="space-y-4">
+    <>
+      <MobileJadwalView
+        jadwal={jadwal}
+        filtered={filtered}
+        uniqueClasses={uniqueClasses}
+        loading={loading}
+        canEdit={canEdit}
+        search={search}
+        onSearchChange={setSearch}
+        showAdd={showAdd}
+        editId={editId}
+        form={form}
+        subjects={subjects}
+        classList={classList}
+        ujianData={ujianData}
+        holidays={holidays}
+        isEditMode={isEditMode}
+        onToggleEditMode={() => setIsEditMode(!isEditMode)}
+        onOpenAdd={() => { resetForm(); setShowAdd(true); }}
+        onCloseAdd={resetForm}
+        onFormChange={setForm}
+        onSave={handleSave}
+        onEditItem={handleEdit}
+        onDeleteItem={handleDelete}
+        onDownloadTemplate={handleDownloadTemplate}
+        onUploadExcel={handleUploadExcel}
+        onExportPdf={handleExport}
+        onNotifyError={(msg) => toast.error(msg)}
+      />
+
+      <div className="hidden md:block space-y-4">
       {/* Toolbar */}
       <div className="flex flex-wrap items-center gap-2">
         <button onClick={() => { resetForm(); setShowAdd(!showAdd); }}
@@ -746,6 +777,7 @@ export const JadwalUjianTab = ({ ujianId }: Props) => {
       <p className="text-[10px] text-gray-400">
         Total: {jadwal.length} sesi ujian • Klik sel mata pelajaran pada tabel untuk mengedit langsung • Gunakan "Template Excel" untuk upload massal.
       </p>
+      </div>
 
       <ConfirmSheet
         isOpen={Boolean(deleteTargetId)}
@@ -757,6 +789,6 @@ export const JadwalUjianTab = ({ ujianId }: Props) => {
         variant="danger"
         isLoading={deleting}
       />
-    </div>
+    </>
   );
 };

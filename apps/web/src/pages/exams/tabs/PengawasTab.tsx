@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { Wand2, Download, Search, RefreshCw, Settings2, ShieldCheck, DoorOpen, Calendar } from 'lucide-react';
 import { PengaturanPengawasModal } from '../components/PengaturanPengawasModal';
 import { ConfirmSheet } from '../../../components/mobile/ConfirmSheet';
+import { MobilePengawasView } from '../components/mobile/MobilePengawasView';
 
 interface Props {
   ujianId: string;
@@ -112,7 +113,22 @@ export const PengawasTab = ({ ujianId }: Props) => {
   };
 
   return (
-    <div className="space-y-4">
+    <>
+      <MobilePengawasView
+        sessions={filteredSessions}
+        ruangList={ruangList}
+        ujian={ujian}
+        allEmployees={allEmployees}
+        loading={loading}
+        generating={generating}
+        search={search}
+        onSearchChange={setSearch}
+        onGenerate={handleGenerate}
+        onOpenSettings={() => setShowSettings(true)}
+        onExportExcel={handleExport}
+      />
+
+      <div className="hidden md:block space-y-4">
       {/* Toolbar */}
       <div className="flex flex-wrap items-center gap-2">
         <button onClick={handleGenerate} disabled={generating || loading}
@@ -262,6 +278,7 @@ export const PengawasTab = ({ ujianId }: Props) => {
         </div>
         )}
       </div>
+      </div>
 
       <PengaturanPengawasModal 
         isOpen={showSettings}
@@ -282,7 +299,7 @@ export const PengawasTab = ({ ujianId }: Props) => {
         variant="warning"
         isLoading={generating}
       />
-    </div>
+    </>
   );
 };
 

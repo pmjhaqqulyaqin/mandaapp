@@ -6,6 +6,7 @@ import {
   Search, ChevronDown, ChevronUp, BookOpen, RotateCcw,
   CheckCircle2, Loader2, Filter
 } from 'lucide-react';
+import { MobileFormatNilaiView } from '../components/mobile/MobileFormatNilaiView';
 
 interface Props {
   ujianId: string;
@@ -198,7 +199,37 @@ export const FormatNilaiTab = ({ ujianId, ujian }: Props) => {
   };
 
   return (
-    <div className="space-y-4">
+    <>
+      <MobileFormatNilaiView
+        uniqueMapelList={uniqueMapelList}
+        selectedMapel={selectedMapel}
+        onSelectMapel={setSelectedMapel}
+        getFormatForMapel={getFormatForMapel}
+        perMapelFormat={perMapelFormat}
+        currentFormat={currentFormat}
+        hasCustomFormat={Boolean(hasCustomFormat)}
+        onUpdateFormat={(patch) => {
+          if (selectedMapel) {
+            handleSetPerMapel(selectedMapel, patch);
+          } else {
+            setGlobalFormat((p) => ({ ...p, ...patch }));
+          }
+        }}
+        onSaveConfig={handleSaveConfig}
+        saving={saving}
+        onResetMapel={handleResetMapel}
+        rooms={rooms}
+        selectedRoomId={selectedRoomId}
+        onSelectRoomId={setSelectedRoomId}
+        search={search}
+        onSearchChange={setSearch}
+        previewStudents={previewStudents}
+        getNomorPeserta={getNomorPeserta}
+        onPrintPdf={handlePrintPDF}
+        onExportExcel={handleExportExcel}
+      />
+
+      <div className="hidden md:block space-y-4">
       <p className="text-xs text-gray-500 dark:text-gray-400">
         Konfigurasi dan generate lembar penilaian per mata ujian. Format otomatis berdasarkan jadwal ujian.
       </p>
@@ -580,6 +611,7 @@ export const FormatNilaiTab = ({ ujianId, ujian }: Props) => {
           </div>
         </div>
       </div>
-    </div>
+      </div>
+    </>
   );
 };

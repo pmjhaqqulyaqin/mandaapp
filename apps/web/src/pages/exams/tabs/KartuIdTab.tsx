@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
-import { CreditCard, Users, UserCheck, Download, Printer, Settings, Save, Image as ImageIcon, LayoutGrid, KeyRound, RefreshCw, FileSpreadsheet } from 'lucide-react';
+import { CreditCard, Users, UserCheck, Download, Printer, Settings, Save, Image as ImageIcon, LayoutGrid, KeyRound, RefreshCw, FileSpreadsheet, Eye } from 'lucide-react';
 import { PhotoUploader } from '@mandaapp/ui';
 import { apiClient } from '../../../lib/api';
 import { toast } from 'sonner';
 import { ConfirmSheet } from '../../../components/mobile/ConfirmSheet';
+import { OnDemandSingleCardModal } from '../components/OnDemandSingleCardModal';
 
 interface Props {
   ujianId: string;
@@ -13,8 +14,12 @@ interface Props {
 export const KartuIdTab = ({ ujianId, ujian }: Props) => {
   const [showSettings, setShowSettings] = useState<'id-pegawai' | null>(null);
   const [activePreview, setActivePreview] = useState<string>('kartu-peserta');
+  const [showFullPrintIframe, setShowFullPrintIframe] = useState(false);
   const [saving, setSaving] = useState(false);
   const [confirmRegenOpen, setConfirmRegenOpen] = useState(false);
+  const [distribusi, setDistribusi] = useState<any[]>([]);
+  const [singleCardModalOpen, setSingleCardModalOpen] = useState(false);
+  const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
 
   const [formConfig, setFormConfig] = useState({
     logoKiri: '',
@@ -78,8 +83,26 @@ export const KartuIdTab = ({ ujianId, ujian }: Props) => {
   useEffect(() => {
     if (ujianId) {
       apiClient(`/exams/${ujianId}/ruang`).then(res => setRooms(res.data || res)).catch(console.error);
+      apiClient<any[]>(`/exams/${ujianId}/distribusi`)
+        .then((res) => {
+          const arr = Array.isArray(res) ? res : [];
+          setDistribusi(arr);
+        })
+        .catch(() => {});
     }
   }, [ujianId]);
+
+  const handleOpenOnDemandCard = (studentId?: string) => {
+    const filteredPool =
+      selectedRoomId !== 'ALL' ? distribusi.filter((d) => d.ruangId === selectedRoomId) : distribusi;
+    const pool = filteredPool.length > 0 ? filteredPool : distribusi;
+    if (pool.length === 0) {
+      toast.info('Belum ada peserta terdistribusi ke ruang ujian.');
+      return;
+    }
+    setSelectedStudentId(studentId || pool[0].id);
+    setSingleCardModalOpen(true);
+  };
 
   const handleGenerateLogin = async (regenerate: boolean = false) => {
     setGeneratingLogin(true);
@@ -153,7 +176,134 @@ export const KartuIdTab = ({ ujianId, ujian }: Props) => {
   const inputClass = "w-full h-8 px-3 text-xs rounded-md border border-gray-300 dark:border-[#333] bg-white dark:bg-[#111] focus:ring-1 focus:ring-violet-500 transition-colors";
 
   return (
-    <div className="space-y-4">
+    <>
+      {/* Mobile Android Native View (Zero auto-rendered mass cards) */}
+      <div className="md:hidden space-y-3 pb-24">
+        <div className="rounded-2xl border border-emerald-200 dark:border-emerald-800/40 bg-[#ECFDF5] dark:bg-emerald-950/30 p-3.5 space-y-2.5">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h4 className="text-sm font-extrabold text-[#065F46] dark:text-emerald-300">
+                Kartu Peserta (On-Demand)
+              </h4>
+              <p className="text-[11px] text-[#047857] dark:text-emerald-400 leading-snug mt-0.5">
+                0 kartu dimuat otomatis agar HP tetap cepat. Ketuk Preview untuk melihat tepat 1 kartu peserta.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <select
+              aria-label="Filter Ruang Kartu Mobile"
+              value={selectedRoomId}
+              onChange={(e) => setSelectedRoomId(e.target.value)}
+              className="h-11 px-3 rounded-xl border border-[#DCE5E0] bg-white text-xs font-bold flex-1"
+            >
+              <option value="ALL">Semua Ruang</option>
+              {rooms.map((r: any) => (
+                <option key={r.id} value={r.id}>{r.namaRuang}</option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => handleOpenOnDemandCard()}
+              className="min-h-[44px] px-4 rounded-xl bg-[#059669] text-white text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0 shadow-sm active:scale-95"
+            >
+              <Eye size={15} />
+              <span>Preview 1 Kartu</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="space-y-2.5">
+          {docTypes.map((doc) => {
+            const Icon = doc.icon;
+            return (
+              <div
+                key={doc.key}
+                className="rounded-2xl border border-[#DCE5E0] dark:border-[#273B31] bg-white dark:bg-[#121D18] p-3.5 space-y-2.5 shadow-sm"
+              >
+                <div className="flex items-start gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-[#ECFDF5] text-[#059669] flex items-center justify-center shrink-0">
+                    <Icon size={18} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h4 className="text-sm font-extrabold text-text-primary dark:text-text-darkPrimary">
+                      {doc.label}
+                    </h4>
+                    <p className="text-[11px] text-text-secondary leading-snug mt-0.5">
+                      {doc.desc}
+                    </p>
+                  </div>
+                </div>
+
+                {doc.key === 'kartu-login' && (
+                  <select
+                    value={selectedLoginRoomId}
+                    onChange={(e) => setSelectedLoginRoomId(e.target.value)}
+                    className="w-full h-10 px-3 rounded-xl border border-[#DCE5E0] bg-[#F8FAF9] text-xs font-bold"
+                  >
+                    <option value="ALL">Semua Ruang</option>
+                    {rooms.map((r: any) => (
+                      <option key={r.id} value={r.id}>{r.namaRuang}</option>
+                    ))}
+                  </select>
+                )}
+
+                <div className="flex flex-wrap gap-2">
+                  {doc.key === 'kartu-peserta' && (
+                    <button
+                      type="button"
+                      onClick={() => handleOpenOnDemandCard()}
+                      className="min-h-[40px] px-3 rounded-xl bg-[#D1FAE5] text-[#065F46] text-xs font-bold inline-flex items-center gap-1.5"
+                    >
+                      <Eye size={14} /> Preview 1 Kartu
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleCetak(doc.key)}
+                    className="min-h-[40px] px-3 rounded-xl border border-[#DCE5E0] bg-white text-xs font-bold inline-flex items-center gap-1.5"
+                  >
+                    <Printer size={14} /> Cetak PDF
+                  </button>
+                  {doc.key === 'kartu-login' && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={handleExportLoginExcel}
+                        className="min-h-[40px] px-3 rounded-xl border border-[#DCE5E0] bg-white text-xs font-bold inline-flex items-center gap-1.5"
+                      >
+                        <FileSpreadsheet size={14} className="text-emerald-600" /> Excel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleGenerateLogin(false)}
+                        disabled={generatingLogin}
+                        className="min-h-[40px] px-3 rounded-xl bg-amber-600 text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
+                      >
+                        <RefreshCw size={14} className={generatingLogin ? 'animate-spin' : ''} />
+                        <span>{generatingLogin ? 'Proses...' : 'Generate Akun'}</span>
+                      </button>
+                    </>
+                  )}
+                  {doc.key === 'id-panitia' && (
+                    <button
+                      type="button"
+                      onClick={() => setShowSettings(showSettings === 'id-pegawai' ? null : 'id-pegawai')}
+                      className="min-h-[40px] px-3 rounded-xl border border-[#DCE5E0] bg-white text-xs font-bold inline-flex items-center gap-1.5"
+                    >
+                      <Settings size={14} /> Atur ID
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Preserved Desktop View */}
+      <div className="hidden md:block space-y-4">
       <p className="text-xs text-gray-500 dark:text-gray-400">
         Pilih jenis kartu/ID Card yang ingin di-generate. Pastikan pengaturan kartu sudah disesuaikan.
       </p>
@@ -336,47 +486,94 @@ export const KartuIdTab = ({ ujianId, ujian }: Props) => {
         </div>
       )}
 
-      {/* Preview Section via Iframe */}
+      {/* Preview Section — On-Demand Zero Auto-Render */}
       <div className="mt-6 flex flex-col space-y-3">
-        <div className="flex items-center gap-2">
-          <div className="w-1 h-4 bg-indigo-500 rounded-full" />
-          <h3 className="text-sm font-semibold text-text-primary dark:text-text-darkPrimary">
-            Preview {docTypes.find(d => d.key === activePreview)?.label}
-          </h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <div className="w-1 h-4 bg-indigo-500 rounded-full" />
+            <h3 className="text-sm font-semibold text-text-primary dark:text-text-darkPrimary">
+              Preview {docTypes.find(d => d.key === activePreview)?.label}
+            </h3>
+          </div>
+          <div className="flex items-center gap-2">
+            {activePreview === 'kartu-peserta' && (
+              <button
+                type="button"
+                onClick={() => handleOpenOnDemandCard()}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 transition-colors"
+              >
+                <Eye size={13} /> Preview 1 Kartu (On-Demand)
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowFullPrintIframe((prev) => !prev)}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-gray-200 dark:border-[#333] bg-white dark:bg-[#111] hover:bg-gray-50 dark:hover:bg-[#1a1a1a]"
+            >
+              <Printer size={13} /> {showFullPrintIframe ? 'Tutup Pratinjau Lembar Cetak' : 'Muat Pratinjau Lembar Cetak'}
+            </button>
+          </div>
         </div>
-        <div className="w-full h-[600px] border border-gray-200 dark:border-[#333] rounded-xl overflow-hidden bg-gray-50 dark:bg-[#0a0a0a]">
-          {activePreview === 'kartu-peserta' && (
-            <iframe 
-              src={`/dashboard/print-kartu-peserta/${ujianId}?preview=true${selectedRoomId !== 'ALL' ? `&ruangId=${selectedRoomId}` : ''}`}
-              className="w-full h-full"
-            />
-          )}
-          {activePreview === 'kartu-login' && (
-            <iframe 
-              src={`/dashboard/print-kartu-login/${ujianId}?preview=true${selectedLoginRoomId !== 'ALL' ? `&ruangId=${selectedLoginRoomId}` : ''}`}
-              className="w-full h-full"
-            />
-          )}
-          {activePreview === 'id-panitia' && (
-            <iframe 
-              src={`/dashboard/print-id-pegawai/${ujianId}?type=panitia`}
-              className="w-full h-full"
-            />
-          )}
-          {activePreview === 'id-pengawas' && (
-            <iframe 
-              src={`/dashboard/print-id-pegawai/${ujianId}?type=pengawas`}
-              className="w-full h-full"
-            />
-          )}
-          {activePreview === 'denah-duduk' && (
-            <iframe 
-              src={`/dashboard/print-denah-duduk/${ujianId}?preview=true&cols=${denahCols}${selectedRoomId !== 'ALL' ? `&ruangId=${selectedRoomId}` : ''}`}
-              className="w-full h-full"
-            />
-          )}
-        </div>
+
+        {showFullPrintIframe ? (
+          <div className="w-full h-[600px] border border-gray-200 dark:border-[#333] rounded-xl overflow-hidden bg-gray-50 dark:bg-[#0a0a0a]">
+            {activePreview === 'kartu-peserta' && (
+              <iframe
+                src={`/dashboard/print-kartu-peserta/${ujianId}?preview=true${selectedRoomId !== 'ALL' ? `&ruangId=${selectedRoomId}` : ''}`}
+                className="w-full h-full"
+              />
+            )}
+            {activePreview === 'kartu-login' && (
+              <iframe
+                src={`/dashboard/print-kartu-login/${ujianId}?preview=true${selectedLoginRoomId !== 'ALL' ? `&ruangId=${selectedLoginRoomId}` : ''}`}
+                className="w-full h-full"
+              />
+            )}
+            {activePreview === 'id-panitia' && (
+              <iframe
+                src={`/dashboard/print-id-pegawai/${ujianId}?type=panitia`}
+                className="w-full h-full"
+              />
+            )}
+            {activePreview === 'id-pengawas' && (
+              <iframe
+                src={`/dashboard/print-id-pegawai/${ujianId}?type=pengawas`}
+                className="w-full h-full"
+              />
+            )}
+            {activePreview === 'denah-duduk' && (
+              <iframe
+                src={`/dashboard/print-denah-duduk/${ujianId}?preview=true&cols=${denahCols}${selectedRoomId !== 'ALL' ? `&ruangId=${selectedRoomId}` : ''}`}
+                className="w-full h-full"
+              />
+            )}
+          </div>
+        ) : (
+          <div className="rounded-xl border border-dashed border-gray-200 dark:border-[#333] bg-gray-50/70 dark:bg-[#0a0a0a] p-6 text-center space-y-2">
+            <p className="text-xs font-semibold text-text-primary dark:text-text-darkPrimary">
+              Mode Efisien Aktif — Pratinjau Massal Tidak Dimuat Otomatis
+            </p>
+            <p className="text-[11px] text-gray-500 max-w-lg mx-auto">
+              Untuk menjaga performa browser, sistem tidak langsung merender seluruh kartu atau iframe cetak sekaligus. Klik "Preview 1 Kartu (On-Demand)" untuk memeriksa 1 kartu siswa secara instan atau "Muat Pratinjau Lembar Cetak" untuk tampilan penuh.
+            </p>
+          </div>
+        )}
       </div>
+      </div>
+
+      <OnDemandSingleCardModal
+        isOpen={singleCardModalOpen}
+        onClose={() => setSingleCardModalOpen(false)}
+        ujian={ujian}
+        students={distribusi}
+        selectedStudentId={selectedStudentId}
+        onSelectStudentId={setSelectedStudentId}
+        onPrintSingleOrRoom={(rId) => {
+          let url = `/dashboard/print-kartu-peserta/${ujianId}`;
+          if (rId) url += `?ruangId=${rId}`;
+          window.open(url, '_blank');
+        }}
+      />
 
       <ConfirmSheet
         isOpen={confirmRegenOpen}
@@ -391,6 +588,6 @@ export const KartuIdTab = ({ ujianId, ujian }: Props) => {
         variant="warning"
         isLoading={generatingLogin}
       />
-    </div>
+    </>
   );
 };

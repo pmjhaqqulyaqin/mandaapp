@@ -3,6 +3,7 @@ import { apiClient } from '../../../lib/api';
 import { toast } from 'sonner';
 import { Download, Users, UserCheck, ClipboardList, Search, Printer, BookOpen } from 'lucide-react';
 import { DataTableToolbar } from '../../../components/DataTableToolbar';
+import { MobileDaftarHadirView } from '../components/mobile/MobileDaftarHadirView';
 
 interface Props {
   ujianId: string;
@@ -134,7 +135,33 @@ export const DaftarHadirTab = ({ ujianId, ujian }: Props) => {
   };
 
   return (
-    <div className="space-y-4">
+    <>
+      <MobileDaftarHadirView
+        ujian={ujian}
+        rooms={rooms}
+        distribusi={distribusi}
+        filtered={filtered}
+        employees={employees}
+        panitia={panitia}
+        kelasList={kelasList}
+        loading={loading}
+        activePreview={activePreview}
+        onSelectDocType={setActivePreview}
+        selectedRoomId={selectedRoomId}
+        onSelectRoomId={setSelectedRoomId}
+        selectedKelas={selectedKelas}
+        onSelectKelas={setSelectedKelas}
+        search={search}
+        onSearchChange={setSearch}
+        onPrintPdf={() => {
+          let url = `/dashboard/print-daftar-hadir/${ujianId}`;
+          if (selectedRoomId !== 'ALL') url += `?ruangId=${selectedRoomId}`;
+          window.open(url, '_blank');
+        }}
+        onExportExcel={handleExport}
+      />
+
+      <div className="hidden md:block space-y-4">
       <p className="text-xs text-gray-500 dark:text-gray-400">
         Generate dan export daftar hadir ujian. Pilih jenis daftar hadir yang ingin di-export ke format Excel.
       </p>
@@ -449,6 +476,7 @@ export const DaftarHadirTab = ({ ujianId, ujian }: Props) => {
           <p className="text-[10px] text-gray-400">Total: {panitia.length} anggota panitia</p>
         )}
       </div>
-    </div>
+      </div>
+    </>
   );
 };

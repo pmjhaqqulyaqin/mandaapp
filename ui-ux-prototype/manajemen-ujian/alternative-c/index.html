@@ -1,1405 +1,389 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Alternatif C — Professional Admin Dashboard | Manajemen Ujian MandaApp</title>
-  <link rel="icon" type="image/png" href="../../assets/logo.png" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='4' fill='%23059669'/></svg>">
+  <title>Alternatif C — Compact Mobile Admin | Manajemen Ujian MandaApp</title>
   <style>
-    :root {
-      --bg: #F1F5F9;
-      --surface: #FFFFFF;
-      --surface-head: #F8FAFC;
-      --surface-hover: #F1F5F9;
-      --sidebar-bg: #0F172A;
-      --sidebar-border: #1E293B;
-      --sidebar-text: #CBD5E1;
-      --border: #E2E8F0;
-      --border-strong: #CBD5E1;
-      --text-main: #0F172A;
-      --text-secondary: #334155;
-      --text-muted: #64748B;
-      --emerald: #059669;
-      --emerald-dark: #047857;
-      --emerald-soft: #ECFDF5;
-      --emerald-border: #A7F3D0;
-      --navy: #1E293B;
-      --amber: #B45309;
-      --amber-soft: #FFFBEB;
-      --amber-border: #FDE68A;
-      --danger: #DC2626;
-      --danger-soft: #FEF2F2;
-      --danger-border: #FECACA;
-      --radius-sm: 8px;
-      --radius-md: 11px;
-      --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06);
-      --shadow-md: 0 10px 26px rgba(15, 23, 42, 0.14);
-    }
-
-    body.dark {
-      --bg: #090E1A;
-      --surface: #111827;
-      --surface-head: #182234;
-      --surface-hover: #1E293B;
-      --border: #243044;
-      --border-strong: #334155;
-      --text-main: #F8FAFC;
-      --text-secondary: #CBD5E1;
-      --text-muted: #94A3B8;
-      --emerald-soft: rgba(16, 185, 129, 0.16);
-      --emerald-border: rgba(16, 185, 129, 0.35);
-      --amber-soft: rgba(245, 158, 11, 0.15);
-      --danger-soft: rgba(239, 68, 68, 0.15);
-    }
-
     *, *::before, *::after { box-sizing: border-box; }
-    html, body {
-      margin: 0;
-      padding: 0;
-      font-family: 'Inter', system-ui, -apple-system, sans-serif;
-      background: var(--bg);
-      color: var(--text-main);
-      line-height: 1.48;
-      -webkit-font-smoothing: antialiased;
-    }
-    button, input, select { font: inherit; color: inherit; }
-    button { cursor: pointer; }
+    html, body { margin: 0; padding: 0; font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #F1F5F9; color: #0F172A; overflow-x: hidden; }
+    button, input, select { font-family: inherit; }
 
-    /* Desktop Left Sidebar Layout */
-    .admin-layout {
-      min-height: 100vh;
-      display: flex;
-    }
+    /* ALTERNATIF C — COMPACT STRUCTURED MOBILE ADMIN (< 768px) */
+    .c-shell { min-height: 100vh; background: #F1F5F9; padding-bottom: 24px; }
+    .c-topbar { background: #0F172A; color: #FFFFFF; padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .c-kicker { font-size: 9.5px; font-weight: 800; color: #34D399; letter-spacing: .05em; text-transform: uppercase; }
+    .c-title { font-size: 13.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .c-kartu-btn { min-height: 34px; padding: 0 9px; border-radius: 8px; border: 1px solid #334155; background: #1E293B; color: #34D399; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; flex-shrink: 0; }
 
-    .desktop-sidebar {
-      display: none;
-    }
-    @media (min-width: 1024px) {
-      .desktop-sidebar {
-        width: 244px;
-        flex-shrink: 0;
-        background: var(--sidebar-bg);
-        color: var(--sidebar-text);
-        border-right: 1px solid var(--sidebar-border);
-        display: flex;
-        flex-direction: column;
-        position: sticky;
-        top: 0;
-        height: 100vh;
-        overflow-y: auto;
-      }
-    }
+    .c-tab-bar { background: #FFFFFF; border-bottom: 1px solid #CBD5E1; display: flex; overflow-x: auto; padding: 6px 8px; gap: 4px; scrollbar-width: none; position: sticky; top: 0; z-index: 40; }
+    .c-tab-bar::-webkit-scrollbar { display: none; }
+    .c-tab { min-height: 34px; padding: 0 10px; border-radius: 7px; border: 1px solid #E2E8F0; background: #F8FAFC; color: #334155; font-size: 11.5px; font-weight: 700; white-space: nowrap; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
+    .c-tab.active { background: #0F172A; color: #FFFFFF; border-color: #0F172A; }
 
-    .sb-brand {
-      padding: 16px;
-      border-bottom: 1px solid var(--sidebar-border);
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-    .sb-logo {
-      width: 34px;
-      height: 34px;
-      border-radius: 8px;
-      background: #fff;
-      padding: 3px;
-      object-fit: contain;
-    }
-    .sb-nav-group {
-      padding: 12px 10px;
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
-      flex: 1;
-    }
-    .sb-caption {
-      font-size: 10px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: #64748B;
-      padding: 6px 10px;
-    }
-    .sb-item {
-      border: 0;
-      background: transparent;
-      color: var(--sidebar-text);
-      padding: 9px 11px;
-      border-radius: 8px;
-      display: flex;
-      align-items: center;
-      gap: 9px;
-      font-size: 13px;
-      font-weight: 500;
-      text-align: left;
-      transition: background 0.15s, color 0.15s;
-    }
-    .sb-item:hover { background: rgba(255,255,255,0.06); color: #fff; }
-    .sb-item.active {
-      background: var(--emerald);
-      color: #FFFFFF;
-      font-weight: 700;
-    }
+    .c-body { padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .c-ctrl-strip { display: flex; align-items: center; gap: 6px; }
+    .c-search { flex: 1; min-width: 0; height: 38px; border: 1px solid #CBD5E1; border-radius: 8px; padding: 0 10px; font-size: 12.5px; background: #FFFFFF; }
+    .c-btn-sm { height: 38px; padding: 0 10px; border-radius: 8px; border: 1px solid #CBD5E1; background: #FFFFFF; color: #0F172A; font-size: 11.5px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; flex-shrink: 0; }
+    .c-btn-pri { background: #059669; color: #FFFFFF; border-color: #059669; }
 
-    .sb-footer {
-      padding: 10px;
-      border-top: 1px solid var(--sidebar-border);
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 5px;
-    }
-    .sb-mini-link {
-      border: 1px solid var(--sidebar-border);
-      background: rgba(255,255,255,0.04);
-      color: #CBD5E1;
-      border-radius: 7px;
-      padding: 6px;
-      font-size: 11px;
-      font-weight: 600;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 5px;
-    }
+    .c-chips { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+    .c-chip { padding: 4px 9px; border-radius: 6px; border: 1px solid #CBD5E1; background: #FFFFFF; color: #475569; font-size: 11px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+    .c-chip.active { background: #047857; color: #FFFFFF; border-color: #047857; }
 
-    .admin-main-col {
-      flex: 1;
-      min-width: 0;
-      display: flex;
-      flex-direction: column;
-    }
+    .c-panel { background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 10px; overflow: hidden; }
+    .c-panel-hd { background: #F8FAFC; border-bottom: 1px solid #CBD5E1; padding: 7px 10px; display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 800; color: #0F172A; }
+    .c-panel-hd span.r { font-size: 10.5px; color: #047857; font-weight: 700; }
 
-    /* Top Governance Header */
-    .gov-header {
-      position: sticky;
-      top: 0;
-      z-index: 40;
-      background: var(--surface);
-      border-bottom: 1px solid var(--border);
-    }
-    .gov-header-bar {
-      padding: 8px 12px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      min-height: 56px;
-    }
-    @media (min-width: 640px) { .gov-header-bar { padding: 8px 20px; } }
+    .c-dense-row { padding: 8px 10px; border-bottom: 1px solid #E2E8F0; display: flex; flex-direction: column; gap: 4px; }
+    .c-dense-row:last-child { border-bottom: 0; }
+    .c-row-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .c-time-mono { font-family: ui-monospace, monospace; font-size: 11px; font-weight: 800; color: #047857; background: #ECFDF5; padding: 2px 6px; border-radius: 4px; }
+    .c-mapel-txt { font-size: 12.5px; font-weight: 700; color: #0F172A; }
+    .c-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+    .c-tag { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 4px; background: #F1F5F9; border: 1px solid #CBD5E1; color: #334155; }
 
-    .gh-left {
-      display: flex;
-      align-items: center;
-      gap: 9px;
-      min-width: 0;
-      flex: 1;
-    }
-    .sys-btn {
-      width: 38px;
-      height: 38px;
-      border-radius: var(--radius-sm);
-      border: 1px solid var(--border);
-      background: var(--surface-head);
-      color: var(--text-secondary);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-    }
-    .sys-btn:hover { background: var(--surface-hover); color: var(--text-main); }
+    .c-pw-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 8px; }
+    .c-pw-box { border: 1px solid #E2E8F0; border-radius: 7px; padding: 6px 7px; background: #F8FAFC; }
+    .c-pw-box-t { font-size: 10.5px; font-weight: 800; color: #0F172A; border-bottom: 1px solid #E2E8F0; padding-bottom: 2px; margin-bottom: 3px; }
+    .c-pw-nm { font-size: 10.5px; color: #334155; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.35; }
 
-    .gh-titles { min-width: 0; }
-    .gh-title {
-      margin: 0;
-      font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
-      font-size: 15px;
-      font-weight: 800;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .gh-sub {
-      font-size: 11px;
-      color: var(--text-muted);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
+    .c-room-strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    .c-room-mini { background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 8px; padding: 7px 9px; text-align: left; cursor: pointer; display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; font-weight: 800; }
+    .c-room-mini.active { background: #ECFDF5; border-color: #059669; color: #047857; }
 
-    .gh-right {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-shrink: 0;
-    }
-    .user-pill {
-      height: 38px;
-      padding: 3px;
-      border-radius: var(--radius-sm);
-      border: 1px solid var(--border);
-      background: var(--surface-head);
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-    }
-    @media (min-width: 768px) { .user-pill { padding: 3px 10px 3px 4px; } }
-    .user-badge-sq {
-      width: 30px;
-      height: 30px;
-      border-radius: 6px;
-      background: var(--navy);
-      color: #fff;
-      font-size: 11px;
-      font-weight: 800;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .user-meta { display: none; text-align: left; line-height: 1.15; }
-    @media (min-width: 768px) { .user-meta { display: block; } }
+    .c-stu-row { padding: 8px 10px; border-bottom: 1px solid #E2E8F0; display: flex; flex-direction: column; gap: 5px; }
+    .c-stu-row:last-child { border-bottom: 0; }
+    .c-stu-line { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .c-stu-nm { font-size: 12.5px; font-weight: 700; color: #0F172A; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .c-exp-btn { min-height: 30px; padding: 0 7px; border-radius: 6px; border: 1px solid #CBD5E1; background: #F8FAFC; font-size: 10.5px; font-weight: 700; color: #334155; cursor: pointer; flex-shrink: 0; }
+    .c-drawer { background: #F8FAFC; border: 1px dashed #CBD5E1; border-radius: 7px; padding: 7px 8px; font-size: 11px; color: #334155; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 
-    /* Mobile/Tablet Horizontal Segmented Tabs (Hidden on lg Desktop because Sidebar handles it) */
-    .mobile-tabs-strip {
-      border-top: 1px solid var(--border);
-      background: var(--surface-head);
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      padding: 6px 12px;
-      overflow-x: auto;
-      scrollbar-width: none;
-    }
-    .mobile-tabs-strip::-webkit-scrollbar { display: none; }
-    @media (min-width: 1024px) { .mobile-tabs-strip { display: none; } }
+    .c-att-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+    .c-att-btn { min-height: 44px; border-radius: 7px; border: 1px solid #CBD5E1; background: #F8FAFC; color: #475569; font-size: 10.5px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 3px; }
+    .c-att-btn.active.Hadir { background: #059669; color: #fff; border-color: #059669; }
+    .c-att-btn.active.Izin { background: #2563EB; color: #fff; border-color: #2563EB; }
+    .c-att-btn.active.Sakit { background: #D97706; color: #fff; border-color: #D97706; }
+    .c-att-btn.active.Tidak { background: #DC2626; color: #fff; border-color: #DC2626; }
 
-    .seg-tab {
-      min-height: 38px;
-      padding: 6px 11px;
-      border-radius: 7px;
-      border: 1px solid transparent;
-      background: transparent;
-      color: var(--text-muted);
-      font-size: 12.5px;
-      font-weight: 600;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      white-space: nowrap;
-      flex-shrink: 0;
-    }
-    .seg-tab.active {
-      background: var(--surface);
-      color: var(--emerald);
-      border-color: var(--border);
-      box-shadow: 0 1px 2px rgba(0,0,0,0.05);
-    }
-
-    /* Main Content */
-    .gov-body {
-      padding: 14px 12px 92px;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-      max-width: 1320px;
-      width: 100%;
-      margin: 0 auto;
-    }
-    @media (min-width: 640px) { .gov-body { padding: 18px 20px 94px; gap: 16px; } }
-    @media (min-width: 768px) { .gov-body { padding-bottom: 36px; } }
-
-    .panel {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-md);
-      box-shadow: var(--shadow-sm);
-      overflow: hidden;
-    }
-
-    /* Governance Exam Bar + KPI Strip */
-    .exam-gov-card {
-      border-left: 4px solid var(--emerald);
-      padding: 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-    @media (min-width: 768px) {
-      .exam-gov-card {
-        padding: 16px;
-        flex-direction: row;
-        align-items: center;
-        justify-content: space-between;
-        gap: 16px;
-      }
-    }
-
-    .picker-box {
-      position: relative;
-      flex: 1;
-      min-width: 0;
-    }
-    .picker-btn {
-      width: 100%;
-      min-height: 46px;
-      padding: 8px 12px;
-      border-radius: var(--radius-sm);
-      border: 1px solid var(--border-strong);
-      background: var(--surface-head);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      text-align: left;
-    }
-    .picker-title {
-      font-size: 13.5px;
-      font-weight: 700;
-      color: var(--text-main);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .picker-sub {
-      font-size: 11.5px;
-      color: var(--text-muted);
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-wrap: wrap;
-    }
-
-    .gov-menu {
-      position: absolute;
-      left: 0;
-      right: 0;
-      top: calc(100% + 5px);
-      z-index: 35;
-      background: var(--surface);
-      border: 1px solid var(--border-strong);
-      border-radius: var(--radius-md);
-      box-shadow: var(--shadow-md);
-      padding: 6px;
-      max-height: 290px;
-      overflow-y: auto;
-      display: none;
-    }
-    .gov-menu.open { display: block; }
-    .gov-menu-item {
-      width: 100%;
-      padding: 9px 10px;
-      border: 0;
-      border-radius: 7px;
-      background: transparent;
-      text-align: left;
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
-    }
-    .gov-menu-item:hover { background: var(--surface-hover); }
-    .gov-menu-item.selected { background: var(--emerald-soft); }
-
-    .kpi-mini-row {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-    .kpi-box {
-      padding: 6px 10px;
-      border-radius: 8px;
-      background: var(--surface-head);
-      border: 1px solid var(--border);
-      font-size: 11.5px;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .btn-gov-primary {
-      min-height: 42px;
-      padding: 0 14px;
-      border-radius: var(--radius-sm);
-      border: 1px solid var(--emerald);
-      background: var(--emerald);
-      color: #fff;
-      font-size: 13px;
-      font-weight: 700;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 7px;
-      white-space: nowrap;
-    }
-    .btn-gov-primary:hover { background: var(--emerald-dark); }
-
-    .btn-gov-outline {
-      min-height: 42px;
-      padding: 6px 12px;
-      border-radius: var(--radius-sm);
-      border: 1px solid var(--border-strong);
-      background: var(--surface);
-      color: var(--text-main);
-      font-size: 12.5px;
-      font-weight: 600;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-    }
-    .btn-gov-outline:hover { background: var(--surface-hover); }
-
-    .status-tag {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      padding: 2px 8px;
-      border-radius: 6px;
-      font-size: 11px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.03em;
-    }
-    .st-aktif { background: var(--emerald-soft); color: var(--emerald); border: 1px solid var(--emerald-border); }
-    .st-draft { background: var(--amber-soft); color: var(--amber); border: 1px solid var(--amber-border); }
-    .st-selesai { background: var(--surface-head); color: var(--text-muted); border: 1px solid var(--border); }
-
-    /* Master Grid */
-    .gov-grid {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 14px;
-      align-items: start;
-    }
-    @media (min-width: 900px) {
-      .gov-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 18px; }
-    }
-
-    .panel-head {
-      padding: 12px 16px;
-      background: var(--surface-head);
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-    }
-    .panel-head h2 {
-      margin: 0;
-      font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
-      font-size: 14px;
-      font-weight: 800;
-      display: flex;
-      align-items: center;
-      gap: 7px;
-    }
-    .panel-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 14px; }
-
-    /* Structured Info Table Grid */
-    .spec-grid {
-      display: grid;
-      grid-template-columns: 1fr;
-      border: 1px solid var(--border);
-      border-radius: 9px;
-      overflow: hidden;
-    }
-    @media (min-width: 520px) {
-      .spec-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    }
-    .spec-cell {
-      padding: 9px 12px;
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-      min-width: 0;
-    }
-    @media (min-width: 520px) {
-      .spec-cell { border-right: 1px solid var(--border); }
-      .spec-cell.span-2 { grid-column: span 2; }
-    }
-    .spec-k { font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.03em; }
-    .spec-v { font-size: 13px; font-weight: 700; color: var(--text-main); word-break: break-word; }
-
-    /* Grouped Function Action Zones */
-    .action-zone {
-      padding: 11px 12px;
-      border-radius: 9px;
-      border: 1px solid var(--border);
-      background: var(--surface-head);
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    .zone-title {
-      font-size: 11px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--text-muted);
-    }
-    .zone-row-2 {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 8px;
-    }
-    @media (min-width: 440px) {
-      .zone-row-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    }
-
-    .danger-zone {
-      padding: 11px 12px;
-      border-radius: 9px;
-      border: 1px solid var(--danger-border);
-      background: var(--danger-soft);
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    @media (min-width: 480px) {
-      .danger-zone { flex-direction: row; align-items: center; justify-content: space-between; }
-    }
-    .btn-danger-solid {
-      min-height: 40px;
-      padding: 0 13px;
-      border-radius: 8px;
-      border: 1px solid var(--danger);
-      background: var(--danger);
-      color: #fff;
-      font-size: 12.5px;
-      font-weight: 700;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      white-space: nowrap;
-      flex-shrink: 0;
-    }
-
-    /* Filter Toolbar for Panitia */
-    .filter-toolbar {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    @media (min-width: 480px) {
-      .filter-toolbar { flex-direction: row; align-items: center; }
-    }
-    .gov-input {
-      width: 100%;
-      min-height: 38px;
-      padding: 7px 11px;
-      border-radius: 8px;
-      border: 1px solid var(--border-strong);
-      background: var(--surface);
-      color: var(--text-main);
-      font-size: 12.5px;
-      outline: none;
-    }
-    .gov-input:focus { border-color: var(--emerald); }
-
-    /* Responsive Panitia View: Mobile Cards -> Tablet/Desktop Data Table */
-    .panitia-table-wrap { display: none; }
-    .panitia-mobile-cards { display: flex; flex-direction: column; gap: 8px; }
-    @media (min-width: 640px) {
-      .panitia-table-wrap { display: block; overflow-x: auto; }
-      .panitia-mobile-cards { display: none; }
-    }
-
-    table.gov-table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 12.5px;
-    }
-    table.gov-table th {
-      text-align: left;
-      padding: 9px 10px;
-      background: var(--surface-head);
-      border-bottom: 1px solid var(--border);
-      font-size: 11px;
-      font-weight: 700;
-      text-transform: uppercase;
-      color: var(--text-muted);
-    }
-    table.gov-table td {
-      padding: 10px;
-      border-bottom: 1px solid var(--border);
-      vertical-align: middle;
-    }
-    table.gov-table tr:last-child td { border-bottom: 0; }
-
-    .pan-mob-card {
-      padding: 10px 12px;
-      border-radius: 9px;
-      border: 1px solid var(--border);
-      background: var(--surface-head);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-    }
-
-    /* Fixed Compact Mobile Bottom Nav */
-    .gov-bottom-nav {
-      position: fixed;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      z-index: 45;
-      background: var(--surface);
-      border-top: 1px solid var(--border-strong);
-      display: grid;
-      grid-template-columns: repeat(5, minmax(0, 1fr));
-      padding: 4px 4px calc(6px + env(safe-area-inset-bottom, 0px));
-    }
-    @media (min-width: 768px) { .gov-bottom-nav { display: none; } }
-
-    .gbnav-btn {
-      border: 0;
-      background: transparent;
-      min-height: 50px;
-      padding: 4px 2px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 3px;
-      color: var(--text-muted);
-      font-size: 10.5px;
-      font-weight: 600;
-      border-radius: 8px;
-    }
-    .gbnav-btn.active {
-      color: var(--emerald);
-      background: var(--emerald-soft);
-      font-weight: 700;
-    }
-
-    /* Modals */
-    .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      z-index: 80;
-      background: rgba(15, 23, 42, 0.56);
-      display: none;
-      align-items: flex-end;
-      justify-content: center;
-    }
-    .modal-backdrop.open { display: flex; }
-    @media (min-width: 640px) { .modal-backdrop { align-items: center; padding: 20px; } }
-
-    .modal-box {
-      width: 100%;
-      max-width: 620px;
-      max-height: 90vh;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 16px 16px 0 0;
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-      box-shadow: var(--shadow-md);
-    }
-    @media (min-width: 640px) { .modal-box { border-radius: 12px; } }
-    .modal-h {
-      padding: 13px 16px;
-      background: var(--surface-head);
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-    .modal-b { padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 11px; }
-    .modal-f { padding: 12px 16px; border-top: 1px solid var(--border); background: var(--surface-head); display: flex; justify-content: flex-end; gap: 8px; }
-    .g-2 { display: grid; grid-template-columns: 1fr; gap: 10px; }
-    @media (min-width: 480px) { .g-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-    .lbl { display: block; font-size: 11.5px; font-weight: 700; color: var(--text-secondary); margin-bottom: 4px; }
-    .kelas-g { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-    @media (min-width: 480px) { .kelas-g { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    .c-sum-bar { background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 8px; padding: 6px 8px; display: flex; justify-content: space-between; font-size: 11px; font-weight: 800; }
+    .c-sel { height: 38px; border: 1px solid #CBD5E1; border-radius: 8px; padding: 0 8px; font-size: 12px; font-weight: 700; background: #FFFFFF; width: 100%; }
+    .c-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    .c-score-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; text-align: center; }
+    .c-score-cell { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 6px; padding: 4px 2px; font-size: 10px; color: #64748B; }
+    .c-score-cell strong { display: block; color: #0F172A; font-size: 11px; }
+    .c-pag { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: #475569; padding-top: 2px; }
+    .c-pag button { min-height: 34px; padding: 0 9px; border-radius: 6px; border: 1px solid #CBD5E1; background: #fff; font-weight: 700; cursor: pointer; }
   </style>
 </head>
 <body>
-  <div id="app-root" class="admin-layout">
-    <!-- Desktop Sidebar Rail (>= 1024px) -->
-    <aside class="desktop-sidebar" aria-label="Menu Modul Manajemen Ujian">
-      <div class="sb-brand">
-        <img class="sb-logo" src="../../assets/logo.png" alt="Logo" />
-        <div>
-          <div style="font-size:13.5px;font-weight:800;color:#fff;">MandaApp SIA</div>
-          <div style="font-size:11px;color:#94A3B8;">Portal Manajemen Ujian</div>
-        </div>
-      </div>
-      <div class="sb-nav-group">
-        <div class="sb-caption">Sub-Modul Ujian</div>
-        <div id="sidebar-tabs" style="display:flex;flex-direction:column;gap:3px;"></div>
-      </div>
-      <div class="sb-footer">
-        <button type="button" class="sb-mini-link" onclick="MANDA_UI.toast('Buka Beranda')">Beranda</button>
-        <button type="button" class="sb-mini-link" onclick="MANDA_UI.toast('Buka Jurnal')">Jurnal</button>
-        <button type="button" class="sb-mini-link" onclick="MANDA_UI.toast('Buka Presensi')">Presensi</button>
-        <button type="button" class="sb-mini-link" onclick="MANDA_UI.toast('Buka e-Nilai')">e-Nilai</button>
-      </div>
-    </aside>
-
-    <div class="admin-main-col">
-      <!-- Governance Sticky Header -->
-      <header class="gov-header">
-        <div class="gov-header-bar">
-          <div class="gh-left">
-            <button id="btn-back" class="sys-btn" type="button" aria-label="Kembali"></button>
-            <div class="gh-titles">
-              <h1 class="gh-title">Manajemen Ujian</h1>
-              <div class="gh-sub">Sistem Administrasi Terpadu • Muhammad Yusri (Admin)</div>
-            </div>
-          </div>
-          <div class="gh-right">
-            <button id="btn-theme" class="sys-btn" type="button" aria-label="Mode Tema"></button>
-            <button id="btn-profile" class="user-pill" type="button">
-              <span class="user-badge-sq">MY</span>
-              <span class="user-meta">
-                <div style="font-size:12px;font-weight:700;">Muhammad Yusri</div>
-                <div style="font-size:10px;color:var(--text-muted);">Admin Ujian</div>
-              </span>
-            </button>
-          </div>
-        </div>
-        <nav id="mobile-tabs" class="mobile-tabs-strip" aria-label="Tab Ujian"></nav>
-      </header>
-
-      <!-- Governance Body -->
-      <main class="gov-body">
-        <!-- Exam Selector + KPI Governance Bar -->
-        <section class="panel exam-gov-card">
-          <div class="picker-box">
-            <button id="c-picker-btn" class="picker-btn" type="button">
-              <div style="min-width:0;flex:1;">
-                <div id="c-exam-title" class="picker-title">-</div>
-                <div id="c-exam-sub" class="picker-sub">-</div>
-              </div>
-              <span id="c-picker-icon" style="display:inline-flex;color:var(--text-muted);"></span>
-            </button>
-            <div id="c-exam-menu" class="gov-menu" role="listbox"></div>
-          </div>
-          <div id="c-kpi-strip" class="kpi-mini-row"></div>
-          <button id="c-btn-new" class="btn-gov-primary" type="button">+ Ujian Baru</button>
-        </section>
-
-        <!-- Dynamic Content Area -->
-        <div id="c-content"></div>
-      </main>
-    </div>
-
-    <!-- Mobile Compact Bottom Nav -->
-    <nav id="gov-bottom-nav" class="gov-bottom-nav" aria-label="Navigasi Utama"></nav>
-  </div>
-
-  <!-- Modal Edit/Create Exam -->
-  <div id="c-modal-exam" class="modal-backdrop" role="dialog" aria-modal="true">
-    <div class="modal-box">
-      <div class="modal-h">
-        <strong id="c-modal-title">Edit Ujian</strong>
-        <button type="button" class="sys-btn" onclick="AltC.close('c-modal-exam')">&times;</button>
-      </div>
-      <div class="modal-b">
-        <div><label class="lbl">Nama Ujian</label><input id="c-nama" class="gov-input" /></div>
-        <div class="g-2">
-          <div><label class="lbl">Jenis</label><select id="c-jenis" class="gov-input"></select><input id="c-jenis-cust" class="gov-input" style="margin-top:6px;display:none;" placeholder="Ketik jenis custom..." /></div>
-          <div><label class="lbl">Tahun Ajaran</label><input id="c-tahun" class="gov-input" /></div>
-          <div><label class="lbl">Semester</label><select id="c-semester" class="gov-input"><option value="Ganjil">Ganjil</option><option value="Genap">Genap</option></select></div>
-          <div><label class="lbl">Status</label><select id="c-status" class="gov-input"><option value="aktif">Aktif</option><option value="draft">Draft</option><option value="selesai">Selesai</option></select></div>
-          <div><label class="lbl">Mulai</label><input id="c-mulai" type="date" class="gov-input" /></div>
-          <div><label class="lbl">Selesai</label><input id="c-selesai" type="date" class="gov-input" /></div>
-        </div>
-        <div><label class="lbl">Ketua Panitia</label><select id="c-ketua" class="gov-input"></select></div>
-        <div><span class="lbl">Kelas Peserta</span><div id="c-kelas-grid" class="kelas-g"></div></div>
-      </div>
-      <div class="modal-f">
-        <button type="button" class="btn-gov-outline" onclick="AltC.close('c-modal-exam')">Batal</button>
-        <button type="button" id="c-save-exam" class="btn-gov-primary">Simpan Data Ujian</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Modal Cetak & Waktu -->
-  <div id="c-modal-cetak" class="modal-backdrop" role="dialog" aria-modal="true">
-    <div class="modal-box">
-      <div class="modal-h">
-        <strong>Pengaturan Cetak &amp; Waktu Ujian</strong>
-        <button type="button" class="sys-btn" onclick="AltC.close('c-modal-cetak')">&times;</button>
-      </div>
-      <div class="modal-b">
-        <div class="g-2">
-          <div><label class="lbl">Kementerian</label><input id="c-kop-kemenag" class="gov-input" /></div>
-          <div><label class="lbl">Instansi</label><input id="c-kop-instansi" class="gov-input" /></div>
-          <div><label class="lbl">Panitia</label><input id="c-kop-panitia" class="gov-input" /></div>
-          <div><label class="lbl">Alamat</label><input id="c-kop-alamat" class="gov-input" /></div>
-          <div><label class="lbl">Tempat TTD</label><input id="c-ttd-tempat" class="gov-input" /></div>
-          <div><label class="lbl">Tanggal TTD</label><input id="c-ttd-tanggal" type="date" class="gov-input" /></div>
-          <div><label class="lbl">Jabatan TTD</label><input id="c-ttd-jabatan" class="gov-input" /></div>
-          <div><label class="lbl">Nama TTD</label><input id="c-ttd-nama" class="gov-input" /></div>
-        </div>
-        <div><label class="lbl">NIP</label><input id="c-ttd-nip" class="gov-input" /></div>
-        <div class="lbl" style="color:var(--emerald);">Kelompok Sesi Ujian</div>
-        <div id="c-sess-list" style="display:flex;flex-direction:column;gap:8px;"></div>
-      </div>
-      <div class="modal-f">
-        <button type="button" class="btn-gov-outline" onclick="AltC.close('c-modal-cetak')">Batal</button>
-        <button type="button" id="c-save-cetak" class="btn-gov-primary">Simpan Konfigurasi</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Modal Tambah Panitia -->
-  <div id="c-modal-panitia" class="modal-backdrop" role="dialog" aria-modal="true">
-    <div class="modal-box" style="max-width:440px;">
-      <div class="modal-h">
-        <strong>Tambah Personel Panitia</strong>
-        <button type="button" class="sys-btn" onclick="AltC.close('c-modal-panitia')">&times;</button>
-      </div>
-      <div class="modal-b">
-        <div><label class="lbl">Pegawai</label><select id="c-pan-emp" class="gov-input"></select></div>
-        <div><label class="lbl">Jabatan</label><select id="c-pan-jab" class="gov-input"></select></div>
-      </div>
-      <div class="modal-f">
-        <button type="button" class="btn-gov-outline" onclick="AltC.close('c-modal-panitia')">Batal</button>
-        <button type="button" id="c-save-panitia" class="btn-gov-primary">Tambahkan</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Confirm Modal -->
-  <div id="c-modal-confirm" class="modal-backdrop" role="dialog" aria-modal="true">
-    <div class="modal-box" style="max-width:420px;">
-      <div class="modal-h">
-        <strong id="c-conf-title">Konfirmasi</strong>
-        <button type="button" class="sys-btn" onclick="AltC.close('c-modal-confirm')">&times;</button>
-      </div>
-      <div class="modal-b"><p id="c-conf-desc" style="margin:0;font-size:13px;color:var(--text-secondary);"></p></div>
-      <div class="modal-f">
-        <button type="button" class="btn-gov-outline" onclick="AltC.close('c-modal-confirm')">Batal</button>
-        <button type="button" id="c-conf-ok" class="btn-danger-solid">Hapus</button>
-      </div>
-    </div>
-  </div>
+  <div id="app-root"></div>
 
   <script src="../../shared/icons.js"></script>
-  <script src="../shared/ujian-data.js"></script>
   <script src="../shared/ujian-preview.js"></script>
+  <script src="../shared/ujian-tabs-data.js"></script>
+  <script src="../shared/ujian-desktop.js"></script>
+  <script src="../shared/ujian-app-core.js"></script>
   <script>
     (function () {
-      'use strict';
+      function renderMobile(ctx) {
+        var state = ctx.state, H = ctx.helpers, esc = H.esc, ic = H.icon;
+        var tab = state.activeTab;
+        var firstStuId = (state.data.distribusi[0] && state.data.distribusi[0].id) || 'd1';
+        var tabs = [
+          { id: 'jadwal', lbl: 'Jadwal' },
+          { id: 'pengawas', lbl: 'Pengawas' },
+          { id: 'ruang', lbl: 'Ruang' },
+          { id: 'dh', lbl: 'Daftar Hadir' },
+          { id: 'nilai', lbl: 'Format Nilai' },
+          { id: 'kartu', lbl: 'Kartu' }
+        ];
 
-      var state = {
-        ujians: UJIAN_DATA.cloneInitialUjians(),
-        selectedId: 'ex-1',
-        activeTab: 'master',
-        activeBottom: 'menu',
-        dark: false,
-        menuOpen: false,
-        kartuOpen: false,
-        panitiaSearch: '',
-        roleFilter: 'ALL',
-        mode: 'edit',
-        confirmFn: null,
-        draftGroups: []
-      };
+        var bodyHtml = '';
+        if (tab === 'jadwal') bodyHtml = renderJadwalC(state, H);
+        else if (tab === 'pengawas') bodyHtml = renderPengawasC(state, H);
+        else if (tab === 'ruang') bodyHtml = renderRuangC(state, H);
+        else if (tab === 'dh') bodyHtml = renderDhC(state, H);
+        else if (tab === 'nilai') bodyHtml = renderNilaiC(state, H);
+        else bodyHtml = renderKartuC(state, H);
 
-      function getExam() {
-        return state.ujians.find(function (u) { return u.id === state.selectedId; }) || state.ujians[0] || null;
-      }
-      function esc(s) {
-        return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-      }
-      function tag(st) {
-        return '<span class="status-tag st-' + (st || 'draft') + '">' + esc((st || 'draft').toUpperCase()) + '</span>';
-      }
-
-      function renderIcons() {
-        document.getElementById('btn-back').innerHTML = MANDA_UI.icon('arrowLeft', 17);
-        document.getElementById('btn-theme').innerHTML = MANDA_UI.icon(state.dark ? 'sun' : 'moon', 17);
-        document.getElementById('c-picker-icon').innerHTML = MANDA_UI.icon('chevronDown', 17);
-      }
-
-      function renderTabs() {
-        var sb = document.getElementById('sidebar-tabs');
-        var mb = document.getElementById('mobile-tabs');
-        sb.innerHTML = UJIAN_DATA.TABS.map(function (t) {
-          var a = state.activeTab === t.key;
-          return '<button type="button" class="sb-item ' + (a ? 'active' : '') + '" data-ctab="' + t.key + '">' + MANDA_UI.icon(t.icon, 16) + '<span>' + esc(t.fullLabel) + '</span></button>';
-        }).join('');
-        mb.innerHTML = UJIAN_DATA.TABS.map(function (t) {
-          var a = state.activeTab === t.key;
-          return '<button type="button" class="seg-tab ' + (a ? 'active' : '') + '" data-ctab="' + t.key + '">' + MANDA_UI.icon(t.icon, 14) + '<span>' + esc(t.shortLabel) + '</span></button>';
-        }).join('');
-        document.querySelectorAll('[data-ctab]').forEach(function (btn) {
-          btn.addEventListener('click', function () {
-            state.activeTab = btn.getAttribute('data-ctab');
-            renderAll();
-          });
-        });
+        return [
+          '<div class="c-shell">',
+          '  <header class="c-topbar">',
+          '    <div style="min-width:0;flex:1;"><div class="c-kicker">Alt C &bull; Compact Mobile Admin</div><div class="c-title">' + esc(state.data.exam.namaUjian) + '</div></div>',
+          '    <button type="button" class="c-kartu-btn" data-action="open-preview-kartu" data-student="' + esc(firstStuId) + '">' + ic('creditCard', 13) + ' 1 Kartu</button>',
+          '  </header>',
+          '  <nav class="c-tab-bar" aria-label="Tab Alternatif C">',
+          tabs.map(function (t) {
+            return '<button type="button" class="c-tab ' + (tab === t.id ? 'active' : '') + '" data-tab="' + t.id + '">' + esc(t.lbl) + '</button>';
+          }).join(''),
+          '  </nav>',
+          '  <main class="c-body">' + bodyHtml + '</main>',
+          '</div>'
+        ].join('');
       }
 
-      function renderSelector() {
-        var exam = getExam();
-        var titleEl = document.getElementById('c-exam-title');
-        var subEl = document.getElementById('c-exam-sub');
-        var menuEl = document.getElementById('c-exam-menu');
-        var kpiEl = document.getElementById('c-kpi-strip');
-
-        if (!exam) {
-          titleEl.textContent = 'Tidak Ada Agenda Terpilih';
-          subEl.textContent = 'Gunakan tombol + Ujian Baru di sebelah kanan';
-          kpiEl.innerHTML = '';
-          menuEl.innerHTML = '';
-          return;
-        }
-        titleEl.textContent = exam.namaUjian;
-        subEl.innerHTML = tag(exam.status) + '<span>' + esc(exam.jenis) + '</span><span>• ' + esc(exam.tahunAjaran) + ' ' + esc(exam.semester) + '</span>';
-
-        var rombelCount = (exam.pengaturan && exam.pengaturan.kelasPeserta && exam.pengaturan.kelasPeserta.length) || 0;
-        kpiEl.innerHTML =
-          '<span class="kpi-box">' + MANDA_UI.icon('users', 13) + ' <strong>' + (exam.panitia ? exam.panitia.length : 0) + '</strong> Panitia</span>' +
-          '<span class="kpi-box">' + MANDA_UI.icon('grid', 13) + ' <strong>' + (rombelCount || 'Semua') + '</strong> Rombel</span>';
-
-        menuEl.innerHTML = state.ujians.map(function (u) {
-          var sel = u.id === exam.id;
-          return '<button type="button" class="gov-menu-item ' + (sel ? 'selected' : '') + '" data-ceid="' + u.id + '">' +
-            '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;"><strong style="font-size:12.5px;">' + esc(u.namaUjian) + '</strong>' + tag(u.status) + '</div>' +
-            '<span style="font-size:11px;color:var(--text-muted);">' + esc(u.jenis) + ' • ' + UJIAN_DATA.formatDateID(u.tanggalMulai) + ' – ' + UJIAN_DATA.formatDateID(u.tanggalSelesai) + '</span>' +
-          '</button>';
-        }).join('');
-
-        menuEl.querySelectorAll('[data-ceid]').forEach(function (b) {
-          b.addEventListener('click', function () {
-            state.selectedId = b.getAttribute('data-ceid');
-            state.menuOpen = false;
-            state.kartuOpen = false;
-            menuEl.classList.remove('open');
-            renderAll();
-            MANDA_UI.toast('Agenda diganti: ' + getExam().jenis);
-          });
-        });
-      }
-
-      function renderContent() {
-        var exam = getExam();
-        var host = document.getElementById('c-content');
-        if (!exam) {
-          host.innerHTML = '<div class="panel panel-body" style="text-align:center;color:var(--text-muted);">Belum ada data ujian.</div>';
-          return;
-        }
-
-        if (state.activeTab !== 'master') {
-          var t = UJIAN_DATA.TABS.find(function (x) { return x.key === state.activeTab; }) || UJIAN_DATA.TABS[0];
-          var bodyHtml = '';
-          if (state.activeTab === 'jadwal') {
-            bodyHtml = UJIAN_DATA.TAB_SIMULATIONS.jadwal.map(function (j) {
-              return '<div class="pan-mob-card"><div style="min-width:0;"><strong>' + esc(j.mapel) + '</strong><div style="font-size:11.5px;color:var(--text-muted);">' + esc(j.hari) + ' • ' + esc(j.kelas) + '</div></div><span class="status-tag st-aktif">' + esc(j.sesi) + '</span></div>';
-            }).join('');
-          } else if (state.activeTab === 'pengawas') {
-            bodyHtml = UJIAN_DATA.TAB_SIMULATIONS.pengawas.map(function (p) {
-              return '<div class="pan-mob-card"><div><strong>' + esc(p.ruang) + '</strong><div style="font-size:11.5px;color:var(--text-muted);">' + esc(p.kode) + '</div></div><span class="status-tag st-selesai">' + esc(p.sesi) + '</span></div>';
-            }).join('');
-          } else if (state.activeTab === 'ruang') {
-            bodyHtml = UJIAN_DATA.TAB_SIMULATIONS.ruang.map(function (r) {
-              return '<div class="pan-mob-card"><div><strong>' + esc(r.nama) + '</strong> (' + esc(r.kelas) + ')</div><span class="status-tag st-aktif">' + r.terisi + '/' + r.kapasitas + '</span></div>';
-            }).join('');
-          } else {
-            bodyHtml = '<div class="action-zone"><strong>Modul ' + esc(t.fullLabel) + '</strong><span style="font-size:12.5px;color:var(--text-secondary);">Menggunakan template Kop, TTD, &amp; Penandatangan dari "' + esc(exam.namaUjian) + '".</span><div><button type="button" class="btn-gov-primary" onclick="MANDA_UI.toast(\'Cetak ' + esc(t.fullLabel) + '\')">' + MANDA_UI.icon('printer', 15) + ' Cetak / Pratinjau</button></div></div>';
-          }
-          host.innerHTML = '<section class="panel"><div class="panel-head"><h2>' + MANDA_UI.icon(t.icon, 16) + ' ' + esc(t.fullLabel) + '</h2><button type="button" class="btn-gov-outline" style="min-height:34px;" onclick="AltC.switchTab(\'master\')">Kembali ke Master</button></div><div class="panel-body">' + bodyHtml + '</div></section>';
-          return;
-        }
-
-        var kp = (exam.pengaturan && exam.pengaturan.kartuPeserta) || {};
-        var kelas = (exam.pengaturan && exam.pengaturan.kelasPeserta) || [];
-        var kop = (exam.pengaturan && exam.pengaturan.kop) || {};
-        var q = state.panitiaSearch.toLowerCase();
-
-        var filteredPanitia = (exam.panitia || []).filter(function (p) {
-          var matchText = !q || (p.pegawai && p.pegawai.name.toLowerCase().indexOf(q) !== -1) || (p.jabatan && p.jabatan.toLowerCase().indexOf(q) !== -1);
-          var matchRole = true;
-          if (state.roleFilter === 'PIMPINAN') matchRole = p.jabatan.indexOf('Ketua') !== -1;
-          else if (state.roleFilter === 'SEKRET') matchRole = p.jabatan === 'Sekretaris' || p.jabatan === 'Bendahara';
-          else if (state.roleFilter === 'ANGGOTA') matchRole = p.jabatan === 'Anggota';
-          return matchText && matchRole;
-        });
-
-        var leftPanel = [
-          '<section class="panel">',
-          '  <div class="panel-head">',
-          '    <h2>' + MANDA_UI.icon('clipboardCheck', 16) + ' Informasi &amp; Tata Kelola Ujian</h2>',
-          '    ' + tag(exam.status),
+      function renderPagC(pag, key, state) {
+        return [
+          '<div class="c-pag">',
+          '  <span>' + pag.startNum + '–' + pag.endNum + ' / ' + pag.total + '</span>',
+          '  <div style="display:flex;gap:5px;align-items:center;">',
+          '    <select class="c-sel" style="width:auto;height:34px;font-size:11px;" data-action="change-entries">' + [10, 25, 50, 9999].map(function (n) { return '<option value="' + n + '" ' + (Number(state.entriesPerPage) === n ? 'selected' : '') + '>' + (n === 9999 ? 'Semua' : n) + '</option>'; }).join('') + '</select>',
+          '    <button type="button" data-action="page-prev" data-page-key="' + key + '">Prev</button>',
+          '    <button type="button" data-action="page-next" data-page-key="' + key + '">Next</button>',
           '  </div>',
-          '  <div class="panel-body">',
-          '    <div class="spec-grid">',
-          '      <div class="spec-cell span-2"><span class="spec-k">Nama Ujian</span><span class="spec-v">' + esc(exam.namaUjian) + '</span></div>',
-          '      <div class="spec-cell"><span class="spec-k">Jenis Ujian</span><span class="spec-v">' + esc(exam.jenis) + '</span></div>',
-          '      <div class="spec-cell"><span class="spec-k">Tahun Ajaran &amp; Semester</span><span class="spec-v">' + esc(exam.tahunAjaran) + ' • ' + esc(exam.semester) + '</span></div>',
-          '      <div class="spec-cell"><span class="spec-k">Periode Pelaksanaan</span><span class="spec-v">' + UJIAN_DATA.formatDateID(exam.tanggalMulai) + ' – ' + UJIAN_DATA.formatDateID(exam.tanggalSelesai) + '</span></div>',
-          '      <div class="spec-cell"><span class="spec-k">Ketua Panitia</span><span class="spec-v">' + esc(exam.ketuaPanitia ? exam.ketuaPanitia.name : '-') + '</span></div>',
-          '      <div class="spec-cell span-2"><span class="spec-k">Kop &amp; Peserta</span><span class="spec-v" style="font-weight:500;font-size:12px;">' + esc(kop.panitia || '-') + ' • ' + (kelas.length ? kelas.join(', ') : 'Semua Rombel') + '</span></div>',
-          '    </div>',
+          '</div>'
+        ].join('');
+      }
 
-          '    <div class="action-zone">',
-          '      <span class="zone-title">Kelompok 1: Pengelolaan Data &amp; Dokumen</span>',
-          '      <button type="button" id="c-btn-edit" class="btn-gov-primary" style="width:100%;">' + MANDA_UI.icon('edit', 15) + ' Edit Data Ujian</button>',
-          '      <div class="zone-row-2">',
-          '        <button type="button" id="c-btn-cetak" class="btn-gov-outline">' + MANDA_UI.icon('printer', 15) + ' Cetak &amp; Waktu</button>',
-          '        <button type="button" id="c-btn-kartu" class="btn-gov-outline">' + MANDA_UI.icon('creditCard', 15) + ' Kartu Peserta</button>',
-          '      </div>',
-          '    </div>',
+      function renderJadwalC(state, H) {
+        var esc = H.esc, ic = H.icon;
+        var days = H.getFilteredJadwalDays();
+        var pag = H.paginate(days, 'jadwal');
+        return [
+          '<div class="c-ctrl-strip">',
+          '  <input class="c-search" type="search" placeholder="Cari mapel / kelas..." value="' + esc(state.jadwalSearch) + '" data-input="jadwalSearch">',
+          '  <button type="button" class="c-btn-sm c-btn-pri" data-action="open-add-jadwal">' + ic('plus', 14) + ' Manual</button>',
+          '  <button type="button" class="c-btn-sm" data-action="open-action-sheet" data-ctx="jadwal">' + ic('moreVertical', 14) + '</button>',
+          '</div>',
+          '<div class="c-chips">',
+          '  <button type="button" class="c-chip ' + (state.jadwalFilterClass === 'ALL' ? 'active' : '') + '" data-action="set-jadwal-class" data-class="ALL">Semua</button>',
+          state.data.classes.map(function (c) {
+            return '<button type="button" class="c-chip ' + (state.jadwalFilterClass === c ? 'active' : '') + '" data-action="set-jadwal-class" data-class="' + esc(c) + '">' + esc(c) + '</button>';
+          }).join(''),
+          '</div>',
+          '<div class="c-panel">',
+          !pag.items.length ? '<div class="c-dense-row">Tidak ada jadwal.</div>' : pag.items.map(function (day) {
+            return [
+              '<div class="c-panel-hd"><span>' + esc(day.fullDate) + '</span><span class="r">' + day.sessions.length + ' Sesi</span></div>',
+              day.sessions.map(function (ses) {
+                return ses.mapelGroups.map(function (mg) {
+                  return [
+                    '<div class="c-dense-row">',
+                    '  <div class="c-row-top"><span class="c-time-mono">' + esc(ses.waktuMulai) + '–' + esc(ses.waktuSelesai) + '</span><span class="c-tags">' + mg.classes.map(function (cls) { return '<span class="c-tag">' + esc(cls) + '</span>'; }).join('') + '</span></div>',
+                    '  <div class="c-row-top"><span class="c-mapel-txt">' + esc(mg.mapel) + '</span>' + (state.editJadwalInline ? '<button type="button" class="c-exp-btn" style="color:#DC2626;" data-action="delete-jadwal-group" data-ids="' + esc(mg.ids.join(',')) + '">Hapus</button>' : '') + '</div>',
+                    '</div>'
+                  ].join('');
+                }).join('');
+              }).join('')
+            ].join('');
+          }).join(''),
+          '</div>',
+          renderPagC(pag, 'jadwal', state)
+        ].join('');
+      }
 
-               state.kartuOpen ? [
-                 '<div class="action-zone" style="border-color:var(--emerald-border);background:var(--emerald-soft);">',
-                 '  <span class="zone-title" style="color:var(--emerald);">Konfigurasi Kartu Peserta (Kop Terpusat Aktif)</span>',
-                 '  <div class="g-2">',
-                 '    <div><label class="lbl">Tempat</label><input id="c-kp-tempat" class="gov-input" value="' + esc(kp.tempat || '') + '" /></div>',
-                 '    <div><label class="lbl">Tanggal</label><input id="c-kp-tanggal" type="date" class="gov-input" value="' + esc(kp.tanggal || '') + '" /></div>',
-                 '    <div><label class="lbl">Jabatan TTD</label><input id="c-kp-jabatan" class="gov-input" value="' + esc(kp.jabatan || '') + '" /></div>',
-                 '    <div><label class="lbl">Nama TTD</label><input id="c-kp-nama" class="gov-input" value="' + esc(kp.nama || '') + '" /></div>',
-                 '  </div>',
-                 '  <div><label class="lbl">NIP</label><input id="c-kp-nip" class="gov-input" value="' + esc(kp.nip || '') + '" /></div>',
-                 '  <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">',
-                 '    <button type="button" class="btn-gov-outline" style="min-height:36px;" onclick="MANDA_UI.toast(\'Unggah TTD & Stempel siap digunakan\')">TTD &amp; Stempel</button>',
-                 '    <button type="button" id="c-save-kartu" class="btn-gov-primary" style="min-height:36px;">Simpan Kartu</button>',
-                 '  </div>',
-                 '</div>'
-               ].join('') : '',
+      function renderPengawasC(state, H) {
+        var esc = H.esc, ic = H.icon;
+        var rows = H.getFilteredPengawasMatrix();
+        var pag = H.paginate(rows, 'pengawas');
 
-          '    <div class="danger-zone">',
-          '      <div>',
-          '        <div style="font-size:12px;font-weight:700;color:var(--danger);">Zona Berbahaya</div>',
-          '        <div style="font-size:11.5px;color:var(--text-secondary);">Hapus agenda ujian ini beserta panitianya.</div>',
-          '      </div>',
-          '      <button type="button" id="c-btn-hapus" class="btn-danger-solid">' + MANDA_UI.icon('trash', 14) + ' Hapus Ujian</button>',
-          '    </div>',
-          '  </div>',
+        return [
+          '<div class="c-ctrl-strip">',
+          '  <input class="c-search" type="search" placeholder="Cari mapel / pengawas..." value="' + esc(state.pengawasSearch) + '" data-input="pengawasSearch">',
+          '  <button type="button" class="c-btn-sm c-btn-pri" data-action="regen-pengawas">' + ic('refreshCw', 14) + ' Rotasi</button>',
+          '  <button type="button" class="c-btn-sm" data-action="open-pengawas-group">' + ic('settings', 14) + '</button>',
+          '</div>',
+          '<div class="c-chips">',
+          '  <button type="button" class="c-chip ' + (state.pengawasFilterRoom === 'ALL' ? 'active' : '') + '" data-action="set-pengawas-room" data-room="ALL">Semua Ruang</button>',
+          state.data.rooms.map(function (r) {
+            return '<button type="button" class="c-chip ' + (state.pengawasFilterRoom === r.id ? 'active' : '') + '" data-action="set-pengawas-room" data-room="' + esc(r.id) + '">' + esc(r.namaRuang) + '</button>';
+          }).join(''),
+          '</div>',
+          pag.items.map(function (m) {
+            return [
+              '<section class="c-panel">',
+              '  <div class="c-panel-hd"><span>' + esc(m.fullDate) + '</span><span class="r">Jam ' + esc(m.jamRoman) + ' &bull; ' + esc(m.waktuMulai) + '</span></div>',
+              '  <div class="c-pw-grid">',
+              m.roomList.map(function (rm) {
+                return [
+                  '<div class="c-pw-box">',
+                  '  <div class="c-pw-box-t">' + esc(rm.roomName) + '</div>',
+                  !rm.officers.length ? '<div class="c-pw-nm" style="color:#94A3B8;">Kosong</div>' : rm.officers.map(function (o) {
+                    return '<div class="c-pw-nm"><strong>' + esc(o.code) + '.</strong> ' + esc(o.name) + '</div>';
+                  }).join(''),
+                  '</div>'
+                ].join('');
+              }).join(''),
+              '  </div>',
+              '</section>'
+            ].join('');
+          }).join(''),
+          renderPagC(pag, 'pengawas', state)
+        ].join('');
+      }
+
+      function renderRuangC(state, H) {
+        var esc = H.esc, ic = H.icon;
+        var list = H.getFilteredPeserta('ruang');
+        var pag = H.paginate(list, 'ruang');
+
+        return [
+          '<div class="c-ctrl-strip">',
+          '  <input class="c-search" type="search" placeholder="Cari peserta / NIS..." value="' + esc(state.ruangSearch) + '" data-input="ruangSearch">',
+          '  <button type="button" class="c-btn-sm c-btn-pri" data-action="open-add-room">' + ic('plus', 14) + ' Ruang</button>',
+          '  <button type="button" class="c-btn-sm" data-action="open-action-sheet" data-ctx="ruang">' + ic('moreVertical', 14) + '</button>',
+          '</div>',
+          '<div class="c-room-strip">',
+          state.data.rooms.map(function (r) {
+            var cnt = state.data.distribusi.filter(function (d) { return d.ruangId === r.id; }).length;
+            return '<button type="button" class="c-room-mini ' + (state.ruangFilterRoom === r.id ? 'active' : '') + '" data-action="filter-room" data-room="' + esc(r.id) + '"><span>' + esc(r.namaRuang) + '</span><span>' + cnt + '/' + r.kapasitas + '</span></button>';
+          }).join(''),
+          '</div>',
+          '<section class="c-panel">',
+          pag.items.map(function (row) {
+            var open = !!state.expandedIds['rc-' + row.id];
+            return [
+              '<div class="c-stu-row">',
+              '  <div class="c-stu-line">',
+              '    <span class="c-stu-nm">' + esc(row.siswa.fullName) + '</span>',
+              '    <div style="display:flex;gap:4px;flex-shrink:0;">',
+              '      <span class="c-tag">' + esc(H.getRoomName(row.ruangId)) + ' #' + row.nomorMeja + '</span>',
+              '      <button type="button" class="c-exp-btn" data-action="toggle-expand" data-expand-id="rc-' + esc(row.id) + '">' + (open ? 'Tutup' : 'Detail') + '</button>',
+              '    </div>',
+              '  </div>',
+              !open ? '' : [
+                '<div class="c-drawer">',
+                '  <div>' + esc(row.nomorPeserta) + '<br>Kelas ' + esc(row.siswa.className) + ' &bull; NIS ' + esc(row.siswa.nis) + '</div>',
+                '  <button type="button" class="c-btn-sm c-btn-pri" style="height:32px;font-size:11px;" data-action="open-preview-kartu" data-student="' + esc(row.id) + '">' + ic('creditCard', 12) + ' Kartu</button>',
+                '</div>'
+              ].join(''),
+              '</div>'
+            ].join('');
+          }).join(''),
+          '</section>',
+          renderPagC(pag, 'ruang', state)
+        ].join('');
+      }
+
+      function renderDhC(state, H) {
+        var esc = H.esc, ic = H.icon;
+        var list = H.getFilteredPeserta('dh');
+        var sum = H.getAttendanceSummary(state.data.distribusi);
+        var pag = H.paginate(list, 'dh');
+
+        var listHtml = '';
+        if (state.dhDocType === 'dh-pengawas') {
+          var pws = state.data.pengawasGroups.group1.concat(state.data.pengawasGroups.group2);
+          listHtml = '<section class="c-panel">' + pws.map(function (p) {
+            return '<div class="c-dense-row"><div class="c-row-top"><strong class="c-mapel-txt">' + esc(p.name) + '</strong><span class="c-tag">' + esc(p.code) + '</span></div><div style="font-size:10.5px;color:#64748B;">NIP ' + esc(p.nip) + '</div></div>';
+          }).join('') + '</section>';
+        } else if (state.dhDocType === 'dh-panitia') {
+          listHtml = '<section class="c-panel">' + state.data.panitia.map(function (p) {
+            return '<div class="c-dense-row"><div class="c-row-top"><strong class="c-mapel-txt">' + esc(p.name) + '</strong><span class="c-tag">' + esc(p.jabatan) + '</span></div><div style="font-size:10.5px;color:#64748B;">NIP ' + esc(p.nip) + '</div></div>';
+          }).join('') + '</section>';
+        } else {
+          listHtml = '<section class="c-panel">' + pag.items.map(function (row) {
+            var statuses = [
+              { val: 'Hadir', cls: 'Hadir', lbl: 'Hadir' },
+              { val: 'Izin', cls: 'Izin', lbl: 'Izin' },
+              { val: 'Sakit', cls: 'Sakit', lbl: 'Sakit' },
+              { val: 'Tidak Hadir', cls: 'Tidak', lbl: 'Alfa' }
+            ];
+            return [
+              '<div class="c-stu-row">',
+              '  <div class="c-stu-line"><span class="c-stu-nm">' + esc(row.siswa.fullName) + '</span><span class="c-tag">' + esc(row.siswa.className) + ' &bull; ' + esc(H.getRoomName(row.ruangId)) + '</span></div>',
+              '  <div class="c-att-strip">',
+              statuses.map(function (st) {
+                var active = row.statusHadir === st.val;
+                return '<button type="button" class="c-att-btn ' + (active ? 'active ' + st.cls : '') + '" data-action="set-attendance" data-id="' + esc(row.id) + '" data-status="' + esc(st.val) + '">' + esc(st.lbl) + '</button>';
+              }).join(''),
+              '  </div>',
+              '</div>'
+            ].join('');
+          }).join('') + '</section>' + renderPagC(pag, 'dh', state);
+        }
+
+        return [
+          '<div class="c-ctrl-strip">',
+          '  <input class="c-search" type="search" placeholder="Cari nama / NIS..." value="' + esc(state.dhSearch) + '" data-input="dhSearch">',
+          '  <button type="button" class="c-btn-sm c-btn-pri" data-action="print-table" data-ctx="daftar-hadir">' + ic('printer', 14) + ' PDF</button>',
+          '  <button type="button" class="c-btn-sm" data-action="open-action-sheet" data-ctx="dh">' + ic('moreVertical', 14) + '</button>',
+          '</div>',
+          '<div class="c-chips">',
+          [{ id: 'dh-peserta', lbl: 'Peserta' }, { id: 'dh-pengawas', lbl: 'Pengawas' }, { id: 'dh-panitia', lbl: 'Panitia' }, { id: 'dh-kelas', lbl: 'Per Kelas' }].map(function (d) {
+            return '<button type="button" class="c-chip ' + (state.dhDocType === d.id ? 'active' : '') + '" data-action="set-dh-doc" data-doc="' + d.id + '">' + esc(d.lbl) + '</button>';
+          }).join(''),
+          '</div>',
+          '<div class="c-sum-bar"><span>Total: ' + sum.total + '</span><span style="color:#059669;">H:' + sum.hadir + '</span><span style="color:#2563EB;">I:' + sum.izin + '</span><span style="color:#D97706;">S:' + sum.sakit + '</span><span style="color:#DC2626;">A:' + sum.alfa + '</span></div>',
+          '<div class="c-grid-2">',
+          '  <select class="c-sel" data-action="change-dh-room"><option value="ALL">Semua Ruang</option>' + state.data.rooms.map(function (r) { return '<option value="' + esc(r.id) + '" ' + (state.dhRoom === r.id ? 'selected' : '') + '>' + esc(r.namaRuang) + '</option>'; }).join('') + '</select>',
+          '  <select class="c-sel" data-action="change-dh-class"><option value="ALL">Semua Kelas</option>' + state.data.classes.map(function (c) { return '<option value="' + esc(c) + '" ' + (state.dhClass === c ? 'selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>',
+          '</div>',
+          listHtml
+        ].join('');
+      }
+
+      function renderNilaiC(state, H) {
+        var esc = H.esc, ic = H.icon;
+        var activeFmt = state.data.formatNilai.find(function (f) { return f.id === state.selectedFormatId; }) || state.data.formatNilai[0];
+        var rows = H.getFilteredPeserta('nilai');
+        var pag = H.paginate(rows, 'nilai');
+
+        return [
+          '<div class="c-ctrl-strip">',
+          '  <input class="c-search" type="search" placeholder="Cari peserta..." value="' + esc(state.nilaiSearch) + '" data-input="nilaiSearch">',
+          '  <button type="button" class="c-btn-sm c-btn-pri" data-action="print-table" data-ctx="format-nilai">' + ic('printer', 14) + ' PDF</button>',
+          '  <button type="button" class="c-btn-sm" data-action="open-action-sheet" data-ctx="nilai">' + ic('moreVertical', 14) + '</button>',
+          '</div>',
+          '<div class="c-chips">',
+          state.data.formatNilai.map(function (f) {
+            return '<button type="button" class="c-chip ' + (f.id === activeFmt.id ? 'active' : '') + '" data-action="select-mapel" data-mapel="' + esc(f.id) + '">' + esc(f.mapel) + '</button>';
+          }).join(''),
+          '</div>',
+          '<div class="c-panel">',
+          '  <div class="c-panel-hd" style="cursor:pointer;" data-action="toggle-format-panel"><span>' + esc(activeFmt.mapel) + ' (PG ' + activeFmt.bobotPG + '% / Esai ' + activeFmt.bobotEsai + '%)</span><span class="r">' + (state.formatPanelOpen ? 'Tutup' : 'Edit') + '</span></div>',
+          !state.formatPanelOpen ? '' : [
+            '<div style="padding:8px 10px;display:flex;flex-direction:column;gap:6px;">',
+            '  <div class="c-chips">',
+            '    <button type="button" class="c-chip ' + (activeFmt.tipe === 'pilihan_ganda' ? 'active' : '') + '" data-action="set-format-tipe" data-tipe="pilihan_ganda">PG</button>',
+            '    <button type="button" class="c-chip ' + (activeFmt.tipe === 'esai' ? 'active' : '') + '" data-action="set-format-tipe" data-tipe="esai">Esai</button>',
+            '    <button type="button" class="c-chip ' + (activeFmt.tipe === 'campuran' ? 'active' : '') + '" data-action="set-format-tipe" data-tipe="campuran">Campuran</button>',
+            '  </div>',
+            '  <div class="c-grid-2">',
+            '    <label style="font-size:11px;font-weight:700;">PG<input class="c-sel" type="number" value="' + activeFmt.jumlahPG + '" data-action="update-format-field" data-field="jumlahPG"></label>',
+            '    <label style="font-size:11px;font-weight:700;">Esai<input class="c-sel" type="number" value="' + activeFmt.jumlahEsai + '" data-action="update-format-field" data-field="jumlahEsai"></label>',
+            '  </div>',
+            '  <button type="button" class="c-btn-sm c-btn-pri" data-action="save-format-nilai">Simpan Format</button>',
+            '</div>'
+          ].join(''),
+          '</div>',
+          '<section class="c-panel">',
+          pag.items.map(function (r) {
+            return [
+              '<div class="c-stu-row">',
+              '  <div class="c-stu-line"><span class="c-stu-nm">' + esc(r.siswa.fullName) + '</span><span class="c-tag">' + esc(H.getRoomName(r.ruangId)) + '</span></div>',
+              '  <div class="c-score-4">',
+              '    <div class="c-score-cell"><strong>____</strong>PG ' + activeFmt.bobotPG + '%</div>',
+              '    <div class="c-score-cell"><strong>____</strong>Esai ' + activeFmt.bobotEsai + '%</div>',
+              '    <div class="c-score-cell"><strong style="color:#059669;">____</strong>Akhir</div>',
+              '    <div class="c-score-cell"><strong>' + (activeFmt.kolomRemedial ? '____' : '-') + '</strong>Rem</div>',
+              '  </div>',
+              '</div>'
+            ].join('');
+          }).join(''),
+          '</section>',
+          renderPagC(pag, 'nilai', state)
+        ].join('');
+      }
+
+      function renderKartuC(state, H) {
+        var esc = H.esc, ic = H.icon;
+        return [
+          '<section class="c-panel" style="padding:12px;">',
+          '  <strong style="font-size:13px;">On-Demand 1 Kartu Preview</strong>',
+          '  <p style="font-size:11.5px;color:#475569;margin:4px 0 8px;">0 kartu dirender di awal. Klik siswa untuk merender tepat 1 kartu.</p>',
+          '  <button type="button" class="c-btn-sm c-btn-pri" data-action="open-preview-kartu" data-student="' + esc(state.data.distribusi[0].id) + '">' + ic('eye', 14) + ' Preview 1 Kartu</button>',
           '</section>'
         ].join('');
-
-        var rightPanel = [
-          '<section class="panel">',
-          '  <div class="panel-head">',
-          '    <h2>' + MANDA_UI.icon('users', 16) + ' Susunan Panitia (' + (exam.panitia ? exam.panitia.length : 0) + ')</h2>',
-          '    <button type="button" id="c-btn-add-pan" class="btn-gov-primary" style="min-height:34px;padding:0 11px;font-size:12px;">' + MANDA_UI.icon('userPlus', 14) + ' Tambah</button>',
-          '  </div>',
-          '  <div class="panel-body">',
-          '    <div class="filter-toolbar">',
-          '      <input id="c-pan-search" class="gov-input" type="search" placeholder="Cari nama panitia..." value="' + esc(state.panitiaSearch) + '" style="flex:1;" />',
-          '      <select id="c-role-filter" class="gov-input" style="width:auto;min-width:140px;">',
-          '        <option value="ALL"' + (state.roleFilter === 'ALL' ? ' selected' : '') + '>Semua Jabatan</option>',
-          '        <option value="PIMPINAN"' + (state.roleFilter === 'PIMPINAN' ? ' selected' : '') + '>Ketua / Wakil</option>',
-          '        <option value="SEKRET"' + (state.roleFilter === 'SEKRET' ? ' selected' : '') + '>Sekretaris / Bend.</option>',
-          '        <option value="ANGGOTA"' + (state.roleFilter === 'ANGGOTA' ? ' selected' : '') + '>Anggota</option>',
-          '      </select>',
-          '    </div>',
-
-          '    <div class="panitia-table-wrap">',
-          '      <table class="gov-table">',
-          '        <thead><tr><th>No</th><th>Nama Personel</th><th>Jabatan</th><th style="text-align:right;">Aksi</th></tr></thead>',
-          '        <tbody>',
-                     filteredPanitia.length ? filteredPanitia.map(function (p, i) {
-                       var nm = p.pegawai ? p.pegawai.name : '-';
-                       return '<tr><td><strong>' + (i + 1) + '</strong></td><td>' + esc(nm) + '</td><td><span class="status-tag st-selesai">' + esc(p.jabatan) + '</span></td><td style="text-align:right;"><button type="button" class="btn-gov-outline" style="min-height:32px;padding:4px 8px;color:var(--danger);" data-cdel="' + p.id + '" data-cname="' + esc(nm) + '" aria-label="Hapus">' + MANDA_UI.icon('trash', 14) + '</button></td></tr>';
-                     }).join('') : '<tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:20px;">Tidak ada data panitia.</td></tr>',
-          '        </tbody>',
-          '      </table>',
-          '    </div>',
-
-          '    <div class="panitia-mobile-cards">',
-                 filteredPanitia.length ? filteredPanitia.map(function (p, i) {
-                   var nm = p.pegawai ? p.pegawai.name : '-';
-                   return '<div class="pan-mob-card"><div style="min-width:0;flex:1;"><div style="font-size:12.5px;font-weight:700;">' + (i + 1) + '. ' + esc(nm) + '</div><div style="font-size:11px;color:var(--text-muted);margin-top:2px;">' + esc(p.jabatan) + '</div></div><button type="button" class="btn-gov-outline" style="min-height:36px;padding:0 10px;color:var(--danger);" data-cdel="' + p.id + '" data-cname="' + esc(nm) + '" aria-label="Hapus">' + MANDA_UI.icon('trash', 14) + '</button></div>';
-                 }).join('') : '<div style="text-align:center;color:var(--text-muted);padding:18px;font-size:12.5px;">Tidak ada data panitia.</div>',
-          '    </div>',
-          '  </div>',
-          '</section>'
-        ].join('');
-
-        host.innerHTML = '<div class="gov-grid">' + leftPanel + rightPanel + '</div>';
-
-        document.getElementById('c-btn-edit').addEventListener('click', function () { openExamModal('edit'); });
-        document.getElementById('c-btn-cetak').addEventListener('click', openCetakModal);
-        document.getElementById('c-btn-kartu').addEventListener('click', function () {
-          state.kartuOpen = !state.kartuOpen;
-          renderContent();
-        });
-        if (state.kartuOpen) {
-          document.getElementById('c-save-kartu').addEventListener('click', function () {
-            exam.pengaturan.kartuPeserta = Object.assign({}, exam.pengaturan.kartuPeserta, {
-              tempat: document.getElementById('c-kp-tempat').value.trim(),
-              tanggal: document.getElementById('c-kp-tanggal').value,
-              jabatan: document.getElementById('c-kp-jabatan').value.trim(),
-              nama: document.getElementById('c-kp-nama').value.trim(),
-              nip: document.getElementById('c-kp-nip').value.trim()
-            });
-            MANDA_UI.toast('Pengaturan Kartu Peserta disimpan');
-          });
-        }
-        document.getElementById('c-btn-hapus').addEventListener('click', function () {
-          openConfirm('Hapus Ujian?', 'Hapus agenda "' + exam.namaUjian + '"?', function () {
-            state.ujians = state.ujians.filter(function (u) { return u.id !== exam.id; });
-            state.selectedId = state.ujians[0] ? state.ujians[0].id : '';
-            state.kartuOpen = false;
-            renderAll();
-            MANDA_UI.toast('Ujian dihapus');
-          });
-        });
-        document.getElementById('c-btn-add-pan').addEventListener('click', openPanitiaModal);
-        var sInp = document.getElementById('c-pan-search');
-        sInp.addEventListener('input', function () {
-          var c = sInp.selectionStart;
-          state.panitiaSearch = sInp.value;
-          renderContent();
-          var r = document.getElementById('c-pan-search');
-          if (r) { r.focus(); r.setSelectionRange(c, c); }
-        });
-        document.getElementById('c-role-filter').addEventListener('change', function () {
-          state.roleFilter = this.value;
-          renderContent();
-        });
-        host.querySelectorAll('[data-cdel]').forEach(function (btn) {
-          btn.addEventListener('click', function () {
-            var id = btn.getAttribute('data-cdel');
-            var nm = btn.getAttribute('data-cname');
-            openConfirm('Hapus Anggota Panitia?', 'Keluarkan "' + nm + '" dari kepanitiaan?', function () {
-              exam.panitia = exam.panitia.filter(function (x) { return x.id !== id; });
-              renderContent();
-              MANDA_UI.toast(nm + ' dihapus');
-            });
-          });
-        });
       }
 
-      function renderBottomNav() {
-        var nav = document.getElementById('gov-bottom-nav');
-        nav.innerHTML = UJIAN_DATA.BOTTOM_NAV_ITEMS.map(function (item) {
-          var a = state.activeBottom === item.key;
-          return '<button type="button" class="gbnav-btn ' + (a ? 'active' : '') + '" data-cbnav="' + item.key + '">' + MANDA_UI.icon(item.icon, 18) + '<span>' + esc(item.label) + '</span></button>';
-        }).join('');
-        nav.querySelectorAll('.gbnav-btn').forEach(function (b) {
-          b.addEventListener('click', function () {
-            state.activeBottom = b.getAttribute('data-cbnav');
-            renderBottomNav();
-            var it = UJIAN_DATA.BOTTOM_NAV_ITEMS.find(function (x) { return x.key === state.activeBottom; });
-            MANDA_UI.toast('Navigasi: ' + (it ? it.label : state.activeBottom));
-          });
-        });
-      }
-
-      function openExamModal(mode) {
-        state.mode = mode;
-        var exam = mode === 'edit' ? getExam() : null;
-        document.getElementById('c-modal-title').textContent = mode === 'edit' ? 'Edit Data Ujian' : 'Tambah Agenda Ujian Baru';
-
-        var jSel = document.getElementById('c-jenis');
-        jSel.innerHTML = UJIAN_DATA.JENIS_PRESETS.map(function (j) { return '<option value="' + esc(j) + '">' + esc(j) + '</option>'; }).join('') + '<option value="__custom">Lainnya</option>';
-        var kSel = document.getElementById('c-ketua');
-        kSel.innerHTML = UJIAN_DATA.EMPLOYEES.map(function (e) { return '<option value="' + e.id + '">' + esc(e.name) + '</option>'; }).join('');
-        var cls = exam && exam.pengaturan ? (exam.pengaturan.kelasPeserta || []) : ['X A', 'X B'];
-        document.getElementById('c-kelas-grid').innerHTML = UJIAN_DATA.CLASSES.map(function (c) {
-          return '<label style="display:flex;align-items:center;gap:6px;padding:6px 8px;border:1px solid var(--border);border-radius:7px;font-size:12px;"><input type="checkbox" value="' + esc(c) + '" ' + (cls.indexOf(c) !== -1 ? 'checked' : '') + ' /><span>' + esc(c) + '</span></label>';
-        }).join('');
-
-        if (exam) {
-          document.getElementById('c-nama').value = exam.namaUjian;
-          var pre = UJIAN_DATA.JENIS_PRESETS.indexOf(exam.jenis) !== -1;
-          jSel.value = pre ? exam.jenis : '__custom';
-          document.getElementById('c-jenis-cust').style.display = pre ? 'none' : 'block';
-          document.getElementById('c-jenis-cust').value = pre ? '' : exam.jenis;
-          document.getElementById('c-tahun').value = exam.tahunAjaran;
-          document.getElementById('c-semester').value = exam.semester;
-          document.getElementById('c-status').value = exam.status;
-          document.getElementById('c-mulai').value = exam.tanggalMulai;
-          document.getElementById('c-selesai').value = exam.tanggalSelesai;
-          kSel.value = exam.ketuaPanitiaId || 'e2';
-        } else {
-          document.getElementById('c-nama').value = '';
-          jSel.value = 'PTS';
-          document.getElementById('c-jenis-cust').style.display = 'none';
-          document.getElementById('c-tahun').value = '2026/2027';
-          document.getElementById('c-semester').value = 'Ganjil';
-          document.getElementById('c-status').value = 'draft';
-          document.getElementById('c-mulai').value = '2026-09-14';
-          document.getElementById('c-selesai').value = '2026-09-21';
-          kSel.value = 'e2';
-        }
-        document.getElementById('c-modal-exam').classList.add('open');
-      }
-
-      function renderSess() {
-        document.getElementById('c-sess-list').innerHTML = state.draftGroups.map(function (g, gi) {
-          return '<div class="action-zone">' +
-            '<div style="display:flex;justify-content:space-between;align-items:center;"><strong style="font-size:12px;">' + esc(g.label) + '</strong><button type="button" class="btn-gov-outline" style="min-height:28px;padding:2px 8px;font-size:11px;" onclick="AltC.addSess(' + gi + ')">+ Sesi</button></div>' +
-            g.sessions.map(function (s, si) {
-              return '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><span style="font-size:11px;min-width:46px;">Sesi ' + (si + 1) + '</span><input type="time" class="gov-input" style="width:110px;min-height:32px;" value="' + esc(s.mulai) + '" onchange="AltC.updSess(' + gi + ',' + si + ',\'mulai\',this.value)" /><span>–</span><input type="time" class="gov-input" style="width:110px;min-height:32px;" value="' + esc(s.selesai) + '" onchange="AltC.updSess(' + gi + ',' + si + ',\'selesai\',this.value)" /></div>';
-            }).join('') +
-          '</div>';
-        }).join('');
-      }
-
-      function openCetakModal() {
-        var exam = getExam();
-        if (!exam) return;
-        var kop = exam.pengaturan.kop || {};
-        var ttd = exam.pengaturan.ttd || {};
-        document.getElementById('c-kop-kemenag').value = kop.kementerian || '';
-        document.getElementById('c-kop-instansi').value = kop.instansi || '';
-        document.getElementById('c-kop-panitia').value = kop.panitia || '';
-        document.getElementById('c-kop-alamat').value = kop.alamat || '';
-        document.getElementById('c-ttd-tempat').value = ttd.tempat || '';
-        document.getElementById('c-ttd-tanggal').value = ttd.tanggal || '';
-        document.getElementById('c-ttd-jabatan').value = ttd.jabatan || '';
-        document.getElementById('c-ttd-nama').value = ttd.nama || '';
-        document.getElementById('c-ttd-nip').value = ttd.nip || '';
-        state.draftGroups = JSON.parse(JSON.stringify((exam.pengaturan.waktuSesi && exam.pengaturan.waktuSesi.groups) || []));
-        renderSess();
-        document.getElementById('c-modal-cetak').classList.add('open');
-      }
-
-      function openPanitiaModal() {
-        document.getElementById('c-pan-emp').innerHTML = UJIAN_DATA.EMPLOYEES.map(function (e) { return '<option value="' + e.id + '">' + esc(e.name) + '</option>'; }).join('');
-        document.getElementById('c-pan-jab').innerHTML = UJIAN_DATA.JABATAN_LIST.map(function (j) { return '<option value="' + esc(j) + '">' + esc(j) + '</option>'; }).join('');
-        document.getElementById('c-modal-panitia').classList.add('open');
-      }
-
-      function openConfirm(t, d, fn) {
-        document.getElementById('c-conf-title').textContent = t;
-        document.getElementById('c-conf-desc').textContent = d;
-        state.confirmFn = fn;
-        document.getElementById('c-modal-confirm').classList.add('open');
-      }
-      function close(id) { document.getElementById(id).classList.remove('open'); }
-
-      function renderAll() {
-        renderIcons();
-        renderTabs();
-        renderSelector();
-        renderContent();
-        renderBottomNav();
-      }
-
-      document.getElementById('btn-back').addEventListener('click', function () { MANDA_UI.toast('Kembali ke Beranda'); });
-      document.getElementById('btn-theme').addEventListener('click', function () {
-        state.dark = !state.dark;
-        document.body.classList.toggle('dark', state.dark);
-        renderIcons();
+      window.UJIAN_APP_CORE.create({
+        altKey: 'c',
+        previewTitle: 'Alternatif C — Compact Mobile Admin',
+        renderMobile: renderMobile
       });
-      document.getElementById('btn-profile').addEventListener('click', function () { MANDA_UI.toast('Muhammad Yusri • Admin'); });
-      document.getElementById('c-picker-btn').addEventListener('click', function () {
-        state.menuOpen = !state.menuOpen;
-        document.getElementById('c-exam-menu').classList.toggle('open', state.menuOpen);
-      });
-      document.getElementById('c-btn-new').addEventListener('click', function () { openExamModal('create'); });
-      document.getElementById('c-jenis').addEventListener('change', function () {
-        document.getElementById('c-jenis-cust').style.display = this.value === '__custom' ? 'block' : 'none';
-      });
-      document.getElementById('c-save-exam').addEventListener('click', function () {
-        var nama = document.getElementById('c-nama').value.trim();
-        if (!nama) { MANDA_UI.toast('Nama ujian wajib diisi', 'warn'); return; }
-        var j = document.getElementById('c-jenis').value;
-        var jenis = j === '__custom' ? (document.getElementById('c-jenis-cust').value.trim() || 'Lainnya') : j;
-        var kId = document.getElementById('c-ketua').value;
-        var emp = UJIAN_DATA.EMPLOYEES.find(function (e) { return e.id === kId; }) || UJIAN_DATA.EMPLOYEES[0];
-        var cls = Array.prototype.map.call(document.querySelectorAll('#c-kelas-grid input:checked'), function (c) { return c.value; });
-
-        if (state.mode === 'edit') {
-          var ex = getExam();
-          ex.namaUjian = nama; ex.jenis = jenis;
-          ex.tahunAjaran = document.getElementById('c-tahun').value.trim();
-          ex.semester = document.getElementById('c-semester').value;
-          ex.status = document.getElementById('c-status').value;
-          ex.tanggalMulai = document.getElementById('c-mulai').value;
-          ex.tanggalSelesai = document.getElementById('c-selesai').value;
-          ex.ketuaPanitiaId = emp.id; ex.ketuaPanitia = { id: emp.id, name: emp.name };
-          ex.pengaturan.kelasPeserta = cls;
-          MANDA_UI.toast('Data ujian diperbarui');
-        } else {
-          var nid = 'ex-' + Date.now();
-          state.ujians.unshift({
-            id: nid, namaUjian: nama, jenis: jenis,
-            tahunAjaran: document.getElementById('c-tahun').value.trim(),
-            semester: document.getElementById('c-semester').value,
-            status: document.getElementById('c-status').value,
-            tanggalMulai: document.getElementById('c-mulai').value,
-            tanggalSelesai: document.getElementById('c-selesai').value,
-            ketuaPanitiaId: emp.id, ketuaPanitia: { id: emp.id, name: emp.name },
-            pengaturan: {
-              kelasPeserta: cls,
-              kop: { kementerian: 'KEMENTERIAN AGAMA RI', instansi: 'MAN 2 LOMBOK TIMUR', panitia: 'PANITIA ' + jenis.toUpperCase(), alamat: 'Wanasaba' },
-              ttd: { tempat: 'Wanasaba', tanggal: document.getElementById('c-mulai').value, jabatan: 'Kepala Madrasah', nama: 'Drs. H. Abdurrahman, M.Pd', nip: '196804021999031002' },
-              waktuSesi: { groups: [{ label: 'Senin - Sabtu', days: [1,2,3,4,5,6], sessions: [{ mulai: '07:30', selesai: '09:30' }] }] },
-              kartuPeserta: { tempat: 'Wanasaba', tanggal: document.getElementById('c-mulai').value, jabatan: 'Ketua Panitia', nama: emp.name, nip: emp.nip }
-            },
-            panitia: [{ id: 'p-' + Date.now(), pegawaiId: emp.id, jabatan: 'Ketua', pegawai: { id: emp.id, name: emp.name } }]
-          });
-          state.selectedId = nid;
-          MANDA_UI.toast('Ujian baru ditambahkan');
-        }
-        close('c-modal-exam');
-        renderAll();
-      });
-
-      document.getElementById('c-save-cetak').addEventListener('click', function () {
-        var ex = getExam();
-        ex.pengaturan.kop = {
-          kementerian: document.getElementById('c-kop-kemenag').value,
-          instansi: document.getElementById('c-kop-instansi').value,
-          panitia: document.getElementById('c-kop-panitia').value,
-          alamat: document.getElementById('c-kop-alamat').value
-        };
-        ex.pengaturan.ttd = {
-          tempat: document.getElementById('c-ttd-tempat').value,
-          tanggal: document.getElementById('c-ttd-tanggal').value,
-          jabatan: document.getElementById('c-ttd-jabatan').value,
-          nama: document.getElementById('c-ttd-nama').value,
-          nip: document.getElementById('c-ttd-nip').value
-        };
-        ex.pengaturan.waktuSesi.groups = state.draftGroups;
-        close('c-modal-cetak');
-        renderContent();
-        MANDA_UI.toast('Pengaturan cetak disimpan');
-      });
-
-      document.getElementById('c-save-panitia').addEventListener('click', function () {
-        var ex = getExam();
-        var eid = document.getElementById('c-pan-emp').value;
-        var jab = document.getElementById('c-pan-jab').value;
-        var emp = UJIAN_DATA.EMPLOYEES.find(function (e) { return e.id === eid; });
-        if (!emp) return;
-        ex.panitia.push({ id: 'p-' + Date.now(), pegawaiId: emp.id, jabatan: jab, pegawai: { id: emp.id, name: emp.name } });
-        close('c-modal-panitia');
-        renderContent();
-        MANDA_UI.toast(emp.name + ' ditambahkan');
-      });
-
-      document.getElementById('c-conf-ok').addEventListener('click', function () {
-        if (typeof state.confirmFn === 'function') state.confirmFn();
-        close('c-modal-confirm');
-      });
-
-      window.AltC = {
-        close: close,
-        switchTab: function (t) { state.activeTab = t; renderAll(); },
-        updSess: function (gi, si, k, v) { if (state.draftGroups[gi] && state.draftGroups[gi].sessions[si]) state.draftGroups[gi].sessions[si][k] = v; },
-        addSess: function (gi) {
-          if (state.draftGroups[gi] && state.draftGroups[gi].sessions.length < 5) {
-            state.draftGroups[gi].sessions.push({ mulai: '12:30', selesai: '14:00' });
-            renderSess();
-          } else { MANDA_UI.toast('Maksimal 5 sesi', 'warn'); }
-        }
-      };
-
-      UJIAN_PREVIEW.init({
-        title: 'Alternatif C — Professional Admin Dashboard',
-        onTabParam: function (t) { state.activeTab = t; },
-        getCurrentTab: function () { return state.activeTab; }
-      });
-
-      renderAll();
     })();
   </script>
 </body>
