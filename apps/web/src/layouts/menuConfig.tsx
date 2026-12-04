@@ -78,6 +78,12 @@ export interface MenuItemConfig {
   subItems?: SubMenuItem[];
 }
 
+export interface DashboardOutletContext {
+  allowedMenuKeys: string[];
+  visibleMenuItems: MenuItemConfig[];
+  permissionsLoaded: boolean;
+}
+
 const STUDENT_CARD_SUB_ITEMS: SubMenuItem[] = [
   { key: 'preview', label: 'Preview Kartu', href: '/dashboard/student-card', exact: true, icon: <Eye size={16} /> },
   { key: 'edit', label: 'Edit Identitas', href: '/dashboard/student-card/edit', icon: <Pencil size={16} /> },

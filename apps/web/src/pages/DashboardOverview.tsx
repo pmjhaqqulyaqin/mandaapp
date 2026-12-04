@@ -1,14 +1,15 @@
-import { useState, useEffect, Suspense, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, Suspense, useCallback, useMemo } from 'react';
+import { useNavigate, useOutletContext } from 'react-router-dom';
 import { lazyWithRetry } from '../lib/lazyWithRetry';
 import { apiClient } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
 import { Breadcrumbs } from '@mandaapp/ui';
+import { ALL_MENU_ITEMS, type DashboardOutletContext } from '../layouts/menuConfig';
 import { 
   Users, GraduationCap, UserCheck, Mail, MailOpen, Ticket,
   TrendingUp, Clock, BookOpen, CalendarDays,
   CheckCircle2, XCircle, Scan, Activity,
-  ChevronLeft, ChevronRight, QrCode, NotebookPen, UserPlus
+  ChevronLeft, ChevronRight, ChevronUp, QrCode, NotebookPen, UserPlus
 } from 'lucide-react';
 import {
   SkeletonSummaryCards, SkeletonChart, SkeletonPieChart,
@@ -20,9 +21,113 @@ const LazyCharts = lazyWithRetry(() => import('./DashboardCharts'));
 
 const COLORS = ['#059669', '#f59e0b', '#3b82f6', '#ef4444', '#8b5cf6'];
 
+const MAX_MOBILE_EXTRA_SHORTCUTS = 8;
+
+const ROLE_QUICK_ACTION_PRIORITY: Record<string, string[]> = {
+  admin: [
+    'attendance', 'jurnal', 'students',
+    'e-office', 'ppdb', 'ptsp', 'rapor', 'exams', 'kbm', 'employees', 'classes',
+  ],
+  kepala_madrasah: [
+    'attendance', 'jurnal', 'students',
+    'e-office', 'exams', 'kbm', 'ppdb', 'employees', 'classes', 'calendar', 'mutasi',
+  ],
+  wakil_kepala: [
+    'kbm', 'jurnal', 'attendance',
+    'exams', 'students', 'teacher-duties', 'classes', 'e-office', 'ppdb', 'calendar', 'ijazah',
+  ],
+  guru: [
+    'jurnal', 'attendance', 'rapor',
+    'exams', 'teacher-duties', 'student-card', 'calendar', 'news', 'downloads', 'penilaian-pmb',
+  ],
+  wali_kelas: [
+    'jurnal', 'attendance', 'rapor',
+    'students', 'exams', 'ijazah', 'teacher-duties', 'student-card', 'calendar', 'news', 'gallery',
+  ],
+  kepala_tu: [
+    'e-office', 'students', 'attendance',
+    'ppdb', 'employees', 'ijazah', 'mutasi', 'alumni', 'classes', 'exams', 'calendar',
+  ],
+  pegawai_tu: [
+    'e-office', 'students', 'attendance',
+    'ppdb', 'employees', 'ijazah', 'mutasi', 'alumni', 'kbm', 'calendar', 'announcements',
+  ],
+  operator: [
+    'students', 'e-office', 'attendance',
+    'employees', 'ppdb', 'ijazah', 'mutasi', 'alumni', 'kbm', 'calendar', 'downloads',
+  ],
+  kepala_unit: [
+    'attendance', 'exams', 'teacher-duties',
+    'student-card', 'calendar', 'news', 'gallery', 'contacts', 'downloads', 'penilaian-pmb',
+  ],
+  pembina_ekstra: [
+    'teacher-duties', 'student-card', 'calendar',
+    'news', 'gallery', 'downloads', 'penilaian-pmb',
+  ],
+  student: [
+    'attendance', 'student-card', 'calendar',
+    'exams', 'rapor', 'news', 'announcements', 'downloads',
+  ],
+  orang_tua: [
+    'attendance', 'student-card', 'calendar',
+    'announcements', 'news', 'contacts', 'downloads',
+  ],
+};
+
+const COMPACT_MENU_LABELS: Record<string, string> = {
+  attendance: 'Scan QR',
+  jurnal: 'Isi Jurnal',
+  students: 'Data Siswa',
+  rapor: 'e-Nilai',
+  exams: 'Ujian',
+  kbm: 'Jadwal KBM',
+  'teacher-duties': 'Tugas Guru',
+  classes: 'Kelas',
+  subjects: 'Mapel',
+  'e-office': 'e-Office',
+  ppdb: 'PMB Baru',
+  'penilaian-pmb': 'Nilai PMB',
+  ptsp: 'PTSP',
+  employees: 'Data GTK',
+  'student-card': 'Kartu Pelajar',
+  calendar: 'Kalender',
+  nis: 'Data NIS',
+  ijazah: 'Ijazah',
+  alumni: 'Alumni',
+  mutasi: 'Mutasi',
+  news: 'Berita',
+  announcements: 'Pengumuman',
+  gallery: 'Galeri',
+  downloads: 'Unduhan',
+  contacts: 'Pesan',
+  identity: 'Identitas',
+  users: 'Users',
+  settings: 'Pengaturan',
+  'wa-settings': 'WhatsApp',
+  pages: 'Halaman',
+  menus: 'Menu Web',
+  integrations: 'Integrasi',
+  updates: 'Update',
+};
+
+const COMPACT_ICON_OVERRIDES: Record<string, React.ReactNode> = {
+  attendance: <QrCode size={20} />,
+  jurnal: <NotebookPen size={20} />,
+  students: <GraduationCap size={20} />,
+  'e-office': <Mail size={20} />,
+  ppdb: <UserPlus size={20} />,
+  ptsp: <Ticket size={20} />,
+  rapor: <BookOpen size={20} />,
+  kbm: <Clock size={20} />,
+  'student-card': <UserCheck size={20} />,
+  calendar: <CalendarDays size={20} />,
+};
+
 export const DashboardOverview = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const outletContext = useOutletContext<DashboardOutletContext | null>();
+  const [isMobileMoreExpanded, setIsMobileMoreExpanded] = useState(false);
 
   // Individual loading states — each section renders independently
   const [summary, setSummary] = useState<any>(null);
@@ -142,33 +247,61 @@ export const DashboardOverview = () => {
 
   const ikmGrade = ikm ? getIKMGrade(ikm.indexPct || 0) : null;
 
-  const quickActions = (() => {
+  const isPermissionsLoading = Boolean(outletContext && !outletContext.permissionsLoaded);
+
+  const quickActions = useMemo(() => {
     const role = user?.role || 'guru';
-    if (role === 'student') {
-      return [
-        { label: 'Presensi', href: '/dashboard/attendance', icon: <QrCode size={20} /> },
-        { label: 'Kartu Pelajar', href: '/dashboard/student-card', icon: <UserCheck size={20} /> },
-        { label: 'Kalender', href: '/dashboard/calendar', icon: <CalendarDays size={20} /> },
-      ];
+    const priorityKeys = ROLE_QUICK_ACTION_PRIORITY[role] || ROLE_QUICK_ACTION_PRIORITY.guru;
+    const sourceItems = outletContext
+      ? outletContext.visibleMenuItems
+      : ALL_MENU_ITEMS.filter((item) => priorityKeys.includes(item.key));
+
+    const permittedItems = sourceItems.filter((item) => item.key !== 'overview');
+    const itemByKey = new Map(permittedItems.map((item) => [item.key, item]));
+
+    const orderedKeys: string[] = [];
+    for (const k of priorityKeys) {
+      if (itemByKey.has(k) && !orderedKeys.includes(k)) {
+        orderedKeys.push(k);
+      }
     }
-    if (role === 'guru' || role === 'wali_kelas') {
-      return [
-        { label: 'Isi Jurnal', href: '/dashboard/jurnal', icon: <NotebookPen size={20} /> },
-        { label: 'Presensi', href: '/dashboard/attendance', icon: <QrCode size={20} /> },
-        { label: 'e-Nilai', href: '/dashboard/rapor', icon: <BookOpen size={20} /> },
-        { label: 'Data Siswa', href: '/dashboard/students', icon: <GraduationCap size={20} /> },
-        { label: 'Jadwal KBM', href: '/dashboard/kbm', icon: <Clock size={20} /> },
-      ];
+    for (const item of permittedItems) {
+      if (!orderedKeys.includes(item.key)) {
+        orderedKeys.push(item.key);
+      }
     }
-    return [
-      { label: 'Scan QR', href: '/dashboard/attendance', icon: <QrCode size={20} /> },
-      { label: 'Isi Jurnal', href: '/dashboard/jurnal', icon: <NotebookPen size={20} /> },
-      { label: 'Data Siswa', href: '/dashboard/students', icon: <GraduationCap size={20} /> },
-      { label: 'e-Office', href: '/dashboard/e-office', icon: <Mail size={20} /> },
-      { label: 'PMB Baru', href: '/dashboard/ppdb', icon: <UserPlus size={20} /> },
-      { label: 'PTSP', href: '/dashboard/services', icon: <Ticket size={20} /> },
-    ];
-  })();
+
+    return orderedKeys.map((key) => {
+      const cfg = itemByKey.get(key)!;
+      const compactLabel =
+        key === 'attendance' && (role === 'student' || role === 'orang_tua')
+          ? 'Presensi'
+          : COMPACT_MENU_LABELS[key] || cfg.label;
+      return {
+        key,
+        label: compactLabel,
+        href: cfg.href,
+        icon: COMPACT_ICON_OVERRIDES[key] || cfg.icon,
+      };
+    });
+  }, [user?.role, outletContext]);
+
+  const hasMoreMobileActions = quickActions.length > 4;
+  const mobilePrimaryActions = hasMoreMobileActions ? quickActions.slice(0, 3) : quickActions;
+  const mobileExtraActions = hasMoreMobileActions
+    ? quickActions.slice(3, 3 + MAX_MOBILE_EXTRA_SHORTCUTS)
+    : [];
+  const desktopQuickActions = quickActions.slice(0, 6);
+
+  useEffect(() => {
+    if (!hasMoreMobileActions && isMobileMoreExpanded) {
+      setIsMobileMoreExpanded(false);
+    }
+  }, [hasMoreMobileActions, isMobileMoreExpanded]);
+
+  useEffect(() => {
+    setIsMobileMoreExpanded(false);
+  }, [user?.id, user?.role]);
 
   return (
     <div className="max-w-7xl mx-auto flex flex-col gap-3.5 md:gap-5">
@@ -205,24 +338,135 @@ export const DashboardOverview = () => {
         </div>
       </div>
 
-      {/* Horizontal Quick Action Strip (Manda Pocket Thumb Carousel) */}
-      <div className="flex items-stretch gap-2.5 overflow-x-auto hide-scrollbar pb-0.5">
-        {quickActions.map((qa) => (
-          <button
-            key={qa.href}
-            type="button"
-            onClick={() => navigate(qa.href)}
-            className="shrink-0 min-w-[92px] sm:min-w-[110px] bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl p-3 flex flex-col items-center justify-center gap-2 shadow-sm hover:border-emerald-400 active:scale-95 transition-all"
-          >
-            <div className="w-11 h-11 rounded-xl bg-[#D1FAE5] dark:bg-emerald-950/70 text-[#065F46] dark:text-emerald-300 flex items-center justify-center">
-              {qa.icon}
-            </div>
-            <span className="text-xs font-bold text-text-primary dark:text-text-darkPrimary whitespace-nowrap">
-              {qa.label}
-            </span>
-          </button>
-        ))}
-      </div>
+      {/* Mobile Compact Quick Action Grid (Inline Role-Filtered Expansion, Max 8 Extra Tiles — Zero Horizontal Scroll) */}
+      {isPermissionsLoading ? (
+        <div className="md:hidden grid grid-cols-4 gap-2" aria-label="Memuat menu cepat">
+          {[1, 2, 3, 4].map((n) => (
+            <div
+              key={n}
+              className="min-h-[70px] rounded-2xl bg-white/80 dark:bg-[#121D18]/80 border border-[#DCE5E0] dark:border-[#273B31] animate-pulse"
+            />
+          ))}
+        </div>
+      ) : quickActions.length > 0 && (
+        <div
+          id="mobile-quick-actions-grid"
+          className={`md:hidden grid gap-2 ${
+            hasMoreMobileActions
+              ? 'grid-cols-4'
+              : quickActions.length === 2
+              ? 'grid-cols-2'
+              : quickActions.length === 3
+              ? 'grid-cols-3'
+              : 'grid-cols-4'
+          }`}
+        >
+          {mobilePrimaryActions.map((qa) => (
+            <button
+              key={qa.key}
+              type="button"
+              onClick={() => navigate(qa.href)}
+              className="min-w-0 min-h-[70px] bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl py-2 px-1 flex flex-col items-center justify-center gap-1.5 shadow-sm hover:border-emerald-400 active:scale-95 transition-all"
+            >
+              <div className="w-9 h-9 rounded-xl bg-[#D1FAE5] dark:bg-emerald-950/70 text-[#065F46] dark:text-emerald-300 flex items-center justify-center shrink-0 [&>svg]:w-[18px] [&>svg]:h-[18px]">
+                {qa.icon}
+              </div>
+              <span className="text-[10px] sm:text-[10.5px] font-bold text-text-primary dark:text-text-darkPrimary text-center leading-tight line-clamp-2 w-full px-0.5">
+                {qa.label}
+              </span>
+            </button>
+          ))}
+
+          {hasMoreMobileActions && (
+            <button
+              type="button"
+              onClick={() => setIsMobileMoreExpanded((prev) => !prev)}
+              aria-expanded={isMobileMoreExpanded}
+              aria-controls="mobile-quick-actions-grid"
+              aria-label={isMobileMoreExpanded ? 'Tutup Menu Lainnya' : 'Lihat Lainnya'}
+              className={`min-w-0 min-h-[70px] rounded-2xl py-2 px-1 flex flex-col items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all border ${
+                isMobileMoreExpanded
+                  ? 'bg-[#EAF4EF] dark:bg-[#182921] border-emerald-400 dark:border-emerald-600'
+                  : 'bg-white dark:bg-[#121D18] border-[#DCE5E0] dark:border-[#273B31] hover:border-emerald-400'
+              }`}
+            >
+              <div
+                className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                  isMobileMoreExpanded
+                    ? 'bg-[#059669] text-white'
+                    : 'bg-[#F2F6F4] dark:bg-[#182921] text-[#475569] dark:text-emerald-300'
+                }`}
+              >
+                {isMobileMoreExpanded ? (
+                  <ChevronUp size={18} />
+                ) : (
+                  <svg viewBox="0 0 24 24" className="w-[18px] h-[18px]" fill="currentColor" aria-hidden="true">
+                    <circle cx="7.5" cy="7.5" r="3" />
+                    <circle cx="16.5" cy="7.5" r="3" />
+                    <circle cx="7.5" cy="16.5" r="3" />
+                    <circle cx="16.5" cy="16.5" r="3" />
+                  </svg>
+                )}
+              </div>
+              <span
+                className={`text-[10px] sm:text-[10.5px] font-bold text-center leading-tight line-clamp-2 w-full px-0.5 ${
+                  isMobileMoreExpanded
+                    ? 'text-[#065F46] dark:text-emerald-300'
+                    : 'text-text-primary dark:text-text-darkPrimary'
+                }`}
+              >
+                {isMobileMoreExpanded ? 'Tutup' : 'Lihat Lainnya'}
+              </span>
+            </button>
+          )}
+
+          {hasMoreMobileActions && isMobileMoreExpanded && mobileExtraActions.map((qa) => (
+            <button
+              key={qa.key}
+              type="button"
+              onClick={() => navigate(qa.href)}
+              className="min-w-0 min-h-[70px] bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl py-2 px-1 flex flex-col items-center justify-center gap-1.5 shadow-sm hover:border-emerald-400 active:scale-95 transition-all"
+            >
+              <div className="w-9 h-9 rounded-xl bg-[#D1FAE5] dark:bg-emerald-950/70 text-[#065F46] dark:text-emerald-300 flex items-center justify-center shrink-0 [&>svg]:w-[18px] [&>svg]:h-[18px]">
+                {qa.icon}
+              </div>
+              <span className="text-[10px] sm:text-[10.5px] font-bold text-text-primary dark:text-text-darkPrimary text-center leading-tight line-clamp-2 w-full px-0.5">
+                {qa.label}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Desktop Preserved Quick Action Strip (>= 768px) */}
+      {isPermissionsLoading ? (
+        <div className="hidden md:flex items-stretch gap-2.5 pb-0.5">
+          {[1, 2, 3, 4, 5, 6].map((n) => (
+            <div
+              key={n}
+              className="shrink-0 min-w-[110px] h-[94px] rounded-2xl bg-white/80 dark:bg-[#121D18]/80 border border-[#DCE5E0] dark:border-[#273B31] animate-pulse"
+            />
+          ))}
+        </div>
+      ) : desktopQuickActions.length > 0 && (
+        <div className="hidden md:flex items-stretch gap-2.5 overflow-x-auto hide-scrollbar pb-0.5">
+          {desktopQuickActions.map((qa) => (
+            <button
+              key={qa.key}
+              type="button"
+              onClick={() => navigate(qa.href)}
+              className="shrink-0 min-w-[92px] sm:min-w-[110px] bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl p-3 flex flex-col items-center justify-center gap-2 shadow-sm hover:border-emerald-400 active:scale-95 transition-all"
+            >
+              <div className="w-11 h-11 rounded-xl bg-[#D1FAE5] dark:bg-emerald-950/70 text-[#065F46] dark:text-emerald-300 flex items-center justify-center [&>svg]:w-[20px] [&>svg]:h-[20px]">
+                {qa.icon}
+              </div>
+              <span className="text-xs font-bold text-text-primary dark:text-text-darkPrimary whitespace-nowrap">
+                {qa.label}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Classroom Monitor — 320px Safe Equal 3-Column Grid */}
       {!classroomReady ? <SkeletonClassroomMonitor /> : (

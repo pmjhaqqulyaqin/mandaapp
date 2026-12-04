@@ -18,6 +18,7 @@ import {
   ROLE_BOTTOM_BAR_KEYS,
   getVisibleSubItems,
   type MenuItemConfig,
+  type DashboardOutletContext,
 } from './menuConfig';
 import {
   Home,
@@ -302,6 +303,15 @@ export const DashboardLayout = () => {
   const allVisibleMenuItems = useMemo(
     () => ALL_MENU_ITEMS.filter((item) => finalAllowedMenusForRender.includes(item.key)),
     [finalAllowedMenusForRender]
+  );
+
+  const outletContext = useMemo<DashboardOutletContext>(
+    () => ({
+      allowedMenuKeys: finalAllowedMenusForRender,
+      visibleMenuItems: allVisibleMenuItems,
+      permissionsLoaded,
+    }),
+    [finalAllowedMenusForRender, allVisibleMenuItems, permissionsLoaded]
   );
 
   // Route protection: redirect immediately once permissions settle
@@ -974,7 +984,7 @@ export const DashboardLayout = () => {
           tabIndex={-1}
           className="flex-1 px-3.5 pt-3 pb-28 md:p-5 md:pb-6 print:p-0 overflow-auto print:overflow-visible print:block custom-scrollbar"
         >
-          <Outlet />
+          <Outlet context={outletContext} />
         </div>
       </main>
 
