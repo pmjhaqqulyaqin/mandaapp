@@ -1,17 +1,12 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-  AlertCircle,
-  Check,
-  Clock,
   Copy,
   Download,
   FileSpreadsheet,
   MoreVertical,
   Printer,
   Search,
-  X,
 } from 'lucide-react';
-import { toast } from 'sonner';
 import { ActionSheet } from '../../../../components/mobile/ActionSheet';
 import { MobilePaginationBar } from '../MobilePaginationBar';
 import {
@@ -21,8 +16,6 @@ import {
   MobileTableColumn,
   printRowsTable,
 } from '../examMobileUtils';
-
-type AttendanceStatus = 'Hadir' | 'Izin' | 'Sakit' | 'Tidak Hadir';
 
 interface MobileDaftarHadirViewProps {
   ujian: any;
@@ -73,12 +66,9 @@ export const MobileDaftarHadirView: React.FC<MobileDaftarHadirViewProps> = ({
   onPrintPdf,
   onExportExcel,
 }) => {
-  const [statusMap, setStatusMap] = useState<Record<string, AttendanceStatus>>({});
-  const [statusFilter, setStatusFilter] = useState<'ALL' | AttendanceStatus>('ALL');
   const [sheetOpen, setSheetOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [entriesPerPage, setEntriesPerPage] = useState(10);
-  const tapLockRef = useRef<Record<string, number>>({});
 
   const docs = [
     { key: 'dh-peserta', label: 'Peserta' },
@@ -87,37 +77,13 @@ export const MobileDaftarHadirView: React.FC<MobileDaftarHadirViewProps> = ({
     { key: 'dh-kelas', label: 'Per Kelas' },
   ];
 
-  const handleSetStatus = (row: any, nextStatus: AttendanceStatus) => {
-    const now = Date.now();
-    if (tapLockRef.current[row.id] && now - tapLockRef.current[row.id] < 350) {
-      return;
-    }
-    tapLockRef.current[row.id] = now;
-    setStatusMap((prev) => ({ ...prev, [row.id]: nextStatus }));
-    toast.success(`${row.siswa?.fullName || 'Peserta'} ditandai ${nextStatus}`);
-  };
-
-  const summary = useMemo(() => {
-    const out = { hadir: 0, izin: 0, sakit: 0, alfa: 0 };
-    distribusi.forEach((d) => {
-      const st = statusMap[d.id] || 'Hadir';
-      if (st === 'Hadir') out.hadir++;
-      else if (st === 'Izin') out.izin++;
-      else if (st === 'Sakit') out.sakit++;
-      else out.alfa++;
-    });
-    return out;
-  }, [distribusi, statusMap]);
-
   const studentRows = useMemo(() => {
     return filtered.filter((d) => {
+      if (selectedKelas === 'ALL') return true;
       const cls = d.siswa?.fullClassName || d.siswa?.className || '';
-      const matchClass = selectedKelas === 'ALL' || cls === selectedKelas;
-      const st = statusMap[d.id] || 'Hadir';
-      const matchStatus = statusFilter === 'ALL' || st === statusFilter;
-      return matchClass && matchStatus;
+      return cls === selectedKelas;
     });
-  }, [filtered, selectedKelas, statusFilter, statusMap]);
+  }, [filtered, selectedKelas]);
 
   const pengawasEmployees = useMemo(() => {
     const g1: string[] = ujian?.pengaturan?.pengawasGroups?.group1 || [];
@@ -139,21 +105,44 @@ export const MobileDaftarHadirView: React.FC<MobileDaftarHadirViewProps> = ({
     <div className="md:hidden space-y-3 pb-24">
       {/* Top Action Row */}
       <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={() => (activePreview === 'dh-peserta' ? onPrintPdf() : onExportExcel(activePreview))}
-          className="flex-1 min-h-[44px] px-4 rounded-2xl bg-[#059669] hover:bg-[#047857] text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98]"
-        >
-          {activePreview === 'dh-peserta' ? <Printer size={15} /> : <Download size={15} />}
-          <span>{activePreview === 'dh-peserta' ? 'Cetak PDF Peserta' : 'Export Excel'}</span>
-        </button>
+        {activePreview === 'dh-peserta' ? (
+          <button
+            type="button"
+            onClick={onPrintPdf}
+            className="flex-1 min-h-[44px] px-3.5 rounded-2xl bg-[#059669] hover:bg-[#047857] text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98]"
+          >
+            <Printer size={15} />
+            <span>Cetak PDF</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => onExportExcel(activePreview)}
+            className="flex-1 min-h-[44px] px-3.5 rounded-2xl bg-[#059669] hover:bg-[#047857] text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98]"
+          >
+            <Download size={15} />
+            <span>Export Excel</span>
+          </button>
+        )}
+
+        {activePreview === 'dh-peserta' && (
+          <button
+            type="button"
+            onClick={() => onExportExcel('dh-peserta')}
+            className="min-h-[44px] px-3.5 rounded-2xl bg-[#D1FAE5] dark:bg-emerald-950/60 text-[#065F46] dark:text-emerald-300 text-xs font-bold inline-flex items-center gap-1.5 shrink-0 active:scale-95"
+          >
+            <Download size={15} />
+            <span>Excel</span>
+          </button>
+        )}
+
         <button
           type="button"
           onClick={() => setSheetOpen(true)}
-          className="min-h-[44px] px-3.5 rounded-2xl bg-[#D1FAE5] dark:bg-emerald-950/60 text-[#065F46] dark:text-emerald-300 text-xs font-bold inline-flex items-center gap-1.5 shrink-0 active:scale-95"
+          aria-label="Menu tindakan daftar hadir"
+          className="w-11 h-11 rounded-2xl border border-[#DCE5E0] dark:border-[#273B31] bg-white dark:bg-[#121D18] text-text-primary dark:text-text-darkPrimary flex items-center justify-center shrink-0 active:scale-95"
         >
-          <MoreVertical size={16} />
-          <span>Export Sheet</span>
+          <MoreVertical size={17} />
         </button>
       </div>
 
@@ -244,34 +233,18 @@ export const MobileDaftarHadirView: React.FC<MobileDaftarHadirViewProps> = ({
         )
       ) : (
         <>
-          {/* Clickable Summary Attendance Tiles */}
-          <div className="grid grid-cols-4 gap-1.5">
-            {([
-              ['Hadir', summary.hadir, 'text-[#059669]', 'Hadir'],
-              ['Izin', summary.izin, 'text-blue-600', 'Izin'],
-              ['Sakit', summary.sakit, 'text-amber-600', 'Sakit'],
-              ['Tidak Hadir', summary.alfa, 'text-red-600', 'Alfa'],
-            ] as const).map(([key, count, colorCls, lbl]) => {
-              const active = statusFilter === key;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => {
-                    setStatusFilter(active ? 'ALL' : key);
-                    setPage(1);
-                  }}
-                  className={`rounded-2xl border p-2 text-center transition-all ${
-                    active
-                      ? 'bg-[#ECFDF5] dark:bg-emerald-950/60 border-[#059669]'
-                      : 'bg-white dark:bg-[#121D18] border-[#DCE5E0] dark:border-[#273B31]'
-                  }`}
-                >
-                  <div className={`text-base font-extrabold tabular-nums ${colorCls}`}>{count}</div>
-                  <div className="text-[10.5px] font-bold text-text-secondary">{lbl}</div>
-                </button>
-              );
-            })}
+          {/* Summary Bar matching real student data scope */}
+          <div className="grid grid-cols-2 gap-2">
+            <div className="rounded-2xl border border-[#DCE5E0] dark:border-[#273B31] bg-white dark:bg-[#121D18] px-3 py-2 flex items-center justify-between">
+              <span className="text-[11px] font-bold text-text-secondary">Total Peserta</span>
+              <strong className="text-sm font-extrabold text-[#059669] tabular-nums">{studentRows.length}</strong>
+            </div>
+            <div className="rounded-2xl border border-[#DCE5E0] dark:border-[#273B31] bg-white dark:bg-[#121D18] px-3 py-2 flex items-center justify-between">
+              <span className="text-[11px] font-bold text-text-secondary">Ruang Ujian</span>
+              <strong className="text-sm font-extrabold text-text-primary dark:text-text-darkPrimary tabular-nums">
+                {rooms.length}
+              </strong>
+            </div>
           </div>
 
           {/* Room & Class Filters */}
@@ -325,65 +298,70 @@ export const MobileDaftarHadirView: React.FC<MobileDaftarHadirViewProps> = ({
             />
           </div>
 
-          <p className="text-[11px] text-text-secondary bg-[#F2F6F4] dark:bg-[#182921] px-3 py-2 rounded-xl leading-snug">
-            Roll-call cepat ruang: penandaan Hadir/Izin/Sakit/Alfa tersimpan pada sesi perangkat; export lembar resmi melalui Cetak PDF atau Excel.
-          </p>
-
-          {/* 1-Hand Ergonomic Roll-Call Cards */}
+          {/* Clean Student Participant Data Cards (Matching DaftarHadirTab Desktop Data) */}
           {loading ? (
-            <div className="py-8 text-center text-xs text-text-secondary">Memuat daftar hadir...</div>
+            <div className="py-8 text-center text-xs text-text-secondary">Memuat data peserta daftar hadir...</div>
           ) : pagedStudents.length === 0 ? (
             <div className="rounded-2xl border border-[#DCE5E0] bg-white p-6 text-center text-xs text-text-secondary">
-              Tidak ada data peserta sesuai filter.
+              {distribusi.length === 0
+                ? 'Belum ada data peserta. Distribusikan peserta ke ruang terlebih dahulu.'
+                : 'Tidak ada data peserta sesuai filter.'}
             </div>
           ) : (
             <div className="space-y-2.5">
               {pagedStudents.map((item, idx) => {
-                const curStatus: AttendanceStatus = statusMap[item.id] || 'Hadir';
-                const noPeserta = formatNomorPeserta(item, ujian, (curPage - 1) * effectiveLimit + idx);
-                const opts: { val: AttendanceStatus; label: string; icon: React.ReactNode; activeCls: string }[] = [
-                  { val: 'Hadir', label: 'Hadir', icon: <Check size={14} />, activeCls: 'bg-[#059669] text-white shadow-sm' },
-                  { val: 'Izin', label: 'Izin', icon: <Clock size={14} />, activeCls: 'bg-blue-600 text-white shadow-sm' },
-                  { val: 'Sakit', label: 'Sakit', icon: <AlertCircle size={14} />, activeCls: 'bg-amber-600 text-white shadow-sm' },
-                  { val: 'Tidak Hadir', label: 'Alfa', icon: <X size={14} />, activeCls: 'bg-red-600 text-white shadow-sm' },
-                ];
+                const rowNumber = (curPage - 1) * effectiveLimit + idx + 1;
+                const noPeserta = formatNomorPeserta(item, ujian, rowNumber - 1);
+                const siswa = item.siswa || {};
 
                 return (
                   <article
                     key={item.id}
-                    className="rounded-2xl border border-[#E5ECE9] dark:border-[#273B31] bg-white dark:bg-[#121D18] p-3 shadow-sm space-y-2.5"
+                    className="rounded-2xl border border-[#E5ECE9] dark:border-[#273B31] bg-white dark:bg-[#121D18] p-3 shadow-sm space-y-2"
                   >
-                    <div className="min-w-0">
-                      <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="text-[11px] font-extrabold text-text-secondary tabular-nums">
+                          #{rowNumber}
+                        </span>
                         <span className="inline-block font-mono text-[11px] font-extrabold text-[#047857] bg-[#ECFDF5] dark:bg-emerald-950/60 px-2 py-0.5 rounded-md whitespace-nowrap">
                           {noPeserta}
                         </span>
-                        <span className="text-[10.5px] font-bold text-text-secondary whitespace-nowrap">
-                          {item.siswa?.fullClassName || item.siswa?.className || '-'} • {item.ruang?.namaRuang || '-'} (Meja {item.nomorMeja || '-'})
-                        </span>
                       </div>
-                      <h4 className="text-sm font-extrabold text-text-primary dark:text-text-darkPrimary leading-snug break-words mt-1">
-                        {item.siswa?.fullName || '-'}
-                      </h4>
+                      <span className="shrink-0 px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 text-[10.5px] font-extrabold whitespace-nowrap">
+                        {item.ruang?.namaRuang || '-'}
+                      </span>
                     </div>
 
-                    <div className="grid grid-cols-4 gap-1 bg-[#F2F6F4] dark:bg-[#182921] p-1 rounded-2xl">
-                      {opts.map((o) => {
-                        const active = curStatus === o.val;
-                        return (
-                          <button
-                            key={o.val}
-                            type="button"
-                            onClick={() => handleSetStatus(item, o.val)}
-                            className={`min-h-[46px] rounded-xl text-[11px] font-extrabold flex flex-col items-center justify-center gap-0.5 transition-all active:scale-95 ${
-                              active ? o.activeCls : 'text-text-secondary hover:text-text-primary'
-                            }`}
-                          >
-                            {o.icon}
-                            <span>{o.label}</span>
-                          </button>
-                        );
-                      })}
+                    <h4 className="text-sm font-extrabold text-text-primary dark:text-text-darkPrimary leading-snug break-words">
+                      {siswa.fullName || '-'}
+                    </h4>
+
+                    <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-[#F1F5F9] dark:border-[#22352C] text-[11px]">
+                      <div className="bg-[#F8FAF9] dark:bg-[#16271F] rounded-xl px-2.5 py-1.5">
+                        <span className="text-[10px] text-text-secondary block">NIS</span>
+                        <strong className="font-mono text-text-primary dark:text-text-darkPrimary">
+                          {siswa.nis || '-'}
+                        </strong>
+                      </div>
+                      <div className="bg-[#F8FAF9] dark:bg-[#16271F] rounded-xl px-2.5 py-1.5">
+                        <span className="text-[10px] text-text-secondary block">NISN</span>
+                        <strong className="font-mono text-text-primary dark:text-text-darkPrimary">
+                          {siswa.nisn || '-'}
+                        </strong>
+                      </div>
+                      <div className="bg-[#F8FAF9] dark:bg-[#16271F] rounded-xl px-2.5 py-1.5">
+                        <span className="text-[10px] text-text-secondary block">Kelas</span>
+                        <strong className="text-text-primary dark:text-text-darkPrimary">
+                          {siswa.fullClassName || siswa.className || '-'}
+                        </strong>
+                      </div>
+                      <div className="bg-[#F8FAF9] dark:bg-[#16271F] rounded-xl px-2.5 py-1.5">
+                        <span className="text-[10px] text-text-secondary block">No. Meja</span>
+                        <strong className="font-mono text-text-primary dark:text-text-darkPrimary">
+                          {item.nomorMeja || item.urutRuang || '-'}
+                        </strong>
+                      </div>
                     </div>
                   </article>
                 );
