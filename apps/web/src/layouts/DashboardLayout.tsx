@@ -4,6 +4,7 @@ import { ThemeToggle } from '@mandaapp/ui';
 import { useAuth } from '../contexts/AuthContext';
 import { apiClient, API_BASE_URL } from '../lib/api';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
+import { getUnsyncedLkhCount } from '../lib/lkhOfflineDb';
 import { useSiteSettings } from '../hooks/api/useSettings';
 import { NetworkStatusBanner } from '../components/NetworkStatusBanner';
 import { ActionSheet, type ActionSheetItem } from '../components/mobile/ActionSheet';
@@ -382,8 +383,21 @@ export const DashboardLayout = () => {
     }
   }, [permissionsLoaded, finalAllowedMenusForRender, allVisibleMenuItems, hasUserOverride, hasPenilaianTests, location.pathname, navigate, user]);
 
-  const handleLogout = (e: React.MouseEvent) => {
+  const handleLogout = async (e: React.MouseEvent) => {
     e.preventDefault();
+    if (user?.id) {
+      try {
+        const unsyncedCount = await getUnsyncedLkhCount(user.id);
+        if (unsyncedCount > 0) {
+          const proceed = window.confirm(
+            `Masih ada ${unsyncedCount} perubahan LKH di perangkat yang belum disinkronkan ke server.\n\nData lokal tetap disimpan aman untuk akun Anda dan tidak dihapus. Tetap keluar?`
+          );
+          if (!proceed) return;
+        }
+      } catch {
+        // Ignore IndexedDB unavailability during logout
+      }
+    }
     logout();
     navigate('/login');
   };
@@ -467,8 +481,7 @@ export const DashboardLayout = () => {
   const activeSubApp = SUB_APP_CONFIGS.find(config => {
     const matchesRoute = location.pathname === config.basePath || location.pathname.startsWith(config.basePath + '/');
     if (!matchesRoute) return false;
-    const requiredMenuKey = config.basePath === '/dashboard/exams' ? 'exams' : 'student-card';
-    return finalAllowedMenusForRender.includes(requiredMenuKey);
+    return finalAllowedMenusForRender.includes(config.menuKey);
   });
   const filteredSubAppItems = activeSubApp
     ? activeSubApp.items.filter(item => !item.roles || item.roles.includes(user?.role || ''))

@@ -41,11 +41,11 @@ self.addEventListener('message', (event) => {
 
 // ━━ Background Sync: Process offline queue when back online ━━
 self.addEventListener('sync', (event: any) => {
-  if (event.tag === 'sync-offline-queue') {
+  if (event.tag === 'sync-offline-queue' || event.tag === 'sync-lkh') {
     event.waitUntil(
       self.clients.matchAll().then((clients) => {
         clients.forEach((client) => {
-          client.postMessage({ type: 'TRIGGER_SYNC' });
+          client.postMessage({ type: 'TRIGGER_SYNC', tag: event.tag });
         });
       })
     );

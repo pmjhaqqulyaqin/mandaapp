@@ -1,5 +1,5 @@
 import React, { Suspense, useEffect } from 'react';
-import { BrowserRouter, MemoryRouter, Routes, Route, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { BrowserRouter, MemoryRouter, Navigate, Routes, Route, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
 
 // Core contexts and components that shouldn't be lazy loaded
@@ -187,6 +187,24 @@ const PublicSelfUpdatePage = lazyWithRetry(() => import('./pages/PublicSelfUpdat
 const IntegrationsPage = lazyWithRetry(() => import('./pages/integrations/IntegrationsPage').then(m => ({ default: m.IntegrationsPage })));
 const WaSettingsPage = lazyWithRetry(() => import('./pages/wa/WaSettingsPage').then(m => ({ default: m.WaSettingsPage })));
 const DashboardRapor = lazyWithRetry(() => import('./pages/rapor/DashboardRapor').then(m => ({ default: m.DashboardRapor })));
+const LkhModuleShell = lazyWithRetry(() => import('./pages/lkh/LkhModuleShell').then(m => ({ default: m.LkhModuleShell })));
+const DashboardLkhPage = lazyWithRetry(() => import('./pages/lkh/DashboardLkhPage').then(m => ({ default: m.DashboardLkhPage })));
+const GeneratorLkhPage = lazyWithRetry(() => import('./pages/lkh/GeneratorLkhPage').then(m => ({ default: m.GeneratorLkhPage })));
+const AgendaLkhPage = lazyWithRetry(() => import('./pages/lkh/AgendaLkhPage').then(m => ({ default: m.AgendaLkhPage })));
+const TugasLkhPage = lazyWithRetry(() => import('./pages/lkh/TugasLkhPage').then(m => ({ default: m.TugasLkhPage })));
+const TemplateLkhPage = lazyWithRetry(() => import('./pages/lkh/TemplateLkhPage').then(m => ({ default: m.TemplateLkhPage })));
+const CatatanLkhPage = lazyWithRetry(() => import('./pages/lkh/CatatanLkhPage').then(m => ({ default: m.CatatanLkhPage })));
+const RiwayatLkhPage = lazyWithRetry(() => import('./pages/lkh/RiwayatLkhPage').then(m => ({ default: m.RiwayatLkhPage })));
+const LaporanEksporPage = lazyWithRetry(() => import('./pages/lkh/LaporanEksporPage').then(m => ({ default: m.LaporanEksporPage })));
+const PengaturanLkhPage = lazyWithRetry(() => import('./pages/lkh/PengaturanLkhPage').then(m => ({ default: m.PengaturanLkhPage })));
+const BantuanLkhPage = lazyWithRetry(() => import('./pages/lkh/BantuanLkhPage').then(m => ({ default: m.BantuanLkhPage })));
+
+const LkhLegacyRedirect: React.FC = () => {
+  const params = useParams();
+  const location = useLocation();
+  const suffix = params['*'] ? `/${params['*']}` : '';
+  return <Navigate to={`/dashboard/lkh-generator${suffix}${location.search || ''}`} replace />;
+};
 const PrivacyPolicyPage = lazyWithRetry(() => import('./pages/PrivacyPolicyPage').then(m => ({ default: m.PrivacyPolicyPage })));
 const DataDeletionPage = lazyWithRetry(() => import('./pages/DataDeletionPage').then(m => ({ default: m.DataDeletionPage })));
 const NotFoundPage = lazyWithRetry(() => import('./pages/NotFoundPage').then(m => ({ default: m.NotFoundPage })));
@@ -380,6 +398,18 @@ function App() {
               <Route path="jurnal" element={<DashboardJurnal />} />
               <Route path="kbm/*" element={<DashboardKBM />} />
               <Route path="rapor/*" element={<DashboardRapor />} />
+              <Route path="lkh-generator" element={<LkhModuleShell />}>
+                <Route index element={<DashboardLkhPage />} />
+                <Route path="buat" element={<GeneratorLkhPage />} />
+                <Route path="agenda" element={<AgendaLkhPage />} />
+                <Route path="tugas" element={<TugasLkhPage />} />
+                <Route path="template" element={<TemplateLkhPage />} />
+                <Route path="catatan" element={<CatatanLkhPage />} />
+                <Route path="riwayat" element={<RiwayatLkhPage />} />
+                <Route path="laporan" element={<LaporanEksporPage />} />
+                <Route path="pengaturan" element={<PengaturanLkhPage />} />
+                <Route path="bantuan" element={<BantuanLkhPage />} />
+              </Route>
               <Route path="updates" element={<ProtectedRoute allowedRoles={['admin']}><SystemUpdateCenter /></ProtectedRoute>} />
               <Route path="services" element={<DashboardServices />} />
               <Route path="announcements" element={<DashboardAnnouncements />} />
@@ -390,6 +420,8 @@ function App() {
               <Route path="ppdb/penilaian" element={<PPDBPenilaianPage />} />
               <Route path="ppdb/*" element={<PPDBAdminPage />} />
             </Route>
+            <Route path="/lkh-generator" element={<Navigate to="/dashboard/lkh-generator" replace />} />
+            <Route path="/lkh-generator/*" element={<LkhLegacyRedirect />} />
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
         </Suspense>

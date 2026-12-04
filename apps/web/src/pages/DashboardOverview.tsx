@@ -9,7 +9,7 @@ import {
   Users, GraduationCap, UserCheck, Mail, MailOpen, Ticket,
   TrendingUp, Clock, BookOpen, CalendarDays,
   CheckCircle2, XCircle, Scan, Activity,
-  ChevronLeft, ChevronRight, ChevronUp, QrCode, NotebookPen, UserPlus
+  ChevronLeft, ChevronRight, ChevronUp, QrCode, NotebookPen, UserPlus, FileCheck2
 } from 'lucide-react';
 import {
   SkeletonSummaryCards, SkeletonChart, SkeletonPieChart,
@@ -26,43 +26,43 @@ const MAX_MOBILE_EXTRA_SHORTCUTS = 8;
 const ROLE_QUICK_ACTION_PRIORITY: Record<string, string[]> = {
   admin: [
     'attendance', 'jurnal', 'students',
-    'e-office', 'ppdb', 'ptsp', 'rapor', 'exams', 'kbm', 'employees', 'classes',
+    'lkh-generator', 'e-office', 'ppdb', 'ptsp', 'rapor', 'exams', 'kbm', 'employees',
   ],
   kepala_madrasah: [
     'attendance', 'jurnal', 'students',
-    'e-office', 'exams', 'kbm', 'ppdb', 'employees', 'classes', 'calendar', 'mutasi',
+    'lkh-generator', 'e-office', 'exams', 'kbm', 'ppdb', 'employees', 'classes', 'calendar',
   ],
   wakil_kepala: [
     'kbm', 'jurnal', 'attendance',
-    'exams', 'students', 'teacher-duties', 'classes', 'e-office', 'ppdb', 'calendar', 'ijazah',
+    'lkh-generator', 'exams', 'students', 'teacher-duties', 'classes', 'e-office', 'ppdb', 'calendar',
   ],
   guru: [
     'jurnal', 'attendance', 'rapor',
-    'exams', 'teacher-duties', 'student-card', 'calendar', 'news', 'downloads', 'penilaian-pmb',
+    'lkh-generator', 'exams', 'teacher-duties', 'student-card', 'calendar', 'news', 'downloads',
   ],
   wali_kelas: [
     'jurnal', 'attendance', 'rapor',
-    'students', 'exams', 'ijazah', 'teacher-duties', 'student-card', 'calendar', 'news', 'gallery',
+    'lkh-generator', 'students', 'exams', 'ijazah', 'teacher-duties', 'student-card', 'calendar', 'news',
   ],
   kepala_tu: [
     'e-office', 'students', 'attendance',
-    'ppdb', 'employees', 'ijazah', 'mutasi', 'alumni', 'classes', 'exams', 'calendar',
+    'lkh-generator', 'ppdb', 'employees', 'ijazah', 'mutasi', 'alumni', 'classes', 'exams',
   ],
   pegawai_tu: [
     'e-office', 'students', 'attendance',
-    'ppdb', 'employees', 'ijazah', 'mutasi', 'alumni', 'kbm', 'calendar', 'announcements',
+    'lkh-generator', 'ppdb', 'employees', 'ijazah', 'mutasi', 'alumni', 'kbm', 'calendar',
   ],
   operator: [
     'students', 'e-office', 'attendance',
-    'employees', 'ppdb', 'ijazah', 'mutasi', 'alumni', 'kbm', 'calendar', 'downloads',
+    'lkh-generator', 'employees', 'ppdb', 'ijazah', 'mutasi', 'alumni', 'kbm', 'calendar',
   ],
   kepala_unit: [
     'attendance', 'exams', 'teacher-duties',
-    'student-card', 'calendar', 'news', 'gallery', 'contacts', 'downloads', 'penilaian-pmb',
+    'lkh-generator', 'student-card', 'calendar', 'news', 'gallery', 'contacts', 'downloads',
   ],
   pembina_ekstra: [
     'teacher-duties', 'student-card', 'calendar',
-    'news', 'gallery', 'downloads', 'penilaian-pmb',
+    'lkh-generator', 'news', 'gallery', 'downloads', 'penilaian-pmb',
   ],
   student: [
     'attendance', 'student-card', 'calendar',
@@ -77,6 +77,7 @@ const ROLE_QUICK_ACTION_PRIORITY: Record<string, string[]> = {
 const COMPACT_MENU_LABELS: Record<string, string> = {
   attendance: 'Scan QR',
   jurnal: 'Isi Jurnal',
+  'lkh-generator': 'LKH Generator',
   students: 'Data Siswa',
   rapor: 'e-Nilai',
   exams: 'Ujian',
@@ -113,6 +114,7 @@ const COMPACT_MENU_LABELS: Record<string, string> = {
 const COMPACT_ICON_OVERRIDES: Record<string, React.ReactNode> = {
   attendance: <QrCode size={20} />,
   jurnal: <NotebookPen size={20} />,
+  'lkh-generator': <FileCheck2 size={20} />,
   students: <GraduationCap size={20} />,
   'e-office': <Mail size={20} />,
   ppdb: <UserPlus size={20} />,

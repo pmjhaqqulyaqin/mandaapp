@@ -67,6 +67,8 @@ export const employees = pgTable("employees", {
   birthPlace: varchar("birth_place", { length: 100 }),
   birthDate: date("birth_date"),
   photoUrl: varchar("photo_url", { length: 255 }), // Ditambahkan untuk menyimpan URL foto
+  signatureUrl: text("signature_url"), // Tanda tangan digital pegawai (untuk LKH / dokumen)
+  phone: varchar("phone", { length: 50 }), // Nomor telepon pegawai
   task: varchar("task", { length: 100 }), // Tugas / Guru Mapel apa
   kodeGuru: varchar("kode_guru", { length: 10 }), // Kode singkat untuk jadwal Excel (1, 2, 3...)
   // Pembatasan (scheduling constraints)
@@ -1391,4 +1393,149 @@ export const examLoginCards = pgTable("exam_login_cards", {
   password: varchar("password", { length: 20 }).notNull(),
   nomorUrut: integer("nomor_urut").notNull(),
   createdAt: timestamp("created_at").defaultNow()
+});
+
+// ═══════════════════════════════════════════════════════════════
+// LKH Generator (Laporan Kinerja Harian Digital Terintegrasi)
+// ═══════════════════════════════════════════════════════════════
+
+export const lkhWorkSchedules = pgTable("lkh_work_schedules", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: text("user_id").references(() => user.id, { onDelete: "cascade" }).notNull(),
+  employeeId: uuid("employee_id").references(() => employees.id, { onDelete: "set null" }),
+  dayOfWeek: integer("day_of_week").notNull(), // 1=Senin..6=Sabtu
+  scheduleType: varchar("schedule_type", { length: 20 }).notNull().default("rutin"), // rutin | piket | shift
+  shiftName: varchar("shift_name", { length: 100 }),
+  unitKerja: varchar("unit_kerja", { length: 100 }),
+  location: varchar("location", { length: 150 }),
+  startTime: varchar("start_time", { length: 10 }).notNull(),
+  endTime: varchar("end_time", { length: 10 }).notNull(),
+  activityTitle: varchar("activity_title", { length: 255 }).notNull(),
+  description: text("description"),
+  color: varchar("color", { length: 20 }).default("#059669"),
+  isActive: boolean("is_active").notNull().default(true),
+  clientUid: varchar("client_uid", { length: 100 }).notNull(),
+  serverVersion: integer("server_version").notNull().default(1),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+  deletedAt: timestamp("deleted_at"),
+});
+
+export const lkhAdditionalTasks = pgTable("lkh_additional_tasks", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: text("user_id").references(() => user.id, { onDelete: "cascade" }).notNull(),
+  employeeId: uuid("employee_id").references(() => employees.id, { onDelete: "set null" }),
+  kbmTugasId: uuid("kbm_tugas_id").references(() => tugasTambahan.id, { onDelete: "set null" }),
+  namaTugas: varchar("nama_tugas", { length: 255 }).notNull(),
+  jabatanTerkait: varchar("jabatan_terkait", { length: 150 }),
+  kategori: varchar("kategori", { length: 100 }).notNull().default("Tugas Tambahan"),
+  periode: varchar("periode", { length: 100 }),
+  startDate: date("start_date"),
+  endDate: date("end_date"),
+  responsibilityDesc: text("responsibility_desc"),
+  defaultOutput: varchar("default_output", { length: 255 }),
+  status: varchar("status", { length: 30 }).notNull().default("berjalan"), // berjalan | selesai | tertunda
+  dayPatterns: jsonb("day_patterns").default([]), // [{ hari: string, uraian: string[], output?: string }]
+  clientUid: varchar("client_uid", { length: 100 }).notNull(),
+  serverVersion: integer("server_version").notNull().default(1),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+  deletedAt: timestamp("deleted_at"),
+});
+
+export const lkhTemplates = pgTable("lkh_templates", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
+  isGlobal: boolean("is_global").notNull().default(false),
+  scopeRole: varchar("scope_role", { length: 50 }),
+  title: varchar("title", { length: 255 }).notNull(),
+  category: varchar("category", { length: 100 }).notNull().default("KBM"),
+  uraianFormat: text("uraian_format").notNull(),
+  exampleOutput: varchar("example_output", { length: 255 }),
+  isActive: boolean("is_active").notNull().default(true),
+  usageCount: integer("usage_count").notNull().default(0),
+  clientUid: varchar("client_uid", { length: 100 }).notNull(),
+  serverVersion: integer("server_version").notNull().default(1),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+  deletedAt: timestamp("deleted_at"),
+});
+
+export const lkhAgendas = pgTable("lkh_agendas", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: text("user_id").references(() => user.id, { onDelete: "cascade" }).notNull(),
+  employeeId: uuid("employee_id").references(() => employees.id, { onDelete: "set null" }),
+  title: varchar("title", { length: 255 }).notNull(),
+  description: text("description"),
+  eventDate: date("event_date").notNull(),
+  endDate: date("end_date"),
+  startTime: varchar("start_time", { length: 10 }),
+  endTime: varchar("end_time", { length: 10 }),
+  location: varchar("location", { length: 150 }),
+  category: varchar("category", { length: 80 }).notNull().default("Kegiatan"),
+  status: varchar("status", { length: 80 }).notNull().default("Terjadwal"),
+  isHoliday: boolean("is_holiday").notNull().default(false),
+  reminderMinutes: integer("reminder_minutes"),
+  clientUid: varchar("client_uid", { length: 100 }).notNull(),
+  serverVersion: integer("server_version").notNull().default(1),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+  deletedAt: timestamp("deleted_at"),
+});
+
+export const lkhNotes = pgTable("lkh_notes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: text("user_id").references(() => user.id, { onDelete: "cascade" }).notNull(),
+  employeeId: uuid("employee_id").references(() => employees.id, { onDelete: "set null" }),
+  noteDate: date("note_date").notNull(),
+  title: varchar("title", { length: 255 }).notNull(),
+  content: text("content").notNull(),
+  category: varchar("category", { length: 100 }).notNull().default("Tugas Lainnya"),
+  outputHint: varchar("output_hint", { length: 255 }),
+  isConverted: boolean("is_converted").notNull().default(false),
+  convertedLkhId: uuid("converted_lkh_id"),
+  clientUid: varchar("client_uid", { length: 100 }).notNull(),
+  serverVersion: integer("server_version").notNull().default(1),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+  deletedAt: timestamp("deleted_at"),
+});
+
+export const lkhEntries = pgTable("lkh_entries", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: text("user_id").references(() => user.id, { onDelete: "cascade" }).notNull(),
+  employeeId: uuid("employee_id").references(() => employees.id, { onDelete: "set null" }),
+  entryDate: date("entry_date").notNull(),
+  groupLabel: varchar("group_label", { length: 100 }),
+  kegiatan: varchar("kegiatan", { length: 255 }).notNull(),
+  uraian: text("uraian").notNull(),
+  outputText: varchar("output_text", { length: 500 }),
+  notes: text("notes"),
+  sortOrder: integer("sort_order").notNull().default(0),
+  status: varchar("status", { length: 20 }).notNull().default("saved"), // draft | saved
+  verificationStatus: varchar("verification_status", { length: 20 }).notNull().default("none"), // none | submitted | approved | revision
+  verifiedBy: text("verified_by").references(() => user.id, { onDelete: "set null" }),
+  verifiedAt: timestamp("verified_at"),
+  verificationNote: text("verification_note"),
+  sourceType: varchar("source_type", { length: 30 }).notNull().default("manual"), // agenda | jadwal | jurnal | tugas | template | catatan | manual
+  sourceRefKey: varchar("source_ref_key", { length: 255 }),
+  clientUid: varchar("client_uid", { length: 100 }).notNull(),
+  serverVersion: integer("server_version").notNull().default(1),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+  deletedAt: timestamp("deleted_at"),
+});
+
+export const lkhUserPreferences = pgTable("lkh_user_preferences", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: text("user_id").references(() => user.id, { onDelete: "cascade" }).notNull().unique(),
+  workingDaysMode: varchar("working_days_mode", { length: 20 }).notNull().default("mon_sat"), // mon_sat | mon_fri
+  defaultReportPlace: varchar("default_report_place", { length: 150 }),
+  supervisorName: varchar("supervisor_name", { length: 150 }),
+  supervisorNip: varchar("supervisor_nip", { length: 50 }),
+  unitKerja: varchar("unit_kerja", { length: 150 }),
+  signatureUrl: text("signature_url"), // Fallback if user isn't linked to employees table yet
+  customCategories: jsonb("custom_categories").default([]),
+  agendaStatuses: jsonb("agenda_statuses").default([]),
+  updatedAt: timestamp("updated_at").defaultNow(),
 });

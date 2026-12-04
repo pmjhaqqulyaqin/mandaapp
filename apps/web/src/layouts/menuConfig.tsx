@@ -51,6 +51,11 @@ import {
   Megaphone,
   Download,
   Plug,
+  FileCheck2,
+  Sparkles,
+  BookTemplate,
+  StickyNote,
+  HelpCircle,
 } from 'lucide-react';
 
 // ═══════════════════════════════════════════════════════════════
@@ -102,6 +107,19 @@ const EXAMS_SUB_ITEMS: SubMenuItem[] = [
   { key: 'ba', label: 'Berita Acara', href: '/dashboard/exams/ba', icon: <FileText size={16} /> },
   { key: 'dh', label: 'Daftar Hadir', href: '/dashboard/exams/dh', icon: <ListChecks size={16} /> },
   { key: 'nilai', label: 'Format Nilai', href: '/dashboard/exams/nilai', icon: <FileSpreadsheet size={16} /> },
+];
+
+const LKH_SUB_ITEMS: SubMenuItem[] = [
+  { key: 'dashboard', label: 'Dashboard LKH', href: '/dashboard/lkh-generator', exact: true, icon: <LayoutDashboard size={16} /> },
+  { key: 'buat', label: 'Generator LKH', href: '/dashboard/lkh-generator/buat', icon: <Sparkles size={16} /> },
+  { key: 'agenda', label: 'Agenda & Kalender', href: '/dashboard/lkh-generator/agenda', icon: <CalendarDays size={16} /> },
+  { key: 'tugas', label: 'Tugas Tambahan', href: '/dashboard/lkh-generator/tugas', icon: <ClipboardList size={16} /> },
+  { key: 'template', label: 'Template Laporan', href: '/dashboard/lkh-generator/template', icon: <BookTemplate size={16} /> },
+  { key: 'catatan', label: 'Catatan Manual', href: '/dashboard/lkh-generator/catatan', icon: <StickyNote size={16} /> },
+  { key: 'riwayat', label: 'Riwayat LKH', href: '/dashboard/lkh-generator/riwayat', icon: <History size={16} /> },
+  { key: 'laporan', label: 'Laporan & Ekspor', href: '/dashboard/lkh-generator/laporan', icon: <FileSpreadsheet size={16} /> },
+  { key: 'pengaturan', label: 'Pengaturan LKH', href: '/dashboard/lkh-generator/pengaturan', icon: <SettingsIcon size={16} /> },
+  { key: 'bantuan', label: 'Bantuan & FAQ', href: '/dashboard/lkh-generator/bantuan', icon: <HelpCircle size={16} /> },
 ];
 
 export function getVisibleSubItems(item: MenuItemConfig, userRole?: string): SubMenuItem[] {
@@ -209,6 +227,15 @@ export const ALL_MENU_ITEMS: MenuItemConfig[] = [
     href: '/dashboard/jurnal',
     icon: <NotebookPen size={16} />,
     group: 'main',
+  },
+  {
+    key: 'lkh-generator',
+    label: 'LKH Generator',
+    desc: 'Laporan Kinerja Harian terintegrasi jadwal, agenda, tugas & offline PWA',
+    href: '/dashboard/lkh-generator',
+    icon: <FileCheck2 size={16} />,
+    group: 'main',
+    subItems: LKH_SUB_ITEMS,
   },
   {
     key: 'kbm',
@@ -461,6 +488,7 @@ export const MENU_ICON_COLORS: Record<string, { bg: string; text: string }> = {
   'employees':     { bg: 'bg-gradient-to-br from-teal-400 to-teal-500',       text: 'text-white' },
   'attendance':    { bg: 'bg-gradient-to-br from-emerald-400 to-emerald-500', text: 'text-white' },
   'jurnal':        { bg: 'bg-gradient-to-br from-lime-500 to-green-500',      text: 'text-white' },
+  'lkh-generator': { bg: 'bg-gradient-to-br from-teal-500 to-cyan-600',       text: 'text-white' },
   'kbm':           { bg: 'bg-gradient-to-br from-amber-500 to-orange-500',    text: 'text-white' },
   'rapor':         { bg: 'bg-gradient-to-br from-emerald-500 to-teal-600',    text: 'text-white' },
   'subjects':      { bg: 'bg-gradient-to-br from-red-500 to-rose-600',        text: 'text-white' },
@@ -515,6 +543,7 @@ export const ROUTE_TO_MENU_KEY: Record<string, string> = {
   'employees': 'employees',
   'attendance': 'attendance',
   'jurnal': 'jurnal',
+  'lkh-generator': 'lkh-generator',
   'kbm': 'kbm',
   'rapor': 'rapor',
   'alumni': 'alumni',
@@ -558,6 +587,7 @@ export const MENU_CATEGORY_MAP: Record<string, MenuCategory> = {
   'employees': 'data-master',
   'attendance': 'app-dashboard',
   'jurnal': 'app-dashboard',
+  'lkh-generator': 'app-dashboard',
   'kbm': 'data-master',
   'rapor': 'app-dashboard',
   'subjects': 'data-master',
@@ -595,6 +625,7 @@ export interface SubAppItem {
 
 export interface SubAppConfig {
   label: string;
+  menuKey: string;
   icon: React.ReactNode;
   basePath: string;
   items: SubAppItem[];
@@ -603,15 +634,24 @@ export interface SubAppConfig {
 export const SUB_APP_CONFIGS: SubAppConfig[] = [
   {
     label: 'KARTU PELAJAR',
+    menuKey: 'student-card',
     icon: <CreditCard size={18} />,
     basePath: '/dashboard/student-card',
     items: STUDENT_CARD_SUB_ITEMS.map(({ href, ...rest }) => ({ ...rest, path: href })),
   },
   {
     label: 'MANAJEMEN UJIAN',
+    menuKey: 'exams',
     icon: <ClipboardCheck size={18} />,
     basePath: '/dashboard/exams',
     items: EXAMS_SUB_ITEMS.map(({ href, ...rest }) => ({ ...rest, path: href })),
+  },
+  {
+    label: 'LKH GENERATOR',
+    menuKey: 'lkh-generator',
+    icon: <FileCheck2 size={18} />,
+    basePath: '/dashboard/lkh-generator',
+    items: LKH_SUB_ITEMS.map(({ href, ...rest }) => ({ ...rest, path: href })),
   },
 ];
 
@@ -634,7 +674,7 @@ export const ROLE_BOTTOM_BAR_KEYS: Record<string, string[]> = {
 
 // ── Mobile Menu Sections for Searchable Launcher ──
 export const MOBILE_MENU_SECTIONS = [
-  { title: 'App Master & Layanan', keys: ['overview', 'ptsp', 'e-office', 'teacher-duties'] },
+  { title: 'App Master & Layanan', keys: ['overview', 'lkh-generator', 'ptsp', 'e-office', 'teacher-duties'] },
   { title: 'Akademik & Presensi', keys: ['jurnal', 'attendance', 'kbm', 'rapor', 'exams', 'subjects'] },
   { title: 'Kesiswaan & Master Data', keys: ['students', 'classes', 'student-card', 'nis', 'employees', 'identity'] },
   { title: 'Mutasi, PMB & Alumni', keys: ['ppdb', 'penilaian-pmb', 'mutasi', 'ijazah', 'alumni'] },

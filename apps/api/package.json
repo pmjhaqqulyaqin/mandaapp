@@ -10,7 +10,8 @@
     "db:migrate": "drizzle-kit migrate",
     "db:run-migrate": "node dist/db/migrate.js",
     "db:push": "drizzle-kit push --force",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "db:migrate-lapkin": "ts-node src/scripts/migrate-lapkin.ts"
   },
   "dependencies": {
     "@opentelemetry/api": "^1.9.0",
