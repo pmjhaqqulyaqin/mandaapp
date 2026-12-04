@@ -570,7 +570,7 @@ export const DashboardLkhPage: React.FC = () => {
       </div>
 
       {/* Sticky Thumb-Zone Compact CTA on Mobile Dashboard LKH (above persistent MandaApp bottom bar) */}
-      <div className="md:hidden fixed bottom-[80px] left-4 right-4 z-30 pointer-events-none flex justify-center">
+      <div className="md:hidden fixed bottom-[84px] left-4 right-4 z-30 pointer-events-none flex justify-center">
         <button
           type="button"
           onClick={() => navigate('/dashboard/lkh-generator/buat')}

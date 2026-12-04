@@ -673,6 +673,53 @@ export const ROLE_BOTTOM_BAR_KEYS: Record<string, string[]> = {
   orang_tua: ['overview', 'calendar', 'announcements', 'contacts'],
 };
 
+// ── Uniform Tactile 3D Dock icon styles for mobile BottomNav (Option 1) ──
+export interface BottomNav3DStyle {
+  gradient: string;
+  glow: string;
+  activeGlow: string;
+  activeText: string;
+  indicatorBg: string;
+}
+
+export const BOTTOM_NAV_3D_STYLES: Record<string, BottomNav3DStyle> = {
+  overview: {
+    gradient: 'bg-gradient-to-br from-sky-400 via-blue-500 to-indigo-600',
+    glow: 'shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.48),inset_0_-2.5px_0_rgba(0,0,0,0.2),0_4px_10px_-2px_rgba(37,99,235,0.42)]',
+    activeGlow: 'shadow-[inset_0_2px_1.5px_rgba(255,255,255,0.58),inset_0_-3px_0_rgba(0,0,0,0.22),0_8px_16px_-3px_rgba(37,99,235,0.52)] ring-2 ring-white dark:ring-[#121D18]',
+    activeText: 'text-blue-600 dark:text-sky-400',
+    indicatorBg: 'bg-blue-600 dark:bg-sky-400',
+  },
+  jurnal: {
+    gradient: 'bg-gradient-to-br from-amber-400 via-orange-500 to-orange-600',
+    glow: 'shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.48),inset_0_-2.5px_0_rgba(0,0,0,0.2),0_4px_10px_-2px_rgba(249,115,22,0.42)]',
+    activeGlow: 'shadow-[inset_0_2px_1.5px_rgba(255,255,255,0.58),inset_0_-3px_0_rgba(0,0,0,0.22),0_8px_16px_-3px_rgba(249,115,22,0.52)] ring-2 ring-white dark:ring-[#121D18]',
+    activeText: 'text-orange-600 dark:text-amber-400',
+    indicatorBg: 'bg-orange-600 dark:bg-amber-400',
+  },
+  'lkh-generator': {
+    gradient: 'bg-gradient-to-br from-emerald-400 via-teal-500 to-cyan-600',
+    glow: 'shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.48),inset_0_-2.5px_0_rgba(0,0,0,0.2),0_4px_10px_-2px_rgba(13,148,136,0.45)]',
+    activeGlow: 'shadow-[inset_0_2px_1.5px_rgba(255,255,255,0.58),inset_0_-3px_0_rgba(0,0,0,0.22),0_8px_16px_-3px_rgba(13,148,136,0.55)] ring-2 ring-white dark:ring-[#121D18]',
+    activeText: 'text-emerald-700 dark:text-emerald-400',
+    indicatorBg: 'bg-emerald-600 dark:bg-emerald-400',
+  },
+  attendance: {
+    gradient: 'bg-gradient-to-br from-violet-400 via-purple-500 to-indigo-600',
+    glow: 'shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.48),inset_0_-2.5px_0_rgba(0,0,0,0.2),0_4px_10px_-2px_rgba(124,58,237,0.42)]',
+    activeGlow: 'shadow-[inset_0_2px_1.5px_rgba(255,255,255,0.58),inset_0_-3px_0_rgba(0,0,0,0.22),0_8px_16px_-3px_rgba(124,58,237,0.52)] ring-2 ring-white dark:ring-[#121D18]',
+    activeText: 'text-violet-700 dark:text-violet-400',
+    indicatorBg: 'bg-violet-600 dark:bg-violet-400',
+  },
+  semua: {
+    gradient: 'bg-gradient-to-br from-slate-600 via-slate-700 to-slate-900 dark:from-slate-500 dark:via-slate-600 dark:to-slate-800',
+    glow: 'shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.42),inset_0_-2.5px_0_rgba(0,0,0,0.26),0_4px_10px_-2px_rgba(51,65,85,0.4)]',
+    activeGlow: 'shadow-[inset_0_2px_1.5px_rgba(255,255,255,0.5),inset_0_-3px_0_rgba(0,0,0,0.28),0_8px_16px_-3px_rgba(51,65,85,0.5)] ring-2 ring-white dark:ring-[#121D18]',
+    activeText: 'text-slate-800 dark:text-slate-200',
+    indicatorBg: 'bg-slate-700 dark:bg-slate-300',
+  },
+};
+
 // ── Mobile Menu Sections for Searchable Launcher ──
 export const MOBILE_MENU_SECTIONS = [
   { title: 'App Master & Layanan', keys: ['overview', 'lkh-generator', 'ptsp', 'e-office', 'teacher-duties'] },

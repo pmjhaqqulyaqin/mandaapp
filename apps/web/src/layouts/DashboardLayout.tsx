@@ -17,6 +17,7 @@ import {
   SUB_APP_CONFIGS,
   MOBILE_MENU_SECTIONS,
   ROLE_BOTTOM_BAR_KEYS,
+  BOTTOM_NAV_3D_STYLES,
   getVisibleSubItems,
   type MenuItemConfig,
   type DashboardOutletContext,
@@ -1011,9 +1012,9 @@ export const DashboardLayout = () => {
         );
       })()}
 
-      {/* --- MATERIAL 3 PERSISTENT MOBILE BOTTOM NAVIGATION (NO AUTOHIDE) --- */}
+      {/* --- UNIFORM TACTILE 3D PERSISTENT MOBILE BOTTOM NAVIGATION --- */}
       <nav
-        className="md:hidden fixed bottom-0 left-0 right-0 min-h-[70px] bg-white/95 dark:bg-[#121D18]/95 backdrop-blur-md border-t border-[#DCE5E0] dark:border-[#273B31] z-50 flex items-center justify-around px-1 pt-1 pb-safe shadow-[0_-4px_20px_rgba(5,46,30,0.06)] dark:shadow-[0_-4px_20px_rgba(0,0,0,0.45)] print:hidden"
+        className="md:hidden fixed bottom-0 left-0 right-0 min-h-[72px] bg-white/95 dark:bg-[#121D18]/95 backdrop-blur-md border-t border-[#DCE5E0] dark:border-[#273B31] z-50 flex items-end justify-around px-1.5 pt-2 pb-1.5 pb-safe shadow-[0_-4px_20px_rgba(5,46,30,0.08)] dark:shadow-[0_-4px_20px_rgba(0,0,0,0.45)] print:hidden"
         aria-label="Navigasi utama mobile"
       >
         {roleBottomItems.map((item) => {
@@ -1040,6 +1041,14 @@ export const DashboardLayout = () => {
             ? 'Kartu'
             : item.label.split(' ')[0];
 
+          const tileStyle = BOTTOM_NAV_3D_STYLES[item.key] || {
+            gradient: MENU_ICON_COLORS[item.key]?.bg || 'bg-gradient-to-br from-emerald-400 to-teal-600',
+            glow: 'shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.45),inset_0_-2.5px_0_rgba(0,0,0,0.2),0_4px_10px_-2px_rgba(16,185,129,0.38)]',
+            activeGlow: 'shadow-[inset_0_2px_1.5px_rgba(255,255,255,0.55),inset_0_-3px_0_rgba(0,0,0,0.22),0_8px_16px_-3px_rgba(16,185,129,0.5)] ring-2 ring-white dark:ring-[#121D18]',
+            activeText: 'text-[#065F46] dark:text-emerald-300',
+            indicatorBg: 'bg-emerald-600 dark:bg-emerald-400',
+          };
+
           return (
             <button
               key={item.key}
@@ -1048,48 +1057,80 @@ export const DashboardLayout = () => {
                 setActiveBottomSheet(null);
                 navigate(item.href);
               }}
-              className={`flex flex-col items-center justify-center flex-1 min-w-0 py-1 gap-1 transition-all active:scale-95 ${
-                isActive ? 'text-[#065F46] dark:text-emerald-300' : 'text-text-secondary dark:text-text-darkSecondary'
-              }`}
+              className="flex flex-col items-center justify-end flex-1 min-w-0 gap-1 transition-all active:scale-95 active:translate-y-0.5"
               aria-label={item.label}
             >
               <div
-                className={`w-[52px] h-[30px] rounded-full flex items-center justify-center transition-colors [&>svg]:w-[20px] [&>svg]:h-[20px] ${
+                className={`w-[34px] h-[34px] rounded-[11px] text-white flex items-center justify-center transition-all duration-200 [&>svg]:w-[17px] [&>svg]:h-[17px] [&>svg]:stroke-[2.2] ${
+                  tileStyle.gradient
+                } ${
                   isActive
-                    ? 'bg-[#D1FAE5] text-[#065F46] dark:bg-emerald-950/70 dark:text-emerald-300 [&>svg]:stroke-[2.4]'
-                    : ''
+                    ? `${tileStyle.activeGlow} -translate-y-0.5 scale-[1.06] opacity-100`
+                    : `${tileStyle.glow} opacity-90`
                 }`}
               >
                 {item.icon}
               </div>
-              <span className="text-[11.5px] font-bold leading-none truncate max-w-full px-0.5">
+              <span
+                className={`text-[11px] leading-none truncate max-w-full px-0.5 transition-colors ${
+                  isActive
+                    ? `font-extrabold ${tileStyle.activeText}`
+                    : 'font-bold text-text-secondary dark:text-text-darkSecondary'
+                }`}
+              >
                 {shortLabel}
               </span>
+              <div
+                aria-hidden="true"
+                className={`h-[3px] rounded-full transition-all duration-200 ${tileStyle.indicatorBg} ${
+                  isActive ? 'w-4 opacity-100' : 'w-1 opacity-0'
+                }`}
+              />
             </button>
           );
         })}
 
         {/* Launcher Semua Modul */}
-        <button
-          type="button"
-          onClick={() => setActiveBottomSheet(activeBottomSheet === 'menu' ? null : 'menu')}
-          className={`flex flex-col items-center justify-center flex-1 min-w-0 py-1 gap-1 transition-all active:scale-95 ${
-            activeBottomSheet === 'menu' ? 'text-[#065F46] dark:text-emerald-300' : 'text-text-secondary dark:text-text-darkSecondary'
-          }`}
-          aria-label={activeBottomSheet === 'menu' ? 'Tutup semua menu' : 'Buka semua menu'}
-          aria-expanded={activeBottomSheet === 'menu'}
-        >
-          <div
-            className={`w-[52px] h-[30px] rounded-full flex items-center justify-center transition-colors [&>svg]:w-[20px] [&>svg]:h-[20px] ${
-              activeBottomSheet === 'menu'
-                ? 'bg-[#D1FAE5] text-[#065F46] dark:bg-emerald-950/70 dark:text-emerald-300 [&>svg]:stroke-[2.4]'
-                : ''
-            }`}
-          >
-            <LayoutGrid />
-          </div>
-          <span className="text-[11.5px] font-bold leading-none">Semua</span>
-        </button>
+        {(() => {
+          const isSemuaActive = activeBottomSheet === 'menu';
+          const semuaStyle = BOTTOM_NAV_3D_STYLES.semua;
+          return (
+            <button
+              type="button"
+              onClick={() => setActiveBottomSheet(isSemuaActive ? null : 'menu')}
+              className="flex flex-col items-center justify-end flex-1 min-w-0 gap-1 transition-all active:scale-95 active:translate-y-0.5"
+              aria-label={isSemuaActive ? 'Tutup semua menu' : 'Buka semua menu'}
+              aria-expanded={isSemuaActive}
+            >
+              <div
+                className={`w-[34px] h-[34px] rounded-[11px] text-white flex items-center justify-center transition-all duration-200 [&>svg]:w-[17px] [&>svg]:h-[17px] [&>svg]:stroke-[2.2] ${
+                  semuaStyle.gradient
+                } ${
+                  isSemuaActive
+                    ? `${semuaStyle.activeGlow} -translate-y-0.5 scale-[1.06] opacity-100`
+                    : `${semuaStyle.glow} opacity-90`
+                }`}
+              >
+                <LayoutGrid />
+              </div>
+              <span
+                className={`text-[11px] leading-none transition-colors ${
+                  isSemuaActive
+                    ? `font-extrabold ${semuaStyle.activeText}`
+                    : 'font-bold text-text-secondary dark:text-text-darkSecondary'
+                }`}
+              >
+                Semua
+              </span>
+              <div
+                aria-hidden="true"
+                className={`h-[3px] rounded-full transition-all duration-200 ${semuaStyle.indicatorBg} ${
+                  isSemuaActive ? 'w-4 opacity-100' : 'w-1 opacity-0'
+                }`}
+              />
+            </button>
+          );
+        })()}
       </nav>
 
       {/* --- SEARCHABLE APP LAUNCHER DRAWER (MOBILE) --- */}
