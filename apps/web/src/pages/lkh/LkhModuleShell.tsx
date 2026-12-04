@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Breadcrumbs } from '@mandaapp/ui';
 import {
   AlertTriangle,
@@ -37,55 +37,70 @@ export const LKH_TABS = [
   { key: 'bantuan', label: 'Bantuan', href: '/dashboard/lkh-generator/bantuan', icon: <HelpCircle size={15} /> },
 ];
 
-export const SyncStatusPill: React.FC = () => {
+export const SyncStatusPill: React.FC<{ variant?: 'default' | 'glass' }> = ({ variant = 'default' }) => {
   const { syncSnap, triggerSync } = useLkh();
+  const isGlass = variant === 'glass';
 
   const statusMeta = (() => {
     if (!syncSnap.isOnline) {
       return {
         label: syncSnap.totalUnsynced > 0 ? `Offline (${syncSnap.totalUnsynced} lokal)` : 'Mode Offline',
-        cls: 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/50',
-        icon: <WifiOff size={14} className="shrink-0" />,
+        cls: isGlass
+          ? 'bg-amber-400/20 text-white border-white/25'
+          : 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/50',
+        icon: <WifiOff size={13} className="shrink-0" />,
       };
     }
     if (syncSnap.status === 'syncing') {
       return {
-        label: 'Sedang sinkronisasi...',
-        cls: 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800/50',
-        icon: <RefreshCw size={14} className="shrink-0 animate-spin" />,
+        label: 'Menyinkronkan...',
+        cls: isGlass
+          ? 'bg-white/20 text-white border-white/30'
+          : 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800/50',
+        icon: <RefreshCw size={13} className="shrink-0 animate-spin" />,
       };
     }
     if (syncSnap.status === 'error' || syncSnap.failed > 0) {
       return {
-        label: `Gagal sinkronisasi (${syncSnap.failed || syncSnap.totalUnsynced})`,
-        cls: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800/50',
-        icon: <AlertTriangle size={14} className="shrink-0" />,
+        label: `Gagal (${syncSnap.failed || syncSnap.totalUnsynced})`,
+        cls: isGlass
+          ? 'bg-rose-500/40 text-white border-rose-200/40'
+          : 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800/50',
+        icon: <AlertTriangle size={13} className="shrink-0" />,
       };
     }
     if (syncSnap.totalUnsynced > 0) {
       return {
-        label: `Menunggu sinkronisasi (${syncSnap.totalUnsynced})`,
-        cls: 'bg-orange-50 text-orange-800 border-orange-200 dark:bg-orange-950/50 dark:text-orange-300 dark:border-orange-800/50',
-        icon: <CloudOff size={14} className="shrink-0" />,
+        label: `Pending (${syncSnap.totalUnsynced})`,
+        cls: isGlass
+          ? 'bg-amber-400/25 text-white border-white/25'
+          : 'bg-orange-50 text-orange-800 border-orange-200 dark:bg-orange-950/50 dark:text-orange-300 dark:border-orange-800/50',
+        icon: <CloudOff size={13} className="shrink-0" />,
       };
     }
     return {
       label: 'Tersinkronisasi',
-      cls: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/50',
-      icon: <CheckCircle2 size={14} className="shrink-0" />,
+      cls: isGlass
+        ? 'bg-white/15 text-white border-white/25'
+        : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/50',
+      icon: <CheckCircle2 size={13} className="shrink-0" />,
     };
   })();
 
   return (
     <div className="flex items-center gap-1.5 flex-wrap">
       <span
-        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${
-          syncSnap.isOnline
+        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold border ${
+          isGlass
+            ? syncSnap.isOnline
+              ? 'bg-white/15 text-white border-white/25'
+              : 'bg-black/25 text-white/90 border-white/20'
+            : syncSnap.isOnline
             ? 'bg-emerald-50/70 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/40'
             : 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
         }`}
       >
-        {syncSnap.isOnline ? <Wifi size={12} /> : <WifiOff size={12} />}
+        {syncSnap.isOnline ? <Wifi size={11} /> : <WifiOff size={11} />}
         <span>{syncSnap.isOnline ? 'Online' : 'Offline'}</span>
       </span>
 
@@ -93,12 +108,12 @@ export const SyncStatusPill: React.FC = () => {
         type="button"
         onClick={triggerSync}
         title={syncSnap.lastSyncDateIso ? `Sinkron terakhir: ${new Date(syncSnap.lastSyncDateIso).toLocaleString('id-ID')}` : 'Klik untuk sinkronisasi manual'}
-        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all active:scale-95 ${statusMeta.cls}`}
+        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold border transition-all active:scale-95 ${statusMeta.cls}`}
       >
         {statusMeta.icon}
         <span>{statusMeta.label}</span>
         {syncSnap.isOnline && syncSnap.status !== 'syncing' && (
-          <RefreshCw size={11} className="opacity-70 ml-0.5" />
+          <RefreshCw size={10} className="opacity-75 ml-0.5" />
         )}
       </button>
     </div>
@@ -224,27 +239,43 @@ const ConflictResolutionModal: React.FC<{
 const LkhShellInner: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
-  const { bootstrap, syncSnap, loading } = useLkh();
+  const { bootstrap, entries, syncSnap, loading } = useLkh();
   const [showConflicts, setShowConflicts] = useState(false);
 
   const activeTab = LKH_TABS.find((t) =>
     t.exact ? location.pathname === t.href : location.pathname.startsWith(t.href)
   ) || LKH_TABS[0];
 
-  return (
-    <div className="max-w-7xl mx-auto flex flex-col gap-3.5 md:gap-4 print:max-w-none print:m-0">
-      <div className="print:hidden space-y-2.5">
-        <Breadcrumbs
-          items={[
-            { label: 'Dashboard', href: '/dashboard' },
-            { label: 'LKH Generator', href: '/dashboard/lkh-generator' },
-            ...(activeTab.key !== 'dashboard' ? [{ label: activeTab.label }] : []),
-          ]}
-          onNavigate={(href) => navigate(href)}
-        />
+  const now = new Date();
+  const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+    now.getDate()
+  ).padStart(2, '0')}`;
+  const todayFormatted = now.toLocaleDateString('id-ID', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+  const todayEntries = entries.filter((e) => e.entryDate === todayIso);
+  const todaySavedCount = todayEntries.filter((e) => e.status === 'saved').length;
+  const todayDraftCount = todayEntries.filter((e) => e.status === 'draft').length;
 
-        {/* Shared Module Header Bar */}
-        <div className="bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl px-3.5 py-2.5 shadow-sm flex flex-wrap items-center justify-between gap-2.5">
+  return (
+    <div className="max-w-7xl mx-auto flex flex-col gap-3 md:gap-4 print:max-w-none print:m-0">
+      <div className="print:hidden space-y-2.5">
+        <div className="hidden lg:block">
+          <Breadcrumbs
+            items={[
+              { label: 'Dashboard', href: '/dashboard' },
+              { label: 'LKH Generator', href: '/dashboard/lkh-generator' },
+              ...(activeTab.key !== 'dashboard' ? [{ label: activeTab.label }] : []),
+            ]}
+            onNavigate={(href) => navigate(href)}
+          />
+        </div>
+
+        {/* Desktop Header Bar (unchanged for desktop) */}
+        <div className="hidden lg:flex bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl px-3.5 py-2.5 shadow-sm flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-teal-500 to-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm">
               <FileCheck2 size={18} />
@@ -264,6 +295,21 @@ const LkhShellInner: React.FC = () => {
           </div>
 
           <SyncStatusPill />
+        </div>
+
+        {/* Mobile Compact Date & Status Banner (adopts Hero gradient style cleanly without redundant LKH title/nama/NIP) */}
+        <div className="lg:hidden rounded-2xl bg-gradient-to-br from-[#0F766E] via-[#059669] to-[#1D4ED8] px-3.5 py-3 text-white shadow-md shadow-emerald-950/15 space-y-2">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-white/15 text-[11px] font-bold backdrop-blur-sm">
+              {todayFormatted}
+            </span>
+            <SyncStatusPill variant="glass" />
+          </div>
+          <p className="text-xs text-white/95 font-medium leading-relaxed">
+            {todayEntries.length > 0
+              ? `Hari ini tercatat ${todaySavedCount} aktivitas tersimpan & ${todayDraftCount} draft.`
+              : 'Belum ada aktivitas LKH hari ini. Susun laporan Anda dengan cepat dari agenda, jadwal, atau tugas.'}
+          </p>
         </div>
 
         {/* NIP Link Reminder Banner when account isn't linked to employees table */}
@@ -303,30 +349,6 @@ const LkhShellInner: React.FC = () => {
             </button>
           </div>
         )}
-
-        {/* Mobile Quick Sub-Nav Pills (Desktop uses Contextual Sidebar) */}
-        <nav
-          aria-label="Sub-menu LKH Generator"
-          className="lg:hidden flex items-center gap-1.5 overflow-x-auto hide-scrollbar pb-0.5"
-        >
-          {LKH_TABS.map((tab) => (
-            <NavLink
-              key={tab.key}
-              to={tab.href}
-              end={tab.exact}
-              className={({ isActive }) =>
-                `shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-all min-h-[38px] ${
-                  isActive
-                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
-                    : 'bg-white dark:bg-[#121D18] text-text-secondary dark:text-text-darkSecondary border-[#DCE5E0] dark:border-[#273B31]'
-                }`
-              }
-            >
-              {tab.icon}
-              <span className="whitespace-nowrap">{tab.label}</span>
-            </NavLink>
-          ))}
-        </nav>
       </div>
 
       {/* Sub-page Outlet */}

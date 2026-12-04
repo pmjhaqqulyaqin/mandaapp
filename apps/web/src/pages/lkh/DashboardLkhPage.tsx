@@ -4,12 +4,15 @@ import {
   BookTemplate,
   CalendarDays,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   ClipboardList,
   FileSpreadsheet,
   HelpCircle,
   History,
+  LayoutGrid,
   Plus,
   Printer,
   Settings as SettingsIcon,
@@ -29,75 +32,84 @@ const DAY_HEADERS = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
 const SUBMENU_CARDS = [
   {
     key: 'buat',
-    title: 'Generator LKH',
+    title: 'Generator',
     desc: 'Susun laporan harian bertahap',
     href: '/dashboard/lkh-generator/buat',
-    icon: <Sparkles size={20} />,
+    icon: <Sparkles size={18} />,
     gradient: 'from-teal-500 to-emerald-600',
     shadow: 'shadow-emerald-500/20',
   },
   {
     key: 'agenda',
-    title: 'Agenda & Kalender',
+    title: 'Agenda',
     desc: 'Jadwal acara madrasah & pribadi',
     href: '/dashboard/lkh-generator/agenda',
-    icon: <CalendarDays size={20} />,
+    icon: <CalendarDays size={18} />,
     gradient: 'from-blue-500 to-indigo-600',
     shadow: 'shadow-blue-500/20',
   },
   {
     key: 'tugas',
-    title: 'Tugas Tambahan',
+    title: 'Tugas',
     desc: 'Jabatan, piket & jadwal kerja',
     href: '/dashboard/lkh-generator/tugas',
-    icon: <ClipboardList size={20} />,
+    icon: <ClipboardList size={18} />,
     gradient: 'from-violet-500 to-purple-600',
     shadow: 'shadow-violet-500/20',
   },
   {
     key: 'template',
-    title: 'Template Laporan',
+    title: 'Template',
     desc: 'Kerangka uraian cepat',
     href: '/dashboard/lkh-generator/template',
-    icon: <BookTemplate size={20} />,
+    icon: <BookTemplate size={18} />,
     gradient: 'from-cyan-500 to-sky-600',
     shadow: 'shadow-cyan-500/20',
   },
   {
     key: 'catatan',
-    title: 'Catatan Manual',
+    title: 'Catatan',
     desc: 'Catat ide lalu konversi ke LKH',
     href: '/dashboard/lkh-generator/catatan',
-    icon: <StickyNote size={20} />,
+    icon: <StickyNote size={18} />,
     gradient: 'from-amber-500 to-orange-500',
     shadow: 'shadow-amber-500/20',
   },
   {
     key: 'riwayat',
-    title: 'Riwayat LKH',
+    title: 'Riwayat',
     desc: 'Cari, edit & cek sumber LKH',
     href: '/dashboard/lkh-generator/riwayat',
-    icon: <History size={20} />,
+    icon: <History size={18} />,
     gradient: 'from-emerald-500 to-green-600',
     shadow: 'shadow-emerald-500/20',
   },
   {
     key: 'laporan',
-    title: 'Laporan & Ekspor',
+    title: 'Ekspor',
     desc: 'Cetak PDF, Word (.doc) & Excel',
     href: '/dashboard/lkh-generator/laporan',
-    icon: <FileSpreadsheet size={20} />,
+    icon: <FileSpreadsheet size={18} />,
     gradient: 'from-indigo-600 to-slate-800',
     shadow: 'shadow-indigo-500/20',
   },
   {
     key: 'pengaturan',
-    title: 'Pengaturan & TTD',
+    title: 'Pengaturan',
     desc: 'Tanda tangan & hari kerja',
     href: '/dashboard/lkh-generator/pengaturan',
-    icon: <SettingsIcon size={20} />,
+    icon: <SettingsIcon size={18} />,
     gradient: 'from-slate-600 to-slate-800',
     shadow: 'shadow-slate-500/20',
+  },
+  {
+    key: 'bantuan',
+    title: 'Bantuan',
+    desc: 'Panduan & FAQ LKH',
+    href: '/dashboard/lkh-generator/bantuan',
+    icon: <HelpCircle size={18} />,
+    gradient: 'from-teal-600 to-cyan-700',
+    shadow: 'shadow-teal-500/20',
   },
 ];
 
@@ -116,6 +128,7 @@ export const DashboardLkhPage: React.FC = () => {
   } = useLkh();
 
   const [selectedDateModal, setSelectedDateModal] = useState<string | null>(null);
+  const [showMobileMenuGrid, setShowMobileMenuGrid] = useState(false);
 
   const metrics = useMemo(
     () => computeMonthlyMetrics(activeMonth, activeYear, entries, bootstrap, agendas, tasks),
@@ -164,9 +177,9 @@ export const DashboardLkhPage: React.FC = () => {
     : [];
 
   return (
-    <div className="space-y-4 pb-20 md:pb-6">
-      {/* Hero Banner with Primary Thumb-Friendly Action */}
-      <div className="rounded-3xl bg-gradient-to-br from-[#0F766E] via-[#059669] to-[#1D4ED8] p-4 sm:p-6 text-white shadow-lg shadow-emerald-950/15 relative overflow-hidden">
+    <div className="space-y-3 lg:space-y-4 pb-24 md:pb-6">
+      {/* Desktop Hero Banner (preserved unchanged on desktop; hidden on mobile since banner status moved to top gradient card) */}
+      <div className="hidden lg:block rounded-3xl bg-gradient-to-br from-[#0F766E] via-[#059669] to-[#1D4ED8] p-4 sm:p-6 text-white shadow-lg shadow-emerald-950/15 relative overflow-hidden">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="min-w-0">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/15 text-[11px] font-bold backdrop-blur-sm mb-2">
@@ -218,35 +231,35 @@ export const DashboardLkhPage: React.FC = () => {
         </div>
       </div>
 
-      {/* KPI Cards (Today Status, Monthly Progress, Active Days Comparison, Notes/Tasks) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
-        <div className="bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl p-3.5 shadow-sm">
-          <p className="text-[11px] font-bold text-text-secondary dark:text-text-darkSecondary">
+      {/* KPI Cards (Compact on mobile so Calendar appears prominently, full spacing on desktop) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 lg:gap-3.5">
+        <div className="bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-xl lg:rounded-2xl px-3 py-2 lg:p-3.5 shadow-sm">
+          <p className="text-[10.5px] lg:text-[11px] font-bold text-text-secondary dark:text-text-darkSecondary truncate">
             Aktivitas Hari Ini
           </p>
-          <div className="flex items-end justify-between mt-1.5">
-            <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
+          <div className="flex items-center lg:items-end justify-between mt-1 lg:mt-1.5 gap-1">
+            <span className="text-lg lg:text-2xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums leading-none">
               {metrics.todayCount}
             </span>
-            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">
+            <span className="text-[10px] lg:text-[11px] font-bold px-1.5 lg:px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 truncate">
               {metrics.todaySavedCount > 0 ? 'Sudah Mengisi' : 'Belum Final'}
             </span>
           </div>
         </div>
 
-        <div className="bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl p-3.5 shadow-sm">
-          <p className="text-[11px] font-bold text-text-secondary dark:text-text-darkSecondary">
+        <div className="bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-xl lg:rounded-2xl px-3 py-2 lg:p-3.5 shadow-sm">
+          <p className="text-[10.5px] lg:text-[11px] font-bold text-text-secondary dark:text-text-darkSecondary truncate">
             Progress Bulanan
           </p>
-          <div className="flex items-end justify-between mt-1.5">
-            <span className="text-2xl font-black text-blue-600 dark:text-blue-400 tabular-nums">
+          <div className="flex items-center lg:items-end justify-between mt-1 lg:mt-1.5 gap-1">
+            <span className="text-lg lg:text-2xl font-black text-blue-600 dark:text-blue-400 tabular-nums leading-none">
               {metrics.progressPct}%
             </span>
-            <span className="text-[11px] font-bold text-text-secondary tabular-nums">
+            <span className="text-[10px] lg:text-[11px] font-bold text-text-secondary tabular-nums">
               {metrics.filledDays}/{metrics.targetActiveDays} hari
             </span>
           </div>
-          <div className="w-full h-1.5 rounded-full bg-gray-100 dark:bg-gray-800 mt-2 overflow-hidden">
+          <div className="w-full h-1 lg:h-1.5 rounded-full bg-gray-100 dark:bg-gray-800 mt-1.5 lg:mt-2 overflow-hidden">
             <div
               className="h-full rounded-full bg-gradient-to-r from-teal-500 to-blue-600 transition-all duration-300"
               style={{ width: `${metrics.progressPct}%` }}
@@ -254,80 +267,40 @@ export const DashboardLkhPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl p-3.5 shadow-sm">
-          <p className="text-[11px] font-bold text-text-secondary dark:text-text-darkSecondary">
+        <div className="bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-xl lg:rounded-2xl px-3 py-2 lg:p-3.5 shadow-sm">
+          <p className="text-[10.5px] lg:text-[11px] font-bold text-text-secondary dark:text-text-darkSecondary truncate">
             Total LKH Bulan Ini
           </p>
-          <div className="flex items-end justify-between mt-1.5">
-            <span className="text-2xl font-black text-indigo-600 dark:text-indigo-400 tabular-nums">
+          <div className="flex items-center lg:items-end justify-between mt-1 lg:mt-1.5 gap-1">
+            <span className="text-lg lg:text-2xl font-black text-indigo-600 dark:text-indigo-400 tabular-nums leading-none">
               {metrics.totalMonthEntries}
             </span>
-            <span className="text-[11px] font-bold text-text-secondary">
+            <span className="text-[10px] lg:text-[11px] font-bold text-text-secondary truncate">
               {MONTH_NAMES[activeMonth]}
             </span>
           </div>
         </div>
 
-        <div className="bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl p-3.5 shadow-sm">
-          <p className="text-[11px] font-bold text-text-secondary dark:text-text-darkSecondary">
+        <div className="bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-xl lg:rounded-2xl px-3 py-2 lg:p-3.5 shadow-sm">
+          <p className="text-[10.5px] lg:text-[11px] font-bold text-text-secondary dark:text-text-darkSecondary truncate">
             Tugas & Catatan Aktif
           </p>
-          <div className="flex items-end justify-between mt-1.5">
-            <span className="text-2xl font-black text-amber-600 dark:text-amber-400 tabular-nums">
+          <div className="flex items-center lg:items-end justify-between mt-1 lg:mt-1.5 gap-1">
+            <span className="text-lg lg:text-2xl font-black text-amber-600 dark:text-amber-400 tabular-nums leading-none">
               {metrics.pendingTasks.length}
             </span>
-            <span className="text-[11px] font-bold text-text-secondary">
+            <span className="text-[10px] lg:text-[11px] font-bold text-text-secondary truncate">
               {notes.filter((n) => !n.isConverted).length} catatan siap
             </span>
           </div>
         </div>
       </div>
 
-      {/* Mobile Colorful 2-Column Menu Launcher Grid */}
-      <div className="lg:hidden">
-        <div className="flex items-center justify-between mb-2 px-0.5">
-          <h3 className="text-xs font-extrabold uppercase tracking-wider text-text-secondary dark:text-text-darkSecondary">
-            Menu LKH Generator
-          </h3>
-          <button
-            type="button"
-            onClick={() => navigate('/dashboard/lkh-generator/bantuan')}
-            className="text-xs font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1"
-          >
-            <HelpCircle size={13} />
-            <span>Panduan</span>
-          </button>
-        </div>
-        <div className="grid grid-cols-2 gap-2.5">
-          {SUBMENU_CARDS.map((card) => (
-            <button
-              key={card.key}
-              type="button"
-              onClick={() => navigate(card.href)}
-              className="bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl p-3 text-left shadow-sm hover:border-emerald-400 active:scale-[0.98] transition-all flex items-start gap-2.5 min-w-0"
-            >
-              <div
-                className={`w-10 h-10 rounded-xl bg-gradient-to-br ${card.gradient} text-white flex items-center justify-center shrink-0 shadow-md ${card.shadow}`}
-              >
-                {card.icon}
-              </div>
-              <div className="min-w-0">
-                <span className="block text-xs font-extrabold text-text-primary dark:text-text-darkPrimary leading-snug truncate">
-                  {card.title}
-                </span>
-                <span className="block text-[10.5px] text-text-secondary dark:text-text-darkSecondary leading-tight line-clamp-2 mt-0.5">
-                  {card.desc}
-                </span>
-              </div>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Monthly Calendar + Activity/Agenda/Task Feed */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* Monthly Calendar Widget */}
-        <div className="lg:col-span-7 bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl p-4 shadow-sm">
+      {/* Monthly Calendar + Mobile Collapsible Menu Below Calendar + Activity/Agenda/Task Feed */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 lg:gap-4">
+        {/* Monthly Calendar Widget (+ Collapsible Compact Mobile Menu Grid right underneath) */}
+        <div className="lg:col-span-7 flex flex-col gap-3">
+          <div className="bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl p-3.5 lg:p-4 shadow-sm">
           <div className="flex items-center justify-between mb-3">
             <div>
               <h3 className="text-sm font-bold text-text-primary dark:text-text-darkPrimary">
@@ -427,6 +400,55 @@ export const DashboardLkhPage: React.FC = () => {
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-rose-500" /> Libur / Minggu
             </span>
+          </div>
+          </div>
+
+          {/* Mobile Default-Hidden Compact Menu Grid Toggle (placed directly below Calendar) */}
+          <div className="lg:hidden bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl shadow-sm overflow-hidden">
+            <div className="px-3 py-2 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setShowMobileMenuGrid((prev) => !prev)}
+                aria-expanded={showMobileMenuGrid}
+                className="flex-1 flex items-center justify-between gap-2 text-left py-0.5 active:scale-[0.99] transition-transform"
+              >
+                <span className="inline-flex items-center gap-2 text-xs font-extrabold text-text-primary dark:text-text-darkPrimary">
+                  <span className="w-6 h-6 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center">
+                    <LayoutGrid size={13} />
+                  </span>
+                  <span>Menu Fitur LKH</span>
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-text-secondary">
+                    {SUBMENU_CARDS.length}
+                  </span>
+                </span>
+                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                  <span>{showMobileMenuGrid ? 'Sembunyikan' : 'Lihat Menu'}</span>
+                  {showMobileMenuGrid ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                </span>
+              </button>
+            </div>
+
+            {showMobileMenuGrid && (
+              <div className="px-2.5 pb-3 pt-1.5 border-t border-[#DCE5E0]/70 dark:border-[#273B31] grid grid-cols-3 sm:grid-cols-4 gap-2">
+                {SUBMENU_CARDS.map((card) => (
+                  <button
+                    key={card.key}
+                    type="button"
+                    onClick={() => navigate(card.href)}
+                    className="rounded-xl border border-[#DCE5E0]/80 dark:border-[#273B31] bg-[#F8FAF9] dark:bg-[#182921] p-2 flex flex-col items-center text-center gap-1.5 hover:border-emerald-400 active:scale-95 transition-all"
+                  >
+                    <div
+                      className={`w-8 h-8 rounded-xl bg-gradient-to-br ${card.gradient} text-white flex items-center justify-center shadow-sm ${card.shadow}`}
+                    >
+                      {card.icon}
+                    </div>
+                    <span className="text-[10.5px] font-extrabold text-text-primary dark:text-text-darkPrimary leading-tight truncate w-full">
+                      {card.title}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
@@ -547,14 +569,14 @@ export const DashboardLkhPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Sticky Thumb-Zone CTA on Mobile Dashboard LKH (above MandaApp bottom bar) */}
-      <div className="md:hidden fixed bottom-[84px] left-4 right-4 z-30 pointer-events-none flex justify-center">
+      {/* Sticky Thumb-Zone Compact CTA on Mobile Dashboard LKH (above persistent MandaApp bottom bar) */}
+      <div className="md:hidden fixed bottom-[80px] left-4 right-4 z-30 pointer-events-none flex justify-center">
         <button
           type="button"
           onClick={() => navigate('/dashboard/lkh-generator/buat')}
-          className="pointer-events-auto px-5 py-3 rounded-2xl bg-gradient-to-r from-teal-600 to-emerald-600 text-white font-extrabold text-xs shadow-xl shadow-emerald-900/30 flex items-center gap-2 active:scale-95 transition-all"
+          className="pointer-events-auto px-3.5 py-2 rounded-full bg-gradient-to-r from-teal-600 to-emerald-600 text-white font-extrabold text-[11px] shadow-lg shadow-emerald-900/25 flex items-center gap-1.5 active:scale-95 transition-all"
         >
-          <Sparkles size={16} />
+          <Sparkles size={14} />
           <span>BUAT LAPORAN HARIAN</span>
         </button>
       </div>

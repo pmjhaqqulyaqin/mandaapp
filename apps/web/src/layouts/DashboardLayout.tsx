@@ -139,10 +139,6 @@ export const DashboardLayout = () => {
   const [subMenuSheetItem, setSubMenuSheetItem] = useState<MenuItemConfig | null>(null);
   const isSubSheetOpenRef = useRef(false);
   isSubSheetOpenRef.current = Boolean(subMenuSheetItem);
-  const [isBottomNavHidden, setIsBottomNavHidden] = useState(false);
-  const lastScrollTopRef = useRef(0);
-  const scrollAnchorRef = useRef(0);
-  const scrollDirRef = useRef<0 | 1 | -1>(0);
   const mainContentRef = useRef<HTMLDivElement>(null);
   
   const { user, logout } = useAuth();
@@ -291,15 +287,25 @@ export const DashboardLayout = () => {
     };
   }, [user?.id, user?.role, loadMyPermissions]);
 
-  // Single source of truth for effective allowed menus (never force-inject disabled menus)
+  const isStudentOrParent = user?.role === 'student' || user?.role === 'orang_tua';
+
+  // Single source of truth for effective allowed menus
+  // Non-student/non-parent roles always retain access to core BottomNav tabs (overview, jurnal, lkh-generator, attendance)
   const finalAllowedMenusForRender = useMemo(() => {
     const effective = [...allowedMenus];
+    if (!isStudentOrParent && user) {
+      for (const coreKey of ['overview', 'jurnal', 'lkh-generator', 'attendance']) {
+        if (!effective.includes(coreKey)) {
+          effective.push(coreKey);
+        }
+      }
+    }
     if (!hasUserOverride && user?.role !== 'admin' && hasPenilaianTests !== true) {
       const idx = effective.indexOf('penilaian-pmb');
       if (idx > -1) effective.splice(idx, 1);
     }
     return effective;
-  }, [allowedMenus, hasUserOverride, user?.role, hasPenilaianTests]);
+  }, [allowedMenus, hasUserOverride, user, isStudentOrParent, hasPenilaianTests]);
 
   const allVisibleMenuItems = useMemo(
     () => ALL_MENU_ITEMS.filter((item) => finalAllowedMenusForRender.includes(item.key)),
@@ -315,35 +321,13 @@ export const DashboardLayout = () => {
     [finalAllowedMenusForRender, allVisibleMenuItems, permissionsLoaded]
   );
 
-  // Route protection: redirect immediately once permissions settle
+  // Reset scroll position when navigating between routes
   useEffect(() => {
-    setIsBottomNavHidden(false);
-    lastScrollTopRef.current = 0;
-    scrollAnchorRef.current = 0;
-    scrollDirRef.current = 0;
     if (mainContentRef.current) mainContentRef.current.scrollTop = 0;
   }, [location.pathname]);
 
-  const handleMainScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
-    const target = e.currentTarget;
-    const y = target.scrollTop;
-    const prevY = lastScrollTopRef.current;
-    const dir: 0 | 1 | -1 = y > prevY ? 1 : y < prevY ? -1 : scrollDirRef.current;
-
-    if (dir !== scrollDirRef.current) {
-      scrollAnchorRef.current = prevY;
-      scrollDirRef.current = dir;
-    }
-
-    if (y <= 48) {
-      setIsBottomNavHidden(false);
-    } else if (dir === 1 && y > 80 && y - scrollAnchorRef.current > 20) {
-      setIsBottomNavHidden(true);
-    } else if (dir === -1 && scrollAnchorRef.current - y > 12) {
-      setIsBottomNavHidden(false);
-    }
-
-    lastScrollTopRef.current = y;
+  const handleMainScroll = useCallback((_e: React.UIEvent<HTMLDivElement>) => {
+    // Bottom navigation stays persistently visible (no autohide on scroll across any menu)
   }, []);
 
   // Route protection: redirect immediately once permissions settle
@@ -496,17 +480,24 @@ export const DashboardLayout = () => {
   const categorizedKeys = new Set([...MOBILE_MENU_SECTIONS.flatMap((s) => s.keys)]);
   const uncategorizedItems = allVisibleMenuItems.filter((i) => !categorizedKeys.has(i.key));
 
-  // Role-Aware Mobile Bottom Bar (up to 4 permitted items + 1 Launcher tab = 5 tabs max)
-  const preferredBottomKeys = ROLE_BOTTOM_BAR_KEYS[user?.role || ''] || ['overview', 'students', 'attendance', 'e-office'];
+  // Role-Aware Mobile Bottom Bar
+  // Staff roles (all roles except student & orang_tua) always show: Beranda, Jurnal, LKH Gen, Presensi (+ Semua)
+  const STAFF_BOTTOM_NAV_KEYS = ['overview', 'jurnal', 'lkh-generator', 'attendance'];
+  const preferredBottomKeys = !isStudentOrParent
+    ? STAFF_BOTTOM_NAV_KEYS
+    : (ROLE_BOTTOM_BAR_KEYS[user?.role || ''] || ['overview', 'attendance', 'student-card', 'calendar']);
   const roleBottomItems = (() => {
-    const picked: typeof allVisibleMenuItems = [];
+    const sourcePool = !isStudentOrParent ? ALL_MENU_ITEMS : allVisibleMenuItems;
+    const picked: typeof ALL_MENU_ITEMS = [];
     for (const k of preferredBottomKeys) {
-      const found = allVisibleMenuItems.find((i) => i.key === k);
+      const found = sourcePool.find((i) => i.key === k);
       if (found && !picked.some((p) => p.key === found.key)) picked.push(found);
     }
-    for (const fallbackItem of allVisibleMenuItems) {
-      if (picked.length >= 4) break;
-      if (!picked.some((p) => p.key === fallbackItem.key)) picked.push(fallbackItem);
+    if (isStudentOrParent) {
+      for (const fallbackItem of allVisibleMenuItems) {
+        if (picked.length >= 4) break;
+        if (!picked.some((p) => p.key === fallbackItem.key)) picked.push(fallbackItem);
+      }
     }
     return picked.slice(0, 4);
   })();
@@ -1011,9 +1002,7 @@ export const DashboardLayout = () => {
           <button
             type="button"
             onClick={() => navigate(targetHref)}
-            className={`md:hidden fixed right-4 z-40 h-12 px-4 rounded-2xl bg-primary text-white font-bold text-xs shadow-lg shadow-emerald-600/30 flex items-center gap-2 active:scale-95 transition-all duration-200 print:hidden ${
-              isBottomNavHidden ? 'bottom-4' : 'bottom-[86px]'
-            }`}
+            className="md:hidden fixed right-4 bottom-[86px] z-40 h-12 px-4 rounded-2xl bg-primary text-white font-bold text-xs shadow-lg shadow-emerald-600/30 flex items-center gap-2 active:scale-95 transition-all duration-200 print:hidden"
             aria-label={canScan ? 'Buka Scanner Presensi' : 'Buka Jurnal Mengajar'}
           >
             {canScan ? <QrCode size={18} /> : <NotebookPen size={18} />}
@@ -1022,13 +1011,9 @@ export const DashboardLayout = () => {
         );
       })()}
 
-      {/* --- MATERIAL 3 ROLE-AWARE SCROLL-AWARE MOBILE BOTTOM NAVIGATION --- */}
+      {/* --- MATERIAL 3 PERSISTENT MOBILE BOTTOM NAVIGATION (NO AUTOHIDE) --- */}
       <nav
-        className={`md:hidden fixed bottom-0 left-0 right-0 min-h-[70px] bg-white/95 dark:bg-[#121D18]/95 backdrop-blur-md border-t border-[#DCE5E0] dark:border-[#273B31] z-50 flex items-center justify-around px-1 pt-1 pb-safe shadow-[0_-4px_20px_rgba(5,46,30,0.06)] dark:shadow-[0_-4px_20px_rgba(0,0,0,0.45)] transition-all duration-200 ease-out print:hidden ${
-          isBottomNavHidden && activeBottomSheet === null && !isProfileModalOpen
-            ? 'translate-y-full opacity-0 pointer-events-none'
-            : 'translate-y-0 opacity-100'
-        }`}
+        className="md:hidden fixed bottom-0 left-0 right-0 min-h-[70px] bg-white/95 dark:bg-[#121D18]/95 backdrop-blur-md border-t border-[#DCE5E0] dark:border-[#273B31] z-50 flex items-center justify-around px-1 pt-1 pb-safe shadow-[0_-4px_20px_rgba(5,46,30,0.06)] dark:shadow-[0_-4px_20px_rgba(0,0,0,0.45)] print:hidden"
         aria-label="Navigasi utama mobile"
       >
         {roleBottomItems.map((item) => {
@@ -1045,6 +1030,8 @@ export const DashboardLayout = () => {
             ? 'Presensi'
             : item.key === 'jurnal'
             ? 'Jurnal'
+            : item.key === 'lkh-generator'
+            ? 'LKH Gen'
             : item.key === 'rapor'
             ? 'e-Nilai'
             : item.key === 'ptsp'

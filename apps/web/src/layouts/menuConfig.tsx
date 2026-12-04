@@ -656,18 +656,19 @@ export const SUB_APP_CONFIGS: SubAppConfig[] = [
 ];
 
 // ── Role-Based Mobile Bottom Bar Tabs (max 4 primary + 'menu' = 5 tabs) ──
-// Note: items are always additionally filtered at runtime by allowedMenus & permissions.
+// All staff roles share unified core tabs (Beranda, Jurnal, LKH Gen, Presensi + Semua),
+// while student & orang_tua keep their dedicated tabs unchanged.
 export const ROLE_BOTTOM_BAR_KEYS: Record<string, string[]> = {
-  admin: ['overview', 'students', 'attendance', 'e-office'],
-  kepala_madrasah: ['overview', 'attendance', 'jurnal', 'e-office'],
-  wakil_kepala: ['overview', 'kbm', 'jurnal', 'attendance'],
-  guru: ['overview', 'jurnal', 'attendance', 'rapor'],
-  wali_kelas: ['overview', 'jurnal', 'attendance', 'students'],
-  kepala_tu: ['overview', 'e-office', 'students', 'ptsp'],
-  pegawai_tu: ['overview', 'e-office', 'students', 'ptsp'],
-  operator: ['overview', 'students', 'nis', 'users'],
-  pembina_ekstra: ['overview', 'students', 'attendance', 'calendar'],
-  kepala_unit: ['overview', 'ptsp', 'attendance', 'e-office'],
+  admin: ['overview', 'jurnal', 'lkh-generator', 'attendance'],
+  kepala_madrasah: ['overview', 'jurnal', 'lkh-generator', 'attendance'],
+  wakil_kepala: ['overview', 'jurnal', 'lkh-generator', 'attendance'],
+  guru: ['overview', 'jurnal', 'lkh-generator', 'attendance'],
+  wali_kelas: ['overview', 'jurnal', 'lkh-generator', 'attendance'],
+  kepala_tu: ['overview', 'jurnal', 'lkh-generator', 'attendance'],
+  pegawai_tu: ['overview', 'jurnal', 'lkh-generator', 'attendance'],
+  operator: ['overview', 'jurnal', 'lkh-generator', 'attendance'],
+  pembina_ekstra: ['overview', 'jurnal', 'lkh-generator', 'attendance'],
+  kepala_unit: ['overview', 'jurnal', 'lkh-generator', 'attendance'],
   student: ['overview', 'attendance', 'student-card', 'calendar'],
   orang_tua: ['overview', 'calendar', 'announcements', 'contacts'],
 };
