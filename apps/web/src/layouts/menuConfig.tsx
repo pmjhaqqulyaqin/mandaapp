@@ -56,6 +56,7 @@ import {
   BookTemplate,
   StickyNote,
   HelpCircle,
+  Wallet,
 } from 'lucide-react';
 
 // ═══════════════════════════════════════════════════════════════
@@ -374,6 +375,23 @@ export const ALL_MENU_ITEMS: MenuItemConfig[] = [
     ],
   },
   {
+    key: 'komite',
+    label: 'Keuangan Komite',
+    desc: 'Tagihan DSPT/SPP, Kasir Daftar Ulang, Wali Kelas, Arus Kas 8 SNP & BKU',
+    href: '/dashboard/komite',
+    icon: <Wallet size={16} />,
+    group: 'main',
+    subItems: [
+      { key: 'dashboard', label: 'Dashboard Komite', href: '/dashboard/komite', exact: true, icon: <LayoutDashboard size={16} /> },
+      { key: 'tagihan', label: 'Tagihan DSPT & SPP', href: '/dashboard/komite/tagihan', icon: <Wallet size={16} /> },
+      { key: 'kasir', label: 'Kasir Daftar Ulang', href: '/dashboard/komite/kasir', icon: <CreditCard size={16} /> },
+      { key: 'transaksi', label: 'Pembayaran Siswa', href: '/dashboard/komite/transaksi', icon: <ScrollText size={16} /> },
+      { key: 'arus_kas', label: 'Arus Kas & SNP', href: '/dashboard/komite/arus_kas', icon: <BarChart3 size={16} /> },
+      { key: 'laporan', label: 'Laporan & BKU', href: '/dashboard/komite/laporan', icon: <FileSpreadsheet size={16} /> },
+      { key: 'pengaturan', label: 'Pengaturan Komite', href: '/dashboard/komite/pengaturan', icon: <SettingsIcon size={16} /> },
+    ],
+  },
+  {
     key: 'ptsp',
     label: 'Pusat Layanan',
     desc: 'Pelayanan terpadu satu pintu, loket & antrean tiket',
@@ -517,6 +535,7 @@ export const MENU_ICON_COLORS: Record<string, { bg: string; text: string }> = {
   'downloads':     { bg: 'bg-gradient-to-br from-sky-500 to-blue-600',         text: 'text-white' },
   'integrations':  { bg: 'bg-gradient-to-br from-purple-500 to-indigo-600',   text: 'text-white' },
   'wa-settings':   { bg: 'bg-gradient-to-br from-emerald-500 to-green-600',    text: 'text-white' },
+  'komite':        { bg: 'bg-gradient-to-br from-emerald-500 to-teal-700',     text: 'text-white' },
 };
 
 // Map route segments to menu keys for route protection
@@ -545,6 +564,7 @@ export const ROUTE_TO_MENU_KEY: Record<string, string> = {
   'jurnal': 'jurnal',
   'lkh-generator': 'lkh-generator',
   'kbm': 'kbm',
+  'komite': 'komite',
   'rapor': 'rapor',
   'alumni': 'alumni',
   'mutasi': 'mutasi',
@@ -588,6 +608,7 @@ export const MENU_CATEGORY_MAP: Record<string, MenuCategory> = {
   'attendance': 'app-dashboard',
   'jurnal': 'app-dashboard',
   'lkh-generator': 'app-dashboard',
+  'komite': 'app-dashboard',
   'kbm': 'data-master',
   'rapor': 'app-dashboard',
   'subjects': 'data-master',
@@ -722,7 +743,7 @@ export const BOTTOM_NAV_3D_STYLES: Record<string, BottomNav3DStyle> = {
 
 // ── Mobile Menu Sections for Searchable Launcher ──
 export const MOBILE_MENU_SECTIONS = [
-  { title: 'App Master & Layanan', keys: ['overview', 'lkh-generator', 'ptsp', 'e-office', 'teacher-duties'] },
+  { title: 'App Master & Layanan', keys: ['overview', 'komite', 'lkh-generator', 'ptsp', 'e-office', 'teacher-duties'] },
   { title: 'Akademik & Presensi', keys: ['jurnal', 'attendance', 'kbm', 'rapor', 'exams', 'subjects'] },
   { title: 'Kesiswaan & Master Data', keys: ['students', 'classes', 'student-card', 'nis', 'employees', 'identity'] },
   { title: 'Mutasi, PMB & Alumni', keys: ['ppdb', 'penilaian-pmb', 'mutasi', 'ijazah', 'alumni'] },

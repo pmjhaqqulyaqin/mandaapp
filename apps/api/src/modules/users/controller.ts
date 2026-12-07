@@ -3,26 +3,26 @@ import { getAuditLogs, logAuditEvent } from "./service";
 import { auth } from "../auth";
 import { fromNodeHeaders } from "better-auth/node";
 import { db } from "../../db";
-import { user, employees, studentProfiles, auditLogs, pages, suratKeluars, suratMasuks, schoolEvents, nisActivityLogs, nisBatches, ppdbTesConfig, classSchedules, session, account } from "../../db/schema";
+import { user, employees, studentProfiles, auditLogs, pages, suratKeluars, suratMasuks, schoolEvents, nisActivityLogs, nisBatches, ppdbTesConfig, classSchedules, session, account, komitePetugasAkses, komitePengaturan } from "../../db/schema";
 import { and, eq } from "drizzle-orm";
 import { SettingsService } from "../settings/service";
 
 // All available menu keys
 const ALL_MENU_KEYS = [
   "overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "classes", "employees", "nis",
-  "gallery", "contacts", "pages", "menus", "settings", "users", "updates", "e-office", "ptsp", "exams", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads", "integrations", "rapor", "wa-settings"
+  "gallery", "contacts", "pages", "menus", "settings", "users", "updates", "e-office", "ptsp", "exams", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads", "integrations", "rapor", "wa-settings", "komite"
 ];
 
 const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
   admin: ALL_MENU_KEYS,
-  kepala_madrasah: ["overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "classes", "employees", "gallery", "contacts", "e-office", "exams", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads"],
+  kepala_madrasah: ["overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "classes", "employees", "gallery", "contacts", "e-office", "exams", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads", "komite"],
   wakil_kepala: ["overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "classes", "employees", "gallery", "contacts", "e-office", "exams", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads"],
   kepala_unit: ["overview", "news", "calendar", "teacher-duties", "student-card", "gallery", "contacts", "exams", "penilaian-pmb", "attendance", "jurnal", "lkh-generator", "downloads"],
-  wali_kelas: ["overview", "news", "calendar", "teacher-duties", "student-card", "students", "gallery", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "rapor", "downloads"],
+  wali_kelas: ["overview", "news", "calendar", "teacher-duties", "student-card", "students", "gallery", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "rapor", "downloads", "komite"],
   pembina_ekstra: ["overview", "news", "calendar", "teacher-duties", "student-card", "gallery", "penilaian-pmb", "attendance", "jurnal", "lkh-generator", "downloads"],
   guru: ["overview", "news", "calendar", "teacher-duties", "student-card", "exams", "penilaian-pmb", "attendance", "jurnal", "lkh-generator", "rapor", "downloads"],
   student: ["overview", "calendar", "student-card"],
-  kepala_tu: ["overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "classes", "employees", "gallery", "contacts", "e-office", "exams", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads"],
+  kepala_tu: ["overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "classes", "employees", "gallery", "contacts", "e-office", "exams", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads", "komite"],
   pegawai_tu: ["overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "employees", "e-office", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads"],
   operator: ["overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "employees", "gallery", "e-office", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads"],
   orang_tua: ["overview", "calendar", "student-card"],
@@ -391,11 +391,30 @@ export async function getMyMenuPermissionsHandler(req: Request, res: Response) {
     const { permissions, userPermissions } = await loadPermissionsState();
 
     const hasUserOverride = Object.prototype.hasOwnProperty.call(userPermissions, userId);
-    const allowedMenus = hasUserOverride
-      ? userPermissions[userId]
-      : role === "admin"
-        ? [...ALL_MENU_KEYS]
-        : (permissions[role] ?? []);
+    const allowedMenus = [
+      ...(hasUserOverride
+        ? userPermissions[userId]
+        : role === "admin"
+          ? [...ALL_MENU_KEYS]
+          : (permissions[role] ?? [])),
+    ];
+
+    // Auto-include menu 'komite' jika modul Komite aktif & user ditunjuk sebagai petugas Komite
+    try {
+      const [komiteCfg] = await db.select({ modulAktif: komitePengaturan.modulAktif }).from(komitePengaturan).limit(1);
+      const komiteOn = komiteCfg ? komiteCfg.modulAktif : true;
+      if (komiteOn && !allowedMenus.includes("komite") && role !== "student" && role !== "orang_tua") {
+        const [petugas] = await db
+          .select({ id: komitePetugasAkses.id })
+          .from(komitePetugasAkses)
+          .where(and(eq(komitePetugasAkses.userId, userId), eq(komitePetugasAkses.isActive, true)))
+          .limit(1);
+        if (petugas) allowedMenus.push("komite");
+      } else if (!komiteOn && role !== "admin") {
+        const idx = allowedMenus.indexOf("komite");
+        if (idx >= 0) allowedMenus.splice(idx, 1);
+      }
+    } catch { /* table might not be migrated yet in early boot */ }
 
     res.json({
       allowedMenus,

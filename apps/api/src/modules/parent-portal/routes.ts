@@ -1,6 +1,28 @@
 import { Router } from "express";
+import fs from "fs";
+import multer from "multer";
+import path from "path";
 import { ParentPortalController } from "./controller";
 import { requireAuth, requireStaff } from "../auth/middleware";
+
+const parentProofDir = path.resolve(__dirname, "../../../uploads/komite");
+if (!fs.existsSync(parentProofDir)) {
+  fs.mkdirSync(parentProofDir, { recursive: true });
+}
+const parentProofUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, parentProofDir),
+    filename: (_req, file, cb) => {
+      const ext = path.extname(file.originalname).toLowerCase();
+      cb(null, `ortu_${Date.now()}_${Math.random().toString(36).slice(2, 7)}${ext}`);
+    },
+  }),
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    if (/\.(jpg|jpeg|png|webp|pdf)$/i.test(path.extname(file.originalname))) cb(null, true);
+    else cb(new Error("Format bukti pembayaran harus JPG, PNG, WebP, atau PDF."));
+  },
+});
 
 const router = Router();
 
@@ -26,6 +48,10 @@ router.get("/student/:studentId/attendance", requireParent, ParentPortalControll
 router.get("/student/:studentId/jurnal", requireParent, ParentPortalController.getJurnal);
 router.get("/student/:studentId/schedule", requireParent, ParentPortalController.getSchedule);
 router.get("/student/:studentId/trend", requireParent, ParentPortalController.getWeeklyTrend);
+router.get("/student/:studentId/komite", requireParent, ParentPortalController.getKomiteFinance);
+router.post("/student/:studentId/komite/upload", requireParent, parentProofUpload.single("file"), ParentPortalController.uploadKomiteProof);
+router.post("/student/:studentId/komite/pay", requireParent, ParentPortalController.submitKomitePayment);
+router.get("/student/:studentId/komite/receipt/:transaksiId", requireParent, ParentPortalController.getKomiteReceipt);
 router.delete("/link/:linkId", requireParent, ParentPortalController.unlinkChild);
 router.put("/link/:linkId/notification", requireParent, ParentPortalController.updateNotification);
 

@@ -6,9 +6,10 @@ import { useAuth } from '../../contexts/AuthContext';
 import {
   CalendarDays, BookOpen, Clock, TrendingUp,
   UserPlus, Trash2, Bell, BellOff, ChevronLeft, ChevronRight,
-  Heart, Lock, LogOut, Eye, EyeOff, KeyRound, Loader2, X
+  Heart, Lock, LogOut, Eye, EyeOff, KeyRound, Loader2, X, Wallet
 } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { KomiteParentFinanceTab } from './KomiteParentFinanceTab';
 
 const SERVER_BASE = API_BASE_URL.replace(/\/api$/, '');
 
@@ -37,6 +38,7 @@ export const ParentPortal = () => {
   const [schedule, setSchedule] = useState<any[]>([]);
   const [trend, setTrend] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [portalTab, setPortalTab] = useState<'akademik' | 'komite'>('akademik');
 
   // Pair child modal state
   const [showPairModal, setShowPairModal] = useState(false);
@@ -585,6 +587,41 @@ export const ParentPortal = () => {
           </div>
         )}
 
+        {/* Portal Orang Tua Section Switcher (Akademik vs Keuangan Komite) */}
+        {selectedChild && (
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-gray-100 dark:bg-[#1a1a1a] border border-gray-200 dark:border-[#222]">
+            <button
+              type="button"
+              onClick={() => setPortalTab('akademik')}
+              className={`min-h-[42px] rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-all ${
+                portalTab === 'akademik'
+                  ? 'bg-white dark:bg-[#111] text-teal-700 dark:text-teal-400 shadow-sm'
+                  : 'text-gray-500 hover:text-gray-800'
+              }`}
+            >
+              <CalendarDays size={15} /> Kehadiran &amp; Akademik
+            </button>
+            <button
+              type="button"
+              onClick={() => setPortalTab('komite')}
+              className={`min-h-[42px] rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-all ${
+                portalTab === 'komite'
+                  ? 'bg-white dark:bg-[#111] text-emerald-700 dark:text-emerald-400 shadow-sm'
+                  : 'text-gray-500 hover:text-gray-800'
+              }`}
+            >
+              <Wallet size={15} /> Keuangan Komite
+            </button>
+          </div>
+        )}
+
+        {portalTab === 'komite' && selectedChild ? (
+          <KomiteParentFinanceTab
+            studentId={selectedChild.studentId}
+            studentName={studentDetail?.fullName || selectedChild.fullName}
+          />
+        ) : (
+        <>
         {/* Attendance Calendar */}
         <div className="bg-white dark:bg-[#111] rounded-xl border border-gray-100 dark:border-[#222] shadow-sm overflow-hidden">
           <div className="px-4 py-3 border-b border-gray-100 dark:border-[#222] flex items-center justify-between">
@@ -804,6 +841,8 @@ export const ParentPortal = () => {
               </ResponsiveContainer>
             </div>
           </div>
+        )}
+        </>
         )}
 
         {renderPairModal()}

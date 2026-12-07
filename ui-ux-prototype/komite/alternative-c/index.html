@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/png" href="../../assets/logo.png" />
+  <title>Alternatif C: Professional Finance Dashboard — Modul Komite MandaApp</title>
+  <link rel="stylesheet" href="../shared/komite-base.css" />
+  <style>
+    :root {
+      --bg: #F1F5F9;
+      --surface: #FFFFFF;
+      --surface-alt: #F8FAFC;
+      --border: #CBD5E1;
+      --text: #0F172A;
+      --muted: #475569;
+      --primary: #0F766E;
+      --primary-hover: #115E59;
+      --primary-soft: #CCFBF1;
+      --primary-ink: #115E59;
+      --radius: 10px;
+      --shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+    }
+
+    .pro-shell { display: flex; min-height: 100vh; width: 100%; max-width: 100%; }
+
+    /* Fixed Institutional Dark Slate Sidebar (Desktop) / Off-canvas Drawer (Mobile) */
+    .sidebar {
+      position: fixed; top: 0; bottom: 0; left: 0; width: 256px; z-index: 60;
+      background: #0F172A; color: #E2E8F0; border-right: 1px solid #1E293B;
+      display: flex; flex-direction: column; transform: translateX(-100%); transition: transform 0.2s ease;
+    }
+    .sidebar.open { transform: translateX(0); }
+    @media (min-width: 1024px) {
+      .sidebar { position: sticky; top: 0; height: 100vh; transform: none; flex-shrink: 0; }
+    }
+    .side-brand {
+      padding: 14px 16px; border-bottom: 1px solid #1E293B;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .side-brand img { width: 32px; height: 32px; border-radius: 8px; background: #fff; padding: 2px; }
+    .side-brand strong { font-size: 13.5px; color: #fff; display: block; }
+    .side-brand span { font-size: 11px; color: #94A3B8; }
+
+    .side-nav { flex: 1; overflow-y: auto; padding: 10px; }
+    .side-group { font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: #64748B; padding: 10px 8px 4px; }
+    .side-btn {
+      width: 100%; min-height: 38px; padding: 7px 10px; margin-bottom: 2px; border-radius: 8px;
+      border: 0; background: transparent; color: #CBD5E1; font-size: 12.5px; font-weight: 600;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left;
+    }
+    .side-btn-l { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .side-btn-l span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .side-btn:hover { background: #1E293B; color: #fff; }
+    .side-btn.active { background: #0F766E; color: #fff; font-weight: 700; }
+    .side-badge { background: #F59E0B; color: #0F172A; padding: 1px 6px; border-radius: 999px; font-size: 10.5px; font-weight: 800; }
+
+    .side-foot { padding: 12px; border-top: 1px solid #1E293B; font-size: 11.5px; color: #94A3B8; }
+
+    .pro-workspace { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+    .pro-topbar {
+      position: sticky; top: 0; z-index: 35; background: #FFFFFF; border-bottom: 1px solid var(--border);
+      padding: 8px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .top-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .burger-btn {
+      min-width: 42px; min-height: 42px; border-radius: 9px; border: 1px solid var(--border);
+      background: var(--surface-alt); color: var(--text); font-weight: 800;
+    }
+    @media (min-width: 1024px) { .burger-btn { display: none; } }
+
+    .crumb-title { font-weight: 800; font-size: 14.5px; }
+    .top-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .pro-role-sel {
+      min-height: 38px; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface-alt); color: var(--text); font-size: 12.5px; font-weight: 700; max-width: 210px;
+    }
+
+    .app-main { padding: 16px 14px 40px; width: 100%; }
+    @media (min-width: 1024px) { .app-main { padding: 18px 22px 44px; } }
+
+    /* Dense Executive Table Typography */
+    .data-tbl { font-size: 12px; }
+    .data-tbl th, .data-tbl td { padding: 8px 10px; }
+    .kpi-card.kpi-hero { background: #0F172A; border-color: #1E293B; }
+
+    .side-backdrop {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 55; display: none;
+    }
+    .side-backdrop.open { display: block; }
+    @media (min-width: 1024px) { .side-backdrop.open { display: none; } }
+  </style>
+</head>
+<body>
+  <div class="pro-shell">
+    <aside id="sidebar" class="sidebar no-print" aria-label="Navigasi Dashboard Komite">
+      <div class="side-brand">
+        <img src="../../assets/logo.png" alt="Logo MandaApp" />
+        <div>
+          <strong>KOMITE MANDAAPP</strong>
+          <span>Alt C &bull; Pro Finance</span>
+        </div>
+      </div>
+      <div id="sideNav" class="side-nav"></div>
+      <div class="side-foot">
+        <div style="margin-bottom:6px;">TP 2026/2027 &bull; Sem. Ganjil</div>
+        <a href="../index.html" style="color:#5EEAD4;text-decoration:none;font-weight:700;">&larr; Hub Perbandingan</a>
+      </div>
+    </aside>
+
+    <div id="sideBackdrop" class="side-backdrop no-print"></div>
+
+    <div class="pro-workspace">
+      <header class="pro-topbar no-print">
+        <div class="top-left">
+          <button id="burgerBtn" class="burger-btn" aria-label="Buka Menu">&#9776;</button>
+          <div>
+            <div id="crumbTitle" class="crumb-title">Dashboard Keuangan Komite</div>
+            <div id="crumbMeta" class="small muted">Akses Penuh Keuangan</div>
+          </div>
+        </div>
+        <div class="top-right">
+          <select id="roleSelect" class="pro-role-sel" aria-label="Ganti Simulasi Role"></select>
+          <button id="btnResetDemo" class="btn-outline btn-xs">Reset Data</button>
+          <a href="../index.html" class="btn-outline btn-xs" style="text-decoration:none;">Hub</a>
+        </div>
+      </header>
+
+      <main id="screenContent" class="app-main"></main>
+    </div>
+  </div>
+
+  <div id="modalRoot"></div>
+  <div id="toastRoot"></div>
+
+  <script src="../shared/komite-data.js"></script>
+  <script src="../shared/komite-engine.js"></script>
+  <script src="../shared/komite-views.js"></script>
+  <script>
+    (function () {
+      const E = window.KomiteEngine;
+      const V = window.KomiteViews;
+      let activeScreen = 'dashboard';
+
+      const sidebar = document.getElementById('sidebar');
+      const sideBackdrop = document.getElementById('sideBackdrop');
+      const sideNav = document.getElementById('sideNav');
+      const roleSel = document.getElementById('roleSelect');
+      const crumbTitle = document.getElementById('crumbTitle');
+      const crumbMeta = document.getElementById('crumbMeta');
+      const screenContent = document.getElementById('screenContent');
+      const modalRoot = document.getElementById('modalRoot');
+      const toastRoot = document.getElementById('toastRoot');
+
+      function navigate(screenId) {
+        const allowed = E.getAccessibleScreens();
+        activeScreen = allowed.includes(screenId) ? screenId : allowed[0];
+        sidebar.classList.remove('open');
+        sideBackdrop.classList.remove('open');
+        renderAll();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      function renderShell() {
+        const snap = E.getSnapshot();
+        const allowed = snap.accessibleScreens;
+        if (!allowed.includes(activeScreen)) activeScreen = allowed[0];
+
+        roleSel.innerHTML = E.ROLES.map((r) => `<option value="${r.id}" ${r.id === snap.activeRoleId ? 'selected' : ''}>Role: ${r.label}</option>`).join('');
+        const curMeta = V.SCREEN_META.find((m) => m.id === activeScreen);
+        crumbTitle.textContent = curMeta ? curMeta.label : 'Komite MandaApp';
+        crumbMeta.textContent = `${snap.activeRole.label} (${snap.activeRole.badge})`;
+
+        const m = snap.metrics;
+        const groups = [];
+        const seen = new Set();
+        V.SCREEN_META.filter((sc) => allowed.includes(sc.id)).forEach((sc) => {
+          if (!seen.has(sc.group)) { seen.add(sc.group); groups.push(sc.group); }
+        });
+
+        sideNav.innerHTML = groups.map((g) => {
+          const items = V.SCREEN_META.filter((sc) => allowed.includes(sc.id) && sc.group === g);
+          return `<div class="side-group">${g}</div>` + items.map((sc) => {
+            let cnt = '';
+            if (sc.id === 'verifikasi_ortu' && m.pendingOnlineCount > 0) cnt = `<span class="side-badge">${m.pendingOnlineCount}</span>`;
+            if (sc.id === 'wali_setor' && m.pendingSetoranCount > 0) cnt = `<span class="side-badge">${m.pendingSetoranCount}</span>`;
+            return `<button class="side-btn ${activeScreen === sc.id ? 'active' : ''}" data-go="${sc.id}"><span class="side-btn-l">${V.iconFlat(sc.icon, 16)}<span>${sc.label}</span></span>${cnt}</button>`;
+          }).join('');
+        }).join('');
+      }
+
+      function renderAll() {
+        renderShell();
+        screenContent.innerHTML = V.renderScreen(activeScreen, { themeMode: 'pro_dashboard' });
+        modalRoot.innerHTML = V.renderModal();
+        toastRoot.innerHTML = V.ui.toast ? `<div class="toast-bar ${V.ui.toast.isErr ? 'err' : ''}">${E.esc(V.ui.toast.msg)}</div>` : '';
+      }
+
+      roleSel.addEventListener('change', () => { E.setRole(roleSel.value); renderAll(); });
+      document.getElementById('btnResetDemo').addEventListener('click', () => { E.resetDemoData(); renderAll(); });
+      document.getElementById('burgerBtn').addEventListener('click', () => {
+        sidebar.classList.toggle('open');
+        sideBackdrop.classList.toggle('open');
+      });
+      sideBackdrop.addEventListener('click', () => {
+        sidebar.classList.remove('open');
+        sideBackdrop.classList.remove('open');
+      });
+      document.addEventListener('click', (ev) => {
+        const goBtn = ev.target.closest('[data-go]');
+        if (goBtn) navigate(goBtn.getAttribute('data-go'));
+      });
+
+      V.bindEvents(screenContent, navigate, renderAll);
+      V.bindEvents(modalRoot, navigate, renderAll);
+      window.addEventListener('hashchange', () => {
+        const h = location.hash.replace('#', '');
+        if (h) navigate(h);
+      });
+      if (location.hash) {
+        const h = location.hash.replace('#', '');
+        if (E.getAccessibleScreens().includes(h)) activeScreen = h;
+      }
+      renderAll();
+    })();
+  </script>
+</body>
+</html>

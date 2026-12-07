@@ -1,0 +1,281 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
+import { apiClient } from '../../lib/api';
+import { KomiteIcon3D, KomiteIconName } from './components/KomiteIcons3D';
+import { KomiteKuitansiModal } from './components/KomiteKuitansiModal';
+import { formatRp, KomiteAccessProfile, SnpCategory } from './types';
+import { KomiteDashboardView } from './views/KomiteDashboardView';
+import { KomiteTagihanDetailView } from './views/KomiteTagihanDetailView';
+import { KomiteKasirWaliView } from './views/KomiteKasirWaliView';
+import { KomiteFinanceOpsView } from './views/KomiteFinanceOpsView';
+
+interface TabDef {
+  id: string;
+  label: string;
+  short: string;
+  icon: KomiteIconName;
+  check: (a: KomiteAccessProfile) => boolean;
+}
+
+const KOMITE_TABS: TabDef[] = [
+  { id: 'dashboard', label: 'Dashboard Komite', short: 'Dashboard', icon: 'dashboard', check: (a) => a.canViewDashboard },
+  { id: 'tagihan', label: 'Tagihan DSPT & SPP', short: 'Tagihan', icon: 'tagihan', check: (a) => a.canViewDashboard },
+  { id: 'detail_siswa', label: 'Detail Siswa', short: 'Detail Siswa', icon: 'detail', check: (a) => a.canViewDashboard },
+  { id: 'kasir', label: 'Kasir Daftar Ulang', short: 'Kasir', icon: 'kasir', check: (a) => a.canKasir },
+  { id: 'wali_form', label: 'Bayar Wali Kelas', short: 'Form Wali', icon: 'waliForm', check: (a) => a.canWaliPay },
+  { id: 'wali_riwayat', label: 'Riwayat Wali Kelas', short: 'Riw. Wali', icon: 'waliRiwayat', check: (a) => a.canWaliPay },
+  { id: 'wali_setor', label: 'Penyetoran Wali', short: 'Setor Wali', icon: 'waliSetor', check: (a) => a.canWaliSetor || a.canConfirmSetoran },
+  { id: 'transaksi', label: 'Pembayaran Siswa', short: 'Transaksi', icon: 'transaksi', check: (a) => a.canViewDashboard },
+  { id: 'verifikasi', label: 'Verifikasi Ortu', short: 'Verifikasi', icon: 'verifikasi', check: (a) => a.hasGlobalScope },
+  { id: 'arus_kas', label: 'Arus Kas & SNP', short: 'Arus Kas', icon: 'arusKas', check: (a) => a.hasGlobalScope },
+  { id: 'laporan', label: 'Laporan & BKU', short: 'Laporan/BKU', icon: 'laporan', check: (a) => a.canLaporan },
+  { id: 'pengaturan', label: 'Pengaturan Komite', short: 'Pengaturan', icon: 'pengaturan', check: (a) => a.canPengaturan },
+];
+
+export const KomiteModulePage: React.FC = () => {
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const [access, setAccess] = useState<KomiteAccessProfile | null>(null);
+  const [snpCategories, setSnpCategories] = useState<SnpCategory[]>([]);
+  const [walletSummary, setWalletSummary] = useState<any>(null);
+  const [classes, setClasses] = useState<any[]>([]);
+  const [students, setStudents] = useState<any[]>([]);
+  const [academicYears, setAcademicYears] = useState<any[]>([]);
+  const [selectedStudentId, setSelectedStudentId] = useState<string>('');
+  const [activeReceipt, setActiveReceipt] = useState<any | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const segment = location.pathname.replace(/^\/dashboard\/komite\/?/, '').split('/')[0] || 'dashboard';
+
+  const loadBootstrap = useCallback(async () => {
+    try {
+      const [accRes, clsRes, stuRes, ayRes] = await Promise.all([
+        apiClient<{ access: KomiteAccessProfile; snpCategories: SnpCategory[] }>('/komite/my-access'),
+        apiClient<any[]>('/classes').catch(() => []),
+        apiClient<any[]>('/students').catch(() => []),
+        apiClient<any[]>('/nis/academic-years').catch(() => []),
+      ]);
+      setAccess(accRes.access);
+      setSnpCategories(accRes.snpCategories || []);
+      setClasses(Array.isArray(clsRes) ? clsRes : []);
+      const stuList = Array.isArray(stuRes) ? stuRes : (stuRes as any)?.data || [];
+      setStudents(stuList);
+      if (!selectedStudentId && stuList.length > 0) setSelectedStudentId(stuList[0].id);
+      setAcademicYears(Array.isArray(ayRes) ? ayRes : []);
+
+      if (accRes.access?.canViewDashboard) {
+        const dash = await apiClient<any>('/komite/dashboard').catch(() => null);
+        if (dash?.kas) setWalletSummary(dash.kas);
+      }
+    } catch (e: any) {
+      toast.error(e.message || 'Gagal memuat modul Komite');
+    } finally {
+      setLoading(false);
+    }
+  }, [selectedStudentId]);
+
+  useEffect(() => {
+    loadBootstrap();
+  }, [loadBootstrap]);
+
+  const refreshWallet = useCallback(async () => {
+    try {
+      const dash = await apiClient<any>('/komite/dashboard');
+      if (dash?.kas) setWalletSummary(dash.kas);
+    } catch {}
+  }, []);
+
+  const visibleTabs = useMemo(() => {
+    if (!access) return [];
+    return KOMITE_TABS.filter((t) => t.check(access));
+  }, [access]);
+
+  const activeTab = useMemo(() => {
+    if (visibleTabs.some((t) => t.id === segment)) return segment;
+    return visibleTabs[0]?.id || 'dashboard';
+  }, [visibleTabs, segment]);
+
+  const navigateTab = (tabId: string, stuId?: string) => {
+    if (stuId) setSelectedStudentId(stuId);
+    navigate(tabId === 'dashboard' ? '/dashboard/komite' : `/dashboard/komite/${tabId}`);
+  };
+
+  const handleOpenReceipt = async (txId: string) => {
+    try {
+      const kwt = await apiClient(`/komite/kuitansi/${txId}`);
+      setActiveReceipt(kwt);
+    } catch (e: any) {
+      toast.error(e.message || 'Kuitansi belum tersedia');
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[320px]">
+        <div className="w-9 h-9 rounded-full border-4 border-emerald-600 border-t-transparent animate-spin" />
+      </div>
+    );
+  }
+
+  if (!access || (!access.canViewDashboard && !access.canPengaturan)) {
+    return (
+      <div className="max-w-xl mx-auto p-6 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-sm space-y-2">
+        <strong className="block text-base">Akses Modul Komite Belum Diberikan</strong>
+        <p>
+          Sesuai kebijakan hak akses MandaApp, modul Keuangan Komite hanya dapat diakses oleh Administrator, Kepala Madrasah, Wali Kelas (khusus kelas binaan), serta staf yang ditunjuk pada menu <b>Pengaturan Komite &rarr; Petugas Berwenang</b>.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="w-full min-w-0 space-y-4 pb-8 max-w-7xl mx-auto">
+      {/* Alternatif B Mobile Finance App Header Wallet Strip */}
+      <div className="rounded-2xl p-4 sm:p-5 bg-gradient-to-br from-emerald-900 via-emerald-700 to-teal-700 text-white shadow-lg print:hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+          <div>
+            <div className="text-[11px] uppercase tracking-wider font-bold text-emerald-100">
+              Keuangan Komite Madrasah &bull; MandaApp
+            </div>
+            <h1 className="text-lg sm:text-xl font-extrabold mt-0.5">
+              {access.jabatanKomite === 'bendahara_komite'
+                ? 'Bendahara Komite'
+                : access.jabatanKomite === 'kasir_komite'
+                  ? 'Kasir Penerima Komite'
+                  : access.isWaliKelas
+                    ? 'Wali Kelas — Penerimaan Siswa'
+                    : access.isKamad
+                      ? 'Monitoring Pimpinan Komite'
+                      : 'Pengelolaan Komite'}
+            </h1>
+          </div>
+          {!access.modulAktif && (
+            <span className="px-3 py-1 rounded-full bg-red-500 text-white text-xs font-bold">
+              Modul Komite Nonaktif
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          <div className="rounded-xl p-2.5 bg-white/15 backdrop-blur-sm border border-white/20 flex items-center justify-between gap-2">
+            <div>
+              <span className="text-[11px] text-emerald-100 block">
+                {access.hasGlobalScope ? 'Kas di Bendahara' : 'Total Diterima'}
+              </span>
+              <strong className="text-sm sm:text-base font-extrabold tabular-nums">
+                {formatRp(access.hasGlobalScope ? walletSummary?.kasBendahara : walletSummary?.totalPemasukan)}
+              </strong>
+            </div>
+            <KomiteIcon3D name="tagihan" size={30} />
+          </div>
+
+          <div className="rounded-xl p-2.5 bg-white/15 backdrop-blur-sm border border-white/20 flex items-center justify-between gap-2">
+            <div>
+              <span className="text-[11px] text-emerald-100 block">
+                {access.hasGlobalScope ? 'Kas Masih di Wali' : 'Belum Disetor'}
+              </span>
+              <strong className="text-sm sm:text-base font-extrabold tabular-nums">
+                {formatRp(access.hasGlobalScope ? walletSummary?.kasWaliTotal : walletSummary?.kasWaliBelumDisetor)}
+              </strong>
+            </div>
+            <KomiteIcon3D name="waliSetor" size={30} />
+          </div>
+
+          <div className="col-span-2 sm:col-span-1 rounded-xl p-2.5 bg-white/15 backdrop-blur-sm border border-white/20 flex items-center justify-between gap-2">
+            <div>
+              <span className="text-[11px] text-emerald-100 block">
+                {access.hasGlobalScope ? 'Pending Verifikasi Ortu' : 'Sudah Disetor'}
+              </span>
+              <strong className="text-sm sm:text-base font-extrabold tabular-nums">
+                {access.hasGlobalScope
+                  ? `${walletSummary?.pendingOnlineCount || 0} Bukti (${formatRp(walletSummary?.pendingOnlineNominal)})`
+                  : formatRp(walletSummary?.totalSetoranDikonfirmasi)}
+              </strong>
+            </div>
+            <KomiteIcon3D name="verifikasi" size={30} />
+          </div>
+        </div>
+      </div>
+
+      {/* 3D Tactile Launcher Strip (Clean Horizontal Scroll Mobile + Wrap Desktop) */}
+      <div className="rounded-2xl p-2 bg-white dark:bg-[#121D18] border border-gray-200 dark:border-[#273B31] shadow-sm flex gap-1.5 overflow-x-auto no-scrollbar print:hidden">
+        {visibleTabs.map((t) => {
+          const isActive = activeTab === t.id;
+          let count = 0;
+          if (t.id === 'verifikasi') count = walletSummary?.pendingOnlineCount || 0;
+          if (t.id === 'wali_setor') count = walletSummary?.pendingSetoranCount || 0;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => navigateTab(t.id)}
+              className={`relative shrink-0 min-w-[78px] px-2.5 py-2 rounded-xl border flex flex-col items-center gap-1 text-[11px] font-bold transition-all ${
+                isActive
+                  ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-900/25 text-emerald-800 dark:text-emerald-300 shadow-sm'
+                  : 'border-transparent hover:bg-gray-50 dark:hover:bg-white/[0.03] text-gray-600 dark:text-gray-300'
+              }`}
+            >
+              {count > 0 && (
+                <span className="absolute top-1 right-1.5 px-1.5 py-0.2 rounded-full bg-red-500 text-white text-[10px] font-extrabold">
+                  {count}
+                </span>
+              )}
+              <KomiteIcon3D name={t.icon} size={34} />
+              <span className="whitespace-nowrap">{t.short}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Active Screen */}
+      <div>
+        {activeTab === 'dashboard' && (
+          <KomiteDashboardView
+            access={access}
+            academicYears={academicYears}
+            onNavigateTab={navigateTab}
+            onOpenReceipt={handleOpenReceipt}
+          />
+        )}
+        {(activeTab === 'tagihan' || activeTab === 'detail_siswa') && (
+          <KomiteTagihanDetailView
+            mode={activeTab}
+            access={access}
+            classes={classes}
+            students={students}
+            academicYears={academicYears}
+            selectedStudentId={selectedStudentId}
+            onSelectStudent={setSelectedStudentId}
+            onNavigateTab={navigateTab}
+            onOpenReceipt={handleOpenReceipt}
+          />
+        )}
+        {(activeTab === 'kasir' || activeTab === 'wali_form' || activeTab === 'wali_riwayat' || activeTab === 'wali_setor') && (
+          <KomiteKasirWaliView
+            mode={activeTab}
+            access={access}
+            students={students}
+            preselectedStudentId={selectedStudentId}
+            onOpenReceipt={handleOpenReceipt}
+            onRefreshParentShell={refreshWallet}
+          />
+        )}
+        {(activeTab === 'transaksi' || activeTab === 'verifikasi' || activeTab === 'arus_kas' || activeTab === 'laporan' || activeTab === 'pengaturan') && (
+          <KomiteFinanceOpsView
+            mode={activeTab}
+            access={access}
+            snpCategories={snpCategories}
+            classes={classes}
+            academicYears={academicYears}
+            onOpenReceipt={handleOpenReceipt}
+            onRefreshParentShell={refreshWallet}
+          />
+        )}
+      </div>
+
+      <KomiteKuitansiModal kuitansi={activeReceipt} onClose={() => setActiveReceipt(null)} />
+    </div>
+  );
+};

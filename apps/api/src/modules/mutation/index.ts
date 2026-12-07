@@ -3,6 +3,7 @@ import { eq, desc, and, gte, lte, sql, ilike, or } from "drizzle-orm";
 import { db } from "../../db";
 import { mutationRecords, studentProfiles } from "../../db/schema";
 import { requireStaff } from "../auth/middleware";
+import { KomiteService } from "../komite/service";
 
 const router = Router();
 router.use(requireStaff);
@@ -183,6 +184,10 @@ router.post("/", async (req, res) => {
        await db.update(studentProfiles)
          .set({ status: 'Keluar' })
          .where(eq(studentProfiles.id, data.studentId));
+       await KomiteService.deactivateBillsOnStudentMutation(
+         data.studentId,
+         `Mutasi keluar (${data.effectiveDate || new Date().toISOString().slice(0, 10)}): ${data.reason || 'Keluar'}`
+       ).catch(() => {});
     } else if (data.type === 'masuk') {
        // if it's masuk, and student already created, ensure status is aktif
        await db.update(studentProfiles)

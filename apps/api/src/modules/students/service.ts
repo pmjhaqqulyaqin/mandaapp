@@ -1,6 +1,9 @@
 import { db } from "../../db";
 import { studentProfiles, identityRevisions, parentProfiles, educationHistory, physicalData, bukuIndukGrades, bukuIndukAttendance, bukuIndukExtracurriculars, bukuIndukP5, bukuIndukFinalStatus, bukuIndukClassMapels } from "../../db/schema";
 import { eq, ilike, or, and, inArray, count } from "drizzle-orm";
+import { KomiteService } from "../komite/service";
+
+const NON_ACTIVE_MUTASI_STATUSES = ["keluar", "mutasi", "lulus", "graduated", "nonaktif"];
 
 export class StudentService {
   // PERF-04: Optional pagination — if page/limit not provided, returns ALL (backward compatible)
@@ -101,6 +104,9 @@ export class StudentService {
 
   static async updateStudent(id: string, data: any) {
     const results = await db.update(studentProfiles).set(data).where(eq(studentProfiles.id, id)).returning();
+    if (data.status && NON_ACTIVE_MUTASI_STATUSES.includes(String(data.status).toLowerCase())) {
+      await KomiteService.deactivateBillsOnStudentMutation(id, `Status siswa diubah ke ${data.status}`).catch(() => {});
+    }
     return results[0];
   }
 
@@ -108,10 +114,16 @@ export class StudentService {
   static async bulkUpdateStudents(ids: string[], data: any) {
     if (!ids.length) return [];
     const updateData = { ...data, updatedAt: new Date() };
-    return db.update(studentProfiles)
+    const rows = await db.update(studentProfiles)
       .set(updateData)
       .where(inArray(studentProfiles.id, ids))
       .returning();
+    if (data.status && NON_ACTIVE_MUTASI_STATUSES.includes(String(data.status).toLowerCase())) {
+      for (const sid of ids) {
+        await KomiteService.deactivateBillsOnStudentMutation(sid, `Status massal diubah ke ${data.status}`).catch(() => {});
+      }
+    }
+    return rows;
   }
 
   static async saveStudentCompleteData(id: string, payload: any) {

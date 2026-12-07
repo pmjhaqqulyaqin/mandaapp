@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/png" href="../../assets/logo.png" />
+  <title>Alternatif A: Modern Minimalist — Modul Komite MandaApp</title>
+  <link rel="stylesheet" href="../shared/komite-base.css" />
+  <style>
+    :root {
+      --bg: #FAFAFA;
+      --surface: #FFFFFF;
+      --surface-alt: #F4F4F5;
+      --border: #E4E4E7;
+      --text: #18181B;
+      --muted: #52525B;
+      --primary: #059669;
+      --primary-hover: #047857;
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+      --radius: 12px;
+    }
+
+    .topbar {
+      position: sticky; top: 0; z-index: 40;
+      background: rgba(255, 255, 255, 0.94); backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      max-width: 1320px; margin: 0 auto; padding: 10px 14px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand img { width: 32px; height: 32px; border-radius: 8px; object-fit: contain; border: 1px solid var(--border); background: #fff; padding: 2px; }
+    .brand-title { font-weight: 800; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .brand-sub { font-size: 11.5px; color: var(--muted); }
+
+    .topbar-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .role-select {
+      min-height: 40px; padding: 4px 10px; border-radius: 10px; border: 1px solid var(--border);
+      background: #fff; color: var(--text); font-size: 13px; font-weight: 600; max-width: 210px;
+    }
+
+    .top-nav-wrap {
+      border-top: 1px solid var(--border); background: #FFFFFF;
+    }
+    .top-nav-scroll {
+      max-width: 1320px; margin: 0 auto; padding: 8px 14px;
+      display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none;
+    }
+    .top-nav-scroll::-webkit-scrollbar { display: none; }
+    .nav-pill {
+      display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+      padding: 8px 12px; min-height: 40px; border-radius: 999px;
+      border: 1px solid transparent; background: transparent; color: var(--muted);
+      font-size: 12.5px; font-weight: 600; transition: all 0.14s;
+    }
+    .nav-pill:hover { background: var(--surface-alt); color: var(--text); }
+    .nav-pill.active { background: var(--primary-soft); border-color: #A7F3D0; color: var(--primary-ink); font-weight: 700; }
+    .nav-cnt { background: #059669; color: #fff; border-radius: 999px; padding: 1px 6px; font-size: 10.5px; font-weight: 700; }
+
+    .app-main {
+      max-width: 1320px; margin: 0 auto; padding: 16px 14px 92px;
+    }
+    @media (min-width: 768px) { .app-main { padding: 22px 22px 44px; } }
+
+    .kpi-card.kpi-hero { background: #FFFFFF; color: var(--text); border: 1.5px solid #059669; }
+    .kpi-card.kpi-hero .kpi-title { color: #065F46; }
+    .kpi-card.kpi-hero .kpi-val { color: #059669; }
+    .kpi-card.kpi-hero .kpi-meta { color: var(--muted); }
+
+    /* Minimalist Mobile Bottom Bar */
+    .bottom-nav {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 45;
+      background: rgba(255,255,255,0.96); backdrop-filter: blur(10px);
+      border-top: 1px solid var(--border);
+      display: grid; grid-template-columns: repeat(5, 1fr);
+      padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+    }
+    @media (min-width: 768px) { .bottom-nav { display: none; } }
+    .bnav-btn {
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+      background: transparent; border: 0; color: var(--muted); padding: 6px 2px; min-height: 48px;
+      font-size: 11px; font-weight: 600;
+    }
+    .bnav-btn.active { color: var(--primary); font-weight: 700; }
+    .bnav-dot { padding: 3px 12px; border-radius: 999px; display: inline-flex; }
+    .bnav-btn.active .bnav-dot { background: var(--primary-soft); }
+
+    /* Mobile All-Menu Sheet */
+    .sheet-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 80;
+      display: none; align-items: flex-end; justify-content: center;
+    }
+    .sheet-backdrop.open { display: flex; }
+    .sheet-panel {
+      width: 100%; max-width: 520px; background: #fff; border-radius: 20px 20px 0 0;
+      padding: 16px; max-height: 78vh; overflow-y: auto;
+    }
+    .sheet-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+    .sheet-item {
+      display: flex; align-items: center; gap: 8px; padding: 10px; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--bg); color: var(--text);
+      font-size: 12.5px; font-weight: 600; text-align: left; min-height: 46px;
+    }
+    .sheet-item.active { border-color: var(--primary); background: var(--primary-soft); color: var(--primary-ink); }
+  </style>
+</head>
+<body>
+  <header class="topbar no-print">
+    <div class="topbar-inner">
+      <div class="brand">
+        <img src="../../assets/logo.png" alt="Logo MandaApp" />
+        <div>
+          <div class="brand-title">Komite MandaApp <span class="badge b-ok" style="margin-left:4px;">Alt A &bull; Minimalist</span></div>
+          <div class="brand-sub">Keuangan Komite MAN 2 Lombok Timur</div>
+        </div>
+      </div>
+      <div class="topbar-controls">
+        <select id="roleSelect" class="role-select" aria-label="Ganti Simulasi Role"></select>
+        <button id="btnResetDemo" class="btn-outline btn-xs" title="Kembalikan data simulasi">Reset</button>
+        <a href="../index.html" class="btn-outline btn-xs" style="text-decoration:none;">Hub</a>
+      </div>
+    </div>
+    <nav class="top-nav-wrap" aria-label="Menu Modul Komite">
+      <div id="topNavScroll" class="top-nav-scroll"></div>
+    </nav>
+  </header>
+
+  <main id="screenContent" class="app-main"></main>
+
+  <nav id="bottomNav" class="bottom-nav no-print" aria-label="Navigasi Cepat Bawah"></nav>
+
+  <div id="menuSheet" class="sheet-backdrop no-print">
+    <div class="sheet-panel">
+      <div class="card-head">
+        <strong>Semua Menu Komite (Sesuai Hak Akses)</strong>
+        <button id="closeSheetBtn" class="btn-outline btn-xs">Tutup</button>
+      </div>
+      <div id="sheetGrid" class="sheet-grid"></div>
+    </div>
+  </div>
+
+  <div id="modalRoot"></div>
+  <div id="toastRoot"></div>
+
+  <script src="../shared/komite-data.js"></script>
+  <script src="../shared/komite-engine.js"></script>
+  <script src="../shared/komite-views.js"></script>
+  <script>
+    (function () {
+      const E = window.KomiteEngine;
+      const V = window.KomiteViews;
+      let activeScreen = 'dashboard';
+      let sheetOpen = false;
+
+      const roleSel = document.getElementById('roleSelect');
+      const topNav = document.getElementById('topNavScroll');
+      const bottomNav = document.getElementById('bottomNav');
+      const screenContent = document.getElementById('screenContent');
+      const sheetEl = document.getElementById('menuSheet');
+      const sheetGrid = document.getElementById('sheetGrid');
+      const modalRoot = document.getElementById('modalRoot');
+      const toastRoot = document.getElementById('toastRoot');
+
+      function navigate(screenId) {
+        const allowed = E.getAccessibleScreens();
+        activeScreen = allowed.includes(screenId) ? screenId : allowed[0];
+        sheetOpen = false;
+        sheetEl.classList.remove('open');
+        renderAll();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      function renderShell() {
+        const snap = E.getSnapshot();
+        const allowed = snap.accessibleScreens;
+        if (!allowed.includes(activeScreen)) activeScreen = allowed[0];
+
+        roleSel.innerHTML = E.ROLES.map((r) => `<option value="${r.id}" ${r.id === snap.activeRoleId ? 'selected' : ''}>Role: ${r.label}</option>`).join('');
+
+        const pendingOnline = snap.metrics.pendingOnlineCount;
+        const pendingSetor = snap.metrics.pendingSetoranCount;
+
+        topNav.innerHTML = V.SCREEN_META.filter((m) => allowed.includes(m.id)).map((m) => {
+          let badge = '';
+          if (m.id === 'verifikasi_ortu' && pendingOnline > 0) badge = `<span class="nav-cnt">${pendingOnline}</span>`;
+          if (m.id === 'wali_setor' && pendingSetor > 0) badge = `<span class="nav-cnt">${pendingSetor}</span>`;
+          return `<button class="nav-pill ${activeScreen === m.id ? 'active' : ''}" data-go="${m.id}">${V.iconFlat(m.icon, 15)}<span>${m.label}</span>${badge}</button>`;
+        }).join('');
+
+        const primaryIds = allowed.slice(0, 4);
+        bottomNav.innerHTML = primaryIds.map((id) => {
+          const m = V.SCREEN_META.find((x) => x.id === id);
+          return `<button class="bnav-btn ${activeScreen === id ? 'active' : ''}" data-go="${id}"><span class="bnav-dot">${V.iconFlat(m.icon, 18)}</span><span>${m.short}</span></button>`;
+        }).join('') + `<button class="bnav-btn" id="openSheetBtn"><span class="bnav-dot">${V.iconFlat('settings', 18)}</span><span>Menu</span></button>`;
+
+        sheetGrid.innerHTML = V.SCREEN_META.filter((m) => allowed.includes(m.id)).map((m) =>
+          `<button class="sheet-item ${activeScreen === m.id ? 'active' : ''}" data-go="${m.id}">${V.iconFlat(m.icon, 16)}<span>${m.label}</span></button>`
+        ).join('');
+      }
+
+      function renderAll() {
+        renderShell();
+        screenContent.innerHTML = V.renderScreen(activeScreen, { themeMode: 'minimalist' });
+        modalRoot.innerHTML = V.renderModal();
+        toastRoot.innerHTML = V.ui.toast ? `<div class="toast-bar ${V.ui.toast.isErr ? 'err' : ''}">${E.esc(V.ui.toast.msg)}</div>` : '';
+      }
+
+      roleSel.addEventListener('change', () => {
+        E.setRole(roleSel.value);
+        renderAll();
+      });
+      document.getElementById('btnResetDemo').addEventListener('click', () => {
+        E.resetDemoData();
+        renderAll();
+      });
+      document.addEventListener('click', (ev) => {
+        const goBtn = ev.target.closest('[data-go]');
+        if (goBtn) { navigate(goBtn.getAttribute('data-go')); return; }
+        if (ev.target.closest('#openSheetBtn')) { sheetEl.classList.add('open'); }
+        if (ev.target.closest('#closeSheetBtn') || ev.target === sheetEl) { sheetEl.classList.remove('open'); }
+      });
+
+      V.bindEvents(screenContent, navigate, renderAll);
+      V.bindEvents(modalRoot, navigate, renderAll);
+      window.addEventListener('hashchange', () => {
+        const h = location.hash.replace('#', '');
+        if (h) navigate(h);
+      });
+      if (location.hash) {
+        const h = location.hash.replace('#', '');
+        if (E.getAccessibleScreens().includes(h)) activeScreen = h;
+      }
+      renderAll();
+    })();
+  </script>
+</body>
+</html>

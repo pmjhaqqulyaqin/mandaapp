@@ -15,7 +15,10 @@ type AuditAction =
   | "BACKUP_DB" | "VIEW_AUDIT_LOGS"
   | "JURNAL_APPROVE" | "JURNAL_REJECT"
   | "INTEGRATION_KEY_CREATE" | "INTEGRATION_KEY_DELETE"
-  | "DATA_EXPORT" | "DATA_IMPORT";
+  | "DATA_EXPORT" | "DATA_IMPORT"
+  | "KOMITE_TRANSAKSI" | "KOMITE_TAGIHAN" | "KOMITE_VERIFIKASI"
+  | "KOMITE_SETORAN_WALI" | "KOMITE_ARUS_KAS" | "KOMITE_KOREKSI"
+  | "KOMITE_SETTINGS" | "KOMITE_AKSES";
 
 export const AuditLogger = {
   async log(req: Request, action: AuditAction, targetType: string, targetId: string | null = null, details: any = null) {

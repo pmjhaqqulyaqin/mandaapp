@@ -1,5 +1,10 @@
 import { Request, Response } from "express";
 import { ParentPortalError, ParentPortalService } from "./service";
+import { KomiteError, KomiteService } from "../komite/service";
+import { parentPaymentSchema } from "../komite/validation";
+import { db } from "../../db";
+import { komiteKuitansi, komiteTransaksi } from "../../db/schema";
+import { and, eq } from "drizzle-orm";
 
 function handleControllerError(res: Response, error: any, fallbackMsg: string) {
   if (error instanceof ParentPortalError) {
@@ -268,6 +273,62 @@ export class ParentPortalController {
       return res.json({ message: "Akun portal orang tua berhasil dihapus." });
     } catch (error: any) {
       return handleControllerError(res, error, "Gagal menghapus akun orang tua.");
+    }
+  }
+
+  /** Parent: get separated DSPT/SPP/DU bills, active QRIS/banks, and payment history */
+  static async getKomiteFinance(req: Request, res: Response) {
+    try {
+      await ParentPortalService.assertParentLinked(req.authUser!.id, req.params.studentId);
+      const data = await KomiteService.getParentFinanceForStudent(req.authUser!.id, req.params.studentId);
+      return res.json(data);
+    } catch (error: any) {
+      return handleControllerError(res, error, "Gagal memuat data keuangan Komite.");
+    }
+  }
+
+  /** Parent: upload proof image/PDF for QRIS or transfer */
+  static async uploadKomiteProof(req: Request, res: Response) {
+    try {
+      await ParentPortalService.assertParentLinked(req.authUser!.id, req.params.studentId);
+      if (!req.file) return res.status(400).json({ error: "Berkas bukti pembayaran wajib dilampirkan." });
+      return res.json({ url: `/uploads/komite/${req.file.filename}`, filename: req.file.originalname });
+    } catch (error: any) {
+      return handleControllerError(res, error, "Gagal mengunggah bukti pembayaran.");
+    }
+  }
+
+  /** Parent: submit payment notice (menunggu verifikasi / janji bayar kontan berbatas waktu) */
+  static async submitKomitePayment(req: Request, res: Response) {
+    try {
+      await ParentPortalService.assertParentLinked(req.authUser!.id, req.params.studentId);
+      const input = parentPaymentSchema.parse(req.body);
+      const result = await KomiteService.submitParentPayment(req.authUser!.id, req.params.studentId, input);
+      return res.status(201).json(result);
+    } catch (error: any) {
+      if (error instanceof KomiteError) return res.status(error.statusCode).json({ error: error.message });
+      if (error?.name === "ZodError") return res.status(400).json({ error: error.issues?.[0]?.message || "Data pembayaran tidak valid." });
+      return handleControllerError(res, error, "Gagal mengirimkan konfirmasi pembayaran.");
+    }
+  }
+
+  /** Parent: download/view official receipt ONLY after Komite verification unlocks kuitansi */
+  static async getKomiteReceipt(req: Request, res: Response) {
+    try {
+      await ParentPortalService.assertParentLinked(req.authUser!.id, req.params.studentId);
+      const [row] = await db
+        .select({ kuitansi: komiteKuitansi, statusPembayaran: komiteTransaksi.statusPembayaran })
+        .from(komiteKuitansi)
+        .innerJoin(komiteTransaksi, eq(komiteKuitansi.transaksiId, komiteTransaksi.id))
+        .where(and(eq(komiteKuitansi.transaksiId, req.params.transaksiId), eq(komiteTransaksi.studentId, req.params.studentId)))
+        .limit(1);
+
+      if (!row || row.statusPembayaran !== "sah" || !row.kuitansi.isActive) {
+        return res.status(403).json({ error: "Kuitansi masih terkunci sampai pembayaran diverifikasi sah oleh Komite." });
+      }
+      return res.json(row.kuitansi);
+    } catch (error: any) {
+      return handleControllerError(res, error, "Gagal mengambil kuitansi resmi.");
     }
   }
 }

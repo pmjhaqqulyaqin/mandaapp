@@ -1539,3 +1539,221 @@ export const lkhUserPreferences = pgTable("lkh_user_preferences", {
   agendaStatuses: jsonb("agenda_statuses").default([]),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
+
+// =========================================================================
+// MODUL KOMITE / KEUANGAN KOMITE (7 Menu Terpusat — Tanpa SPB & RAPBM)
+// =========================================================================
+
+export const komitePengaturan = pgTable("komite_pengaturan", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  modulAktif: boolean("modul_aktif").notNull().default(true),
+  prefixKuitansi: varchar("prefix_kuitansi", { length: 40 }).notNull().default("KMT"),
+  waKonfirmasi: varchar("wa_konfirmasi", { length: 50 }),
+  waNotifOtomatis: boolean("wa_notif_otomatis").notNull().default(true),
+  kontanPortalAktif: boolean("kontan_portal_aktif").notNull().default(true),
+  kontanBatasHari: integer("kontan_batas_hari").notNull().default(3),
+  updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const komitePetugasAkses = pgTable("komite_petugas_akses", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: text("user_id").notNull().unique().references(() => user.id, { onDelete: "cascade" }),
+  employeeId: uuid("employee_id").references(() => employees.id, { onDelete: "set null" }),
+  jabatanKomite: varchar("jabatan_komite", { length: 40 }).notNull().default("kasir_komite"), // bendahara_komite | kasir_komite | pengawas_komite
+  canViewDashboard: boolean("can_view_dashboard").notNull().default(true),
+  canManageTagihan: boolean("can_manage_tagihan").notNull().default(false),
+  canKasir: boolean("can_kasir").notNull().default(false),
+  canDiscount: boolean("can_discount").notNull().default(false), // Hanya Bendahara Komite / Kepala Madrasah
+  canVerifyOnline: boolean("can_verify_online").notNull().default(false),
+  canConfirmSetoran: boolean("can_confirm_setoran").notNull().default(false),
+  canArusKas: boolean("can_arus_kas").notNull().default(false),
+  canKoreksi: boolean("can_koreksi").notNull().default(false),
+  canLaporan: boolean("can_laporan").notNull().default(true),
+  canPengaturan: boolean("can_pengaturan").notNull().default(false),
+  isActive: boolean("is_active").notNull().default(true),
+  assignedBy: text("assigned_by").references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const komiteRekening = pgTable("komite_rekening", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  namaBank: varchar("nama_bank", { length: 100 }).notNull(),
+  nomorRekening: varchar("nomor_rekening", { length: 80 }).notNull(),
+  atasNama: varchar("atas_nama", { length: 150 }).notNull(),
+  cabang: varchar("cabang", { length: 100 }),
+  isActive: boolean("is_active").notNull().default(true),
+  tampilPortalOrtu: boolean("tampil_portal_ortu").notNull().default(true),
+  urutan: integer("urutan").notNull().default(1),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const komiteQris = pgTable("komite_qris", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  labelQris: varchar("label_qris", { length: 150 }).notNull(),
+  merchantName: varchar("merchant_name", { length: 150 }).notNull(),
+  nmid: varchar("nmid", { length: 80 }),
+  imageUrl: text("image_url"),
+  isActive: boolean("is_active").notNull().default(true),
+  tampilPortalOrtu: boolean("tampil_portal_ortu").notNull().default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const komiteTarifMaster = pgTable("komite_tarif_master", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  kategori: varchar("kategori", { length: 30 }).notNull(), // DSPT | SPP | DAFTAR_ULANG
+  namaTarif: varchar("nama_tarif", { length: 180 }).notNull(),
+  academicYearId: uuid("academic_year_id").references(() => academicYears.id, { onDelete: "restrict" }).notNull(),
+  angkatanKode: varchar("angkatan_kode", { length: 30 }), // DSPT tetap per angkatan masuk (mis. "2024", "2025")
+  tingkat: varchar("tingkat", { length: 20 }), // X | XI | XII | SEMUA
+  nominalDefault: integer("nominal_default").notNull(),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const komiteTagihanSiswa = pgTable("komite_tagihan_siswa", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  studentId: uuid("student_id").references(() => studentProfiles.id, { onDelete: "restrict" }).notNull(),
+  academicYearId: uuid("academic_year_id").references(() => academicYears.id, { onDelete: "restrict" }).notNull(),
+  tarifId: uuid("tarif_id").references(() => komiteTarifMaster.id, { onDelete: "set null" }),
+  classIdSnapshot: uuid("class_id_snapshot").references(() => classes.id, { onDelete: "set null" }),
+  kategori: varchar("kategori", { length: 30 }).notNull(), // DSPT | SPP | DAFTAR_ULANG
+  jenisSub: varchar("jenis_sub", { length: 30 }).notNull(), // DSPT | SPP_BERJALAN | TUNGGAKAN_LALU | DAFTAR_ULANG
+  periodeKode: varchar("periode_kode", { length: 40 }).notNull(), // misal '2026-07', 'ANGKATAN-2025', 'DU-26/27'
+  periodeUrut: integer("periode_urut").notNull().default(0), // YYYYMM untuk wajib urutan FIFO SPP
+  labelTagihan: varchar("label_tagihan", { length: 200 }).notNull(),
+  nominalAwal: integer("nominal_awal").notNull(),
+  nominalDiskon: integer("nominal_diskon").notNull().default(0),
+  nominalNetto: integer("nominal_netto").notNull(),
+  nominalTerbayar: integer("nominal_terbayar").notNull().default(0),
+  sisaTagihan: integer("sisa_tagihan").notNull(),
+  status: varchar("status", { length: 30 }).notNull().default("belum_lunas"), // belum_lunas | sebagian | lunas | nonaktif_mutasi
+  nonaktifAlasan: text("nonaktif_alasan"),
+  nonaktifAt: timestamp("nonaktif_at"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const komiteTransaksi = pgTable("komite_transaksi", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  nomorTransaksi: varchar("nomor_transaksi", { length: 50 }).notNull().unique(),
+  idempotencyKey: varchar("idempotency_key", { length: 120 }).notNull().unique(),
+  studentId: uuid("student_id").references(() => studentProfiles.id, { onDelete: "restrict" }),
+  classIdSnapshot: uuid("class_id_snapshot").references(() => classes.id, { onDelete: "set null" }),
+  academicYearId: uuid("academic_year_id").references(() => academicYears.id, { onDelete: "restrict" }).notNull(),
+  tanggalTransaksi: timestamp("tanggal_transaksi").notNull().defaultNow(),
+  sumberPenerimaan: varchar("sumber_penerimaan", { length: 30 }).notNull(), // wali_kelas | kasir | portal_ortu | pemasukan_manual
+  metodePembayaran: varchar("metode_pembayaran", { length: 30 }).notNull(), // tunai | qris | transfer | kontan
+  rekeningId: uuid("rekening_id").references(() => komiteRekening.id, { onDelete: "set null" }),
+  qrisId: uuid("qris_id").references(() => komiteQris.id, { onDelete: "set null" }),
+  petugasUserId: text("petugas_user_id").references(() => user.id, { onDelete: "set null" }),
+  waliKelasId: uuid("wali_kelas_id").references(() => employees.id, { onDelete: "set null" }),
+  parentLinkId: uuid("parent_link_id").references(() => parentLinks.id, { onDelete: "set null" }),
+  totalBruto: integer("total_bruto").notNull(),
+  totalDiskon: integer("total_diskon").notNull().default(0),
+  totalBayar: integer("total_bayar").notNull(),
+  alasanDiskon: text("alasan_diskon"),
+  statusPembayaran: varchar("status_pembayaran", { length: 30 }).notNull().default("sah"), // sah | menunggu_verifikasi | janji_bayar_kontan | ditolak | dikoreksi | dibatalkan
+  custodyStatus: varchar("custody_status", { length: 30 }).notNull().default("tidak_relevan"), // tidak_relevan | di_wali_kelas | menunggu_setoran | disetor_bendahara
+  correctionOfId: uuid("correction_of_id"),
+  alasanKoreksi: text("alasan_koreksi"),
+  catatan: text("catatan"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const komiteTransaksiDetail = pgTable("komite_transaksi_detail", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  transaksiId: uuid("transaksi_id").references(() => komiteTransaksi.id, { onDelete: "cascade" }).notNull(),
+  tagihanId: uuid("tagihan_id").references(() => komiteTagihanSiswa.id, { onDelete: "restrict" }).notNull(),
+  kategori: varchar("kategori", { length: 30 }).notNull(),
+  labelSnapshot: varchar("label_snapshot", { length: 200 }).notNull(),
+  nominalDibayar: integer("nominal_dibayar").notNull(),
+  nominalDiskon: integer("nominal_diskon").notNull().default(0),
+});
+
+export const komitePembayaranOnline = pgTable("komite_pembayaran_online", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  transaksiId: uuid("transaksi_id").notNull().unique().references(() => komiteTransaksi.id, { onDelete: "cascade" }),
+  studentId: uuid("student_id").notNull().references(() => studentProfiles.id, { onDelete: "restrict" }),
+  parentUserId: text("parent_user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  pilihanMetode: varchar("pilihan_metode", { length: 20 }).notNull(), // qris | transfer | kontan
+  rekeningId: uuid("rekening_id").references(() => komiteRekening.id, { onDelete: "set null" }),
+  qrisId: uuid("qris_id").references(() => komiteQris.id, { onDelete: "set null" }),
+  nominalDiajukan: integer("nominal_diajukan").notNull(),
+  namaPengirim: varchar("nama_pengirim", { length: 150 }),
+  tanggalBayarOrtu: timestamp("tanggal_bayar_ortu").defaultNow(),
+  kontanDeadlineAt: timestamp("kontan_deadline_at"),
+  kontanKodeBooking: varchar("kontan_kode_booking", { length: 40 }),
+  buktiUrl: text("bukti_url"),
+  statusVerifikasi: varchar("status_verifikasi", { length: 30 }).notNull().default("menunggu_verifikasi"), // menunggu_verifikasi | janji_bayar_kontan | terverifikasi | ditolak | kadaluwarsa
+  verifiedByUserId: text("verified_by_user_id").references(() => user.id, { onDelete: "set null" }),
+  verifiedAt: timestamp("verified_at"),
+  alasanPenolakan: text("alasan_penolakan"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const komiteSetoranWali = pgTable("komite_setoran_wali", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  kodeSetoran: varchar("kode_setoran", { length: 40 }).notNull().unique(),
+  waliKelasId: uuid("wali_kelas_id").notNull().references(() => employees.id, { onDelete: "restrict" }),
+  classIdSnapshot: uuid("class_id_snapshot").references(() => classes.id, { onDelete: "set null" }),
+  penerimaBendaharaId: text("penerima_bendahara_id").references(() => user.id, { onDelete: "set null" }),
+  tanggalSetor: timestamp("tanggal_setor").notNull().defaultNow(),
+  totalNominal: integer("total_nominal").notNull(),
+  metodeSetor: varchar("metode_setor", { length: 30 }).notNull().default("tunai"), // tunai | transfer
+  buktiSetorUrl: text("bukti_setor_url"),
+  status: varchar("status", { length: 30 }).notNull().default("menunggu_konfirmasi"), // menunggu_konfirmasi | diterima | ditolak
+  catatanWali: text("catatan_wali"),
+  catatanBendahara: text("catatan_bendahara"),
+  confirmedAt: timestamp("confirmed_at"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const komiteSetoranWaliItem = pgTable("komite_setoran_wali_item", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  setoranId: uuid("setoran_id").notNull().references(() => komiteSetoranWali.id, { onDelete: "cascade" }),
+  transaksiId: uuid("transaksi_id").notNull().references(() => komiteTransaksi.id, { onDelete: "restrict" }),
+  nominal: integer("nominal").notNull(),
+  isActiveClaim: boolean("is_active_claim").notNull().default(true),
+});
+
+export const komiteKuitansi = pgTable("komite_kuitansi", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  transaksiId: uuid("transaksi_id").notNull().unique().references(() => komiteTransaksi.id, { onDelete: "cascade" }),
+  nomorKuitansi: varchar("nomor_kuitansi", { length: 60 }).notNull().unique(),
+  verifikasiHash: varchar("verifikasi_hash", { length: 80 }).notNull().unique(),
+  petugasNamaSnapshot: varchar("petugas_nama_snapshot", { length: 150 }),
+  petugasSignatureUrl: text("petugas_signature_url"),
+  snapshotJson: jsonb("snapshot_json").notNull(),
+  isActive: boolean("is_active").notNull().default(true),
+  printCount: integer("print_count").notNull().default(0),
+  issuedAt: timestamp("issued_at").notNull().defaultNow(),
+});
+
+export const komiteArusKas = pgTable("komite_arus_kas", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  nomorJurnal: varchar("nomor_jurnal", { length: 40 }).notNull().unique(),
+  tanggalMutasi: timestamp("tanggal_mutasi").notNull().defaultNow(),
+  academicYearId: uuid("academic_year_id").references(() => academicYears.id, { onDelete: "restrict" }),
+  jenisMutasi: varchar("jenis_mutasi", { length: 30 }).notNull(), // pemasukan | pengeluaran | perpindahan_kas | koreksi
+  akunKas: varchar("akun_kas", { length: 30 }).notNull(), // kas_wali_kelas | kas_bendahara_tunai | bank_komite
+  kategoriArus: varchar("kategori_arus", { length: 40 }).notNull(), // DSPT | SPP | DAFTAR_ULANG | PEMASUKAN_MANUAL | PENGELUARAN_SNP | PENYETORAN_WALI | KOREKSI
+  snpKode: varchar("snp_kode", { length: 20 }), // SNP-1 s.d. SNP-8
+  arah: varchar("arah", { length: 10 }).notNull(), // masuk | keluar
+  nominal: integer("nominal").notNull(),
+  isPendapatanRiil: boolean("is_pendapatan_riil").notNull().default(true), // FALSE untuk perpindahan_kas agar tidak double counting!
+  referensiType: varchar("referensi_type", { length: 30 }),
+  referensiId: uuid("referensi_id"),
+  lampiranUrl: text("lampiran_url"),
+  keterangan: text("keterangan").notNull(),
+  dibuatOleh: text("dibuat_oleh").references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+

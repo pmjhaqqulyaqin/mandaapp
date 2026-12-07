@@ -1,0 +1,705 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import * as XLSX from 'xlsx';
+import { toast } from 'sonner';
+import { Check, Download, ExternalLink, Plus, Printer, RotateCcw, Upload, X } from 'lucide-react';
+import { apiClient, API_BASE_URL } from '../../../lib/api';
+import {
+  formatDateTime,
+  formatRp,
+  KomiteAccessProfile,
+  resolveKomiteMediaUrl,
+  SnpCategory,
+  sourceLabel,
+  STATUS_BADGE_MAP,
+} from '../types';
+
+interface Props {
+  mode: 'transaksi' | 'verifikasi' | 'arus_kas' | 'laporan' | 'pengaturan';
+  access: KomiteAccessProfile;
+  snpCategories: SnpCategory[];
+  classes: any[];
+  academicYears: any[];
+  onOpenReceipt: (txId: string) => void;
+  onRefreshParentShell: () => void;
+}
+
+export const KomiteFinanceOpsView: React.FC<Props> = ({
+  mode,
+  access,
+  snpCategories,
+  classes,
+  academicYears,
+  onOpenReceipt,
+  onRefreshParentShell,
+}) => {
+  // Transaksi filters
+  const [txs, setTxs] = useState<any[]>([]);
+  const [txQ, setTxQ] = useState('');
+  const [txSumber, setTxSumber] = useState('ALL');
+  const [txStatus, setTxStatus] = useState('ALL');
+  const [txClass, setTxClass] = useState('ALL');
+
+  // Verifikasi online
+  const [onlineRows, setOnlineRows] = useState<any[]>([]);
+
+  // Arus kas & Laporan
+  const [arusRows, setArusRows] = useState<any[]>([]);
+  const [arusKat, setArusKat] = useState('ALL');
+  const [showKasModal, setShowKasModal] = useState<'pemasukan' | 'pengeluaran' | null>(null);
+  const [kasForm, setKasForm] = useState({ akunKas: 'kas_bendahara_tunai', snpKode: 'SNP-5', nominal: '', keterangan: '', lampiranUrl: '' });
+  const [reports, setReports] = useState<any>(null);
+  const [lapTab, setLapTab] = useState<'BKU' | 'WALI' | 'SNP'>('BKU');
+
+  // Pengaturan & Petugas
+  const [settingsData, setSettingsData] = useState<any>(null);
+  const [staffUsers, setStaffUsers] = useState<any[]>([]);
+  const [petugasForm, setPetugasForm] = useState({
+    userId: '',
+    jabatanKomite: 'kasir_komite' as 'bendahara_komite' | 'kasir_komite' | 'pengawas_komite',
+    canKasir: true,
+    canManageTagihan: false,
+    canDiscount: false,
+    canVerifyOnline: true,
+    canConfirmSetoran: false,
+    canArusKas: false,
+    canKoreksi: false,
+    canPengaturan: false,
+  });
+  const [rekForm, setRekForm] = useState({ namaBank: '', nomorRekening: '', atasNama: 'KOMITE MAN 2 LOMBOK TIMUR', cabang: 'Selong' });
+  const [qrisForm, setQrisForm] = useState({ labelQris: 'QRIS Utama Komite', merchantName: 'KOMITE MAN 2 LOMBOK TIMUR', nmid: '', imageUrl: '' });
+
+  const loadData = useCallback(async () => {
+    try {
+      if (mode === 'transaksi') {
+        const p = new URLSearchParams();
+        if (txSumber !== 'ALL') p.set('sumber', txSumber);
+        if (txStatus !== 'ALL') p.set('status', txStatus);
+        if (txClass !== 'ALL') p.set('classId', txClass);
+        if (txQ.trim()) p.set('search', txQ.trim());
+        setTxs((await apiClient<any[]>(`/komite/transaksi?${p.toString()}`)) || []);
+      } else if (mode === 'verifikasi') {
+        setOnlineRows((await apiClient<any[]>('/komite/online-verifications')) || []);
+      } else if (mode === 'arus_kas') {
+        const qs = arusKat !== 'ALL' ? `?kategoriArus=${encodeURIComponent(arusKat)}` : '';
+        setArusRows((await apiClient<any[]>(`/komite/arus-kas${qs}`)) || []);
+      } else if (mode === 'laporan') {
+        setReports(await apiClient('/komite/laporan'));
+      } else if (mode === 'pengaturan') {
+        const [st, usr] = await Promise.all([
+          apiClient('/komite/pengaturan'),
+          access.canAssignPetugas ? apiClient<any[]>('/users/dropdown').catch(() => []) : Promise.resolve([]),
+        ]);
+        setSettingsData(st);
+        setStaffUsers((usr || []).filter((u: any) => !['student', 'orang_tua'].includes(u.role)));
+      }
+    } catch (e: any) {
+      toast.error(e.message || 'Gagal memuat data');
+    }
+  }, [mode, txSumber, txStatus, txClass, txQ, arusKat, access.canAssignPetugas]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  // --- VIEW: DAFTAR TRANSAKSI ---
+  if (mode === 'transaksi') {
+    const handleKoreksi = async (tx: any) => {
+      const alasan = window.prompt(`Koreksi resmi transaksi ${tx.nomorTransaksi} (membuat jurnal pembalik audit-trail)?`, 'Salah nominal / salah siswa');
+      if (!alasan) return;
+      try {
+        await apiClient(`/komite/transaksi/${tx.id}/koreksi`, { method: 'POST', data: { alasanKoreksi: alasan } });
+        toast.success('Koreksi & jurnal pembalik tercatat.');
+        loadData();
+        onRefreshParentShell();
+      } catch (e: any) {
+        toast.error(e.message || 'Gagal memproses koreksi');
+      }
+    };
+
+    const exportTxExcel = () => {
+      const ws = XLSX.utils.json_to_sheet(
+        txs.map((t) => ({
+          'No Transaksi': t.nomorTransaksi,
+          Tanggal: formatDateTime(t.tanggalTransaksi),
+          NIS: t.nis || '-',
+          Siswa: t.studentName || '-',
+          Kelas: t.className || '-',
+          Nominal: t.totalBayar,
+          Diskon: t.totalDiskon,
+          Metode: t.metodePembayaran,
+          Sumber: sourceLabel(t.sumberPenerimaan),
+          Status: STATUS_BADGE_MAP[t.statusPembayaran]?.label || t.statusPembayaran,
+          'Status Setor': STATUS_BADGE_MAP[t.custodyStatus]?.label || t.custodyStatus,
+        }))
+      );
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Pembayaran_Siswa');
+      XLSX.writeFile(wb, 'Pembayaran_Siswa_Komite.xlsx');
+    };
+
+    return (
+      <div className="space-y-4">
+        <div className="flex flex-wrap justify-between items-center gap-3">
+          <div>
+            <h2 className="text-lg font-extrabold">Pembayaran Siswa (Buku Besar Terpusat)</h2>
+            <p className="text-xs text-gray-500">Seluruh penerimaan lintas jalur (Wali Kelas, Kasir, Portal Ortu) terurut terbaru.</p>
+          </div>
+          {access.canExport && (
+            <button onClick={exportTxExcel} className="min-h-[40px] px-3.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5">
+              <Download size={14} /> Export Excel
+            </button>
+          )}
+        </div>
+
+        <div className="rounded-2xl p-4 bg-white dark:bg-[#121D18] border border-gray-200 dark:border-[#273B31] shadow-sm space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+            <input type="search" value={txQ} onChange={(e) => setTxQ(e.target.value)} placeholder="Cari No.Tx / Siswa / NIS..." className="min-h-[40px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] text-xs" />
+            <select value={txSumber} onChange={(e) => setTxSumber(e.target.value)} className="min-h-[40px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] text-xs">
+              <option value="ALL">Semua Sumber</option>
+              <option value="wali_kelas">Wali Kelas</option>
+              <option value="kasir">Kasir</option>
+              <option value="portal_ortu">Portal Orang Tua</option>
+            </select>
+            <select value={txStatus} onChange={(e) => setTxStatus(e.target.value)} className="min-h-[40px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] text-xs">
+              <option value="ALL">Semua Status</option>
+              <option value="sah">Sah / Terverifikasi</option>
+              <option value="menunggu_verifikasi">Menunggu Verifikasi</option>
+              <option value="janji_bayar_kontan">Janji Bayar Kontan</option>
+              <option value="ditolak">Ditolak</option>
+              <option value="dikoreksi">Dikoreksi</option>
+            </select>
+            <select value={txClass} onChange={(e) => setTxClass(e.target.value)} className="min-h-[40px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] text-xs">
+              <option value="ALL">Semua Kelas</option>
+              {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-left min-w-[740px]">
+              <thead className="bg-gray-50 dark:bg-[#182921] text-gray-500 uppercase">
+                <tr>
+                  <th className="py-2 px-3">No. Transaksi</th>
+                  <th className="py-2 px-3">Tanggal</th>
+                  <th className="py-2 px-3">Siswa &amp; Kelas</th>
+                  <th className="py-2 px-3 text-right">Nominal</th>
+                  <th className="py-2 px-3">Sumber &amp; Metode</th>
+                  <th className="py-2 px-3">Status &amp; Setoran</th>
+                  <th className="py-2 px-3">Aksi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100 dark:divide-[#273B31]">
+                {txs.map((t) => (
+                  <tr key={t.id}>
+                    <td className="py-2 px-3 font-mono font-bold">{t.nomorTransaksi}</td>
+                    <td className="py-2 px-3">{formatDateTime(t.tanggalTransaksi)}</td>
+                    <td className="py-2 px-3"><b>{t.studentName || '-'}</b> <span className="text-gray-500">({t.className || '-'})</span></td>
+                    <td className="py-2 px-3 text-right tabular-nums font-bold">{formatRp(t.totalBayar)}</td>
+                    <td className="py-2 px-3">{sourceLabel(t.sumberPenerimaan)} &bull; <span className="uppercase">{t.metodePembayaran}</span></td>
+                    <td className="py-2 px-3">
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${STATUS_BADGE_MAP[t.statusPembayaran]?.cls}`}>
+                        {STATUS_BADGE_MAP[t.statusPembayaran]?.label}
+                      </span>
+                      {t.sumberPenerimaan === 'wali_kelas' && (
+                        <span className={`ml-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${STATUS_BADGE_MAP[t.custodyStatus]?.cls}`}>
+                          {STATUS_BADGE_MAP[t.custodyStatus]?.label}
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-2 px-3">
+                      <div className="flex items-center gap-2">
+                        {t.kuitansiUnlocked && (
+                          <button onClick={() => onOpenReceipt(t.id)} className="text-emerald-700 font-bold hover:underline">Kuitansi</button>
+                        )}
+                        {access.canKoreksi && t.statusPembayaran === 'sah' && (
+                          <button onClick={() => handleKoreksi(t)} className="text-red-600 font-bold inline-flex items-center gap-0.5">
+                            <RotateCcw size={12} /> Koreksi
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // --- VIEW: VERIFIKASI PORTAL ORANG TUA ---
+  if (mode === 'verifikasi') {
+    const handleVerify = async (txId: string, approve: boolean) => {
+      const alasan = approve ? null : window.prompt('Alasan penolakan bukti pembayaran (wajib diisi):', 'Nominal tidak sesuai / foto buram');
+      if (!approve && !alasan) return;
+      try {
+        await apiClient(`/komite/online-verifications/${txId}`, {
+          method: 'POST',
+          data: { approve, alasanPenolakan: alasan },
+        });
+        toast.success(approve ? 'Pembayaran diverifikasi SAH & Kuitansi Portal Ortu terbuka.' : 'Bukti pembayaran ditolak.');
+        loadData();
+        onRefreshParentShell();
+      } catch (e: any) {
+        toast.error(e.message || 'Gagal memverifikasi');
+      }
+    };
+
+    const pending = onlineRows.filter((r) => ['menunggu_verifikasi', 'janji_bayar_kontan'].includes(r.statusVerifikasi));
+
+    return (
+      <div className="space-y-4">
+        <div>
+          <h2 className="text-lg font-extrabold">Verifikasi Pembayaran Portal Orang Tua</h2>
+          <p className="text-xs text-gray-500">Bukti unggahan &amp; janji bayar kontan belum melunasi tagihan dan kuitansi terkunci sampai diverifikasi sah.</p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {pending.length === 0 ? (
+            <div className="md:col-span-2 p-6 rounded-2xl bg-emerald-50 text-emerald-800 text-xs font-semibold text-center">
+              Tidak ada antrean verifikasi pembayaran online saat ini.
+            </div>
+          ) : (
+            pending.map((r) => {
+              const proofSrc = resolveKomiteMediaUrl(r.buktiUrl);
+              return (
+                <div key={r.id} className="rounded-2xl p-4 bg-white dark:bg-[#121D18] border border-gray-200 dark:border-[#273B31] shadow-sm space-y-3">
+                  <div className="flex justify-between items-start gap-2">
+                    <div>
+                      <strong className="text-sm">{r.studentName}</strong> <span className="text-xs text-gray-500">({r.className})</span>
+                      <div className="text-[11px] font-mono text-gray-500">{r.nomorTransaksi} &bull; {r.pilihanMetode.toUpperCase()}</div>
+                    </div>
+                    <div className="text-base font-extrabold text-emerald-700 tabular-nums">{formatRp(r.nominalDiajukan)}</div>
+                  </div>
+
+                  {r.kontanKodeBooking && (
+                    <div className="text-xs p-2 rounded-lg bg-sky-50 text-sky-900">
+                      Kode Janji Bayar Kontan: <b>{r.kontanKodeBooking}</b> &bull; Batas: {formatDateTime(r.kontanDeadlineAt)}
+                    </div>
+                  )}
+
+                  {proofSrc && (
+                    <a href={proofSrc} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 hover:underline">
+                      <ExternalLink size={13} /> Lihat Lampiran Bukti ({r.namaPengirim || 'Wali Murid'})
+                    </a>
+                  )}
+
+                  <ul className="text-xs text-gray-600 dark:text-gray-300 space-y-0.5 bg-gray-50 dark:bg-white/[0.02] p-2.5 rounded-xl">
+                    {(r.items || []).map((it: any) => (
+                      <li key={it.id} className="flex justify-between">
+                        <span>{it.labelSnapshot}</span>
+                        <b className="tabular-nums">{formatRp(it.nominalDibayar)}</b>
+                      </li>
+                    ))}
+                  </ul>
+
+                  {access.canVerifyOnline && (
+                    <div className="flex gap-2">
+                      <button onClick={() => handleVerify(r.transaksiId, true)} className="flex-1 min-h-[40px] rounded-xl bg-emerald-600 text-white text-xs font-bold inline-flex items-center justify-center gap-1">
+                        <Check size={14} /> Verifikasi Sah
+                      </button>
+                      <button onClick={() => handleVerify(r.transaksiId, false)} className="min-h-[40px] px-4 rounded-xl bg-red-100 text-red-700 text-xs font-bold inline-flex items-center justify-center gap-1">
+                        <X size={14} /> Tolak
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // --- VIEW: ARUS KAS & PENGELUARAN 8 SNP ---
+  if (mode === 'arus_kas') {
+    const handleSaveArus = async (e: React.FormEvent) => {
+      e.preventDefault();
+      try {
+        await apiClient('/komite/arus-kas', {
+          method: 'POST',
+          data: {
+            jenisMutasi: showKasModal,
+            akunKas: kasForm.akunKas,
+            kategoriArus: showKasModal === 'pengeluaran' ? 'PENGELUARAN_SNP' : 'PEMASUKAN_MANUAL',
+            snpKode: showKasModal === 'pengeluaran' ? kasForm.snpKode : null,
+            nominal: Number(kasForm.nominal),
+            keterangan: kasForm.keterangan,
+            lampiranUrl: kasForm.lampiranUrl || null,
+          },
+        });
+        toast.success('Catatan arus kas berhasil disimpan.');
+        setShowKasModal(null);
+        setKasForm({ akunKas: 'kas_bendahara_tunai', snpKode: 'SNP-5', nominal: '', keterangan: '', lampiranUrl: '' });
+        loadData();
+        onRefreshParentShell();
+      } catch (err: any) {
+        toast.error(err.message || 'Gagal mencatat arus kas');
+      }
+    };
+
+    return (
+      <div className="space-y-4">
+        <div className="flex flex-wrap justify-between items-center gap-3">
+          <div>
+            <h2 className="text-lg font-extrabold">Arus Kas &amp; Pengeluaran 8 SNP</h2>
+            <p className="text-xs text-gray-500">Mutasi penyetoran wali kelas tampil sebagai perpindahan kas (Net Rp0 terhadap pemasukan baru).</p>
+          </div>
+          {access.canArusKas && (
+            <div className="flex gap-2">
+              <button onClick={() => setShowKasModal('pengeluaran')} className="min-h-[40px] px-3.5 rounded-xl bg-red-600 text-white text-xs font-bold inline-flex items-center gap-1">
+                <Plus size={14} /> Kas Keluar (8 SNP)
+              </button>
+              <button onClick={() => setShowKasModal('pemasukan')} className="min-h-[40px] px-3.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1">
+                <Plus size={14} /> Pemasukan Manual
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="rounded-2xl p-4 bg-white dark:bg-[#121D18] border border-gray-200 dark:border-[#273B31] shadow-sm space-y-3">
+          <select value={arusKat} onChange={(e) => setArusKat(e.target.value)} className="min-h-[40px] px-3 rounded-xl border text-xs">
+            <option value="ALL">Semua Kategori Arus Kas</option>
+            <option value="DSPT">Penerimaan DSPT</option>
+            <option value="SPP">Penerimaan SPP</option>
+            <option value="DAFTAR_ULANG">Daftar Ulang</option>
+            <option value="PENGELUARAN_SNP">Pengeluaran SNP</option>
+            <option value="PENYETORAN_WALI">Perpindahan Kas Setoran Wali</option>
+            <option value="PEMASUKAN_MANUAL">Pemasukan Manual</option>
+          </select>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-left min-w-[680px]">
+              <thead className="bg-gray-50 dark:bg-[#182921] text-gray-500 uppercase">
+                <tr>
+                  <th className="py-2 px-3">No. Jurnal</th>
+                  <th className="py-2 px-3">Tanggal</th>
+                  <th className="py-2 px-3">Kategori</th>
+                  <th className="py-2 px-3">Uraian</th>
+                  <th className="py-2 px-3 text-right">Nominal</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100 dark:divide-[#273B31]">
+                {arusRows.map((a) => (
+                  <tr key={a.id}>
+                    <td className="py-2 px-3 font-mono font-bold">{a.nomorJurnal}</td>
+                    <td className="py-2 px-3">{formatDateTime(a.tanggalMutasi)}</td>
+                    <td className="py-2 px-3">
+                      {a.jenisMutasi === 'perpindahan_kas' ? (
+                        <span className="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[10px] font-bold">Perpindahan Kas (Non-Pendapatan)</span>
+                      ) : (
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${a.arah === 'masuk' ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'}`}>
+                          {a.snpKode || a.kategoriArus}
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-2 px-3">{a.keterangan}</td>
+                    <td className={`py-2 px-3 text-right tabular-nums font-bold ${a.jenisMutasi === 'perpindahan_kas' ? 'text-gray-400' : a.arah === 'masuk' ? 'text-emerald-600' : 'text-red-600'}`}>
+                      {a.jenisMutasi === 'perpindahan_kas' ? `(${formatRp(a.nominal)}) Net Rp0` : `${a.arah === 'masuk' ? '+' : '-'} ${formatRp(a.nominal)}`}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {showKasModal && (
+          <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3" onClick={() => setShowKasModal(null)}>
+            <form onSubmit={handleSaveArus} onClick={(e) => e.stopPropagation()} className="w-full max-w-md bg-white dark:bg-[#121D18] rounded-2xl p-5 space-y-3 border">
+              <h3 className="font-extrabold text-base">{showKasModal === 'pengeluaran' ? 'Catat Kas Keluar (8 SNP)' : 'Catat Pemasukan Manual'}</h3>
+              {showKasModal === 'pengeluaran' && (
+                <div>
+                  <label className="text-xs font-bold block mb-1">Kategori 8 SNP</label>
+                  <select value={kasForm.snpKode} onChange={(e) => setKasForm({ ...kasForm, snpKode: e.target.value })} className="w-full min-h-[42px] px-3 rounded-xl border text-xs">
+                    {snpCategories.map((c) => <option key={c.kode} value={c.kode}>{c.kode} — {c.nama}</option>)}
+                  </select>
+                </div>
+              )}
+              <div>
+                <label className="text-xs font-bold block mb-1">Akun Kas Bendahara</label>
+                <select value={kasForm.akunKas} onChange={(e) => setKasForm({ ...kasForm, akunKas: e.target.value })} className="w-full min-h-[42px] px-3 rounded-xl border text-xs">
+                  <option value="kas_bendahara_tunai">Kas Tunai Bendahara</option>
+                  <option value="bank_komite">Rekening Bank Komite</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-xs font-bold block mb-1">Nominal (Rp)</label>
+                <input type="number" min={1} required value={kasForm.nominal} onChange={(e) => setKasForm({ ...kasForm, nominal: e.target.value })} className="w-full min-h-[42px] px-3 rounded-xl border text-sm" />
+              </div>
+              <div>
+                <label className="text-xs font-bold block mb-1">Uraian</label>
+                <input type="text" required value={kasForm.keterangan} onChange={(e) => setKasForm({ ...kasForm, keterangan: e.target.value })} className="w-full min-h-[42px] px-3 rounded-xl border text-xs" />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setShowKasModal(null)} className="px-4 py-2 rounded-xl border text-xs font-bold">Batal</button>
+                <button type="submit" className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Simpan</button>
+              </div>
+            </form>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // --- VIEW: LAPORAN & BKU ---
+  if (mode === 'laporan') {
+    const bkuUrl = `${API_BASE_URL}/komite/laporan/export-bku`;
+    return (
+      <div className="space-y-4">
+        <div className="flex flex-wrap justify-between items-center gap-3 print:hidden">
+          <div>
+            <h2 className="text-lg font-extrabold">Laporan Keuangan &amp; BKU</h2>
+            <p className="text-xs text-gray-500">Format standar BKU Kemenag/Komite dengan kode 8 SNP &amp; rekonsiliasi wali kelas.</p>
+          </div>
+          <div className="flex gap-2">
+            <button onClick={() => window.print()} className="min-h-[40px] px-3.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5"><Printer size={14} /> Cetak BKU</button>
+            {access.canExport && (
+              <a href={bkuUrl} target="_blank" rel="noreferrer" className="min-h-[40px] px-3.5 rounded-xl bg-emerald-600 text-white text-xs font-bold inline-flex items-center gap-1.5">
+                <Download size={14} /> Download Excel BKU
+              </a>
+            )}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-gray-100 dark:bg-[#182921] print:hidden">
+          {(['BKU', 'WALI', 'SNP'] as const).map((t) => (
+            <button key={t} onClick={() => setLapTab(t)} className={`min-h-[40px] rounded-xl text-xs font-bold ${lapTab === t ? 'bg-white text-emerald-700 shadow-sm' : 'text-gray-600'}`}>
+              {t === 'BKU' ? 'Buku Kas Umum' : t === 'WALI' ? 'Rekap Wali Kelas' : 'Pengeluaran 8 SNP'}
+            </button>
+          ))}
+        </div>
+
+        <div className="rounded-2xl p-4 bg-white dark:bg-[#121D18] border border-gray-200 dark:border-[#273B31] overflow-x-auto">
+          {lapTab === 'BKU' && (
+            <table className="w-full text-xs text-left min-w-[700px]">
+              <thead className="bg-gray-50 dark:bg-[#182921] text-gray-500 uppercase">
+                <tr>
+                  <th className="py-2 px-3">Tanggal</th>
+                  <th className="py-2 px-3">No. Bukti</th>
+                  <th className="py-2 px-3">Uraian &amp; SNP</th>
+                  <th className="py-2 px-3 text-right">Debit (Masuk)</th>
+                  <th className="py-2 px-3 text-right">Kredit (Keluar)</th>
+                  <th className="py-2 px-3 text-right">Saldo Berjalan</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100 dark:divide-[#273B31]">
+                {(reports?.bku || []).map((r: any) => (
+                  <tr key={r.id}>
+                    <td className="py-2 px-3">{formatDateTime(r.tanggalMutasi)}</td>
+                    <td className="py-2 px-3 font-mono font-bold">{r.nomorJurnal}</td>
+                    <td className="py-2 px-3">{r.keterangan} {r.snpKode && <span className="ml-1 text-[10px] font-bold text-red-600">[{r.snpKode}]</span>}</td>
+                    <td className="py-2 px-3 text-right tabular-nums text-emerald-600">{r.debit ? formatRp(r.debit) : '-'}</td>
+                    <td className="py-2 px-3 text-right tabular-nums text-red-600">{r.kredit ? formatRp(r.kredit) : '-'}</td>
+                    <td className="py-2 px-3 text-right tabular-nums font-bold">{formatRp(r.saldoBerjalan)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+
+          {lapTab === 'WALI' && (
+            <table className="w-full text-xs text-left min-w-[540px]">
+              <thead className="bg-gray-50 text-gray-500 uppercase">
+                <tr><th className="py-2 px-3">Wali Kelas</th><th className="py-2 px-3 text-right">Total Diterima</th><th className="py-2 px-3 text-right">Sudah Disetor</th><th className="py-2 px-3 text-right">Belum Disetor</th></tr>
+              </thead>
+              <tbody className="divide-y">
+                {(reports?.rekapWali || []).map((w: any) => (
+                  <tr key={w.waliId}>
+                    <td className="py-2 px-3 font-bold">{w.waliName}</td>
+                    <td className="py-2 px-3 text-right tabular-nums">{formatRp(w.totalDiterima)}</td>
+                    <td className="py-2 px-3 text-right tabular-nums text-emerald-600">{formatRp(w.sudahDisetor)}</td>
+                    <td className="py-2 px-3 text-right tabular-nums text-amber-700 font-bold">{formatRp(w.belumDisetor)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+
+          {lapTab === 'SNP' && (
+            <table className="w-full text-xs text-left min-w-[460px]">
+              <thead className="bg-gray-50 text-gray-500 uppercase">
+                <tr><th className="py-2 px-3">Kode</th><th className="py-2 px-3">Standar Nasional Pendidikan</th><th className="py-2 px-3 text-right">Transaksi</th><th className="py-2 px-3 text-right">Total Realisasi</th></tr>
+              </thead>
+              <tbody className="divide-y">
+                {(reports?.snpRekap || []).map((s: any) => (
+                  <tr key={s.kode}>
+                    <td className="py-2 px-3 font-mono font-bold">{s.kode}</td>
+                    <td className="py-2 px-3">{s.nama}</td>
+                    <td className="py-2 px-3 text-right tabular-nums">{s.jumlahTransaksi}</td>
+                    <td className="py-2 px-3 text-right tabular-nums font-bold">{formatRp(s.totalRealisasi)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // --- VIEW: PENGATURAN KOMITE & PENUNJUKAN PETUGAS ---
+  const cfg = settingsData?.pengaturan || {};
+  const handleToggleAdminModul = async () => {
+    try {
+      await apiClient('/komite/pengaturan', { method: 'PUT', data: { modulAktif: !cfg.modulAktif } });
+      toast.success(`Modul Komite ${!cfg.modulAktif ? 'DIAKTIFKAN' : 'DINONAKTIFKAN'}.`);
+      loadData();
+      onRefreshParentShell();
+    } catch (e: any) { toast.error(e.message || 'Gagal'); }
+  };
+
+  const handleAssignPetugas = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!petugasForm.userId) return;
+    try {
+      await apiClient('/komite/petugas', { method: 'POST', data: petugasForm });
+      toast.success('Otorisasi petugas Komite disimpan.');
+      loadData();
+    } catch (e: any) { toast.error(e.message || 'Gagal menunjuk petugas'); }
+  };
+
+  const handleAddRek = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await apiClient('/komite/rekening', { method: 'POST', data: rekForm });
+      toast.success('Rekening baru ditambahkan.');
+      setRekForm({ namaBank: '', nomorRekening: '', atasNama: 'KOMITE MAN 2 LOMBOK TIMUR', cabang: 'Selong' });
+      loadData();
+    } catch (e: any) { toast.error(e.message || 'Gagal'); }
+  };
+
+  const handleQrisUpload = async (file: File) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    try {
+      const res = await apiClient<{ url: string }>('/komite/upload', { method: 'POST', data: fd });
+      setQrisForm((f) => ({ ...f, imageUrl: res.url }));
+      toast.success('Gambar QRIS diunggah.');
+    } catch (e: any) { toast.error(e.message || 'Gagal unggah QRIS'); }
+  };
+
+  const handleAddQris = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await apiClient('/komite/qris', { method: 'POST', data: qrisForm });
+      toast.success('QRIS Komite tersimpan.');
+      setQrisForm({ labelQris: 'QRIS Utama Komite', merchantName: 'KOMITE MAN 2 LOMBOK TIMUR', nmid: '', imageUrl: '' });
+      loadData();
+    } catch (e: any) { toast.error(e.message || 'Gagal'); }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap justify-between items-center gap-3">
+        <div>
+          <h2 className="text-lg font-extrabold">Pengaturan Komite &amp; Petugas Berwenang</h2>
+          <p className="text-xs text-gray-500">Rekening bank, QRIS Portal Orang Tua, konfirmasi WhatsApp, dan penunjukan petugas tanpa membuat role sistem baru.</p>
+        </div>
+        {access.canToggleModul && (
+          <button onClick={handleToggleAdminModul} className={`min-h-[40px] px-4 rounded-xl text-xs font-extrabold ${cfg.modulAktif ? 'bg-emerald-600 text-white' : 'bg-red-600 text-white'}`}>
+            Status Modul Admin: {cfg.modulAktif ? 'AKTIF' : 'NONAKTIF'}
+          </button>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="rounded-2xl p-4 bg-white dark:bg-[#121D18] border border-gray-200 dark:border-[#273B31] space-y-3">
+          <strong className="text-sm block">Rekening Bank Komite (Tampil di Portal Ortu)</strong>
+          {(settingsData?.rekening || []).map((r: any) => (
+            <div key={r.id} className="flex justify-between items-center gap-2 p-2.5 rounded-xl border text-xs">
+              <div><b>{r.namaBank}</b> &bull; <span className="font-mono">{r.nomorRekening}</span><div className="text-[11px] text-gray-500">a.n. {r.atasNama}</div></div>
+              {access.canArusKas && (
+                <button onClick={() => apiClient(`/komite/rekening/${r.id}/toggle`, { method: 'PUT' }).then(loadData)} className={`px-2.5 py-1 rounded-lg font-bold ${r.isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-100 text-gray-500'}`}>
+                  {r.isActive ? 'Aktif' : 'Nonaktif'}
+                </button>
+              )}
+            </div>
+          ))}
+          {access.canArusKas && (
+            <form onSubmit={handleAddRek} className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t text-xs">
+              <input placeholder="Nama Bank (misal BSI)" value={rekForm.namaBank} onChange={(e) => setRekForm({ ...rekForm, namaBank: e.target.value })} className="min-h-[38px] px-3 rounded-xl border" required />
+              <input placeholder="No. Rekening" value={rekForm.nomorRekening} onChange={(e) => setRekForm({ ...rekForm, nomorRekening: e.target.value })} className="min-h-[38px] px-3 rounded-xl border" required />
+              <input placeholder="Atas Nama" value={rekForm.atasNama} onChange={(e) => setRekForm({ ...rekForm, atasNama: e.target.value })} className="min-h-[38px] px-3 rounded-xl border sm:col-span-2" required />
+              <button type="submit" className="min-h-[38px] rounded-xl bg-emerald-600 text-white font-bold sm:col-span-2">+ Tambah Rekening Komite</button>
+            </form>
+          )}
+
+          <hr className="my-2" />
+          <strong className="text-sm block">Pengaturan QRIS</strong>
+          {(settingsData?.qris || []).map((q: any) => (
+            <div key={q.id} className="flex justify-between items-center gap-2 p-2.5 rounded-xl border text-xs">
+              <div><b>{q.labelQris}</b><div className="text-[11px] text-gray-500">{q.merchantName} {q.nmid ? `• NMID ${q.nmid}` : ''}</div></div>
+              {access.canArusKas && (
+                <button onClick={() => apiClient(`/komite/qris/${q.id}/toggle`, { method: 'PUT' }).then(loadData)} className={`px-2.5 py-1 rounded-lg font-bold ${q.isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-100 text-gray-500'}`}>
+                  {q.isActive ? 'Aktif' : 'Nonaktif'}
+                </button>
+              )}
+            </div>
+          ))}
+          {access.canArusKas && (
+            <form onSubmit={handleAddQris} className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 text-xs">
+              <input placeholder="Label QRIS" value={qrisForm.labelQris} onChange={(e) => setQrisForm({ ...qrisForm, labelQris: e.target.value })} className="min-h-[38px] px-3 rounded-xl border" required />
+              <input placeholder="NMID (Opsional)" value={qrisForm.nmid} onChange={(e) => setQrisForm({ ...qrisForm, nmid: e.target.value })} className="min-h-[38px] px-3 rounded-xl border" />
+              <label className="min-h-[38px] px-3 rounded-xl border border-dashed flex items-center gap-2 cursor-pointer sm:col-span-2">
+                <Upload size={14} /> <span>{qrisForm.imageUrl ? 'Gambar QRIS siap disimpan' : 'Unggah Gambar QRIS'}</span>
+                <input type="file" className="hidden" accept=".jpg,.jpeg,.png,.webp" onChange={(e) => e.target.files?.[0] && handleQrisUpload(e.target.files[0])} />
+              </label>
+              <button type="submit" className="min-h-[38px] rounded-xl bg-emerald-600 text-white font-bold sm:col-span-2">+ Simpan Konfigurasi QRIS</button>
+            </form>
+          )}
+        </div>
+
+        <div className="rounded-2xl p-4 bg-white dark:bg-[#121D18] border border-gray-200 dark:border-[#273B31] space-y-3">
+          <strong className="text-sm block">Penunjukan Petugas Komite (User Eksisting)</strong>
+          <div className="space-y-1.5">
+            {(settingsData?.petugas || []).map((p: any) => (
+              <div key={p.id} className="p-2.5 rounded-xl border text-xs flex justify-between items-center gap-2">
+                <div>
+                  <b>{p.userName}</b> <span className="text-gray-500">({p.userRole})</span>
+                  <div className="text-[11px] text-emerald-700 font-semibold">{p.jabatanKomite} {p.canDiscount ? '• Diskon Resmi' : ''}</div>
+                </div>
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${p.isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-100'}`}>{p.isActive ? 'Aktif' : 'Nonaktif'}</span>
+              </div>
+            ))}
+          </div>
+
+          {access.canAssignPetugas && (
+            <form onSubmit={handleAssignPetugas} className="space-y-2 pt-2 border-t text-xs">
+              <select value={petugasForm.userId} onChange={(e) => setPetugasForm({ ...petugasForm, userId: e.target.value })} className="w-full min-h-[40px] px-3 rounded-xl border" required>
+                <option value="">-- Pilih Pegawai / Staf MandaApp --</option>
+                {staffUsers.map((u) => <option key={u.id} value={u.id}>{u.name} ({u.role})</option>)}
+              </select>
+              <select
+                value={petugasForm.jabatanKomite}
+                onChange={(e) => {
+                  const j = e.target.value as any;
+                  const isBend = j === 'bendahara_komite';
+                  setPetugasForm((f) => ({
+                    ...f,
+                    jabatanKomite: j,
+                    canManageTagihan: isBend,
+                    canKasir: j !== 'pengawas_komite',
+                    canDiscount: isBend,
+                    canVerifyOnline: j !== 'pengawas_komite',
+                    canConfirmSetoran: isBend,
+                    canArusKas: isBend,
+                    canKoreksi: isBend,
+                    canPengaturan: isBend,
+                  }));
+                }}
+                className="w-full min-h-[40px] px-3 rounded-xl border"
+              >
+                <option value="bendahara_komite">Bendahara Komite (Penuh + Diskon + Konfirmasi + SNP)</option>
+                <option value="kasir_komite">Kasir / Penerima (Kasir &amp; Verifikasi Online, Tanpa Diskon)</option>
+                <option value="pengawas_komite">Pengawas Komite (Monitoring Read-Only)</option>
+              </select>
+              <button type="submit" className="w-full min-h-[40px] rounded-xl bg-emerald-600 text-white font-bold">Simpan Penugasan Petugas Komite</button>
+            </form>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

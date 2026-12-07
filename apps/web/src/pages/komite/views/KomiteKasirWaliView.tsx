@@ -1,0 +1,672 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { toast } from 'sonner';
+import { CheckCircle2, Printer, Search, Upload } from 'lucide-react';
+import { apiClient } from '../../../lib/api';
+import {
+  formatDateTime,
+  formatRp,
+  KomiteAccessProfile,
+  newIdempotencyKey,
+  sourceLabel,
+  STATUS_BADGE_MAP,
+} from '../types';
+
+interface Props {
+  mode: 'kasir' | 'wali_form' | 'wali_riwayat' | 'wali_setor';
+  access: KomiteAccessProfile;
+  students: any[];
+  preselectedStudentId: string;
+  onOpenReceipt: (txId: string) => void;
+  onRefreshParentShell: () => void;
+}
+
+export const KomiteKasirWaliView: React.FC<Props> = ({
+  mode,
+  access,
+  students,
+  preselectedStudentId,
+  onOpenReceipt,
+  onRefreshParentShell,
+}) => {
+  // Kasir state
+  const [searchQ, setSearchQ] = useState('');
+  const [kasirStudentId, setKasirStudentId] = useState(preselectedStudentId || students[0]?.id || '');
+  const [kasirDetail, setKasirDetail] = useState<any>(null);
+  const [allocMap, setAllocMap] = useState<Record<string, { nominal: string; diskon: string }>>({});
+  const [metode, setMetode] = useState<'tunai' | 'qris' | 'transfer'>('tunai');
+  const [alasanDiskon, setAlasanDiskon] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  // Wali state
+  const [waliStuId, setWaliStuId] = useState(preselectedStudentId || students[0]?.id || '');
+  const [waliDetail, setWaliDetail] = useState<any>(null);
+  const [waliBillId, setWaliBillId] = useState('');
+  const [waliNominal, setWaliNominal] = useState('');
+  const [waliCatatan, setWaliCatatan] = useState('');
+  const [waliWorkspace, setWaliWorkspace] = useState<any>(null);
+  const [selectedSetorIds, setSelectedSetorIds] = useState<string[]>([]);
+  const [metodeSetor, setMetodeSetor] = useState<'tunai' | 'transfer'>('tunai');
+  const [buktiSetorUrl, setBuktiSetorUrl] = useState('');
+  const [catatanWali, setCatatanWali] = useState('');
+
+  useEffect(() => {
+    if (preselectedStudentId) {
+      setKasirStudentId(preselectedStudentId);
+      setWaliStuId(preselectedStudentId);
+    }
+  }, [preselectedStudentId]);
+
+  const loadStudentOpenBills = useCallback(async (sid: string, setter: (v: any) => void) => {
+    if (!sid) return;
+    try {
+      const res = await apiClient(`/komite/students/${sid}`);
+      setter(res);
+    } catch {
+      setter(null);
+    }
+  }, []);
+
+  const loadWaliWorkspace = useCallback(async () => {
+    try {
+      const ws = await apiClient<any>('/komite/wali/workspace');
+      setWaliWorkspace(ws);
+      const pending = (ws.transactions || [])
+        .filter((t: any) => t.statusPembayaran === 'sah' && t.custodyStatus === 'di_wali_kelas')
+        .map((t: any) => t.id);
+      setSelectedSetorIds(pending);
+    } catch {
+      setWaliWorkspace(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (mode === 'kasir' && kasirStudentId) {
+      loadStudentOpenBills(kasirStudentId, setKasirDetail);
+    } else if (mode === 'wali_form') {
+      if (waliStuId) loadStudentOpenBills(waliStuId, setWaliDetail);
+      loadWaliWorkspace();
+    } else if (mode === 'wali_riwayat' || mode === 'wali_setor') {
+      loadWaliWorkspace();
+    }
+  }, [mode, kasirStudentId, waliStuId, loadStudentOpenBills, loadWaliWorkspace]);
+
+  const handleUploadSetorBukti = async (file: File) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    try {
+      const res = await apiClient<{ url: string }>('/komite/upload', { method: 'POST', data: fd });
+      setBuktiSetorUrl(res.url);
+      toast.success('Bukti setor berhasil diunggah.');
+    } catch (e: any) {
+      toast.error(e.message || 'Gagal mengunggah bukti setor');
+    }
+  };
+
+  if (mode === 'kasir') {
+    if (!access.canKasir) {
+      return <div className="p-4 rounded-2xl bg-red-50 text-red-700 text-sm">Akses Kasir hanya untuk petugas kasir / bendahara yang ditunjuk.</div>;
+    }
+
+    const q = searchQ.trim().toLowerCase();
+    const filteredStudents = students.filter(
+      (s) => !q || (s.fullName || '').toLowerCase().includes(q) || (s.nis || '').includes(q) || (s.nisn || '').includes(q) || (s.className || '').toLowerCase().includes(q)
+    );
+    const openBills = (kasirDetail?.bills || []).filter((b: any) => b.sisaTagihan > 0 && b.status !== 'nonaktif_mutasi');
+
+    const totalNominal = openBills.reduce((s: number, b: any) => s + (Number(allocMap[b.id]?.nominal) || 0), 0);
+    const totalDiskon = openBills.reduce((s: number, b: any) => s + (Number(allocMap[b.id]?.diskon) || 0), 0);
+
+    const handleKasirSubmit = async () => {
+      const allocations = openBills
+        .map((b: any) => ({
+          tagihanId: b.id,
+          nominalBayar: Math.round(Number(allocMap[b.id]?.nominal) || 0),
+          nominalDiskon: Math.round(Number(allocMap[b.id]?.diskon) || 0),
+        }))
+        .filter((a: any) => a.nominalBayar > 0 || a.nominalDiskon > 0);
+
+      if (!allocations.length) {
+        toast.error('Masukkan minimal satu nominal pembayaran.');
+        return;
+      }
+      setSubmitting(true);
+      try {
+        const res = await apiClient<any>('/komite/kasir/pay', {
+          method: 'POST',
+          data: {
+            studentId: kasirStudentId,
+            idempotencyKey: newIdempotencyKey(),
+            metodePembayaran: metode,
+            alasanDiskon: totalDiskon > 0 ? alasanDiskon : null,
+            allocations,
+          },
+        });
+        toast.success(`Transaksi ${res.transaction.nomorTransaksi} berhasil disimpan & kuitansi diterbitkan.`);
+        setAllocMap({});
+        setAlasanDiskon('');
+        loadStudentOpenBills(kasirStudentId, setKasirDetail);
+        onRefreshParentShell();
+        onOpenReceipt(res.transaction.id);
+      } catch (e: any) {
+        toast.error(e.message || 'Gagal menyimpan transaksi kasir');
+      } finally {
+        setSubmitting(false);
+      }
+    };
+
+    return (
+      <div className="space-y-4">
+        <div>
+          <h2 className="text-lg font-extrabold text-gray-900 dark:text-white">Kasir Daftar Ulang, DSPT &amp; SPP</h2>
+          <p className="text-xs text-gray-500">
+            Item pembayaran terklasifikasi jelas. SPP wajib dibayar berurutan dari tunggakan terlama; diskon khusus Bendahara / Kepala Madrasah.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="lg:col-span-7 rounded-2xl p-4 bg-white dark:bg-[#121D18] border border-gray-200 dark:border-[#273B31] shadow-sm space-y-3">
+            <div className="relative">
+              <Search size={15} className="absolute left-3 top-3.5 text-gray-400" />
+              <input
+                type="search"
+                value={searchQ}
+                onChange={(e) => setSearchQ(e.target.value)}
+                placeholder="Cari siswa berdasarkan nama, NIS, NISN, atau kelas..."
+                className="w-full min-h-[44px] pl-9 pr-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-transparent text-sm"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {filteredStudents.slice(0, 6).map((st) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  onClick={() => {
+                    setKasirStudentId(st.id);
+                    setAllocMap({});
+                  }}
+                  className={`text-left p-2.5 rounded-xl border text-xs transition-all ${
+                    st.id === kasirStudentId
+                      ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-900/20 text-emerald-900 dark:text-emerald-200'
+                      : 'border-gray-200 dark:border-[#273B31]'
+                  }`}
+                >
+                  <div className="font-bold truncate">{st.fullName}</div>
+                  <div className="text-[11px] text-gray-500">
+                    {st.className || '-'} &bull; NIS {st.nis || st.nisn}
+                  </div>
+                </button>
+              ))}
+            </div>
+
+            <div className="pt-2 space-y-2.5">
+              <strong className="text-xs uppercase tracking-wide text-gray-500 block">
+                Tagihan Terbuka — {kasirDetail?.student?.fullName || '...'}
+              </strong>
+              {openBills.length === 0 ? (
+                <div className="p-4 rounded-xl bg-emerald-50 text-emerald-800 text-xs font-semibold">
+                  Semua tagihan siswa ini sudah lunas atau nonaktif.
+                </div>
+              ) : (
+                openBills.map((b: any) => {
+                  const cur = allocMap[b.id] || { nominal: '', diskon: '' };
+                  const afterSisa = Math.max(0, b.sisaTagihan - (Number(cur.nominal) || 0) - (Number(cur.diskon) || 0));
+                  return (
+                    <div key={b.id} className="p-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-gray-50/70 dark:bg-white/[0.02] space-y-2">
+                      <div className="flex flex-wrap justify-between gap-2 text-xs">
+                        <div>
+                          <span className="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[10px] font-bold mr-1.5">{b.kategori}</span>
+                          <b>{b.labelTagihan}</b>
+                        </div>
+                        <div className="tabular-nums">
+                          Sisa: <b className="text-red-600">{formatRp(b.sisaTagihan)}</b> &rarr;{' '}
+                          <b className="text-emerald-600">{formatRp(afterSisa)}</b>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div>
+                          <label className="text-[11px] text-gray-500 font-semibold block mb-1">Nominal Bayar (Rp)</label>
+                          <div className="flex gap-1.5">
+                            <input
+                              type="number"
+                              min={0}
+                              max={b.sisaTagihan}
+                              value={cur.nominal}
+                              onChange={(e) => setAllocMap((m) => ({ ...m, [b.id]: { ...cur, nominal: e.target.value } }))}
+                              placeholder="0"
+                              className="w-full min-h-[40px] px-3 rounded-lg border border-gray-200 dark:border-[#273B31] bg-white dark:bg-[#121D18] text-sm"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setAllocMap((m) => ({
+                                  ...m,
+                                  [b.id]: { ...cur, nominal: String(Math.max(0, b.sisaTagihan - (Number(cur.diskon) || 0))) },
+                                }))
+                              }
+                              className="px-3 rounded-lg border border-gray-200 dark:border-[#273B31] text-xs font-bold shrink-0"
+                            >
+                              Lunas
+                            </button>
+                          </div>
+                        </div>
+                        <div>
+                          <label className="text-[11px] text-gray-500 font-semibold block mb-1">
+                            Diskon {access.canDiscount ? '(Wewenang Bendahara/Kamad)' : '(Terkunci)'}
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            max={b.sisaTagihan}
+                            disabled={!access.canDiscount}
+                            value={cur.diskon}
+                            onChange={(e) => setAllocMap((m) => ({ ...m, [b.id]: { ...cur, diskon: e.target.value } }))}
+                            placeholder="0"
+                            className="w-full min-h-[40px] px-3 rounded-lg border border-gray-200 dark:border-[#273B31] bg-white dark:bg-[#121D18] text-sm disabled:opacity-50"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          <div className="lg:col-span-5 rounded-2xl p-4 bg-white dark:bg-[#121D18] border border-gray-200 dark:border-[#273B31] shadow-sm space-y-3 h-fit">
+            <strong className="text-sm block">Ringkasan Transaksi Kasir</strong>
+            <div className="space-y-1.5 text-xs">
+              <div className="flex justify-between">
+                <span className="text-gray-500">Uang Diterima Kasir</span>
+                <b className="tabular-nums text-emerald-600 text-sm">{formatRp(totalNominal)}</b>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-gray-500">Potongan / Diskon Resmi</span>
+                <b className="tabular-nums text-amber-600">{formatRp(totalDiskon)}</b>
+              </div>
+            </div>
+
+            <div>
+              <label className="text-xs font-bold text-gray-500 block mb-1">Metode Penerimaan</label>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(['tunai', 'qris', 'transfer'] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setMetode(m)}
+                    className={`min-h-[40px] rounded-xl border text-xs font-bold uppercase ${
+                      metode === m ? 'border-emerald-600 bg-emerald-50 text-emerald-800' : 'border-gray-200'
+                    }`}
+                  >
+                    {m}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {totalDiskon > 0 && (
+              <div>
+                <label className="text-xs font-bold text-gray-500 block mb-1">Alasan Diskon (Masuk Audit Log)</label>
+                <input
+                  type="text"
+                  value={alasanDiskon}
+                  onChange={(e) => setAlasanDiskon(e.target.value)}
+                  placeholder="Misal: Keringanan yatim / SK Madrasah"
+                  className="w-full min-h-[40px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] text-xs"
+                />
+              </div>
+            )}
+
+            <button
+              type="button"
+              disabled={submitting || totalNominal <= 0}
+              onClick={handleKasirSubmit}
+              className="w-full min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-extrabold"
+            >
+              {submitting ? 'Memproses...' : 'Simpan Transaksi & Terbitkan Kuitansi'}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ─── WALI KELAS: FORM, RIWAYAT, DAN PENYETORAN ────────────────────────
+  const waliStudents = access.hasGlobalScope
+    ? students
+    : students.filter((s) => s.classId && access.ownedClassIds.includes(s.classId));
+
+  if (mode === 'wali_form') {
+    const openWaliBills = (waliDetail?.bills || []).filter((b: any) => b.sisaTagihan > 0 && b.status !== 'nonaktif_mutasi');
+    const chosenBill = openWaliBills.find((b: any) => b.id === waliBillId) || openWaliBills[0];
+
+    const handleWaliPay = async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!chosenBill) return;
+      const nom = Math.round(Number(waliNominal) || 0);
+      if (nom <= 0 || nom > chosenBill.sisaTagihan) {
+        toast.error(`Nominal wajib antara Rp1 s.d. ${formatRp(chosenBill.sisaTagihan)}`);
+        return;
+      }
+      setSubmitting(true);
+      try {
+        const res = await apiClient<any>('/komite/wali/pay', {
+          method: 'POST',
+          data: {
+            studentId: waliStuId,
+            idempotencyKey: newIdempotencyKey(),
+            catatan: waliCatatan,
+            allocations: [{ tagihanId: chosenBill.id, nominalBayar: nom }],
+          },
+        });
+        toast.success(`Pembayaran siswa ${res.transaction.nomorTransaksi} langsung diakui SAH & masuk kas Belum Disetor.`);
+        setWaliNominal('');
+        setWaliCatatan('');
+        loadStudentOpenBills(waliStuId, setWaliDetail);
+        loadWaliWorkspace();
+        onRefreshParentShell();
+        onOpenReceipt(res.transaction.id);
+      } catch (err: any) {
+        toast.error(err.message || 'Gagal mencatat pembayaran wali kelas');
+      } finally {
+        setSubmitting(false);
+      }
+    };
+
+    return (
+      <div className="space-y-4">
+        <div>
+          <h2 className="text-lg font-extrabold">Form Pembayaran Melalui Wali Kelas</h2>
+          <p className="text-xs text-gray-500">Pembayaran langsung mengurangi tunggakan siswa saat ini juga, sementara uang dicatat dalam penguasaan Wali Kelas hingga disetor ke Bendahara.</p>
+        </div>
+
+        <form onSubmit={handleWaliPay} className="rounded-2xl p-4 bg-white dark:bg-[#121D18] border border-gray-200 dark:border-[#273B31] shadow-sm space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div>
+              <label className="font-bold block mb-1">1. Siswa di Kelas Binaan</label>
+              <select
+                value={waliStuId}
+                onChange={(e) => {
+                  setWaliStuId(e.target.value);
+                  setWaliBillId('');
+                }}
+                className="w-full min-h-[44px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-transparent text-sm"
+              >
+                {waliStudents.map((s) => (
+                  <option key={s.id} value={s.id}>{s.fullName} ({s.className})</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="font-bold block mb-1">2. Pilih Jenis Tagihan</label>
+              <select
+                value={chosenBill?.id || ''}
+                onChange={(e) => setWaliBillId(e.target.value)}
+                className="w-full min-h-[44px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-transparent text-sm"
+              >
+                {openWaliBills.length === 0 ? (
+                  <option value="">Semua tagihan siswa sudah lunas</option>
+                ) : (
+                  openWaliBills.map((b: any) => (
+                    <option key={b.id} value={b.id}>
+                      [{b.kategori}] {b.labelTagihan} — Sisa {formatRp(b.sisaTagihan)}
+                    </option>
+                  ))
+                )}
+              </select>
+            </div>
+            <div>
+              <label className="font-bold block mb-1">3. Nominal Diterima (Bertahap/Penuh)</label>
+              <div className="flex gap-1.5">
+                <input
+                  type="number"
+                  min={1}
+                  max={chosenBill?.sisaTagihan || 0}
+                  value={waliNominal}
+                  onChange={(e) => setWaliNominal(e.target.value)}
+                  placeholder="Contoh: 300000"
+                  className="w-full min-h-[44px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] text-sm"
+                  required
+                />
+                {chosenBill && (
+                  <button
+                    type="button"
+                    onClick={() => setWaliNominal(String(chosenBill.sisaTagihan))}
+                    className="px-3 rounded-xl border text-xs font-bold shrink-0"
+                  >
+                    Penuh
+                  </button>
+                )}
+              </div>
+            </div>
+            <div>
+              <label className="font-bold block mb-1">4. Catatan (Opsional)</label>
+              <input
+                type="text"
+                value={waliCatatan}
+                onChange={(e) => setWaliCatatan(e.target.value)}
+                placeholder="Diterima tunai dari siswa"
+                className="w-full min-h-[44px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] text-sm"
+              />
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={submitting || !chosenBill}
+            className="min-h-[44px] px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-extrabold"
+          >
+            {submitting ? 'Menyimpan...' : 'Catat Penerimaan Sah & Cetak Bukti'}
+          </button>
+        </form>
+      </div>
+    );
+  }
+
+  if (mode === 'wali_riwayat') {
+    const sum = waliWorkspace?.summary || {};
+    return (
+      <div className="space-y-4">
+        <h2 className="text-lg font-extrabold">Riwayat Penerimaan Wali Kelas</h2>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="p-3.5 rounded-2xl bg-white dark:bg-[#121D18] border border-gray-200 dark:border-[#273B31]">
+            <span className="text-xs text-gray-500">Total Diterima</span>
+            <div className="text-lg font-extrabold tabular-nums">{formatRp(sum.totalDiterima)}</div>
+          </div>
+          <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200">
+            <span className="text-xs text-amber-800">Belum Disetor ke Bendahara</span>
+            <div className="text-lg font-extrabold tabular-nums text-amber-700">{formatRp(sum.belumDisetor)}</div>
+          </div>
+          <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200">
+            <span className="text-xs text-emerald-800">Sudah Disetor</span>
+            <div className="text-lg font-extrabold tabular-nums text-emerald-700">{formatRp(sum.sudahDisetor)}</div>
+          </div>
+        </div>
+
+        <div className="rounded-2xl p-4 bg-white dark:bg-[#121D18] border border-gray-200 dark:border-[#273B31] overflow-x-auto">
+          <table className="w-full text-xs text-left min-w-[640px]">
+            <thead className="bg-gray-50 dark:bg-[#182921] text-gray-500 uppercase">
+              <tr>
+                <th className="py-2 px-3">No. Transaksi</th>
+                <th className="py-2 px-3">Tanggal</th>
+                <th className="py-2 px-3">Siswa</th>
+                <th className="py-2 px-3 text-right">Nominal</th>
+                <th className="py-2 px-3">Status Siswa</th>
+                <th className="py-2 px-3">Status Setor</th>
+                <th className="py-2 px-3">Bukti</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100 dark:divide-[#273B31]">
+              {(waliWorkspace?.transactions || []).map((t: any) => (
+                <tr key={t.id}>
+                  <td className="py-2 px-3 font-mono font-bold">{t.nomorTransaksi}</td>
+                  <td className="py-2 px-3">{formatDateTime(t.tanggalTransaksi)}</td>
+                  <td className="py-2 px-3"><b>{t.studentName}</b> ({t.className})</td>
+                  <td className="py-2 px-3 text-right tabular-nums font-bold">{formatRp(t.totalBayar)}</td>
+                  <td className="py-2 px-3"><span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${STATUS_BADGE_MAP[t.statusPembayaran]?.cls}`}>{STATUS_BADGE_MAP[t.statusPembayaran]?.label}</span></td>
+                  <td className="py-2 px-3"><span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${STATUS_BADGE_MAP[t.custodyStatus]?.cls}`}>{STATUS_BADGE_MAP[t.custodyStatus]?.label}</span></td>
+                  <td className="py-2 px-3"><button onClick={() => onOpenReceipt(t.id)} className="text-emerald-700 font-bold inline-flex items-center gap-1"><Printer size={13} /> Cetak</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
+  }
+
+  // WALI SETORAN
+  const eligibleTx = (waliWorkspace?.transactions || []).filter((t: any) => t.statusPembayaran === 'sah' && t.custodyStatus === 'di_wali_kelas');
+  const selectedNominal = eligibleTx.filter((t: any) => selectedSetorIds.includes(t.id)).reduce((s: number, t: any) => s + t.totalBayar, 0);
+
+  const handleSubmitSetor = async () => {
+    if (!selectedSetorIds.length) {
+      toast.error('Pilih minimal 1 transaksi Belum Disetor.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const batch = await apiClient<any>('/komite/wali/setoran', {
+        method: 'POST',
+        data: { transaksiIds: selectedSetorIds, metodeSetor, buktiSetorUrl: buktiSetorUrl || null, catatanWali },
+      });
+      toast.success(`Batch setoran ${batch.kodeSetoran} diajukan ke Bendahara.`);
+      setBuktiSetorUrl('');
+      setCatatanWali('');
+      loadWaliWorkspace();
+      onRefreshParentShell();
+    } catch (e: any) {
+      toast.error(e.message || 'Gagal mengajukan setoran');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleConfirmSetoran = async (id: string, approve: boolean) => {
+    const alasan = approve ? 'Diterima sesuai rincian transaksi.' : window.prompt('Alasan penolakan / koreksi setoran:', 'Selisih hitung uang tunai');
+    if (!approve && alasan === null) return;
+    try {
+      await apiClient(`/komite/wali/setoran/${id}/confirm`, {
+        method: 'POST',
+        data: { approve, catatanBendahara: alasan },
+      });
+      toast.success(approve ? 'Setoran dikonfirmasi! Kas berpindah ke Bendahara tanpa pendapatan ganda.' : 'Setoran ditolak & dikembalikan ke status Belum Disetor.');
+      loadWaliWorkspace();
+      onRefreshParentShell();
+    } catch (e: any) {
+      toast.error(e.message || 'Gagal memproses setoran');
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <h2 className="text-lg font-extrabold">Penyetoran Wali Kelas &rarr; Bendahara</h2>
+        <p className="text-xs text-gray-500">Hanya memindahkan penguasaan uang ke Bendahara — tidak pernah menambah pemasukan ganda.</p>
+      </div>
+
+      {access.canWaliSetor && (
+        <div className="rounded-2xl p-4 bg-white dark:bg-[#121D18] border border-gray-200 dark:border-[#273B31] shadow-sm space-y-3">
+          <div className="flex justify-between items-center">
+            <strong className="text-sm">Ajukan Penyetoran Uang ({eligibleTx.length} Nota Belum Disetor)</strong>
+            <button onClick={() => setSelectedSetorIds(eligibleTx.map((t: any) => t.id))} className="text-xs font-bold text-emerald-700">
+              Pilih Semua
+            </button>
+          </div>
+
+          {eligibleTx.length === 0 ? (
+            <div className="p-3 rounded-xl bg-emerald-50 text-emerald-800 text-xs font-semibold">Seluruh penerimaan Anda sudah diajukan atau disetorkan.</div>
+          ) : (
+            <>
+              <div className="space-y-1.5 max-h-60 overflow-y-auto">
+                {eligibleTx.map((t: any) => (
+                  <label key={t.id} className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-gray-200 dark:border-[#273B31] text-xs cursor-pointer">
+                    <div className="flex items-center gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={selectedSetorIds.includes(t.id)}
+                        onChange={(e) =>
+                          setSelectedSetorIds((prev) => (e.target.checked ? [...prev, t.id] : prev.filter((x) => x !== t.id)))
+                        }
+                        className="w-4 h-4 accent-emerald-600"
+                      />
+                      <span><b>{t.studentName}</b> &bull; {t.nomorTransaksi}</span>
+                    </div>
+                    <strong className="tabular-nums">{formatRp(t.totalBayar)}</strong>
+                  </label>
+                ))}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs pt-2">
+                <div>
+                  <label className="font-bold block mb-1">Metode Penyerahan</label>
+                  <select value={metodeSetor} onChange={(e) => setMetodeSetor(e.target.value as any)} className="w-full min-h-[42px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31]">
+                    <option value="tunai">Tunai ke Bendahara</option>
+                    <option value="transfer">Transfer Rekening Komite</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="font-bold block mb-1">Unggah Bukti Setor (Opsional)</label>
+                  <label className="min-h-[42px] px-3 rounded-xl border border-dashed border-gray-300 flex items-center gap-2 cursor-pointer">
+                    <Upload size={14} /> <span className="truncate">{buktiSetorUrl ? 'Terunggah' : 'Pilih foto/PDF'}</span>
+                    <input type="file" className="hidden" accept=".jpg,.jpeg,.png,.webp,.pdf" onChange={(e) => e.target.files?.[0] && handleUploadSetorBukti(e.target.files[0])} />
+                  </label>
+                </div>
+                <div>
+                  <label className="font-bold block mb-1">Total Siap Disetor</label>
+                  <div className="min-h-[42px] px-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center font-extrabold text-sm text-emerald-800 tabular-nums">
+                    {formatRp(selectedNominal)}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={submitting || selectedNominal <= 0}
+                onClick={handleSubmitSetor}
+                className="min-h-[42px] px-4 rounded-xl bg-emerald-600 text-white text-xs font-extrabold"
+              >
+                Ajukan Setoran ({selectedSetorIds.length} Transaksi)
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
+      <div className="rounded-2xl p-4 bg-white dark:bg-[#121D18] border border-gray-200 dark:border-[#273B31] overflow-x-auto">
+        <strong className="text-sm block mb-3">Riwayat &amp; Antrean Konfirmasi Setoran Wali Kelas</strong>
+        <table className="w-full text-xs text-left min-w-[620px]">
+          <thead className="bg-gray-50 dark:bg-[#182921] text-gray-500 uppercase">
+            <tr>
+              <th className="py-2 px-3">Kode Setor</th>
+              <th className="py-2 px-3">Wali Kelas</th>
+              <th className="py-2 px-3">Tanggal &amp; Metode</th>
+              <th className="py-2 px-3 text-right">Total</th>
+              <th className="py-2 px-3">Status</th>
+              <th className="py-2 px-3">Aksi Bendahara</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100 dark:divide-[#273B31]">
+            {(waliWorkspace?.setoran || []).map((b: any) => (
+              <tr key={b.id}>
+                <td className="py-2 px-3 font-mono font-bold">{b.kodeSetoran}</td>
+                <td className="py-2 px-3">{b.waliKelasNama || '-'}</td>
+                <td className="py-2 px-3">{formatDateTime(b.tanggalSetor)} &bull; {b.metodeSetor}</td>
+                <td className="py-2 px-3 text-right tabular-nums font-bold">{formatRp(b.totalNominal)}</td>
+                <td className="py-2 px-3"><span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${STATUS_BADGE_MAP[b.status]?.cls}`}>{STATUS_BADGE_MAP[b.status]?.label}</span></td>
+                <td className="py-2 px-3">
+                  {access.canConfirmSetoran && b.status === 'menunggu_konfirmasi' ? (
+                    <div className="flex gap-1.5">
+                      <button onClick={() => handleConfirmSetoran(b.id, true)} className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold inline-flex items-center gap-1"><CheckCircle2 size={12} /> Terima</button>
+                      <button onClick={() => handleConfirmSetoran(b.id, false)} className="px-2.5 py-1 rounded-lg bg-red-100 text-red-700 font-bold">Tolak</button>
+                    </div>
+                  ) : (
+                    <span className="text-gray-400">{b.catatanBendahara || '-'}</span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+};

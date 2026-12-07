@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/png" href="../../assets/logo.png" />
+  <title>Alternatif B: Modern Mobile Finance App — Modul Komite MandaApp</title>
+  <link rel="stylesheet" href="../shared/komite-base.css" />
+  <style>
+    :root {
+      --bg: #EEF4F1;
+      --surface: #FFFFFF;
+      --surface-alt: #EAF2EE;
+      --border: #D5E3DC;
+      --text: #0F172A;
+      --muted: #475569;
+      --primary: #059669;
+      --primary-hover: #047857;
+      --shadow: 0 6px 20px rgba(6, 78, 59, 0.06);
+      --radius: 18px;
+    }
+
+    /* Fintech App Header */
+    .fintech-top {
+      background: linear-gradient(135deg, #064E3B 0%, #059669 65%, #0D9488 100%);
+      color: #fff;
+      padding: 12px 14px 18px;
+      border-radius: 0 0 24px 24px;
+      box-shadow: 0 10px 28px rgba(6, 78, 59, 0.22);
+    }
+    .fintech-bar {
+      max-width: 1200px; margin: 0 auto;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    }
+    .brand-mob { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand-mob img { width: 36px; height: 36px; border-radius: 11px; background: #fff; padding: 3px; object-fit: contain; }
+    .brand-mob h1 { margin: 0; font-size: 15px; font-weight: 800; line-height: 1.2; }
+    .brand-mob p { margin: 0; font-size: 11.5px; color: #D1FAE5; }
+
+    .fintech-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .role-pill-sel {
+      min-height: 38px; padding: 4px 10px; border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.35); background: rgba(255,255,255,0.16);
+      color: #fff; font-size: 12px; font-weight: 700; max-width: 195px;
+    }
+    .role-pill-sel option { color: #0F172A; background: #fff; }
+    .top-ghost {
+      min-height: 38px; padding: 0 10px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.3);
+      background: rgba(255,255,255,0.14); color: #fff; font-size: 12px; font-weight: 700;
+      text-decoration: none; display: inline-flex; align-items: center;
+    }
+
+    /* Wallet Hero Strip inside top banner (compact on mobile so content sits above the fold) */
+    .wallet-strip {
+      max-width: 1200px; margin: 10px auto 0;
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px;
+    }
+    @media (min-width: 640px) { .wallet-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } }
+    .w-chip {
+      background: rgba(255, 255, 255, 0.14); backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,255,255,0.22); border-radius: 13px; padding: 8px 10px;
+      display: flex; justify-content: space-between; align-items: center; gap: 6px;
+    }
+    .w-chip:nth-child(3) { grid-column: 1 / -1; }
+    @media (min-width: 640px) { .w-chip:nth-child(3) { grid-column: auto; } }
+    .w-chip span { font-size: 11px; color: #D1FAE5; display: block; line-height: 1.2; }
+    .w-chip strong { font-size: 14px; font-weight: 800; color: #fff; }
+    @media (min-width: 640px) { .w-chip strong { font-size: 15.5px; } }
+
+    /* 3D Icon Launcher Rail (Always reachable) */
+    .quick-rail-wrap { max-width: 1200px; margin: -10px auto 0; padding: 0 12px; position: relative; z-index: 10; }
+    .quick-rail {
+      background: #FFFFFF; border: 1px solid var(--border); border-radius: 20px; padding: 10px 8px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+      display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none;
+    }
+    .quick-rail::-webkit-scrollbar { display: none; }
+    .tile-3d {
+      flex: 0 0 auto; min-width: 78px; padding: 7px 6px; border-radius: 14px; border: 1px solid transparent;
+      background: transparent; display: flex; flex-direction: column; align-items: center; gap: 5px;
+      color: var(--text); font-size: 11px; font-weight: 700; text-align: center; position: relative;
+    }
+    .tile-3d:hover { background: var(--surface-alt); }
+    .tile-3d.active { background: #ECFDF5; border-color: #6EE7B7; color: #065F46; }
+    .tile-badge {
+      position: absolute; top: 2px; right: 8px; background: #EF4444; color: #fff;
+      font-size: 10px; font-weight: 800; border-radius: 999px; padding: 1px 5px;
+    }
+
+    .app-main {
+      max-width: 1200px; margin: 0 auto; padding: 14px 12px 98px;
+    }
+    @media (min-width: 768px) { .app-main { padding: 18px 18px 92px; } }
+
+    /* Accordion Ringkasan Sebelum Detail khusus Alt B */
+    .acc-card {
+      background: #fff; border: 1px solid var(--border); border-radius: 16px; margin-bottom: 12px; overflow: hidden;
+      box-shadow: var(--shadow);
+    }
+    .acc-head {
+      width: 100%; padding: 12px 14px; border: 0; background: #fff; color: var(--text);
+      display: flex; justify-content: space-between; align-items: center; gap: 8px; text-align: left; font-weight: 700; min-height: 48px;
+    }
+    .acc-body { padding: 0 14px 14px; border-top: 1px solid var(--border); }
+
+    /* Transform dense tables cleanly on ultra-small mobile while preserving horizontal containment */
+    @media (max-width: 639px) {
+      .kpi-val { font-size: 19px; }
+      .card { border-radius: 16px; padding: 12px; }
+    }
+
+    /* Tactile 3D Bottom Nav */
+    .bottom-nav-3d {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 45;
+      background: rgba(255, 255, 255, 0.96); backdrop-filter: blur(12px);
+      border-top: 1px solid var(--border);
+      box-shadow: 0 -6px 24px rgba(15, 23, 42, 0.08);
+      display: grid; grid-template-columns: repeat(5, 1fr);
+      padding: 6px 4px calc(8px + env(safe-area-inset-bottom));
+    }
+    @media (min-width: 1024px) {
+      .bottom-nav-3d {
+        max-width: 640px; left: 50%; transform: translateX(-50%); bottom: 12px;
+        border: 1px solid var(--border); border-radius: 22px; padding: 6px 10px;
+      }
+    }
+    .bn3d-item {
+      border: 0; background: transparent; color: var(--muted);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+      font-size: 11px; font-weight: 700; padding: 3px 2px; min-height: 52px;
+    }
+    .bn3d-item.active { color: #047857; }
+    .bn3d-item.active .ico-3d-wrap { transform: translateY(-3px) scale(1.08); transition: transform 0.16s ease; }
+
+    /* Floating Action Button (Contextual Quick Pay) */
+    .fab-btn {
+      position: fixed; right: 16px; bottom: 78px; z-index: 44;
+      min-height: 48px; padding: 0 16px; border-radius: 999px; border: 0;
+      background: linear-gradient(135deg, #059669, #0F766E); color: #fff;
+      font-size: 13px; font-weight: 800; box-shadow: 0 10px 24px rgba(5, 150, 105, 0.35);
+      display: inline-flex; align-items: center; gap: 8px;
+    }
+    @media (min-width: 1024px) { .fab-btn { bottom: 24px; right: 24px; } }
+
+    .drawer-overlay {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.5); z-index: 80; display: none;
+      align-items: flex-end; justify-content: center;
+    }
+    .drawer-overlay.open { display: flex; }
+    .drawer-card {
+      width: 100%; max-width: 560px; background: #fff; border-radius: 24px 24px 0 0;
+      padding: 18px; max-height: 82vh; overflow-y: auto;
+    }
+    .drawer-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+    @media (min-width: 480px) { .drawer-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    .drawer-tile {
+      display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px;
+      padding: 12px 8px; border-radius: 16px; border: 1px solid var(--border); background: #F8FAFC;
+      color: var(--text); font-size: 12px; font-weight: 700;
+    }
+    .drawer-tile.active { background: #ECFDF5; border-color: #10B981; color: #065F46; }
+  </style>
+</head>
+<body>
+  <header class="fintech-top no-print">
+    <div class="fintech-bar">
+      <div class="brand-mob">
+        <img src="../../assets/logo.png" alt="Logo MandaApp" />
+        <div>
+          <h1>Komite Mobile Finance <span style="font-size:10.5px;background:rgba(255,255,255,0.2);padding:2px 7px;border-radius:999px;">Alt B &bull; 3D</span></h1>
+          <p id="subRoleLabel">Bendahara Komite &bull; MAN 2 Lombok Timur</p>
+        </div>
+      </div>
+      <div class="fintech-actions">
+        <select id="roleSelect" class="role-pill-sel" aria-label="Pilih Simulasi Role"></select>
+        <button id="btnResetDemo" class="top-ghost" title="Reset data simulasi">Reset</button>
+        <a href="../index.html" class="top-ghost">Hub</a>
+      </div>
+    </div>
+    <div id="walletStrip" class="wallet-strip"></div>
+  </header>
+
+  <div class="quick-rail-wrap no-print">
+    <div id="quickRail" class="quick-rail" aria-label="Pintasan 3D Komite"></div>
+  </div>
+
+  <main id="screenContent" class="app-main"></main>
+
+  <button id="fabQuickPay" class="fab-btn no-print" title="Aksi Cepat Bayar"></button>
+  <nav id="bottomNav" class="bottom-nav-3d no-print" aria-label="Navigasi Utama"></nav>
+
+  <div id="drawerOverlay" class="drawer-overlay no-print">
+    <div class="drawer-card">
+      <div class="card-head">
+        <strong>Seluruh Fitur Keuangan Komite</strong>
+        <button id="closeDrawerBtn" class="btn-outline btn-xs">Tutup</button>
+      </div>
+      <div id="drawerGrid" class="drawer-grid"></div>
+    </div>
+  </div>
+
+  <div id="modalRoot"></div>
+  <div id="toastRoot"></div>
+
+  <script src="../shared/komite-data.js"></script>
+  <script src="../shared/komite-engine.js"></script>
+  <script src="../shared/komite-views.js"></script>
+  <script>
+    (function () {
+      const E = window.KomiteEngine;
+      const V = window.KomiteViews;
+      let activeScreen = 'dashboard';
+
+      const roleSel = document.getElementById('roleSelect');
+      const subRoleLabel = document.getElementById('subRoleLabel');
+      const walletStrip = document.getElementById('walletStrip');
+      const quickRail = document.getElementById('quickRail');
+      const bottomNav = document.getElementById('bottomNav');
+      const drawerEl = document.getElementById('drawerOverlay');
+      const drawerGrid = document.getElementById('drawerGrid');
+      const fabBtn = document.getElementById('fabQuickPay');
+      const screenContent = document.getElementById('screenContent');
+      const modalRoot = document.getElementById('modalRoot');
+      const toastRoot = document.getElementById('toastRoot');
+
+      function navigate(screenId) {
+        const allowed = E.getAccessibleScreens();
+        activeScreen = allowed.includes(screenId) ? screenId : allowed[0];
+        drawerEl.classList.remove('open');
+        renderAll();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      function renderShell() {
+        const snap = E.getSnapshot();
+        const allowed = snap.accessibleScreens;
+        if (!allowed.includes(activeScreen)) activeScreen = allowed[0];
+
+        const role = snap.activeRole;
+        subRoleLabel.textContent = `${role.label} • ${snap.state.meta.madrasah}`;
+        roleSel.innerHTML = E.ROLES.map((r) => `<option value="${r.id}" ${r.id === snap.activeRoleId ? 'selected' : ''}>${r.label}</option>`).join('');
+
+        // Top Fintech Wallet Strip (Summary Before Detail!)
+        const m = snap.metrics;
+        if (role.id === 'orang_tua') {
+          const linked = E.getLinkedStudentsForParent();
+          const curStu = linked.find((s) => s.id === snap.activeParentStudentId) || linked[0];
+          const ss = curStu ? E.getStudentSummary(curStu.id) : null;
+          walletStrip.innerHTML = `
+            <div class="w-chip"><div><span>Anak Aktif</span><strong>${curStu ? E.esc(curStu.fullName) : '-'}</strong></div>${V.icon3D('parent', 32)}</div>
+            <div class="w-chip"><div><span>Sisa Tagihan</span><strong>${ss ? E.formatRp(ss.totalSisa) : 'Rp0'}</strong></div>${V.icon3D('wallet', 32)}</div>
+            <div class="w-chip"><div><span>Menunggu Verifikasi</span><strong>${ss ? E.formatRp(ss.pendingNominal) : 'Rp0'}</strong></div>${V.icon3D('verify', 32)}</div>`;
+        } else if (role.id === 'wali_kelas') {
+          const w = E.getWaliKelasSummary();
+          walletStrip.innerHTML = `
+            <div class="w-chip"><div><span>Diterima dari Siswa</span><strong>${E.formatRp(w.totalDiterima)}</strong></div>${V.icon3D('waliPay', 32)}</div>
+            <div class="w-chip"><div><span>Belum Disetor (Di Tangan)</span><strong>${E.formatRp(w.totalBelumDisetor)}</strong></div>${V.icon3D('transfer', 32)}</div>
+            <div class="w-chip"><div><span>Sudah Disetor</span><strong>${E.formatRp(w.totalSudahDisetor)}</strong></div>${V.icon3D('verify', 32)}</div>`;
+        } else {
+          walletStrip.innerHTML = `
+            <div class="w-chip"><div><span>Kas di Bendahara</span><strong>${E.formatRp(m.kasBendahara)}</strong></div>${V.icon3D('wallet', 32)}</div>
+            <div class="w-chip"><div><span>Kas Masih di Wali Kelas</span><strong>${E.formatRp(m.kasWaliTotal)}</strong></div>${V.icon3D('transfer', 32)}</div>
+            <div class="w-chip"><div><span>Pending Verifikasi Ortu</span><strong>${m.pendingOnlineCount} Bukti (${E.formatRp(m.pendingOnlineNominal)})</strong></div>${V.icon3D('verify', 32)}</div>`;
+        }
+
+        // 3D Icon Rail
+        quickRail.innerHTML = V.SCREEN_META.filter((sc) => allowed.includes(sc.id)).map((sc) => {
+          let cnt = 0;
+          if (sc.id === 'verifikasi_ortu') cnt = m.pendingOnlineCount;
+          if (sc.id === 'wali_setor') cnt = m.pendingSetoranCount;
+          return `
+            <button class="tile-3d ${activeScreen === sc.id ? 'active' : ''}" data-go="${sc.id}">
+              ${cnt > 0 ? `<span class="tile-badge">${cnt}</span>` : ''}
+              ${V.icon3D(sc.icon, 40)}
+              <span>${sc.short}</span>
+            </button>`;
+        }).join('');
+
+        // 4 Primary Bottom Nav items + "Semua" Drawer trigger
+        const prefOrder = role.id === 'wali_kelas'
+          ? ['dashboard', 'wali_form', 'wali_riwayat', 'wali_setor']
+          : role.id === 'orang_tua'
+          ? ['portal_ortu', 'detail_siswa']
+          : ['dashboard', 'kasir', 'transaksi', 'verifikasi_ortu'];
+
+        const pick4 = [];
+        prefOrder.forEach((id) => { if (allowed.includes(id) && !pick4.includes(id)) pick4.push(id); });
+        allowed.forEach((id) => { if (pick4.length < 4 && !pick4.includes(id)) pick4.push(id); });
+
+        bottomNav.innerHTML = pick4.map((id) => {
+          const sc = V.SCREEN_META.find((x) => x.id === id);
+          return `<button class="bn3d-item ${activeScreen === id ? 'active' : ''}" data-go="${id}">${V.icon3D(sc.icon, 28)}<span>${sc.short}</span></button>`;
+        }).join('') + `<button class="bn3d-item" id="openDrawerBtn">${V.icon3D('settings', 28)}<span>Lainnya</span></button>`;
+
+        drawerGrid.innerHTML = V.SCREEN_META.filter((sc) => allowed.includes(sc.id)).map((sc) =>
+          `<button class="drawer-tile ${activeScreen === sc.id ? 'active' : ''}" data-go="${sc.id}">${V.icon3D(sc.icon, 42)}<span>${sc.label}</span></button>`
+        ).join('');
+
+        // Contextual Quick Action FAB (show only on list/monitoring pages so dashboard/forms never clip)
+        if (role.id === 'wali_kelas' && !['wali_form', 'dashboard'].includes(activeScreen)) {
+          fabBtn.style.display = 'inline-flex';
+          fabBtn.innerHTML = `+ Catat Bayar`;
+          fabBtn.setAttribute('data-go', 'wali_form');
+        } else if (E.can('use_kasir') && role.id !== 'orang_tua' && ['tagihan', 'detail_siswa', 'transaksi', 'verifikasi_ortu'].includes(activeScreen)) {
+          fabBtn.style.display = 'inline-flex';
+          fabBtn.innerHTML = `+ Kasir`;
+          fabBtn.setAttribute('data-go', 'kasir');
+        } else {
+          fabBtn.style.display = 'none';
+        }
+      }
+
+      function renderAll() {
+        renderShell();
+        screenContent.innerHTML = V.renderScreen(activeScreen, { themeMode: 'mobile_fintech' });
+        modalRoot.innerHTML = V.renderModal();
+        toastRoot.innerHTML = V.ui.toast ? `<div class="toast-bar ${V.ui.toast.isErr ? 'err' : ''}">${E.esc(V.ui.toast.msg)}</div>` : '';
+      }
+
+      roleSel.addEventListener('change', () => { E.setRole(roleSel.value); renderAll(); });
+      document.getElementById('btnResetDemo').addEventListener('click', () => { E.resetDemoData(); renderAll(); });
+      document.addEventListener('click', (ev) => {
+        const goBtn = ev.target.closest('[data-go]');
+        if (goBtn) { navigate(goBtn.getAttribute('data-go')); return; }
+        if (ev.target.closest('#openDrawerBtn')) drawerEl.classList.add('open');
+        if (ev.target.closest('#closeDrawerBtn') || ev.target === drawerEl) drawerEl.classList.remove('open');
+      });
+
+      V.bindEvents(screenContent, navigate, renderAll);
+      V.bindEvents(modalRoot, navigate, renderAll);
+      window.addEventListener('hashchange', () => {
+        const h = location.hash.replace('#', '');
+        if (h) navigate(h);
+      });
+      if (location.hash) {
+        const h = location.hash.replace('#', '');
+        if (E.getAccessibleScreens().includes(h)) activeScreen = h;
+      }
+      renderAll();
+    })();
+  </script>
+</body>
+</html>

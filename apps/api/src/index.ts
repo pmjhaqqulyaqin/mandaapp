@@ -47,6 +47,7 @@ import { integrationsRoutes } from './modules/integrations/routes';
 import { raporRoutes } from './modules/rapor/routes';
 import { lkhRoutes } from './modules/lkh/routes';
 import waRoutes from './modules/wa/routes';
+import komiteRoutes from './modules/komite/routes';
 
 dotenv.config();
 
@@ -286,12 +287,14 @@ app.use("/api/downloads", downloadsRoutes);
 app.use("/api/integrations", integrationsRoutes);
 app.use("/api/rapor", raporRoutes);
 app.use("/api/lkh", lkhRoutes);
+app.use("/api/komite", komiteRoutes);
 
 app.get('/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
 import { db } from './db';
+import { ensureKomiteTables } from './db/komiteMigration';
 import { sql } from 'drizzle-orm';
 
 async function runAutoMigration() {
@@ -1154,6 +1157,7 @@ async function runAutoMigration() {
     await db.execute(sql`CREATE INDEX IF NOT EXISTS idx_teaching_subjects_class ON teaching_subjects(class_id);`);
     await db.execute(sql`CREATE INDEX IF NOT EXISTS idx_employees_status ON employees(status);`);
     await db.execute(sql`CREATE INDEX IF NOT EXISTS idx_session_user ON session(user_id);`);
+    await ensureKomiteTables();
     logger.info("Database indexes verified.");
 
   } catch (err) {

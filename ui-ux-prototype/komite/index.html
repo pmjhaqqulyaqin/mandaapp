@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/png" href="../assets/logo.png" />
+  <title>Hub Prototype UI/UX Modul Komite — MandaApp (MAN 2 Lombok Timur)</title>
+  <style>
+    :root {
+      --bg: #0B1120;
+      --surface: #111827;
+      --surface-2: #1E293B;
+      --border: #273449;
+      --text: #F8FAFC;
+      --muted: #94A3B8;
+      --emerald: #10B981;
+      --teal: #14B8A6;
+      --blue: #3B82F6;
+      --amber: #F59E0B;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; max-width: 100%; overflow-x: hidden;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.5;
+    }
+    button, select { font: inherit; cursor: pointer; }
+    .wrap { max-width: 1380px; margin: 0 auto; padding: 18px 12px 64px; }
+    @media (min-width: 768px) { .wrap { padding: 26px 24px 72px; } }
+
+    .hero {
+      background: linear-gradient(135deg, #064E3B 0%, #0F172A 65%, #1E293B 100%);
+      border: 1px solid var(--border); border-radius: 20px; padding: 20px 16px; margin-bottom: 20px;
+    }
+    @media (min-width: 768px) { .hero { padding: 28px 26px; } }
+    .hero-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand img { width: 44px; height: 44px; border-radius: 12px; background: #fff; padding: 4px; object-fit: contain; }
+    .hero h1 { margin: 0; font-size: 20px; font-weight: 800; line-height: 1.25; }
+    @media (min-width: 768px) { .hero h1 { font-size: 25px; } }
+    .hero p { margin: 6px 0 0; color: #CBD5E1; font-size: 13px; max-width: 820px; }
+
+    .scope-badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    .spill {
+      padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+      background: rgba(16, 185, 129, 0.16); border: 1px solid rgba(52, 211, 153, 0.35); color: #A7F3D0;
+    }
+    .spill.warn { background: rgba(245, 158, 11, 0.16); border-color: rgba(251, 191, 36, 0.35); color: #FDE68A; }
+
+    .grid-3 { display: grid; grid-template-columns: 1fr; gap: 14px; margin-bottom: 22px; }
+    @media (min-width: 920px) { .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 16px;
+      display: flex; flex-direction: column; gap: 10px; min-width: 0;
+    }
+    .card.featured { border-color: var(--emerald); box-shadow: 0 10px 30px rgba(16, 185, 129, 0.14); }
+    .card h2 { margin: 0; font-size: 16.5px; font-weight: 800; }
+    .card ul { margin: 0; padding-left: 18px; color: #CBD5E1; font-size: 12.5px; flex: 1; }
+    .card li { margin-bottom: 4px; }
+
+    .tag { display: inline-flex; width: fit-content; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 800; }
+    .t-a { background: #1E293B; color: #E2E8F0; border: 1px solid #334155; }
+    .t-b { background: rgba(16,185,129,0.2); color: #6EE7B7; }
+    .t-c { background: rgba(59,130,246,0.2); color: #93C5FD; }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .btn {
+      min-height: 42px; padding: 0 14px; border-radius: 10px; font-size: 12.5px; font-weight: 700;
+      border: 1px solid var(--border); background: var(--surface-2); color: #fff;
+      text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .btn.primary { background: var(--emerald); border-color: var(--emerald); color: #022C22; }
+    .btn.active { background: var(--blue); border-color: var(--blue); color: #fff; }
+
+    .sim-box {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 16px; margin-bottom: 22px;
+    }
+    .sim-controls {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 14px;
+    }
+    .ctl-group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .ctl-select {
+      min-height: 40px; padding: 4px 10px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface-2); color: #fff; font-size: 12.5px; font-weight: 700;
+    }
+    .stage-wrap {
+      overflow-x: auto; padding: 14px 4px; background: #020617; border-radius: 14px; border: 1px solid #1E293B;
+      display: flex; justify-content: center;
+    }
+    .device-frame {
+      background: #0F172A; border: 3px solid #334155; border-radius: 26px; padding: 8px;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.5); max-width: 100%;
+    }
+    .device-frame iframe {
+      display: block; border: 0; border-radius: 18px; background: #fff;
+      height: 700px; max-width: 100%;
+    }
+
+    .matrix-tbl-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 14px; }
+    table { width: 100%; border-collapse: collapse; min-width: 680px; font-size: 12.5px; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { background: var(--surface-2); color: var(--muted); text-transform: uppercase; font-size: 11px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <section class="hero">
+      <div class="hero-top">
+        <div class="brand">
+          <img src="../assets/logo.png" alt="Logo MandaApp" />
+          <div>
+            <h1>Prototype Interaktif Modul Komite / Keuangan Komite — MandaApp</h1>
+            <p>Simulasi end-to-end 7 menu Komite &amp; 3 jalur penerimaan (Wali Kelas, Kasir, Portal Orang Tua) lintas Desktop &amp; Smartphone, menggunakan data simulasi selaras skema PostgreSQL MandaApp (tanpa menyentuh produksi).</p>
+          </div>
+        </div>
+        <a href="../index.html" class="btn">&larr; Galeri Prototype Utama</a>
+      </div>
+      <div class="scope-badges">
+        <span class="spill">12 Layar Komite + Portal Orang Tua</span>
+        <span class="spill">Anti-Double Counting Setoran Wali Kelas</span>
+        <span class="spill">Role Switcher 6 Peran</span>
+        <span class="spill warn">Tanpa Pengajuan &amp; SPB / RAPBM</span>
+      </div>
+    </section>
+
+    <section class="grid-3">
+      <article class="card">
+        <span class="tag t-a">Alternatif A &bull; Modern Minimalist</span>
+        <h2>Minimalist Clean</h2>
+        <ul>
+          <li>Dominasi putih bersih &amp; hijau identitas MandaApp (#059669).</li>
+          <li>Navigasi pill horizontal di desktop &amp; bottom bar 5-tab minimalis di HP.</li>
+          <li>Kontras lembut, jarak lapang, bebas ornamen berlebihan.</li>
+        </ul>
+        <div class="btn-row">
+          <a href="alternative-a/index.html" class="btn primary">Buka Layar Penuh</a>
+          <button class="btn sim-pick" data-alt="alternative-a/index.html">Simulasikan di Bawah</button>
+        </div>
+      </article>
+
+      <article class="card featured">
+        <span class="tag t-b">Alternatif B &bull; Prioritas Smartphone (Rekomendasi HP)</span>
+        <h2>Modern Mobile Finance App (3D)</h2>
+        <ul>
+          <li>Antarmuka dompet keuangan modern dengan ikon 3D berwarna yang rapi &amp; elegan.</li>
+          <li>Wallet strip pemisah Kas Bendahara vs Kas Wali Kelas tepat di atas layar.</li>
+          <li>Bottom navigation 3D, drawer lengkap, dan tombol aksi cepat (FAB) kontekstual.</li>
+        </ul>
+        <div class="btn-row">
+          <a href="alternative-b/index.html" class="btn primary">Buka Layar Penuh</a>
+          <button class="btn sim-pick active" data-alt="alternative-b/index.html">Simulasikan di Bawah</button>
+        </div>
+      </article>
+
+      <article class="card">
+        <span class="tag t-c">Alternatif C &bull; Rekomendasi Desktop &amp; BKU</span>
+        <h2>Professional Finance Dashboard</h2>
+        <ul>
+          <li>Sidebar gelap administratif tetap di desktop dengan pengelompokan akuntansi jelas.</li>
+          <li>Tabel &amp; laporan BKU lebih padat dan presisi dengan angka tabular.</li>
+          <li>Otomatis melipat menjadi drawer off-canvas pada tablet dan smartphone.</li>
+        </ul>
+        <div class="btn-row">
+          <a href="alternative-c/index.html" class="btn primary">Buka Layar Penuh</a>
+          <button class="btn sim-pick" data-alt="alternative-c/index.html">Simulasikan di Bawah</button>
+        </div>
+      </article>
+    </section>
+
+    <section class="sim-box">
+      <div class="sim-controls">
+        <div class="ctl-group">
+          <strong>Simulator Langsung:</strong>
+          <select id="selAlt" class="ctl-select" aria-label="Pilih Alternatif">
+            <option value="alternative-b/index.html" selected>Alternatif B — Mobile Finance App (3D)</option>
+            <option value="alternative-a/index.html">Alternatif A — Modern Minimalist</option>
+            <option value="alternative-c/index.html">Alternatif C — Pro Finance Dashboard</option>
+          </select>
+          <select id="selScreen" class="ctl-select" aria-label="Lompat ke Layar">
+            <option value="dashboard">1. Dashboard Komite</option>
+            <option value="tagihan">2. Tagihan DSPT &amp; SPP</option>
+            <option value="detail_siswa">3. Detail Siswa &amp; Tagihan</option>
+            <option value="kasir">4. Kasir Daftar Ulang</option>
+            <option value="wali_form">5. Form Bayar Wali Kelas</option>
+            <option value="wali_riwayat">6. Riwayat Penerimaan Wali</option>
+            <option value="wali_setor">7. Penyetoran Wali Kelas</option>
+            <option value="transaksi">8. Daftar Transaksi Siswa</option>
+            <option value="verifikasi_ortu">9. Verifikasi Bayar Ortu</option>
+            <option value="arus_kas">10. Detail Arus Kas (SNP)</option>
+            <option value="laporan">11. Laporan &amp; BKU</option>
+            <option value="pengaturan">12. Pengaturan Komite</option>
+            <option value="portal_ortu">13. Portal Orang Tua (End-to-End)</option>
+          </select>
+        </div>
+        <div class="ctl-group" id="vpButtons">
+          <button class="btn active" data-w="390">390px HP</button>
+          <button class="btn" data-w="320">320px Mini</button>
+          <button class="btn" data-w="360">360px</button>
+          <button class="btn" data-w="430">430px</button>
+          <button class="btn" data-w="768">768px Tablet</button>
+          <button class="btn" data-w="1280">1280px Desktop</button>
+        </div>
+      </div>
+
+      <div class="stage-wrap">
+        <div class="device-frame">
+          <iframe id="simFrame" src="alternative-b/index.html#dashboard" style="width:390px;" title="Simulator Prototype Komite"></iframe>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Skenario Pengujian Wajib yang Bisa Langsung Dicoba di Simulator</h2>
+      <div class="matrix-tbl-wrap">
+        <table>
+          <thead><tr><th>Skenario Bisnis</th><th>Langkah Uji di Prototype</th><th>Perilaku yang Harus Terlihat</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><strong>1. Pembayaran via Wali Kelas (Langsung Sah)</strong></td>
+              <td>Pilih Role <strong>Wali Kelas (XII IPA 1)</strong> &rarr; buka <strong>Form Wali</strong> &rarr; catat cicilan Rp200.000</td>
+              <td>Sisa tagihan siswa langsung turun &amp; bukti terbit, masuk ke <em>Kas Belum Disetor</em>. Kas Bendahara tidak bertambah sebelum setor.</td>
+            </tr>
+            <tr>
+              <td><strong>2. Penyetoran Wali Kelas Tanpa Double-Counting</strong></td>
+              <td>Ajukan setoran di <strong>Setor Wali</strong> &rarr; ganti Role ke <strong>Bendahara Komite</strong> &rarr; klik <strong>Konfirmasi Terima</strong></td>
+              <td>Saldo Total Komite &amp; Total Penerimaan Riil <strong>TIDAK berubah</strong>; hanya saldo berpindah dari Kas Wali Kelas &rarr; Kas Bendahara (Arus Kas: <em>Perpindahan Kas Net Rp0</em>).</td>
+            </tr>
+            <tr>
+              <td><strong>3. Portal Orang Tua + Verifikasi Komite</strong></td>
+              <td>Ganti Role ke <strong>Orang Tua</strong> &rarr; pilih anak &rarr; kirim bukti QRIS/Transfer &rarr; kembali ke <strong>Bendahara</strong> &rarr; klik <strong>Verifikasi Sah</strong></td>
+              <td>Saat baru diunggah, sisa tagihan belum turun &amp; kuitansi <strong>terkunci</strong>. Setelah Bendahara memverifikasi, kuitansi terbuka &amp; log WA Fonnte tercatat.</td>
+            </tr>
+            <tr>
+              <td><strong>4. Kasir Daftar Ulang + Diskon Berwenang</strong></td>
+              <td>Gunakan Role <strong>Kasir</strong> vs <strong>Bendahara</strong> di menu <strong>Kasir Daftar Ulang</strong></td>
+              <td>Kasir dibatasi plafon diskon 20%, sedangkan Bendahara dapat memberi diskon penuh &amp; melakukan koreksi transaksi via jurnal pembalik.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      const selAlt = document.getElementById('selAlt');
+      const selScreen = document.getElementById('selScreen');
+      const simFrame = document.getElementById('simFrame');
+      const vpButtons = document.getElementById('vpButtons');
+
+      function updateFrame() {
+        simFrame.src = `${selAlt.value}#${selScreen.value}`;
+        document.querySelectorAll('.sim-pick').forEach((b) => {
+          b.classList.toggle('active', b.getAttribute('data-alt') === selAlt.value);
+        });
+      }
+
+      selAlt.addEventListener('change', updateFrame);
+      selScreen.addEventListener('change', updateFrame);
+      document.querySelectorAll('.sim-pick').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          selAlt.value = btn.getAttribute('data-alt');
+          updateFrame();
+        });
+      });
+
+      vpButtons.addEventListener('click', (ev) => {
+        const btn = ev.target.closest('[data-w]');
+        if (!btn) return;
+        const w = btn.getAttribute('data-w');
+        simFrame.style.width = w + 'px';
+        vpButtons.querySelectorAll('[data-w]').forEach((b) => b.classList.toggle('active', b === btn));
+      });
+    })();
+  </script>
+</body>
+</html>
