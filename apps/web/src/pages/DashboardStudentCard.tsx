@@ -153,12 +153,7 @@ export const DashboardStudentCard = () => {
 
   useEffect(() => {
     if (studentList.length > 0 && !selectedStudent) {
-      if (user?.role === 'student') {
-        const found = studentList.find((s: StudentProfile) => s.nisn === (user as any)?.nisn) || studentList[0];
-        setSelectedStudent(found);
-      } else {
-        setSelectedStudent(studentList[0]);
-      }
+      setSelectedStudent(studentList[0]);
     } else if (studentList.length === 0 && !isLoadingData) {
       setSelectedStudent(null);
     }
@@ -214,8 +209,8 @@ export const DashboardStudentCard = () => {
 
   const template = CARD_TEMPLATES[selectedTemplate];
   const isAdmin = user?.role === 'admin';
-  const isTeacher = user?.role === 'guru';
-  const isStudent = user?.role === 'student';
+  const isStaff = Boolean(user?.role && user.role !== 'orang_tua');
+  const isTeacher = isStaff && !isAdmin;
 
   const uniqueClasses = Array.from(new Set(studentList.map((s: StudentProfile) => getStudentDisplayClass(s)))).sort();
   const filteredStudents = selectedClass === 'all' ? studentList : studentList.filter((s: StudentProfile) => getStudentDisplayClass(s) === selectedClass);
@@ -574,16 +569,18 @@ export const DashboardStudentCard = () => {
     );
   };
 
-  const tabs: { key: typeof activeTab; label: string; roles: string[] }[] = [
-    { key: 'preview', label: 'Preview Kartu', roles: ['student', 'guru', 'admin'] },
-    { key: 'edit', label: 'Edit Identitas', roles: ['student', 'guru', 'admin'] },
+  const tabs: { key: typeof activeTab; label: string; roles: ('staff' | 'admin')[] }[] = [
+    { key: 'preview', label: 'Preview Kartu', roles: ['staff', 'admin'] },
+    { key: 'edit', label: 'Edit Identitas', roles: ['staff', 'admin'] },
     { key: 'settings', label: 'Pengaturan Layout', roles: ['admin'] },
-    { key: 'batch', label: 'Cetak Batch', roles: ['admin', 'guru'] },
-    { key: 'history', label: 'Riwayat Cetak', roles: ['admin', 'guru'] },
+    { key: 'batch', label: 'Cetak Batch', roles: ['admin', 'staff'] },
+    { key: 'history', label: 'Riwayat Cetak', roles: ['admin', 'staff'] },
     { key: 'templates', label: 'Template Kartu', roles: ['admin'] },
   ];
 
-  const visibleTabs = tabs.filter((t) => t.roles.includes(user?.role || 'student'));
+  const visibleTabs = tabs.filter((t) =>
+    (isAdmin && t.roles.includes('admin')) || (isStaff && t.roles.includes('staff'))
+  );
 
   return (
     <>

@@ -3,14 +3,28 @@ import { getAuditLogs, logAuditEvent } from "./service";
 import { auth } from "../auth";
 import { fromNodeHeaders } from "better-auth/node";
 import { db } from "../../db";
-import { user, employees, studentProfiles, auditLogs, pages, suratKeluars, suratMasuks, schoolEvents, nisActivityLogs, nisBatches, ppdbTesConfig, classSchedules, session, account, komitePetugasAkses, komitePengaturan } from "../../db/schema";
+import { user, employees, studentProfiles, auditLogs, pages, suratKeluars, suratMasuks, schoolEvents, nisActivityLogs, nisBatches, ppdbTesConfig, classSchedules, session, account, komitePetugasAkses, komitePengaturan, masterRoles, classes } from "../../db/schema";
 import { and, eq } from "drizzle-orm";
 import { SettingsService } from "../settings/service";
+import {
+  computeSwitchableRoles,
+  getAllMasterRoles,
+  getMasterRolesMap,
+  isExclusiveRole,
+  normalizeAndValidateTugasTambahan,
+  parseTugasTambahanArray,
+  syncEmployeeAndUserRole,
+} from "./roleSyncService";
+import { mapEmployeeTypeToBaseRole, slugifyRoleName } from "./roleConstants";
 
 // All available menu keys
 const ALL_MENU_KEYS = [
   "overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "classes", "employees", "nis",
   "gallery", "contacts", "pages", "menus", "settings", "users", "updates", "e-office", "ptsp", "exams", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads", "integrations", "rapor", "wa-settings", "komite"
+];
+
+const DEFAULT_CUSTOM_ROLE_MENUS = [
+  "overview", "news", "calendar", "teacher-duties", "student-card", "attendance", "jurnal", "lkh-generator", "downloads"
 ];
 
 const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
@@ -21,7 +35,6 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
   wali_kelas: ["overview", "news", "calendar", "teacher-duties", "student-card", "students", "gallery", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "rapor", "downloads", "komite"],
   pembina_ekstra: ["overview", "news", "calendar", "teacher-duties", "student-card", "gallery", "penilaian-pmb", "attendance", "jurnal", "lkh-generator", "downloads"],
   guru: ["overview", "news", "calendar", "teacher-duties", "student-card", "exams", "penilaian-pmb", "attendance", "jurnal", "lkh-generator", "rapor", "downloads"],
-  student: ["overview", "calendar", "student-card"],
   kepala_tu: ["overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "classes", "employees", "gallery", "contacts", "e-office", "exams", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads", "komite"],
   pegawai_tu: ["overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "employees", "e-office", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads"],
   operator: ["overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "employees", "gallery", "e-office", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads"],
@@ -55,27 +68,425 @@ export async function getAuditLogsHandler(req: Request, res: Response) {
   }
 }
 
-// Returns the list of available roles for the dropdown
-export function getRolesHandler(_req: Request, res: Response) {
-  const roles = [
-    { value: "admin", label: "Super Admin" },
-    { value: "kepala_madrasah", label: "Kepala Madrasah/Sekolah" },
-    { value: "wakil_kepala", label: "Wakil Kepala Madrasah/Sekolah" },
-    { value: "kepala_unit", label: "Kepala Unit" },
-    { value: "wali_kelas", label: "Wali Kelas" },
-    { value: "pembina_ekstra", label: "Pembina Ekstra" },
-    { value: "guru", label: "Guru" },
-    { value: "kepala_tu", label: "Kepala TU" },
-    { value: "pegawai_tu", label: "Pegawai TU" },
-    { value: "operator", label: "Operator" },
-    { value: "student", label: "Siswa" },
-    { value: "orang_tua", label: "Orang Tua / Wali" },
-  ];
-  res.json(roles);
+// Returns the dynamic list of master roles (built-in + custom)
+export async function getRolesHandler(_req: Request, res: Response) {
+  try {
+    const roles = await getAllMasterRoles();
+    res.json(
+      roles.map((r) => ({
+        ...r,
+        value: r.slug,
+        label: r.name,
+      }))
+    );
+  } catch (error) {
+    console.error("Error fetching master roles:", error);
+    res.status(500).json({ error: "Gagal mengambil daftar role" });
+  }
 }
 
-// Allows a new user (non-admin) to select their own role (guru/student only)
-const SELF_SELECTABLE_ROLES = ["guru", "student", "orang_tua"];
+export async function createMasterRoleHandler(req: Request, res: Response) {
+  try {
+    const { name, slug: rawSlug, description, color, isExclusive, copyMenusFromRole } = req.body;
+    const trimmedName = typeof name === "string" ? name.trim() : "";
+    if (!trimmedName) {
+      return res.status(400).json({ error: "Nama jenis tugas tambahan wajib diisi." });
+    }
+
+    const slug = slugifyRoleName(typeof rawSlug === "string" && rawSlug.trim() ? rawSlug : trimmedName);
+    if (!slug || slug.length < 2) {
+      return res.status(400).json({ error: "Kode slug role minimal 2 karakter huruf/angka." });
+    }
+    if (["admin", "student", "orang_tua", "user"].includes(slug)) {
+      return res.status(400).json({ error: `Slug "${slug}" dicadangkan oleh sistem dan tidak boleh dibuat.` });
+    }
+
+    const existing = await db.select().from(masterRoles).where(eq(masterRoles.slug, slug)).limit(1);
+    if (existing.length > 0) {
+      return res.status(409).json({ error: `Jenis tugas tambahan dengan kode "${slug}" sudah ada.` });
+    }
+
+    const existingCount = (await getAllMasterRoles()).length;
+    const [created] = await db
+      .insert(masterRoles)
+      .values({
+        slug,
+        name: trimmedName,
+        description: typeof description === "string" && description.trim() ? description.trim() : null,
+        color: typeof color === "string" && color.trim() ? color.trim() : "teal",
+        isSystem: false,
+        isStaffRole: true,
+        isAssignableAsTugasTambahan: true,
+        isExclusive: Boolean(isExclusive),
+        isAutoFromClass: false,
+        sortOrder: 20 + existingCount,
+      })
+      .returning();
+
+    // Seed default role_menu_permissions entry
+    const { permissions } = await loadPermissionsState();
+    const baseMenus =
+      copyMenusFromRole && Array.isArray(permissions[copyMenusFromRole])
+        ? [...permissions[copyMenusFromRole]]
+        : [...DEFAULT_CUSTOM_ROLE_MENUS];
+    permissions[slug] = sanitizeMenuList(baseMenus);
+    await SettingsService.upsert(ROLE_PERMISSIONS_KEY, JSON.stringify(permissions), ROLE_PERMISSIONS_GROUP);
+
+    if (req.authUser) {
+      await logAuditEvent({
+        userId: req.authUser.id,
+        action: "create_master_role",
+        targetType: "role",
+        targetId: slug,
+        details: JSON.stringify({ name: trimmedName, isExclusive: Boolean(isExclusive) }),
+        ipAddress: req.ip || undefined,
+      });
+    }
+
+    res.status(201).json({ ...created, value: created.slug, label: created.name });
+  } catch (error) {
+    console.error("Error creating master role:", error);
+    res.status(500).json({ error: "Gagal menambah jenis tugas tambahan." });
+  }
+}
+
+export async function updateMasterRoleHandler(req: Request, res: Response) {
+  try {
+    const slug = req.params.slug;
+    const [existing] = await db.select().from(masterRoles).where(eq(masterRoles.slug, slug)).limit(1);
+    if (!existing) {
+      return res.status(404).json({ error: "Jenis tugas tambahan tidak ditemukan." });
+    }
+
+    const { name, description, color, isExclusive } = req.body;
+    const trimmedName = typeof name === "string" ? name.trim() : existing.name;
+    if (!trimmedName) {
+      return res.status(400).json({ error: "Nama tugas tambahan tidak boleh kosong." });
+    }
+
+    const updates: any = {
+      name: trimmedName,
+      updatedAt: new Date(),
+    };
+    if (description !== undefined) {
+      updates.description = typeof description === "string" && description.trim() ? description.trim() : null;
+    }
+    if (color !== undefined && typeof color === "string" && color.trim()) {
+      updates.color = color.trim();
+    }
+
+    // Only allow toggling exclusivity on custom roles (built-in rules stay intact)
+    if (!existing.isSystem && typeof isExclusive === "boolean" && isExclusive !== existing.isExclusive) {
+      if (isExclusive) {
+        const allEmps = await db.select().from(employees);
+        const conflict = allEmps.find((e) => {
+          const list = parseTugasTambahanArray(e.tugasTambahan);
+          return list.includes(slug) && (list.length > 1 || mapEmployeeTypeToBaseRole(e.type) === "kepala_madrasah");
+        });
+        if (conflict) {
+          return res.status(400).json({
+            error: `Tidak dapat mengubah menjadi Eksklusif karena ${conflict.name} saat ini merangkapnya dengan tugas tambahan lain.`,
+          });
+        }
+      }
+      updates.isExclusive = isExclusive;
+    }
+
+    const [updated] = await db
+      .update(masterRoles)
+      .set(updates)
+      .where(eq(masterRoles.slug, slug))
+      .returning();
+
+    if (req.authUser) {
+      await logAuditEvent({
+        userId: req.authUser.id,
+        action: "update_master_role",
+        targetType: "role",
+        targetId: slug,
+        details: JSON.stringify({ name: trimmedName }),
+        ipAddress: req.ip || undefined,
+      });
+    }
+
+    res.json({ ...updated, value: updated.slug, label: updated.name });
+  } catch (error) {
+    console.error("Error updating master role:", error);
+    res.status(500).json({ error: "Gagal mengubah jenis tugas tambahan." });
+  }
+}
+
+export async function deleteMasterRoleHandler(req: Request, res: Response) {
+  try {
+    const slug = req.params.slug;
+    const [existing] = await db.select().from(masterRoles).where(eq(masterRoles.slug, slug)).limit(1);
+    if (!existing) {
+      return res.status(404).json({ error: "Jenis tugas tambahan tidak ditemukan." });
+    }
+    if (existing.isSystem) {
+      return res.status(400).json({ error: "Role bawaan sistem tidak dapat dihapus, hanya namanya yang dapat diubah." });
+    }
+
+    // Detach from any employees & re-sync their linked users
+    const allEmps = await db.select().from(employees);
+    for (const emp of allEmps) {
+      const list = parseTugasTambahanArray(emp.tugasTambahan);
+      if (list.includes(slug)) {
+        const nextList = list.filter((s) => s !== slug);
+        await db
+          .update(employees)
+          .set({ tugasTambahan: nextList, updatedAt: new Date() })
+          .where(eq(employees.id, emp.id));
+        await syncEmployeeAndUserRole(emp.id);
+      }
+    }
+
+    // Fallback any orphaned user directly holding deleted role
+    await db
+      .update(user)
+      .set({ role: "guru", updatedAt: new Date() })
+      .where(eq(user.role, slug));
+
+    // Clean from role_menu_permissions
+    const { permissions } = await loadPermissionsState();
+    if (Object.prototype.hasOwnProperty.call(permissions, slug)) {
+      delete permissions[slug];
+      await SettingsService.upsert(ROLE_PERMISSIONS_KEY, JSON.stringify(permissions), ROLE_PERMISSIONS_GROUP);
+    }
+
+    await db.delete(masterRoles).where(eq(masterRoles.slug, slug));
+
+    if (req.authUser) {
+      await logAuditEvent({
+        userId: req.authUser.id,
+        action: "delete_master_role",
+        targetType: "role",
+        targetId: slug,
+        details: JSON.stringify({ name: existing.name }),
+        ipAddress: req.ip || undefined,
+      });
+    }
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error("Error deleting master role:", error);
+    res.status(500).json({ error: "Gagal menghapus jenis tugas tambahan." });
+  }
+}
+
+export async function adminSetUserRoleHandler(req: Request, res: Response) {
+  try {
+    const targetUserId = req.params.id;
+    const { role } = req.body;
+    if (!targetUserId || typeof role !== "string" || !role.trim()) {
+      return res.status(400).json({ error: "User ID dan role baru wajib diisi." });
+    }
+    if (role === "student") {
+      return res.status(400).json({ error: "Role Siswa telah dihapus dari sistem." });
+    }
+
+    const roleMap = await getMasterRolesMap();
+    if (!roleMap.has(role)) {
+      return res.status(400).json({ error: `Role "${role}" tidak ditemukan.` });
+    }
+
+    const [targetUser] = await db.select().from(user).where(eq(user.id, targetUserId)).limit(1);
+    if (!targetUser) {
+      return res.status(404).json({ error: "Pengguna tidak ditemukan." });
+    }
+
+    const [linkedEmp] = await db
+      .select()
+      .from(employees)
+      .where(eq(employees.userId, targetUserId))
+      .limit(1);
+
+    // If linked employee and setting a non-admin staff role, keep employee record aligned cleanly
+    if (linkedEmp && role !== "admin" && role !== "orang_tua") {
+      const baseRole = mapEmployeeTypeToBaseRole(linkedEmp.type);
+      const currentTugas = parseTugasTambahanArray(linkedEmp.tugasTambahan);
+      const switchable = computeSwitchableRoles(linkedEmp.type, currentTugas, roleMap);
+
+      if (!switchable.includes(role)) {
+        const isHomeroom = currentTugas.includes("wali_kelas");
+        if (role !== baseRole) {
+          const nextTugas = isExclusiveRole(role, roleMap)
+            ? [role]
+            : [...currentTugas.filter((s) => !isExclusiveRole(s, roleMap)), role];
+          const validated = await normalizeAndValidateTugasTambahan({
+            employeeType: linkedEmp.type,
+            requestedTugas: nextTugas,
+            isHomeroomTeacher: isHomeroom,
+            strict: true,
+          });
+          await db
+            .update(employees)
+            .set({ tugasTambahan: validated.tugasTambahan, updatedAt: new Date() })
+            .where(eq(employees.id, linkedEmp.id));
+        }
+      }
+    }
+
+    await db
+      .update(user)
+      .set({ role, updatedAt: new Date() })
+      .where(eq(user.id, targetUserId));
+
+    // If downgraded from admin back to staff and linked employee has different computed role, re-sync
+    if (linkedEmp && targetUser.role === "admin" && role !== "admin" && role !== "orang_tua") {
+      await syncEmployeeAndUserRole(linkedEmp.id);
+    }
+
+    if (req.authUser) {
+      await logAuditEvent({
+        userId: req.authUser.id,
+        action: "set_role",
+        targetType: "user",
+        targetId: targetUserId,
+        details: JSON.stringify({ from: targetUser.role, to: role }),
+        ipAddress: req.ip || undefined,
+      });
+    }
+
+    res.json({ success: true, role });
+  } catch (error: any) {
+    console.error("Error setting user role:", error);
+    const msg = error?.message || "Gagal mengubah role pengguna.";
+    const isValidation = /maksimal|tidak dapat|tidak bisa|wali kelas|admin|eksklusif/i.test(msg);
+    res.status(isValidation ? 400 : 500).json({ error: msg });
+  }
+}
+
+async function buildUserRoleContext(userId: string) {
+  const [dbUser] = await db
+    .select({ id: user.id, role: user.role, name: user.name, email: user.email })
+    .from(user)
+    .where(eq(user.id, userId))
+    .limit(1);
+
+  if (!dbUser) return null;
+
+  const [roleMap, empRows] = await Promise.all([
+    getMasterRolesMap(),
+    db.select().from(employees).where(eq(employees.userId, userId)).limit(1),
+  ]);
+
+  const emp = empRows[0] || null;
+  let homeroomClassNames: string[] = [];
+  let tugasTambahan: string[] = [];
+  let switchableSlugs: string[] = dbUser.role ? [dbUser.role] : [];
+
+  if (emp) {
+    const classRows = await db
+      .select({ name: classes.name })
+      .from(classes)
+      .where(eq(classes.homeroomTeacherId, emp.id));
+    homeroomClassNames = classRows.map((c) => c.name);
+    tugasTambahan = parseTugasTambahanArray(emp.tugasTambahan);
+
+    if (dbUser.role === "admin") {
+      switchableSlugs = ["admin"];
+    } else {
+      switchableSlugs = computeSwitchableRoles(emp.type, tugasTambahan, roleMap);
+    }
+  }
+
+  const formatRoleMeta = (slug: string) => {
+    const meta = roleMap.get(slug);
+    return {
+      slug,
+      name: meta?.name || slug,
+      color: meta?.color || "emerald",
+      isAutoFromClass: Boolean(meta?.isAutoFromClass),
+      isExclusive: Boolean(meta?.isExclusive),
+    };
+  };
+
+  const activeSlug = dbUser.role || "";
+  const activeMeta = activeSlug ? formatRoleMeta(activeSlug) : null;
+
+  return {
+    role: activeSlug,
+    roleLabel: activeMeta?.name || activeSlug || "Belum Dipilih",
+    roleColor: activeMeta?.color || "emerald",
+    isLinkedEmployee: Boolean(emp),
+    employeeId: emp?.id || null,
+    employeeType: emp?.type || null,
+    homeroomClassNames,
+    tugasTambahan: tugasTambahan.map(formatRoleMeta),
+    switchableRoles: switchableSlugs.filter((s) => s !== "student").map(formatRoleMeta),
+    masterRoles: Array.from(roleMap.values()).map((r) => ({
+      ...r,
+      value: r.slug,
+      label: r.name,
+    })),
+  };
+}
+
+export async function getRoleContextHandler(req: Request, res: Response) {
+  try {
+    if (!req.authUser) {
+      return res.status(401).json({ error: "Tidak terautentikasi" });
+    }
+    const ctx = await buildUserRoleContext(req.authUser.id);
+    if (!ctx) return res.status(404).json({ error: "Pengguna tidak ditemukan" });
+    res.json(ctx);
+  } catch (error) {
+    console.error("Error fetching role context:", error);
+    res.status(500).json({ error: "Gagal mengambil konteks role pengguna" });
+  }
+}
+
+export async function switchActiveRoleHandler(req: Request, res: Response) {
+  try {
+    if (!req.authUser) {
+      return res.status(401).json({ error: "Tidak terautentikasi" });
+    }
+
+    const { role } = req.body;
+    if (typeof role !== "string" || !role.trim()) {
+      return res.status(400).json({ error: "Role tujuan harus dipilih." });
+    }
+
+    const currentCtx = await buildUserRoleContext(req.authUser.id);
+    if (!currentCtx) {
+      return res.status(404).json({ error: "Pengguna tidak ditemukan" });
+    }
+    if (currentCtx.role === "admin") {
+      return res.status(400).json({ error: "Super Admin tidak menggunakan pengalih peran tugas tambahan." });
+    }
+
+    const allowedSlugs = currentCtx.switchableRoles.map((r) => r.slug);
+    if (!allowedSlugs.includes(role)) {
+      return res.status(403).json({ error: "Anda tidak memiliki tugas tambahan/role tersebut untuk diaktifkan." });
+    }
+
+    if (currentCtx.role !== role) {
+      await db
+        .update(user)
+        .set({ role, updatedAt: new Date() })
+        .where(eq(user.id, req.authUser.id));
+
+      await logAuditEvent({
+        userId: req.authUser.id,
+        action: "switch_active_role",
+        targetType: "user",
+        targetId: req.authUser.id,
+        details: JSON.stringify({ from: currentCtx.role, to: role }),
+        ipAddress: req.ip || undefined,
+      });
+    }
+
+    const nextCtx = await buildUserRoleContext(req.authUser.id);
+    res.json(nextCtx);
+  } catch (error) {
+    console.error("Error switching active role:", error);
+    res.status(500).json({ error: "Gagal mengganti role aktif" });
+  }
+}
+
+// Allows a new user (non-admin) to select their own role (guru/orang_tua only)
+const SELF_SELECTABLE_ROLES = ["guru", "orang_tua"];
 
 export async function selectOwnRoleHandler(req: Request, res: Response) {
   try {
@@ -87,7 +498,7 @@ export async function selectOwnRoleHandler(req: Request, res: Response) {
 
     const { role } = req.body;
     if (!role || !SELF_SELECTABLE_ROLES.includes(role)) {
-      return res.status(400).json({ error: "Role tidak valid. Pilih 'guru' atau 'student'." });
+      return res.status(400).json({ error: "Role tidak valid. Pilih 'guru' atau 'orang_tua'." });
     }
 
     // Update the user's role
@@ -113,7 +524,7 @@ export async function selectOwnRoleHandler(req: Request, res: Response) {
 }
 
 // Combined: set role + create credential password (for Google OAuth users)
-const SETUP_SELECTABLE_ROLES = ["guru", "student", "orang_tua"];
+const SETUP_SELECTABLE_ROLES = ["guru", "orang_tua"];
 
 export async function getSetupStatusHandler(req: Request, res: Response) {
   try {
@@ -140,8 +551,9 @@ export async function getSetupStatusHandler(req: Request, res: Response) {
       (a) => a.providerId === "credential" && Boolean(a.password)
     );
 
+    const safeRole = dbUser?.role === "student" ? "" : (dbUser?.role || "");
     res.json({
-      role: dbUser?.role || "student",
+      role: safeRole,
       hasPassword,
     });
   } catch (error) {
@@ -168,14 +580,14 @@ export async function setupAccountHandler(req: Request, res: Response) {
       .where(eq(user.id, userId))
       .limit(1);
 
-    const currentRole = dbUser?.role || "student";
-    const isPrivilegedRole = !SETUP_SELECTABLE_ROLES.includes(currentRole);
+    const currentRole = dbUser?.role === "student" ? "" : (dbUser?.role || "");
+    const isPrivilegedRole = Boolean(currentRole) && !SETUP_SELECTABLE_ROLES.includes(currentRole);
 
     // Preserve pre-assigned privileged staff/admin roles; otherwise validate selectable role
     let targetRole = currentRole;
     if (!isPrivilegedRole) {
       if (!role || !SETUP_SELECTABLE_ROLES.includes(role)) {
-        return res.status(400).json({ error: "Role tidak valid. Pilih guru, student, atau orang_tua." });
+        return res.status(400).json({ error: "Role tidak valid. Pilih guru atau orang_tua." });
       }
       targetRole = role;
     }
@@ -318,6 +730,7 @@ async function loadPermissionsState(): Promise<{
     }
 
     let roleConfigChanged = false;
+    const allMaster = await getAllMasterRoles();
     for (const [role, defaultMenus] of Object.entries(DEFAULT_ROLE_PERMISSIONS)) {
       if (!Array.isArray(permissions[role])) {
         permissions[role] = [...defaultMenus];
@@ -331,6 +744,16 @@ async function loadPermissionsState(): Promise<{
           }
         }
       }
+    }
+    for (const mr of allMaster) {
+      if (!Array.isArray(permissions[mr.slug])) {
+        permissions[mr.slug] = mr.isStaffRole ? [...DEFAULT_CUSTOM_ROLE_MENUS] : ["overview", "calendar"];
+        roleConfigChanged = true;
+      }
+    }
+    if (Object.prototype.hasOwnProperty.call(permissions, "student")) {
+      delete permissions.student;
+      roleConfigChanged = true;
     }
 
     if (!knownKeys || ALL_MENU_KEYS.some((k) => !knownKeys!.includes(k))) {
@@ -391,19 +814,22 @@ export async function getMyMenuPermissionsHandler(req: Request, res: Response) {
     const { permissions, userPermissions } = await loadPermissionsState();
 
     const hasUserOverride = Object.prototype.hasOwnProperty.call(userPermissions, userId);
+    const defaultRoleMenus = role
+      ? (role === "orang_tua" ? (permissions.orang_tua ?? []) : (permissions[role] ?? DEFAULT_CUSTOM_ROLE_MENUS))
+      : ["overview"];
     const allowedMenus = [
       ...(hasUserOverride
         ? userPermissions[userId]
         : role === "admin"
           ? [...ALL_MENU_KEYS]
-          : (permissions[role] ?? [])),
+          : defaultRoleMenus),
     ];
 
     // Auto-include menu 'komite' jika modul Komite aktif & user ditunjuk sebagai petugas Komite
     try {
       const [komiteCfg] = await db.select({ modulAktif: komitePengaturan.modulAktif }).from(komitePengaturan).limit(1);
       const komiteOn = komiteCfg ? komiteCfg.modulAktif : true;
-      if (komiteOn && !allowedMenus.includes("komite") && role !== "student" && role !== "orang_tua") {
+      if (komiteOn && !allowedMenus.includes("komite") && role && role !== "orang_tua") {
         const [petugas] = await db
           .select({ id: komitePetugasAkses.id })
           .from(komitePetugasAkses)

@@ -13,12 +13,6 @@ const SELECTABLE_ROLES = [
     emoji: '🧑‍🏫',
   },
   {
-    value: 'student',
-    label: 'Siswa',
-    description: 'Jadwal, kartu pelajar, dan profil pribadi.',
-    emoji: '🎓',
-  },
-  {
     value: 'orang_tua',
     label: 'Orang Tua / Wali',
     description: 'Pantau kehadiran dan perkembangan anak.',
@@ -61,10 +55,10 @@ export const SelectRolePage = () => {
     apiClient<{ role: string; hasPassword: boolean }>('/users/setup-status')
       .then(async (status) => {
         if (cancelled) return;
-        const dbRole = status.role || user.role || 'student';
+        const dbRole = status.role || (user.role === 'student' ? '' : user.role) || '';
 
-        // Skip only if BOTH non-default role AND login password are already configured
-        if (status.hasPassword && dbRole && dbRole !== 'student') {
+        // Skip only if BOTH non-empty role AND login password are already configured
+        if (status.hasPassword && dbRole) {
           const updatedUser = { ...user, role: dbRole as any };
           try {
             localStorage.setItem('mandualotim_user', JSON.stringify(updatedUser));
@@ -89,7 +83,7 @@ export const SelectRolePage = () => {
       .catch(() => {
         if (cancelled) return;
         // Fallback if check fails: only redirect if non-student and let setup run safely
-        const fallbackRole = user.role || 'student';
+        const fallbackRole = (user.role === 'student' ? '' : user.role) || '';
         setServerRole(fallbackRole);
         if (PRIVILEGED_ROLE_LABELS[fallbackRole]) {
           setSelectedRole(fallbackRole);

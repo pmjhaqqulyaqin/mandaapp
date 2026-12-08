@@ -14,7 +14,6 @@ import {
   guruRole,
   kepalaTURole,
   pegawaiTURole,
-  studentRole,
   operatorRole,
   orangTuaRole,
 } from "./permissions";
@@ -99,7 +98,7 @@ export const auth = betterAuth({
       role: {
         type: "string",
         required: false,
-        defaultValue: "student",
+        defaultValue: "",
       },
     },
   },
@@ -116,11 +115,10 @@ export const auth = betterAuth({
         guru: guruRole,
         kepala_tu: kepalaTURole,
         pegawai_tu: pegawaiTURole,
-        student: studentRole,
         operator: operatorRole,
         orang_tua: orangTuaRole,
       },
-      defaultRole: "student",
+      defaultRole: "",
       adminRoles: ["admin"],
       defaultBanReason: "Pelanggaran aturan",
       bannedUserMessage:

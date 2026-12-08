@@ -42,8 +42,52 @@ export interface AuditLogItem {
 }
 
 export interface RoleItem {
+  id?: string;
+  slug?: string;
   value: string;
+  name?: string;
   label: string;
+  description?: string | null;
+  color?: string;
+  isSystem?: boolean;
+  isStaffRole?: boolean;
+  isAssignableAsTugasTambahan?: boolean;
+  isExclusive?: boolean;
+  isAutoFromClass?: boolean;
+  sortOrder?: number;
+}
+
+export const ROLE_COLOR_CLASSES: Record<string, string> = {
+  red: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400',
+  purple: 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400',
+  indigo: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400',
+  blue: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
+  cyan: 'bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400',
+  teal: 'bg-teal-100 text-teal-700 dark:bg-teal-900/30 dark:text-teal-400',
+  emerald: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400',
+  amber: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400',
+  orange: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400',
+  sky: 'bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-400',
+  pink: 'bg-pink-100 text-pink-700 dark:bg-pink-900/30 dark:text-pink-400',
+};
+
+const DEFAULT_SLUG_COLORS: Record<string, string> = {
+  admin: 'red',
+  kepala_madrasah: 'purple',
+  wakil_kepala: 'indigo',
+  kepala_unit: 'blue',
+  wali_kelas: 'cyan',
+  pembina_ekstra: 'teal',
+  guru: 'emerald',
+  kepala_tu: 'amber',
+  pegawai_tu: 'orange',
+  operator: 'sky',
+  orang_tua: 'pink',
+};
+
+export function getRoleBadgeClass(color?: string, slug?: string): string {
+  const key = color || (slug ? DEFAULT_SLUG_COLORS[slug] : undefined) || 'emerald';
+  return ROLE_COLOR_CLASSES[key] || ROLE_COLOR_CLASSES.emerald;
 }
 
 // ─── List Users ───
@@ -128,13 +172,27 @@ export function useCreateUser() {
   }) => {
     setLoading(true);
     try {
+      const builtInRoles = new Set([
+        'admin', 'kepala_madrasah', 'wakil_kepala', 'kepala_unit',
+        'wali_kelas', 'pembina_ekstra', 'guru', 'kepala_tu',
+        'pegawai_tu', 'operator', 'orang_tua',
+      ]);
+      const initialRole = builtInRoles.has(params.role) ? params.role : 'guru';
       const { data, error } = await (authClient.admin as any).createUser({
         email: params.email,
         password: params.password,
         name: params.name,
-        role: params.role,
+        role: initialRole,
       });
       if (error) throw new Error(error.message);
+
+      if (!builtInRoles.has(params.role) && data?.user?.id) {
+        await apiClient(`/users/${data.user.id}/role`, {
+          method: 'PUT',
+          body: JSON.stringify({ role: params.role }),
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
       return data;
     } finally {
       setLoading(false);
@@ -144,18 +202,23 @@ export function useCreateUser() {
   return { createUser, loading };
 }
 
-// ─── Set Role ───
+// ─── Set Role (uses API endpoint so both built-in & custom master roles work cleanly) ───
 export function useSetUserRole() {
   const [loading, setLoading] = useState(false);
 
   const setRole = useCallback(async (userId: string, role: string) => {
     setLoading(true);
     try {
-      const { data, error } = await (authClient.admin as any).setRole({
-        userId,
-        role,
+      const data = await apiClient<{ success: boolean; role: string; error?: string }>(`/users/${userId}/role`, {
+        method: 'PUT',
+        body: JSON.stringify({ role }),
+        headers: { 'Content-Type': 'application/json' },
       });
-      if (error) throw new Error(error.message || error.statusText || error.code || 'Gagal mengubah role');
+      invalidateApiCache(/\/users\/(my-permissions|role-context|roles)/).catch(() => {});
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('mandaapp:roles-updated'));
+        window.dispatchEvent(new CustomEvent('mandaapp:permissions-updated'));
+      }
       return data;
     } finally {
       setLoading(false);
@@ -163,6 +226,72 @@ export function useSetUserRole() {
   }, []);
 
   return { setRole, loading };
+}
+
+// ─── Master Roles CRUD ───
+export function useMasterRolesAdmin() {
+  const [saving, setSaving] = useState(false);
+
+  const notifyRoleChange = () => {
+    invalidateApiCache(/\/users\/(roles|role-permissions|my-permissions|role-context)/).catch(() => {});
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('mandaapp:roles-updated'));
+      window.dispatchEvent(new CustomEvent('mandaapp:permissions-updated'));
+    }
+  };
+
+  const createMasterRole = useCallback(async (payload: {
+    name: string;
+    description?: string;
+    color?: string;
+    isExclusive?: boolean;
+    copyMenusFromRole?: string;
+  }) => {
+    setSaving(true);
+    try {
+      const res = await apiClient<RoleItem>('/users/roles', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+        headers: { 'Content-Type': 'application/json' },
+      });
+      notifyRoleChange();
+      return res;
+    } finally {
+      setSaving(false);
+    }
+  }, []);
+
+  const updateMasterRole = useCallback(async (slug: string, payload: {
+    name: string;
+    description?: string;
+    color?: string;
+    isExclusive?: boolean;
+  }) => {
+    setSaving(true);
+    try {
+      const res = await apiClient<RoleItem>(`/users/roles/${slug}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+        headers: { 'Content-Type': 'application/json' },
+      });
+      notifyRoleChange();
+      return res;
+    } finally {
+      setSaving(false);
+    }
+  }, []);
+
+  const deleteMasterRole = useCallback(async (slug: string) => {
+    setSaving(true);
+    try {
+      await apiClient(`/users/roles/${slug}`, { method: 'DELETE' });
+      notifyRoleChange();
+    } finally {
+      setSaving(false);
+    }
+  }, []);
+
+  return { saving, createMasterRole, updateMasterRole, deleteMasterRole };
 }
 
 // ─── Set Password ───

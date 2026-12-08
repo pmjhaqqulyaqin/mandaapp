@@ -6,7 +6,7 @@ import { Modal } from '@mandaapp/ui/src/components/Modal';
 import { useAuth } from '../contexts/AuthContext';
 import {
   UserPlus, Upload, Download, Edit2, Trash2, FileSpreadsheet,
-  Image, Eye, Link2, Unlink, Plus, Search
+  Image, Eye, Link2, Unlink, Plus, Search, SlidersHorizontal, Lock
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { apiClient, API_BASE_URL } from '../lib/api';
@@ -14,15 +14,19 @@ import { DataTableToolbar } from '../components/DataTableToolbar';
 import { ResponsiveDataView } from '../components/mobile/ResponsiveDataView';
 import { ActionSheet } from '../components/mobile/ActionSheet';
 import { ConfirmSheet } from '../components/mobile/ConfirmSheet';
+import { MasterRoleModal } from '../components/modals/MasterRoleModal';
+import { RoleItem, getRoleBadgeClass, useRoles } from '../hooks/api/useUsers';
 
 export const DashboardEmployees = () => {
-  const { user } = useAuth();
+  const { user, refreshSession } = useAuth();
+  const { roles: masterRoles, fetchRoles } = useRoles();
   const [employees, setEmployees] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState({ show: false, percent: 0 });
   const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(1);
   const [entriesPerPage, setEntriesPerPage] = useState(10);
+  const [isMasterRoleModalOpen, setIsMasterRoleModalOpen] = useState(false);
 
   // Action & Confirm Sheets
   const [actionEmp, setActionEmp] = useState<any>(null);
@@ -47,12 +51,41 @@ export const DashboardEmployees = () => {
     gender: '',
     birthPlace: '',
     birthDate: '',
-    task: ''
+    task: '',
+    tugasTambahan: [] as string[],
+    homeroomClassNames: [] as string[],
   });
 
   useEffect(() => {
     fetchEmployees();
-  }, [user]);
+    fetchRoles();
+  }, [user, fetchRoles]);
+
+  useEffect(() => {
+    const onRolesUpdated = () => {
+      fetchRoles();
+      fetchEmployees();
+    };
+    window.addEventListener('mandaapp:roles-updated', onRolesUpdated);
+    return () => window.removeEventListener('mandaapp:roles-updated', onRolesUpdated);
+  }, [fetchRoles]);
+
+  const roleMetaMap = useMemo(() => {
+    const m = new Map<string, RoleItem>();
+    for (const r of masterRoles) {
+      m.set(r.slug || r.value, r);
+    }
+    return m;
+  }, [masterRoles]);
+
+  const getRoleName = (slug: string) => roleMetaMap.get(slug)?.label || slug;
+  const getRoleColor = (slug: string) => getRoleBadgeClass(roleMetaMap.get(slug)?.color, slug);
+
+  const getBaseRoleFromType = (empType: string) => {
+    if (empType === 'Kepala Madrasah') return 'kepala_madrasah';
+    if (empType === 'Tenaga Kependidikan') return 'pegawai_tu';
+    return 'guru';
+  };
 
   const fetchEmployees = async () => {
     setLoading(true);
@@ -162,7 +195,21 @@ export const DashboardEmployees = () => {
 
   const openAddModal = () => {
     setIsEditing(false);
-    setFormData({ id: '', type: 'Guru', name: '', nip: '', rank: '', grade: '', position: '', gender: '', birthPlace: '', birthDate: '', task: '' });
+    setFormData({
+      id: '',
+      type: 'Guru',
+      name: '',
+      nip: '',
+      rank: '',
+      grade: '',
+      position: '',
+      gender: '',
+      birthPlace: '',
+      birthDate: '',
+      task: '',
+      tugasTambahan: [],
+      homeroomClassNames: [],
+    });
     setIsModalOpen(true);
   };
 
@@ -179,7 +226,9 @@ export const DashboardEmployees = () => {
       gender: emp.gender || '',
       birthPlace: emp.birthPlace || '',
       birthDate: emp.birthDate ? new Date(emp.birthDate).toISOString().split('T')[0] : '',
-      task: emp.task || ''
+      task: emp.task || '',
+      tugasTambahan: Array.isArray(emp.tugasTambahan) ? emp.tugasTambahan : [],
+      homeroomClassNames: Array.isArray(emp.homeroomClassNames) ? emp.homeroomClassNames : [],
     });
     setIsModalOpen(true);
   };
@@ -216,15 +265,18 @@ export const DashboardEmployees = () => {
     e.preventDefault();
     setLoading(true);
     try {
+      const { homeroomClassNames: _hc, ...payload } = formData;
       if (isEditing) {
-        await apiClient(`/employees/${formData.id}`, { method: 'PUT', data: formData });
+        await apiClient(`/employees/${formData.id}`, { method: 'PUT', data: payload });
         toast.success('Pegawai berhasil diperbarui!');
       } else {
-        await apiClient('/employees', { method: 'POST', data: formData });
+        await apiClient('/employees', { method: 'POST', data: payload });
         toast.success('Pegawai berhasil ditambahkan!');
       }
       setIsModalOpen(false);
-      fetchEmployees();
+      await fetchEmployees();
+      await refreshSession();
+      window.dispatchEvent(new CustomEvent('mandaapp:roles-updated'));
     } catch (error: any) {
       toast.error('Gagal menyimpan pegawai: ' + error.message);
     } finally {
@@ -247,6 +299,9 @@ export const DashboardEmployees = () => {
       'Golongan': emp.grade || '-',
       'Nama Jabatan': emp.position || '-',
       'Tugas/Mapel': emp.task || '-',
+      'Tugas Tambahan': Array.isArray(emp.tugasTambahan) && emp.tugasTambahan.length > 0
+        ? emp.tugasTambahan.map((s: string) => getRoleName(s)).join(', ')
+        : '-',
       'Tempat Lahir': emp.birthPlace || '-',
       'Tanggal Lahir': emp.birthDate ? new Date(emp.birthDate).toLocaleDateString('id-ID') : '-'
     }));
@@ -261,8 +316,10 @@ export const DashboardEmployees = () => {
 
   const handleTypeChange = async (emp: any, newType: string) => {
     try {
-      await apiClient(`/employees/${emp.id}`, { method: 'PUT', data: { type: newType } });
-      setEmployees(prev => prev.map(em => em.id === emp.id ? { ...em, type: newType } : em));
+      const updated = await apiClient<any>(`/employees/${emp.id}`, { method: 'PUT', data: { type: newType } });
+      setEmployees(prev => prev.map(em => em.id === emp.id ? { ...em, ...updated, type: newType } : em));
+      await refreshSession();
+      window.dispatchEvent(new CustomEvent('mandaapp:roles-updated'));
       toast.success('Jenis pegawai diperbarui');
     } catch (err: any) {
       toast.error('Gagal mengubah jenis pegawai: ' + err.message);
@@ -334,6 +391,15 @@ export const DashboardEmployees = () => {
             <Upload size={15} /> Import Excel
           </Button>
           <Button
+            variant="outline"
+            size="sm"
+            className="flex items-center gap-1.5"
+            onClick={() => setIsMasterRoleModalOpen(true)}
+            title="Tambah, Edit, Hapus jenis tugas tambahan / role"
+          >
+            <SlidersHorizontal size={15} className="text-[#059669]" /> Jenis Tugas Tambahan
+          </Button>
+          <Button
             size="sm"
             className="hidden md:inline-flex items-center gap-1.5"
             onClick={openAddModal}
@@ -368,6 +434,11 @@ export const DashboardEmployees = () => {
             { header: 'Jenis Kelamin', key: 'gender', transform: (v) => v || '-' },
             { header: 'Jabatan', key: 'position', transform: (v) => v || '-' },
             { header: 'Tugas/Mapel', key: 'task', transform: (v) => v || '-' },
+            {
+              header: 'Tugas Tambahan',
+              key: 'tugasTambahan',
+              transform: (v) => Array.isArray(v) && v.length > 0 ? v.map((s: string) => getRoleName(s)).join(', ') : '-',
+            },
           ]}
           fileName="Data_Pegawai"
           title="Data Pegawai"
@@ -459,9 +530,38 @@ export const DashboardEmployees = () => {
             ),
           },
           {
-            header: 'Tugas',
+            header: 'Tugas/Mapel',
             className: 'text-xs text-[#0F1F18] dark:text-[#EDF4F0]',
             render: (emp) => emp.task || '-',
+          },
+          {
+            header: 'Tugas Tambahan',
+            render: (emp) => {
+              const tugasList: string[] = Array.isArray(emp.tugasTambahan) ? emp.tugasTambahan : [];
+              const classNames: string[] = Array.isArray(emp.homeroomClassNames) ? emp.homeroomClassNames : [];
+              if (tugasList.length === 0) {
+                return (
+                  <span className="text-xs text-[#4A6156] dark:text-[#9BB2A7]">
+                    - <span className="opacity-70">({getRoleName(getBaseRoleFromType(emp.type))})</span>
+                  </span>
+                );
+              }
+              return (
+                <div className="flex flex-wrap gap-1 max-w-[230px]">
+                  {tugasList.map((slug) => (
+                    <span
+                      key={slug}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold ${getRoleColor(slug)}`}
+                      title={slug === 'wali_kelas' ? 'Otomatis sinkron dari Kelas & Rombel' : undefined}
+                    >
+                      {slug === 'wali_kelas' && <Lock size={10} />}
+                      {getRoleName(slug)}
+                      {slug === 'wali_kelas' && classNames.length > 0 ? ` (${classNames.join(', ')})` : ''}
+                    </span>
+                  ))}
+                </div>
+              );
+            },
           },
           {
             header: 'Aksi',
@@ -549,6 +649,12 @@ export const DashboardEmployees = () => {
               >
                 {emp.type || 'Guru'}
               </span>
+              {Array.isArray(emp.tugasTambahan) && emp.tugasTambahan.map((slug: string) => (
+                <span key={slug} className={`inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold rounded-full ${getRoleColor(slug)}`}>
+                  {slug === 'wali_kelas' && <Lock size={10} />}
+                  {getRoleName(slug)}
+                </span>
+              ))}
               {emp.userId ? (
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/40">
                   <Link2 size={11} /> Linked
@@ -666,6 +772,16 @@ export const DashboardEmployees = () => {
         </div>
       )}
 
+      <MasterRoleModal
+        isOpen={isMasterRoleModalOpen}
+        onClose={() => setIsMasterRoleModalOpen(false)}
+        onRolesChanged={() => {
+          fetchRoles();
+          fetchEmployees();
+          refreshSession();
+        }}
+      />
+
       <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title={isEditing ? "Edit Data Pegawai" : "Tambah Pegawai Baru"}>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -674,7 +790,17 @@ export const DashboardEmployees = () => {
               <select
                 className="w-full flex min-h-[44px] sm:min-h-[40px] rounded-xl border border-[#DCE5E0] dark:border-[#273B31] bg-[#F2F6F4] dark:bg-[#0A110E] px-3 py-2 text-base md:text-sm text-[#0F1F18] dark:text-[#EDF4F0] focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
                 value={formData.type}
-                onChange={e => setFormData({...formData, type: e.target.value})}
+                onChange={(e) => {
+                  const nextType = e.target.value;
+                  setFormData((prev) => ({
+                    ...prev,
+                    type: nextType,
+                    tugasTambahan:
+                      nextType === 'Kepala Madrasah'
+                        ? []
+                        : prev.tugasTambahan.filter((s) => s !== getBaseRoleFromType(nextType)),
+                  }));
+                }}
               >
                 <option value="Guru">Guru</option>
                 <option value="Tenaga Kependidikan">Tenaga Kependidikan</option>
@@ -717,6 +843,153 @@ export const DashboardEmployees = () => {
               <label className="text-sm font-medium text-[#0F1F18] dark:text-[#EDF4F0]">Tugas/Mapel</label>
               <Input placeholder="Guru Matematika" value={formData.task} onChange={e => setFormData({...formData, task: e.target.value})} />
             </div>
+
+            {/* Tugas Tambahan Section (0..3 items; exclusive roles single only; admin excluded; wali_kelas auto-synced) */}
+            {(() => {
+              const baseSlug = getBaseRoleFromType(formData.type);
+              const hasHomeroom = formData.homeroomClassNames.length > 0 || formData.tugasTambahan.includes('wali_kelas');
+              const manualTugas = formData.tugasTambahan.filter((s) => s !== 'wali_kelas');
+              const hasExclusiveManual = manualTugas.some((s) => roleMetaMap.get(s)?.isExclusive);
+              const totalSlots = (hasHomeroom ? 1 : 0) + manualTugas.length;
+              const isKamad = formData.type === 'Kepala Madrasah';
+
+              const assignableRoles = masterRoles.filter((r) => {
+                const slug = r.slug || r.value;
+                if (!r.isAssignableAsTugasTambahan) return false;
+                if (slug === 'admin' || slug === 'orang_tua' || slug === 'wali_kelas' || slug === baseSlug) return false;
+                return true;
+              });
+
+              const updateManualAt = (idx: number, nextSlug: string) => {
+                const isNextExclusive = Boolean(roleMetaMap.get(nextSlug)?.isExclusive);
+                if (isNextExclusive && hasHomeroom) {
+                  toast.error('Pegawai aktif sebagai Wali Kelas di Kelas & Rombel. Lepas Wali Kelas terlebih dahulu untuk memilih peran eksklusif.');
+                  return;
+                }
+                if (isNextExclusive && manualTugas.length > 1) {
+                  toast.info('Role eksklusif tidak dapat dirangkap dengan tugas tambahan lainnya.');
+                  setFormData((prev) => ({ ...prev, tugasTambahan: [nextSlug] }));
+                  return;
+                }
+                const nextManual = [...manualTugas];
+                nextManual[idx] = nextSlug;
+                const dedup = Array.from(new Set(nextManual));
+                setFormData((prev) => ({
+                  ...prev,
+                  tugasTambahan: hasHomeroom ? ['wali_kelas', ...dedup] : dedup,
+                }));
+              };
+
+              const removeManualAt = (idx: number) => {
+                const nextManual = manualTugas.filter((_, i) => i !== idx);
+                setFormData((prev) => ({
+                  ...prev,
+                  tugasTambahan: hasHomeroom ? ['wali_kelas', ...nextManual] : nextManual,
+                }));
+              };
+
+              const addManualSlot = () => {
+                if (isKamad || hasExclusiveManual || totalSlots >= 3) return;
+                const candidate = assignableRoles.find((r) => {
+                  const slug = r.slug || r.value;
+                  if (manualTugas.includes(slug)) return false;
+                  if ((hasHomeroom || manualTugas.length > 0) && r.isExclusive) return false;
+                  return true;
+                });
+                if (!candidate) {
+                  toast.error('Tidak ada opsi tugas tambahan tersisa yang dapat ditambahkan.');
+                  return;
+                }
+                const slug = candidate.slug || candidate.value;
+                setFormData((prev) => ({
+                  ...prev,
+                  tugasTambahan: [...prev.tugasTambahan, slug],
+                }));
+              };
+
+              return (
+                <div className="sm:col-span-2 p-3.5 rounded-xl bg-[#F2F6F4] dark:bg-[#182921] border border-[#DCE5E0] dark:border-[#273B31] space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <label className="text-sm font-semibold text-[#0F1F18] dark:text-[#EDF4F0]">
+                        Tugas Tambahan
+                      </label>
+                      <p className="text-[11px] text-[#4A6156] dark:text-[#9BB2A7]">
+                        Maks. 3 tugas tambahan (Wakil Kepala / Kepala Unit tidak dapat dirangkap; kosongkan untuk memakai role dasar).
+                      </p>
+                    </div>
+                    {!isKamad && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={hasExclusiveManual || totalSlots >= 3}
+                        onClick={addManualSlot}
+                        className="shrink-0 flex items-center gap-1 text-xs"
+                      >
+                        <Plus size={13} /> Tambah ({totalSlots}/3)
+                      </Button>
+                    )}
+                  </div>
+
+                  {isKamad ? (
+                    <p className="text-xs text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-900/20 px-3 py-2 rounded-lg border border-purple-200 dark:border-purple-800/40">
+                      Kepala Madrasah bersifat eksklusif dan tidak dapat dirangkap tugas tambahan lainnya.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {hasHomeroom && (
+                        <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-cyan-50 dark:bg-cyan-900/20 border border-cyan-200 dark:border-cyan-800/40 text-xs">
+                          <span className="inline-flex items-center gap-1.5 font-semibold text-cyan-800 dark:text-cyan-300">
+                            <Lock size={13} />
+                            {getRoleName('wali_kelas')}
+                            {formData.homeroomClassNames.length > 0 ? ` (${formData.homeroomClassNames.join(', ')})` : ''}
+                          </span>
+                          <span className="text-[11px] text-cyan-700 dark:text-cyan-400">
+                            Otomatis dari Kelas &amp; Rombel
+                          </span>
+                        </div>
+                      )}
+
+                      {manualTugas.map((slug, idx) => (
+                        <div key={`${slug}-${idx}`} className="flex items-center gap-2">
+                          <select
+                            value={slug}
+                            onChange={(e) => updateManualAt(idx, e.target.value)}
+                            className="flex-1 min-h-[40px] rounded-xl border border-[#DCE5E0] dark:border-[#273B31] bg-white dark:bg-[#0A110E] px-3 py-1.5 text-sm text-[#0F1F18] dark:text-[#EDF4F0]"
+                          >
+                            {assignableRoles.map((r) => {
+                              const optSlug = r.slug || r.value;
+                              const alreadyOther = manualTugas.some((m, i) => i !== idx && m === optSlug);
+                              const disabledExcl = Boolean(r.isExclusive) && (hasHomeroom || manualTugas.length > 1);
+                              return (
+                                <option key={optSlug} value={optSlug} disabled={alreadyOther || disabledExcl}>
+                                  {r.label}{r.isExclusive ? ' (Eksklusif)' : ''}
+                                </option>
+                              );
+                            })}
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => removeManualAt(idx)}
+                            className="h-10 w-10 inline-flex items-center justify-center rounded-xl border border-red-200 dark:border-red-900/40 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 shrink-0"
+                            title="Hapus tugas tambahan"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      ))}
+
+                      {totalSlots === 0 && (
+                        <p className="text-xs text-[#4A6156] dark:text-[#9BB2A7] italic">
+                          Belum ada tugas tambahan — role aktif otomatis menjadi <strong>{getRoleName(baseSlug)}</strong>.
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
             <div className="space-y-1.5">
               <label className="text-sm font-medium text-[#0F1F18] dark:text-[#EDF4F0]">Tempat Lahir</label>
               <Input placeholder="Jakarta" value={formData.birthPlace} onChange={e => setFormData({...formData, birthPlace: e.target.value})} />

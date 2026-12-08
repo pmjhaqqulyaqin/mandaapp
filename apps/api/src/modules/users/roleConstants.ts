@@ -1,0 +1,178 @@
+export interface SystemRoleSeed {
+  slug: string;
+  name: string;
+  description: string;
+  color: string;
+  isSystem: boolean;
+  isStaffRole: boolean;
+  isAssignableAsTugasTambahan: boolean;
+  isExclusive: boolean;
+  isAutoFromClass: boolean;
+  sortOrder: number;
+}
+
+export const SYSTEM_ROLE_SEEDS: SystemRoleSeed[] = [
+  {
+    slug: "admin",
+    name: "Super Admin",
+    description: "Administrator penuh sistem (khusus Manajemen Users)",
+    color: "red",
+    isSystem: true,
+    isStaffRole: true,
+    isAssignableAsTugasTambahan: false,
+    isExclusive: true,
+    isAutoFromClass: false,
+    sortOrder: 1,
+  },
+  {
+    slug: "kepala_madrasah",
+    name: "Kepala Madrasah",
+    description: "Pimpinan tertinggi madrasah/sekolah (tidak bisa dirangkap)",
+    color: "purple",
+    isSystem: true,
+    isStaffRole: true,
+    isAssignableAsTugasTambahan: true,
+    isExclusive: true,
+    isAutoFromClass: false,
+    sortOrder: 2,
+  },
+  {
+    slug: "wakil_kepala",
+    name: "Wakil Kepala",
+    description: "Wakil Kepala Madrasah/Sekolah (tidak bisa dirangkap)",
+    color: "indigo",
+    isSystem: true,
+    isStaffRole: true,
+    isAssignableAsTugasTambahan: true,
+    isExclusive: true,
+    isAutoFromClass: false,
+    sortOrder: 3,
+  },
+  {
+    slug: "kepala_unit",
+    name: "Kepala Unit",
+    description: "Kepala unit/divisi layanan (tidak bisa dirangkap)",
+    color: "blue",
+    isSystem: true,
+    isStaffRole: true,
+    isAssignableAsTugasTambahan: true,
+    isExclusive: true,
+    isAutoFromClass: false,
+    sortOrder: 4,
+  },
+  {
+    slug: "wali_kelas",
+    name: "Wali Kelas",
+    description: "Otomatis sinkron dari menu Kelas & Rombel",
+    color: "cyan",
+    isSystem: true,
+    isStaffRole: true,
+    isAssignableAsTugasTambahan: true,
+    isExclusive: false,
+    isAutoFromClass: true,
+    sortOrder: 5,
+  },
+  {
+    slug: "pembina_ekstra",
+    name: "Pembina Ekstra",
+    description: "Pembina kegiatan ekstrakurikuler siswa",
+    color: "teal",
+    isSystem: true,
+    isStaffRole: true,
+    isAssignableAsTugasTambahan: true,
+    isExclusive: false,
+    isAutoFromClass: false,
+    sortOrder: 6,
+  },
+  {
+    slug: "guru",
+    name: "Guru",
+    description: "Tenaga pendidik mata pelajaran",
+    color: "emerald",
+    isSystem: true,
+    isStaffRole: true,
+    isAssignableAsTugasTambahan: true,
+    isExclusive: false,
+    isAutoFromClass: false,
+    sortOrder: 7,
+  },
+  {
+    slug: "kepala_tu",
+    name: "Kepala TU",
+    description: "Kepala Tata Usaha dan administrasi sekolah",
+    color: "amber",
+    isSystem: true,
+    isStaffRole: true,
+    isAssignableAsTugasTambahan: true,
+    isExclusive: false,
+    isAutoFromClass: false,
+    sortOrder: 8,
+  },
+  {
+    slug: "pegawai_tu",
+    name: "Pegawai TU",
+    description: "Staf Tata Usaha / Tenaga Kependidikan",
+    color: "orange",
+    isSystem: true,
+    isStaffRole: true,
+    isAssignableAsTugasTambahan: true,
+    isExclusive: false,
+    isAutoFromClass: false,
+    sortOrder: 9,
+  },
+  {
+    slug: "operator",
+    name: "Operator",
+    description: "Operator sistem, EMIS/Simpatika, dan layanan data",
+    color: "sky",
+    isSystem: true,
+    isStaffRole: true,
+    isAssignableAsTugasTambahan: true,
+    isExclusive: false,
+    isAutoFromClass: false,
+    sortOrder: 10,
+  },
+  {
+    slug: "orang_tua",
+    name: "Orang Tua / Wali",
+    description: "Akses Portal Orang Tua untuk memantau siswa",
+    color: "pink",
+    isSystem: true,
+    isStaffRole: false,
+    isAssignableAsTugasTambahan: false,
+    isExclusive: false,
+    isAutoFromClass: false,
+    sortOrder: 99,
+  },
+];
+
+export const MAX_TUGAS_TAMBAHAN = 3;
+
+export const EXCLUSIVE_SYSTEM_ROLES = new Set([
+  "admin",
+  "kepala_madrasah",
+  "wakil_kepala",
+  "kepala_unit",
+]);
+
+export function mapEmployeeTypeToBaseRole(empType?: string | null): string {
+  switch ((empType || "").trim()) {
+    case "Kepala Madrasah":
+      return "kepala_madrasah";
+    case "Tenaga Kependidikan":
+      return "pegawai_tu";
+    case "Guru":
+    default:
+      return "guru";
+  }
+}
+
+export function slugifyRoleName(input: string): string {
+  return input
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s_-]/g, "")
+    .replace(/[\s-]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 56);
+}

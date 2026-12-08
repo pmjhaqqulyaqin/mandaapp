@@ -179,7 +179,9 @@ export class EmployeeController {
       const data = await EmployeeService.createEmployee(req.body);
       res.status(201).json(data);
     } catch (error: any) {
-      res.status(500).json({ error: error.message || "Failed to create pegawai" });
+      const msg = error?.message || "Failed to create pegawai";
+      const isValidation = /maksimal|tidak dapat|tidak bisa|wali kelas|admin|tidak valid/i.test(msg);
+      res.status(isValidation ? 400 : 500).json({ error: msg });
     }
   }
 
@@ -192,7 +194,9 @@ export class EmployeeController {
       if (!data) return res.status(404).json({ error: "Pegawai not found" });
       res.json(data);
     } catch (error: any) {
-      res.status(500).json({ error: error.message });
+      const msg = error?.message || "Gagal memperbarui pegawai";
+      const isValidation = /maksimal|tidak dapat|tidak bisa|wali kelas|admin|tidak valid/i.test(msg);
+      res.status(isValidation ? 400 : 500).json({ error: msg });
     }
   }
 
@@ -234,6 +238,7 @@ export class EmployeeController {
           birthPlace: row['Tempat Lahir'] || row.TempatLahir,
           birthDate: parsedDate,
           task: row['Tugas Kepegawaian'] || row.TugasKepegawaian || row.Task || '',
+          tugasTambahan: row['Tugas Tambahan'] || row.TugasTambahan || '',
         };
       }).filter((r) => r.nip && r.name && r.nip.trim() !== ''); // NIP and Name required and not empty
 
@@ -263,6 +268,7 @@ export class EmployeeController {
         { header: 'Tempat Lahir', key: 'birthPlace', width: 20 },
         { header: 'Tanggal Lahir', key: 'birthDate', width: 15 },
         { header: 'Tugas Kepegawaian', key: 'task', width: 30 },
+        { header: 'Tugas Tambahan', key: 'tugasTambahan', width: 32 },
       ];
 
       for (let i = 2; i <= 200; i++) {

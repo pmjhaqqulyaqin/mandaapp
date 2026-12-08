@@ -101,12 +101,6 @@ export const pegawaiTURole = ac.newRole({
   schedule: ["create", "update"],
 });
 
-// ─── Role: Siswa (Student) ───
-// Akses terbatas: lihat jadwal, kartu pelajar, profil sendiri
-export const studentRole = ac.newRole({
-  student: ["view"],
-});
-
 // ─── Role: Operator ───
 // Operasional harian: presensi, data entry, cetak, surat
 export const operatorRole = ac.newRole({

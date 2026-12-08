@@ -276,7 +276,7 @@ export const DashboardOverview = () => {
     return orderedKeys.map((key) => {
       const cfg = itemByKey.get(key)!;
       const compactLabel =
-        key === 'attendance' && (role === 'student' || role === 'orang_tua')
+        key === 'attendance' && role === 'orang_tua'
           ? 'Presensi'
           : COMPACT_MENU_LABELS[key] || cfg.label;
       return {

@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  Users as UsersLucide, Lock, ScrollText, Monitor,
+  Users as UsersLucide, Lock, ScrollText, Monitor, SlidersHorizontal,
 } from 'lucide-react';
 import { ModuleHeaderChips } from '../components/mobile/ModuleHeaderChips';
 import { ConfirmSheet } from '../components/mobile/ConfirmSheet';
 import { ALL_MENU_ITEMS } from '../layouts/menuConfig';
+import { MasterRoleModal } from '../components/modals/MasterRoleModal';
 import {
   useListUsers,
   useUsersDropdown,
@@ -20,12 +21,13 @@ import {
   useRoles,
   useRoleMenuPermissions,
   useUserMenuPermissions,
+  getRoleBadgeClass,
   UserItem,
   SessionItem,
   RoleItem,
 } from '../hooks/api/useUsers';
 
-// ─── Role label map ───
+// ─── Role label map (fallback; live names come from /users/roles) ───
 const ROLE_LABELS: Record<string, string> = {
   admin: 'Super Admin',
   kepala_madrasah: 'Kepala Madrasah',
@@ -37,7 +39,6 @@ const ROLE_LABELS: Record<string, string> = {
   kepala_tu: 'Kepala TU',
   pegawai_tu: 'Pegawai TU',
   operator: 'Operator',
-  student: 'Siswa',
   orang_tua: 'Orang Tua / Wali',
 };
 
@@ -52,7 +53,6 @@ const ROLE_COLORS: Record<string, string> = {
   kepala_tu: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400',
   pegawai_tu: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400',
   operator: 'bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-400',
-  student: 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-400',
   orang_tua: 'bg-pink-100 text-pink-700 dark:bg-pink-900/30 dark:text-pink-400',
 };
 
@@ -131,7 +131,17 @@ function UsersTab() {
 
   useEffect(() => {
     fetchRoles();
+    const onRolesUpdated = () => fetchRoles();
+    window.addEventListener('mandaapp:roles-updated', onRolesUpdated);
+    return () => window.removeEventListener('mandaapp:roles-updated', onRolesUpdated);
   }, [fetchRoles]);
+
+  const roleMap = new Map(roles.map((r) => [r.value, r]));
+  const getRoleLabel = (slug: string) => roleMap.get(slug)?.label || ROLE_LABELS[slug] || slug || 'Belum Dipilih';
+  const getRoleColor = (slug: string) => {
+    const meta = roleMap.get(slug);
+    return meta?.color ? getRoleBadgeClass(meta.color, slug) : (ROLE_COLORS[slug] || getRoleBadgeClass(undefined, slug));
+  };
 
   const loadUsers = useCallback(() => {
     fetchUsers({
@@ -215,8 +225,8 @@ function UsersTab() {
                   )}
                 </div>
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className={`inline-block px-2.5 py-0.5 rounded-full font-medium ${ROLE_COLORS[u.role] || ROLE_COLORS.student}`}>
-                    {ROLE_LABELS[u.role] || u.role}
+                  <span className={`inline-block px-2.5 py-0.5 rounded-full font-medium ${getRoleColor(u.role)}`}>
+                    {getRoleLabel(u.role)}
                   </span>
                   <span className="text-[#4A6156] dark:text-[#9BB2A7]">
                     {u.createdAt ? new Date(u.createdAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '-'}
@@ -277,8 +287,8 @@ function UsersTab() {
                     </td>
                     <td className="px-4 py-3 text-text-secondary">{u.email}</td>
                     <td className="px-4 py-3">
-                      <span className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-medium ${ROLE_COLORS[u.role] || ROLE_COLORS.student}`}>
-                        {ROLE_LABELS[u.role] || u.role}
+                      <span className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-medium ${getRoleColor(u.role)}`}>
+                        {getRoleLabel(u.role)}
                       </span>
                     </td>
                     <td className="px-4 py-3">
@@ -685,7 +695,7 @@ function ModalOverlay({ children, onClose }: { children: React.ReactNode; onClos
 // ─── Create User ───
 function CreateUserModal({ roles, onClose, onSuccess }: { roles: RoleItem[]; onClose: () => void; onSuccess: () => void }) {
   const { createUser, loading } = useCreateUser();
-  const [form, setForm] = useState({ name: '', email: '', password: '', role: 'student' });
+  const [form, setForm] = useState({ name: '', email: '', password: '', role: 'guru' });
   const [error, setError] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -1050,6 +1060,7 @@ function PermissionsTab() {
   const [selectedRole, setSelectedRole] = useState<string>('');
   const [successMsg, setSuccessMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [showMasterRoleModal, setShowMasterRoleModal] = useState(false);
   // Local optimistic state for instant toggle feedback
   const [localMenus, setLocalMenus] = useState<Record<string, string[]>>({});
 
@@ -1065,6 +1076,12 @@ function PermissionsTab() {
     fetchRoles();
     fetchPermissions();
     fetchUsers();
+    const onRolesUpdated = () => {
+      fetchRoles();
+      fetchPermissions();
+    };
+    window.addEventListener('mandaapp:roles-updated', onRolesUpdated);
+    return () => window.removeEventListener('mandaapp:roles-updated', onRolesUpdated);
   }, [fetchRoles, fetchPermissions, fetchUsers]);
 
   // Sync server data into local state when data changes
@@ -1218,9 +1235,10 @@ function PermissionsTab() {
     ? (hasUserOverride ? userCurrentMenus : [])
     : currentMenus;
 
+  const roleMetaMap = new Map(roles.map((r) => [r.value, r]));
   const rightPanelTitle = activeMode === 'user' && selectedUser
     ? selectedUser.name
-    : (ROLE_LABELS[selectedRole] || selectedRole);
+    : (roleMetaMap.get(selectedRole)?.label || ROLE_LABELS[selectedRole] || selectedRole);
 
   const rightPanelSubtitle = activeMode === 'user'
     ? (hasUserOverride
@@ -1254,9 +1272,25 @@ function PermissionsTab() {
         <div className="space-y-4">
           {/* Role selector */}
           <div className="bg-white dark:bg-[#0a0a0a] border border-border-light dark:border-border-dark rounded-xl overflow-hidden">
-            <div className="px-4 py-3 border-b border-border-light dark:border-border-dark">
+            <div className="px-4 py-3 border-b border-border-light dark:border-border-dark flex items-center justify-between gap-2">
               <h3 className="font-semibold text-sm text-text-primary dark:text-text-darkPrimary">Pilih Role</h3>
+              <button
+                type="button"
+                onClick={() => setShowMasterRoleModal(true)}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                title="Tambah / Edit nama / Hapus master jenis tugas tambahan"
+              >
+                <SlidersHorizontal size={13} /> Kelola Jenis
+              </button>
             </div>
+            <MasterRoleModal
+              isOpen={showMasterRoleModal}
+              onClose={() => setShowMasterRoleModal(false)}
+              onRolesChanged={() => {
+                fetchRoles();
+                fetchPermissions();
+              }}
+            />
             <div className="p-2 space-y-1">
               {roles.map((r) => (
                 <button
@@ -1457,7 +1491,7 @@ function PermissionsTab() {
                 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
               </div>
               <p className="text-sm font-medium text-text-primary dark:text-text-darkPrimary mb-1">
-                Pengguna ini menggunakan hak akses role: <span className="text-primary font-semibold">{ROLE_LABELS[selectedUser?.role || ''] || selectedUser?.role}</span>
+                Pengguna ini menggunakan hak akses role: <span className="text-primary font-semibold">{roleMetaMap.get(selectedUser?.role || '')?.label || ROLE_LABELS[selectedUser?.role || ''] || selectedUser?.role}</span>
               </p>
               <p className="text-xs text-text-secondary mb-4">
                 Klik "Aktifkan Override" untuk menentukan hak akses khusus yang menggantikan hak akses role.

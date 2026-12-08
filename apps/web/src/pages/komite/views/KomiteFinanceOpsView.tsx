@@ -106,7 +106,7 @@ export const KomiteFinanceOpsView: React.FC<Props> = ({
             kontanBatasHari: Number(p.kontanBatasHari || 3),
           });
         }
-        setStaffUsers((usr || []).filter((u: any) => !['student', 'orang_tua'].includes(u.role)));
+        setStaffUsers((usr || []).filter((u: any) => Boolean(u.role) && u.role !== 'orang_tua'));
       }
     } catch (e: any) {
       toast.error(e.message || 'Gagal memuat data');

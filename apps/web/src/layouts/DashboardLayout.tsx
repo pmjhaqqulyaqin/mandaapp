@@ -85,8 +85,12 @@ import {
   Search,
   X,
   MoreVertical,
+  Check,
+  Repeat,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { ProfileModal } from '../components/modals/ProfileModal';
+import { getRoleBadgeClass } from '../hooks/api/useUsers';
 
 // ── Standalone Network Status Icon ──
 const NetworkStatusIcon = () => {
@@ -132,6 +136,8 @@ const SERVER_BASE = API_BASE_URL.replace(/\/api$/, '');
 export const DashboardLayout = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isProfileDropdownOpen, setIsProfileDropdownOpen] = useState(false);
+  const [isRoleSwitcherOpen, setIsRoleSwitcherOpen] = useState(false);
+  const [switchingRole, setSwitchingRole] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [activeBottomSheet, setActiveBottomSheet] = useState<'menu' | null>(null);
   const [menuSearchQuery, setMenuSearchQuery] = useState('');
@@ -142,7 +148,7 @@ export const DashboardLayout = () => {
   isSubSheetOpenRef.current = Boolean(subMenuSheetItem);
   const mainContentRef = useRef<HTMLDivElement>(null);
   
-  const { user, logout } = useAuth();
+  const { user, logout, switchActiveRole } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const { get } = useSiteSettings();
@@ -185,6 +191,9 @@ export const DashboardLayout = () => {
       const target = event.target as Element;
       if (!target.closest('#profile-dropdown-container')) {
         setIsProfileDropdownOpen(false);
+      }
+      if (!target.closest('#role-switcher-container')) {
+        setIsRoleSwitcherOpen(false);
       }
       if (!target.closest('[data-collapsed-popover]')) {
         setOpenCollapsedPopover(null);
@@ -232,7 +241,8 @@ export const DashboardLayout = () => {
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [isProfileDropdownOpen]);
 
-  const roleLabel = user?.role === 'admin' ? 'Admin Sistem'
+  const roleLabel = user?.roleLabel || (
+    user?.role === 'admin' ? 'Admin Sistem'
       : user?.role === 'kepala_madrasah' ? 'Kepala Madrasah'
       : user?.role === 'wakil_kepala' ? 'Wakil Kepala'
       : user?.role === 'kepala_unit' ? 'Kepala Unit'
@@ -243,7 +253,30 @@ export const DashboardLayout = () => {
       : user?.role === 'operator' ? 'Operator'
       : user?.role === 'guru' ? 'Guru'
       : user?.role === 'orang_tua' ? 'Orang Tua / Wali'
-      : 'Siswa';
+      : 'Pengguna'
+  );
+
+  const switchableRoles = user?.switchableRoles || [];
+  const canSwitchRole = switchableRoles.length > 1 && user?.role !== 'admin';
+
+  const handleSwitchRole = async (targetSlug: string, targetName: string) => {
+    if (switchingRole || targetSlug === user?.role) {
+      setIsRoleSwitcherOpen(false);
+      setIsProfileDropdownOpen(false);
+      return;
+    }
+    setSwitchingRole(true);
+    try {
+      await switchActiveRole(targetSlug);
+      setIsRoleSwitcherOpen(false);
+      setIsProfileDropdownOpen(false);
+      toast.success(`Role aktif beralih ke ${targetName}`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Gagal mengganti role aktif');
+    } finally {
+      setSwitchingRole(false);
+    }
+  };
 
   // Resolve logo URL from system settings
   const logoRaw = get('logo_url');
@@ -288,10 +321,10 @@ export const DashboardLayout = () => {
     };
   }, [user?.id, user?.role, loadMyPermissions]);
 
-  const isStudentOrParent = user?.role === 'student' || user?.role === 'orang_tua';
+  const isStudentOrParent = user?.role === 'orang_tua';
 
   // Single source of truth for effective allowed menus
-  // Non-student/non-parent roles always retain access to core BottomNav tabs (overview, jurnal, lkh-generator, attendance)
+  // Non-parent staff roles always retain access to core BottomNav tabs (overview, jurnal, lkh-generator, attendance)
   const finalAllowedMenusForRender = useMemo(() => {
     const effective = [...allowedMenus];
     if (!isStudentOrParent && user) {
@@ -890,13 +923,54 @@ export const DashboardLayout = () => {
               >
                 {activeBottomSheet === 'menu' ? <X size={20} /> : <LayoutGrid size={20} />}
               </button>
-              <div className="min-w-0">
+              <div className="min-w-0 relative" id="role-switcher-container">
                 <p className="text-sm font-bold text-text-primary dark:text-text-darkPrimary truncate leading-tight">
                   {activeRouteItem?.label || 'MANDALOTIM App'}
                 </p>
-                <p className="text-xs font-semibold text-primary truncate leading-tight">
-                  {user?.name?.split(' ')[0] || 'User'} • {roleLabel}
-                </p>
+                {canSwitchRole ? (
+                  <button
+                    type="button"
+                    onClick={() => setIsRoleSwitcherOpen(!isRoleSwitcherOpen)}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline truncate max-w-full leading-tight"
+                    title="Pilih role aktif"
+                  >
+                    <span className="truncate">{user?.name?.split(' ')[0] || 'User'} • {roleLabel}</span>
+                    <ChevronDown size={12} className="shrink-0" />
+                  </button>
+                ) : (
+                  <p className="text-xs font-semibold text-primary truncate leading-tight">
+                    {user?.name?.split(' ')[0] || 'User'} • {roleLabel}
+                  </p>
+                )}
+
+                {canSwitchRole && isRoleSwitcherOpen && (
+                  <div className="md:hidden absolute left-0 top-full mt-2 w-60 bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl shadow-xl py-2 z-[120]">
+                    <div className="px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-text-secondary dark:text-text-darkSecondary flex items-center gap-1.5">
+                      <Repeat size={12} className="text-primary" /> Pilih Role Aktif
+                    </div>
+                    {switchableRoles.map((r) => {
+                      const active = r.slug === user?.role;
+                      return (
+                        <button
+                          key={r.slug}
+                          type="button"
+                          disabled={switchingRole}
+                          onClick={() => handleSwitchRole(r.slug, r.name)}
+                          className={`w-full text-left px-3.5 py-2 text-xs font-semibold flex items-center justify-between gap-2 transition-colors ${
+                            active
+                              ? 'bg-[#EAF4EF] dark:bg-[#182921] text-primary'
+                              : 'text-text-primary dark:text-text-darkPrimary hover:bg-gray-50 dark:hover:bg-white/5'
+                          }`}
+                        >
+                          <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${getRoleBadgeClass(r.color, r.slug)}`}>
+                            {r.name}
+                          </span>
+                          {active && <Check size={14} className="text-primary shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -909,7 +983,7 @@ export const DashboardLayout = () => {
             >
               {isSidebarCollapsed ? <PanelLeft size={18} /> : <PanelLeftClose size={18} />}
             </button>
-            <div className="hidden md:flex items-center gap-3 min-w-0">
+            <div className="hidden md:flex items-center gap-3 min-w-0 relative" id="role-switcher-container">
               {user?.image ? (
                 <img src={user.image.startsWith('http') ? user.image : `${SERVER_BASE}${user.image}`} alt="" className="w-9 h-9 rounded-xl object-cover ring-1 ring-[#DCE5E0] dark:ring-[#273B31]" />
               ) : (
@@ -919,10 +993,51 @@ export const DashboardLayout = () => {
               )}
               <div className="min-w-0">
                 <h3 className="text-sm font-bold text-text-primary dark:text-text-darkPrimary truncate leading-tight">{user?.name}</h3>
-                <p className="text-xs font-semibold text-primary truncate leading-tight">
-                  {roleLabel}
-                </p>
+                {canSwitchRole ? (
+                  <button
+                    type="button"
+                    onClick={() => setIsRoleSwitcherOpen(!isRoleSwitcherOpen)}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline leading-tight mt-0.5"
+                    title="Klik untuk ganti role aktif"
+                  >
+                    <span>{roleLabel}</span>
+                    <ChevronDown size={12} />
+                  </button>
+                ) : (
+                  <p className="text-xs font-semibold text-primary truncate leading-tight">
+                    {roleLabel}
+                  </p>
+                )}
               </div>
+
+              {canSwitchRole && isRoleSwitcherOpen && (
+                <div className="hidden md:block absolute left-12 top-full mt-2 w-60 bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl shadow-xl py-2 z-[120]">
+                  <div className="px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-text-secondary dark:text-text-darkSecondary flex items-center gap-1.5">
+                    <Repeat size={12} className="text-primary" /> Pilih Role Aktif
+                  </div>
+                  {switchableRoles.map((r) => {
+                    const active = r.slug === user?.role;
+                    return (
+                      <button
+                        key={r.slug}
+                        type="button"
+                        disabled={switchingRole}
+                        onClick={() => handleSwitchRole(r.slug, r.name)}
+                        className={`w-full text-left px-3.5 py-2 text-xs font-semibold flex items-center justify-between gap-2 transition-colors ${
+                          active
+                            ? 'bg-[#EAF4EF] dark:bg-[#182921] text-primary'
+                            : 'text-text-primary dark:text-text-darkPrimary hover:bg-gray-50 dark:hover:bg-white/5'
+                        }`}
+                      >
+                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${getRoleBadgeClass(r.color, r.slug)}`}>
+                          {r.name}
+                        </span>
+                        {active && <Check size={14} className="text-primary shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
 
@@ -957,7 +1072,36 @@ export const DashboardLayout = () => {
               </button>
 
               {isProfileDropdownOpen && (
-                <div ref={dropdownRef} className="absolute right-0 mt-2 w-52 bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl shadow-xl py-1.5 z-[100] overflow-hidden" role="menu">
+                <div ref={dropdownRef} className="absolute right-0 mt-2 w-60 bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl shadow-xl py-1.5 z-[100] overflow-hidden" role="menu">
+                  {canSwitchRole && (
+                    <>
+                      <div className="px-4 py-1.5 text-[11px] font-bold uppercase tracking-wider text-text-secondary dark:text-text-darkSecondary flex items-center gap-1.5">
+                        <Repeat size={12} className="text-primary" /> Ganti Role Aktif
+                      </div>
+                      <div className="px-2 pb-1 space-y-0.5">
+                        {switchableRoles.map((r) => {
+                          const active = r.slug === user?.role;
+                          return (
+                            <button
+                              key={r.slug}
+                              type="button"
+                              disabled={switchingRole}
+                              onClick={() => handleSwitchRole(r.slug, r.name)}
+                              className={`w-full text-left px-2.5 py-1.5 rounded-xl text-xs font-semibold flex items-center justify-between transition-colors ${
+                                active
+                                  ? 'bg-[#EAF4EF] dark:bg-[#182921] text-primary'
+                                  : 'text-text-primary dark:text-text-darkPrimary hover:bg-gray-50 dark:hover:bg-white/5'
+                              }`}
+                            >
+                              <span className="truncate">{r.name}</span>
+                              {active && <Check size={13} className="text-primary shrink-0" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <div className="h-px bg-[#DCE5E0] dark:bg-[#273B31] my-1" />
+                    </>
+                  )}
                   <button
                     onClick={() => {
                       setIsProfileDropdownOpen(false);

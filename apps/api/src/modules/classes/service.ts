@@ -1,6 +1,7 @@
 import { db } from "../../db";
 import { classes, employees, classSlotAvailability } from "../../db/schema";
 import { eq } from "drizzle-orm";
+import { syncEmployeeAndUserRole, validateHomeroomCandidate } from "../users/roleSyncService";
 
 export class ClassService {
   static async getAllClasses() {
@@ -28,19 +29,52 @@ export class ClassService {
     return results[0] || null;
   }
 
-  static async createClass(data: { name: string; homeroomTeacherId?: string }) {
-    const results = await db.insert(classes).values(data).returning();
-    return results[0];
+  static async createClass(data: { name: string; homeroomTeacherId?: string | null }) {
+    const teacherId = data.homeroomTeacherId || null;
+    if (teacherId) {
+      await validateHomeroomCandidate(teacherId);
+    }
+    const results = await db.insert(classes).values({ ...data, homeroomTeacherId: teacherId }).returning();
+    const created = results[0];
+    if (created?.homeroomTeacherId) {
+      await syncEmployeeAndUserRole(created.homeroomTeacherId);
+    }
+    return created;
   }
 
   static async updateClass(id: string, data: any) {
-    const results = await db.update(classes).set({ ...data, updatedAt: new Date() }).where(eq(classes.id, id)).returning();
-    return results[0];
+    const existing = await this.getClassById(id);
+    if (!existing) return null;
+
+    const payload: any = { ...data, updatedAt: new Date() };
+    if ("homeroomTeacherId" in data) {
+      const nextTeacherId = data.homeroomTeacherId || null;
+      payload.homeroomTeacherId = nextTeacherId;
+      if (nextTeacherId && nextTeacherId !== existing.homeroomTeacherId) {
+        await validateHomeroomCandidate(nextTeacherId, id);
+      }
+    }
+
+    const results = await db.update(classes).set(payload).where(eq(classes.id, id)).returning();
+    const updated = results[0];
+
+    const idsToSync = new Set<string>();
+    if (existing.homeroomTeacherId) idsToSync.add(existing.homeroomTeacherId);
+    if (updated?.homeroomTeacherId) idsToSync.add(updated.homeroomTeacherId);
+    for (const empId of idsToSync) {
+      await syncEmployeeAndUserRole(empId);
+    }
+
+    return updated;
   }
 
   static async deleteClass(id: string) {
     const results = await db.delete(classes).where(eq(classes.id, id)).returning();
-    return results[0];
+    const deleted = results[0];
+    if (deleted?.homeroomTeacherId) {
+      await syncEmployeeAndUserRole(deleted.homeroomTeacherId);
+    }
+    return deleted;
   }
 
   // ═══ Class Slot Availability (Waktu Kosong Kelas) ═════════════════════════

@@ -3,28 +3,32 @@ import { authClient } from '../lib/auth-client';
 import { API_BASE_URL } from '../lib/api';
 import { cacheCredentials, offlineLogin, clearCachedCredentials } from '../lib/offlineAuth';
 
-export type UserRole = 
-  | 'admin' 
-  | 'kepala_madrasah' 
-  | 'wakil_kepala' 
-  | 'kepala_unit' 
-  | 'wali_kelas' 
-  | 'pembina_ekstra' 
-  | 'guru' 
-  | 'kepala_tu' 
-  | 'pegawai_tu' 
-  | 'operator'
-  | 'student'
-  | 'orang_tua';
+import { invalidateApiCache } from '../lib/apiCache';
+
+export type UserRole = string;
+
+export interface RoleMeta {
+  slug: string;
+  name: string;
+  color?: string;
+  isAutoFromClass?: boolean;
+  isExclusive?: boolean;
+}
 
 export interface User {
   id: string;
   name: string;
   email: string;
   role: UserRole;
+  roleLabel?: string;
+  roleColor?: string;
+  switchableRoles?: RoleMeta[];
+  tugasTambahan?: RoleMeta[];
+  homeroomClassNames?: string[];
   image?: string | null;
   banned?: boolean;
   banReason?: string | null;
+  banExpires?: number | null;
   emailVerified: boolean;
 }
 
@@ -35,6 +39,7 @@ interface AuthContextType {
   loginParent: (nisn: string, password: string, rememberMe?: boolean) => Promise<void>;
   logout: () => Promise<void>;
   refreshSession: () => Promise<void>;
+  switchActiveRole: (roleSlug: string) => Promise<void>;
   isLoading: boolean;
   isStaffRole: boolean;
   isAdmin: boolean;
@@ -42,11 +47,17 @@ interface AuthContextType {
 }
 
 function parseUser(raw: any): User {
+  const safeRole = raw.role === 'student' || raw.role === 'user' ? '' : (raw.role || '');
   return {
     id: raw.id,
     name: raw.name,
     email: raw.email,
-    role: raw.role || 'student',
+    role: safeRole,
+    roleLabel: raw.roleLabel,
+    roleColor: raw.roleColor,
+    switchableRoles: Array.isArray(raw.switchableRoles) ? raw.switchableRoles : undefined,
+    tugasTambahan: Array.isArray(raw.tugasTambahan) ? raw.tugasTambahan : undefined,
+    homeroomClassNames: Array.isArray(raw.homeroomClassNames) ? raw.homeroomClassNames : undefined,
     image: raw.image,
     banned: raw.banned || false,
     banReason: raw.banReason || null,
@@ -56,11 +67,24 @@ function parseUser(raw: any): User {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-// Staff roles that have access to galeri & berita
-const STAFF_ROLES: UserRole[] = [
-  'admin', 'kepala_madrasah', 'wakil_kepala', 'kepala_unit',
-  'wali_kelas', 'pembina_ekstra', 'guru', 'kepala_tu', 'pegawai_tu', 'operator'
-];
+async function fetchLiveRoleContext(): Promise<{
+  role: string;
+  roleLabel: string;
+  roleColor?: string;
+  switchableRoles?: RoleMeta[];
+  tugasTambahan?: RoleMeta[];
+  homeroomClassNames?: string[];
+} | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/users/role-context`, {
+      credentials: 'include',
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // PERSISTENT USER STORAGE
@@ -200,10 +224,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (idbUser) {
           console.log('[Auth] Restored user from IndexedDB (localStorage was empty!)');
           setUser(idbUser);
-          // Re-populate localStorage from IDB
           try { localStorage.setItem(LS_KEY, JSON.stringify(idbUser)); } catch {}
           setIsLoading(false);
-          return; // Skip server session check — we already recovered the user
+          if (!navigator.onLine) return;
         }
       }
 
@@ -214,7 +237,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (error) {
             console.log('[Auth] Session fetch error (non-fatal):', error);
           } else if (data?.user) {
-            const parsedUser = parseUser(data.user);
+            let parsedUser = parseUser(data.user);
+            const liveCtx = await fetchLiveRoleContext();
+            if (liveCtx) {
+              parsedUser = {
+                ...parsedUser,
+                role: liveCtx.role || parsedUser.role,
+                roleLabel: liveCtx.roleLabel,
+                roleColor: liveCtx.roleColor,
+                switchableRoles: liveCtx.switchableRoles,
+                tugasTambahan: liveCtx.tugasTambahan,
+                homeroomClassNames: liveCtx.homeroomClassNames,
+              };
+            }
             setUser(parsedUser);
             persistUser(parsedUser); // Dual-write
           } else {
@@ -242,7 +277,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         const { data } = await authClient.getSession();
         if (data?.user) {
-          const parsedUser = parseUser(data.user);
+          let parsedUser = parseUser(data.user);
+          const liveCtx = await fetchLiveRoleContext();
+          if (liveCtx) {
+            parsedUser = {
+              ...parsedUser,
+              role: liveCtx.role || parsedUser.role,
+              roleLabel: liveCtx.roleLabel,
+              roleColor: liveCtx.roleColor,
+              switchableRoles: liveCtx.switchableRoles,
+              tugasTambahan: liveCtx.tugasTambahan,
+              homeroomClassNames: liveCtx.homeroomClassNames,
+            };
+          }
           setUser(parsedUser);
           persistUser(parsedUser);
         }
@@ -313,7 +360,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (data?.user) {
-        const parsedUser = parseUser(data.user);
+        let parsedUser = parseUser(data.user);
+        const liveCtx = await fetchLiveRoleContext();
+        if (liveCtx) {
+          parsedUser = {
+            ...parsedUser,
+            role: liveCtx.role || parsedUser.role,
+            roleLabel: liveCtx.roleLabel,
+            roleColor: liveCtx.roleColor,
+            switchableRoles: liveCtx.switchableRoles,
+            tugasTambahan: liveCtx.tugasTambahan,
+            homeroomClassNames: liveCtx.homeroomClassNames,
+          };
+        }
         setUser(parsedUser);
         persistUser(parsedUser); // Dual-write to localStorage + IndexedDB
         
@@ -412,22 +471,40 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const refreshSession = useCallback(async () => {
     try {
-      const { data } = await authClient.getSession();
+      const [{ data }, liveCtx] = await Promise.all([
+        authClient.getSession(),
+        fetchLiveRoleContext(),
+      ]);
       if (data?.user) {
-        const parsedUser = parseUser(data.user);
-        // If the server still returns a stale role (e.g. 'student' due to cookie cache),
-        // but localStorage has an optimistically-updated role, prefer localStorage
-        const savedUserRaw = localStorage.getItem(LS_KEY);
-        if (savedUserRaw) {
-          try {
-            const savedUser = JSON.parse(savedUserRaw);
-            if (savedUser.role && savedUser.role !== 'student' && parsedUser.role === 'student') {
-              parsedUser.role = savedUser.role;
-            }
-          } catch {}
+        let parsedUser = parseUser(data.user);
+        if (liveCtx) {
+          parsedUser = {
+            ...parsedUser,
+            role: liveCtx.role !== undefined ? liveCtx.role : parsedUser.role,
+            roleLabel: liveCtx.roleLabel,
+            roleColor: liveCtx.roleColor,
+            switchableRoles: liveCtx.switchableRoles,
+            tugasTambahan: liveCtx.tugasTambahan,
+            homeroomClassNames: liveCtx.homeroomClassNames,
+          };
         }
         setUser(parsedUser);
         persistUser(parsedUser);
+      } else if (liveCtx) {
+        setUser((prev) => {
+          if (!prev) return prev;
+          const updated: User = {
+            ...prev,
+            role: liveCtx.role !== undefined ? liveCtx.role : prev.role,
+            roleLabel: liveCtx.roleLabel,
+            roleColor: liveCtx.roleColor,
+            switchableRoles: liveCtx.switchableRoles,
+            tugasTambahan: liveCtx.tugasTambahan,
+            homeroomClassNames: liveCtx.homeroomClassNames,
+          };
+          persistUser(updated);
+          return updated;
+        });
       } else {
         // Server returned no session — DON'T clear user (mobile PWA cookie loss)
         console.log('[Auth] refreshSession: server returned no session, keeping cached user');
@@ -437,10 +514,49 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  // Re-sync live role metadata whenever admin modifies master roles or employee tugas tambahan
+  useEffect(() => {
+    const onRolesUpdated = () => {
+      if (navigator.onLine) {
+        refreshSession();
+      }
+    };
+    window.addEventListener('mandaapp:roles-updated', onRolesUpdated);
+    return () => window.removeEventListener('mandaapp:roles-updated', onRolesUpdated);
+  }, [refreshSession]);
+
+  const switchActiveRole = useCallback(async (roleSlug: string) => {
+    const res = await fetch(`${API_BASE_URL}/users/switch-role`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ role: roleSlug }),
+    });
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(payload?.error || 'Gagal mengganti role aktif');
+    }
+    setUser((prev) => {
+      if (!prev) return prev;
+      const updated: User = {
+        ...prev,
+        role: payload.role,
+        roleLabel: payload.roleLabel,
+        roleColor: payload.roleColor,
+        switchableRoles: payload.switchableRoles,
+        tugasTambahan: payload.tugasTambahan,
+        homeroomClassNames: payload.homeroomClassNames,
+      };
+      persistUser(updated);
+      return updated;
+    });
+    await invalidateApiCache(/\/users\/(my-permissions|role-context)/).catch(() => {});
+    window.dispatchEvent(new CustomEvent('mandaapp:permissions-updated'));
+  }, []);
+
   const isAdmin = user?.role === 'admin';
-  const isStaffRole = user ? STAFF_ROLES.includes(user.role) : false;
-  // New OAuth users get default role 'student' but haven't explicitly chosen it
-  // We detect this by checking if they have no account password (OAuth only)
+  const isStaffRole = Boolean(user?.role && user.role !== 'orang_tua');
+  // New OAuth users have empty role '' until completing /select-role
   const needsRoleSelection = !!user && !user.role;
 
   return (
@@ -451,6 +567,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       loginParent,
       logout, 
       refreshSession,
+      switchActiveRole,
       isLoading,
       isStaffRole,
       isAdmin,

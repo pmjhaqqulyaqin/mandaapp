@@ -50,6 +50,7 @@ import waRoutes from './modules/wa/routes';
 import komiteRoutes from './modules/komite/routes';
 import { kesiswaanBkRoutes } from './modules/kesiswaan-bk/routes';
 import { ensureKbkTables } from './modules/kesiswaan-bk/migrate';
+import { ensureRoleAndEmployeeSyncMigration } from './db/roleMigration';
 
 dotenv.config();
 
@@ -1162,6 +1163,7 @@ async function runAutoMigration() {
     await db.execute(sql`CREATE INDEX IF NOT EXISTS idx_session_user ON session(user_id);`);
     await ensureKomiteTables();
     await ensureKbkTables();
+    await ensureRoleAndEmployeeSyncMigration();
     logger.info("Database indexes verified.");
 
   } catch (err) {

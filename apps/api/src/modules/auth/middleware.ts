@@ -19,7 +19,7 @@ declare global {
   }
 }
 
-type UserRole =
+export type UserRole =
   | 'admin'
   | 'kepala_madrasah'
   | 'wakil_kepala'
@@ -30,13 +30,12 @@ type UserRole =
   | 'kepala_tu'
   | 'pegawai_tu'
   | 'operator'
-  | 'student'
-  | 'orang_tua';
+  | 'orang_tua'
+  | (string & {});
 
 /**
- * Authentication middleware — verifies session via better-auth.
- * Sets `req.authUser` with { id, role, email, name } on success.
- * Returns 401 if no valid session found.
+ * Authentication middleware — verifies session via better-auth
+ * and reads live user.role & banned directly from PostgreSQL to bypass stale cookie cache.
  */
 export function requireAuth(allowedRoles?: UserRole[]) {
   return async (req: Request, res: Response, next: NextFunction) => {
@@ -49,11 +48,24 @@ export function requireAuth(allowedRoles?: UserRole[]) {
         return res.status(401).json({ error: 'Unauthorized. Silakan login terlebih dahulu.' });
       }
 
-      const user = session.user as any;
-      const role = user.role || 'student';
+      const sessionUser = session.user as any;
+
+      // Always read live role & ban status from DB so Role Switcher & Data Pegawai sync take effect immediately
+      const [dbUser] = await db
+        .select({ role: userTable.role, banned: userTable.banned, name: userTable.name, email: userTable.email })
+        .from(userTable)
+        .where(eq(userTable.id, sessionUser.id))
+        .limit(1);
+
+      if (!dbUser) {
+        return res.status(401).json({ error: 'Akun pengguna tidak ditemukan. Silakan login ulang.' });
+      }
+
+      const role = dbUser.role || '';
+      const isBanned = Boolean(dbUser.banned ?? sessionUser.banned);
 
       // Check if user is banned
-      if (user.banned) {
+      if (isBanned) {
         return res.status(403).json({ error: 'Akun Anda telah diblokir.' });
       }
 
@@ -64,10 +76,10 @@ export function requireAuth(allowedRoles?: UserRole[]) {
 
       // Attach user info to request
       req.authUser = {
-        id: user.id,
+        id: sessionUser.id,
         role,
-        email: user.email,
-        name: user.name,
+        email: dbUser.email || sessionUser.email,
+        name: dbUser.name || sessionUser.name,
       };
 
       next();
@@ -84,9 +96,14 @@ export function requireAuth(allowedRoles?: UserRole[]) {
 export const requireAdmin = requireAuth(['admin']);
 
 /**
- * Shortcut: require any staff role (non-student)
+ * Shortcut: require any authenticated staff role (supports built-in & custom master roles, excludes orang_tua/unassigned)
  */
-export const requireStaff = requireAuth([
-  'admin', 'kepala_madrasah', 'wakil_kepala', 'kepala_unit',
-  'wali_kelas', 'pembina_ekstra', 'guru', 'kepala_tu', 'pegawai_tu', 'operator'
-]);
+export async function requireStaff(req: Request, res: Response, next: NextFunction) {
+  await requireAuth()(req, res, () => {
+    const role = req.authUser?.role || '';
+    if (!role || role === 'orang_tua' || role === 'student') {
+      return res.status(403).json({ error: 'Anda tidak memiliki akses ke resource staf.' });
+    }
+    next();
+  });
+}

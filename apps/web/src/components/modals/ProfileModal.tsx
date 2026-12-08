@@ -21,11 +21,11 @@ const ROLE_LABELS: Record<string, string> = {
   wakil_kepala: 'Wakil Kepala', kepala_unit: 'Kepala Unit',
   wali_kelas: 'Wali Kelas', pembina_ekstra: 'Pembina Ekstra',
   kepala_tu: 'Kepala TU', pegawai_tu: 'Pegawai TU',
-  guru: 'Guru', operator: 'Operator', student: 'Siswa', orang_tua: 'Orang Tua',
+  guru: 'Guru', operator: 'Operator', orang_tua: 'Orang Tua',
 };
 
 export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, onLogout }) => {
-  const { user, refreshSession } = useAuth();
+  const { user, refreshSession, switchActiveRole } = useAuth();
   const [view, setView] = useState<View>('main');
   const { data: employee, refetch: refetchEmployee } = useMyEmployee();
 
@@ -33,7 +33,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, onL
 
   if (!isOpen || !user) return null;
 
-  const roleLabel = ROLE_LABELS[user.role] || user.role;
+  const roleLabel = user.roleLabel || ROLE_LABELS[user.role] || user.role;
   const avatarUrl = employee?.photoUrl
     ? `${SERVER_BASE}${employee.photoUrl}`
     : user.image
@@ -59,7 +59,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, onL
               <MainView
                 user={user} roleLabel={roleLabel} avatarUrl={avatarUrl}
                 employee={employee} onClose={onClose} onLogout={onLogout}
-                onNavigate={setView}
+                onNavigate={setView} onSwitchRole={switchActiveRole}
               />
             </div>
             {/* RIGHT: Sub View */}
@@ -77,7 +77,21 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, onL
 };
 
 /* ━━━━━━━━ MAIN VIEW ━━━━━━━━ */
-function MainView({ user, roleLabel, avatarUrl, employee, onClose, onLogout, onNavigate }: any) {
+function MainView({ user, roleLabel, avatarUrl, employee, onClose, onLogout, onNavigate, onSwitchRole }: any) {
+  const switchable = Array.isArray(user.switchableRoles) ? user.switchableRoles : [];
+  const canSwitch = switchable.length > 1 && user.role !== 'admin';
+  const [switching, setSwitching] = useState(false);
+
+  const handleSwitch = async (slug: string) => {
+    if (switching || slug === user.role) return;
+    setSwitching(true);
+    try {
+      await onSwitchRole?.(slug);
+    } finally {
+      setSwitching(false);
+    }
+  };
+
   return (
     <>
       {/* Header */}
@@ -101,6 +115,38 @@ function MainView({ user, roleLabel, avatarUrl, employee, onClose, onLogout, onN
         </div>
         <button onClick={onClose} className="p-1.5 rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"><X size={18} /></button>
       </div>
+
+      {/* Role Switcher on Profile Modal when employee has >1 switchable role */}
+      {canSwitch && (
+        <div className="px-4 pb-3">
+          <div className="p-2.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-800/40">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 mb-1.5">
+              Pilih Role Aktif
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {switchable.map((r: any) => {
+                const active = r.slug === user.role;
+                return (
+                  <button
+                    key={r.slug}
+                    type="button"
+                    disabled={switching}
+                    onClick={() => handleSwitch(r.slug)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all flex items-center gap-1 ${
+                      active
+                        ? 'bg-emerald-600 text-white shadow-sm'
+                        : 'bg-white dark:bg-[#1a2822] text-gray-700 dark:text-gray-200 border border-emerald-200 dark:border-emerald-800/50 hover:border-emerald-400'
+                    }`}
+                  >
+                    {active && <Check size={11} />}
+                    <span>{r.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Menu Items */}
       <div className="px-3 pb-2 space-y-0.5">

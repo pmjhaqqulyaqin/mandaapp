@@ -13,6 +13,11 @@ const upload = multer({
   }
 });
 
+const excelUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+});
+
 // ── Self-service profile endpoints (any authenticated staff) ──
 router.get("/me", requireStaff, EmployeeController.getMe);
 router.get("/lookup/:nip", requireStaff, EmployeeController.lookupByNip);
@@ -28,6 +33,6 @@ router.post("/", requireStaff, EmployeeController.create);
 router.post("/:id/reset-link", requireStaff, EmployeeController.resetLink);
 router.put("/:id", requireStaff, EmployeeController.update);
 router.delete("/:id", requireStaff, EmployeeController.delete);
-router.post("/upload", requireStaff, upload.single("file"), EmployeeController.uploadExcel);
+router.post("/upload", requireStaff, excelUpload.single("file"), EmployeeController.uploadExcel);
 
 export default router;

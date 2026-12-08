@@ -1,6 +1,14 @@
 import { db } from "../../db";
-import { employees, user as userTable } from "../../db/schema";
+import { classes, employees, user as userTable } from "../../db/schema";
 import { eq, sql, ilike, and, isNull, ne } from "drizzle-orm";
+import {
+  computeSwitchableRoles,
+  getAllMasterRoles,
+  getMasterRolesMap,
+  normalizeAndValidateTugasTambahan,
+  parseTugasTambahanArray,
+  syncEmployeeAndUserRole,
+} from "../users/roleSyncService";
 
 /** Strip all non-alphanumeric chars for flexible NIP matching */
 function normalizeNip(nip: string | null | undefined): string {
@@ -10,15 +18,55 @@ function normalizeNip(nip: string | null | undefined): string {
 
 export class EmployeeService {
   static async getAllEmployees(filters?: { type?: string }) {
-    if (filters?.type) {
-      return db.select().from(employees).where(eq(employees.type, filters.type));
+    const rows = filters?.type
+      ? await db.select().from(employees).where(eq(employees.type, filters.type))
+      : await db.select().from(employees);
+
+    const [allClasses, roleMap] = await Promise.all([
+      db.select({ id: classes.id, name: classes.name, homeroomTeacherId: classes.homeroomTeacherId }).from(classes),
+      getMasterRolesMap(),
+    ]);
+
+    const homeroomByEmp = new Map<string, string[]>();
+    for (const c of allClasses) {
+      if (c.homeroomTeacherId) {
+        const arr = homeroomByEmp.get(c.homeroomTeacherId) || [];
+        arr.push(c.name);
+        homeroomByEmp.set(c.homeroomTeacherId, arr);
+      }
     }
-    return db.select().from(employees);
+
+    return rows.map((emp) => {
+      const tugas = parseTugasTambahanArray(emp.tugasTambahan);
+      const switchableRoles = computeSwitchableRoles(emp.type, tugas, roleMap);
+      return {
+        ...emp,
+        tugasTambahan: tugas,
+        homeroomClassNames: homeroomByEmp.get(emp.id) || [],
+        switchableRoles,
+        effectiveRole: switchableRoles[0] || "guru",
+      };
+    });
   }
 
   static async getEmployeeById(id: string) {
     const results = await db.select().from(employees).where(eq(employees.id, id));
-    return results[0] || null;
+    const emp = results[0];
+    if (!emp) return null;
+    const roleMap = await getMasterRolesMap();
+    const homeroomClasses = await db
+      .select({ name: classes.name })
+      .from(classes)
+      .where(eq(classes.homeroomTeacherId, emp.id));
+    const tugas = parseTugasTambahanArray(emp.tugasTambahan);
+    const switchableRoles = computeSwitchableRoles(emp.type, tugas, roleMap);
+    return {
+      ...emp,
+      tugasTambahan: tugas,
+      homeroomClassNames: homeroomClasses.map((c) => c.name),
+      switchableRoles,
+      effectiveRole: switchableRoles[0] || "guru",
+    };
   }
 
   /** Find employee by NIP — tries exact match first, then normalized (stripped) match */
@@ -71,6 +119,9 @@ export class EmployeeService {
     if (employee.photoUrl) {
       await this.updateUserImage(userId, employee.photoUrl);
     }
+
+    // Sync user role immediately from employee type & tugas tambahan
+    await syncEmployeeAndUserRole(employee.id);
 
     return results[0];
   }
@@ -128,43 +179,98 @@ export class EmployeeService {
   }
 
   static async createEmployee(data: any) {
+    const existing = data.nip
+      ? (await db.select().from(employees).where(eq(employees.nip, data.nip)).limit(1))[0]
+      : null;
+    const homeroomRows = existing
+      ? await db.select({ id: classes.id }).from(classes).where(eq(classes.homeroomTeacherId, existing.id)).limit(1)
+      : [];
+
+    const employeeType = data.type || existing?.type || "Guru";
+    const { tugasTambahan } = await normalizeAndValidateTugasTambahan({
+      employeeType,
+      requestedTugas: data.tugasTambahan ?? existing?.tugasTambahan ?? [],
+      isHomeroomTeacher: homeroomRows.length > 0,
+      strict: true,
+    });
+
+    const payload = { ...data, type: employeeType, tugasTambahan };
     const results = await db.insert(employees)
-      .values(data)
+      .values(payload)
       .onConflictDoUpdate({
         target: employees.nip,
-        set: data
+        set: payload
       })
       .returning();
-    return results[0];
+
+    const saved = results[0];
+    if (saved) {
+      await syncEmployeeAndUserRole(saved.id);
+    }
+    return this.getEmployeeById(saved.id);
   }
 
   static async bulkCreateEmployees(data: any[]) {
+    const masterRoles = await getAllMasterRoles();
+    const bySlug = new Map(masterRoles.map((r) => [r.slug.toLowerCase(), r.slug]));
+    const byName = new Map(masterRoles.map((r) => [r.name.toLowerCase(), r.slug]));
+
+    const prepared = await Promise.all(
+      data.map(async (row) => {
+        const rawList = parseTugasTambahanArray(row.tugasTambahan);
+        const mappedSlugs = rawList
+          .map((item) => bySlug.get(item.toLowerCase()) || byName.get(item.toLowerCase()) || "")
+          .filter(Boolean);
+        const { tugasTambahan } = await normalizeAndValidateTugasTambahan({
+          employeeType: row.type || "Guru",
+          requestedTugas: mappedSlugs,
+          isHomeroomTeacher: false,
+          strict: false,
+        });
+        return { ...row, tugasTambahan };
+      })
+    );
+
     // Avoid dropping existing teachers based on NIP
     const results = await db.insert(employees)
-      .values(data)
+      .values(prepared)
       .onConflictDoNothing({ target: employees.nip })
       .returning();
+
+    for (const row of results) {
+      await syncEmployeeAndUserRole(row.id);
+    }
     return results;
   }
 
   static async updateEmployee(id: string, data: any) {
-    const results = await db.update(employees).set(data).where(eq(employees.id, id)).returning();
-    const updated = results[0];
+    const existing = await db.select().from(employees).where(eq(employees.id, id)).limit(1);
+    if (existing.length === 0) return null;
+    const prev = existing[0];
 
-    // Sync user role when employee type changes
-    if (data.type && updated?.userId) {
-      const typeToRole: Record<string, string> = {
-        'Guru': 'guru',
-        'Tenaga Kependidikan': 'guru',
-        'Kepala Madrasah': 'kepala_madrasah',
-      };
-      const newRole = typeToRole[data.type];
-      if (newRole) {
-        await db.update(userTable).set({ role: newRole, updatedAt: new Date() }).where(eq(userTable.id, updated.userId));
-      }
+    const payload: any = { ...data, updatedAt: new Date() };
+    if (data.type !== undefined || data.tugasTambahan !== undefined) {
+      const homeroomRows = await db
+        .select({ id: classes.id })
+        .from(classes)
+        .where(eq(classes.homeroomTeacherId, id))
+        .limit(1);
+
+      const { tugasTambahan } = await normalizeAndValidateTugasTambahan({
+        employeeType: data.type ?? prev.type,
+        requestedTugas: data.tugasTambahan !== undefined ? data.tugasTambahan : prev.tugasTambahan,
+        isHomeroomTeacher: homeroomRows.length > 0,
+        strict: true,
+      });
+      payload.tugasTambahan = tugasTambahan;
     }
 
-    return updated;
+    const results = await db.update(employees).set(payload).where(eq(employees.id, id)).returning();
+    const updated = results[0];
+    if (updated) {
+      await syncEmployeeAndUserRole(updated.id);
+    }
+    return updated ? this.getEmployeeById(updated.id) : null;
   }
 
   static async deleteEmployee(id: string) {

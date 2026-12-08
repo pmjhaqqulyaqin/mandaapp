@@ -137,7 +137,7 @@ export function requireKomiteCap(cap: KomiteCapability, opts?: { allowWhenDisabl
     if (!req.authUser) {
       return res.status(401).json({ error: "Tidak terautentikasi." });
     }
-    if (req.authUser.role === "student" || req.authUser.role === "orang_tua") {
+    if (!req.authUser.role || req.authUser.role === "orang_tua") {
       return res.status(403).json({ error: "Akses modul Komite hanya untuk staf madrasah." });
     }
 

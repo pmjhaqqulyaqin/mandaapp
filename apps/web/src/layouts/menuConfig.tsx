@@ -702,7 +702,6 @@ export const ROLE_BOTTOM_BAR_KEYS: Record<string, string[]> = {
   operator: ['overview', 'jurnal', 'lkh-generator', 'attendance'],
   pembina_ekstra: ['overview', 'jurnal', 'lkh-generator', 'attendance'],
   kepala_unit: ['overview', 'jurnal', 'lkh-generator', 'attendance'],
-  student: ['overview', 'attendance', 'student-card', 'calendar'],
   orang_tua: ['overview', 'calendar', 'announcements', 'contacts'],
 };
 

@@ -29,7 +29,9 @@ export class ClassController {
       const classData = await ClassService.createClass({ name, homeroomTeacherId });
       res.status(201).json(classData);
     } catch (error: any) {
-      res.status(500).json({ error: error.message });
+      const msg = error?.message || "Gagal membuat kelas";
+      const isValidation = /tidak dapat|tidak bisa|sudah memiliki|wali kelas|tidak ditemukan/i.test(msg);
+      res.status(isValidation ? 400 : 500).json({ error: msg });
     }
   }
 
@@ -39,7 +41,9 @@ export class ClassController {
       if (!classData) return res.status(404).json({ error: "Class not found" });
       res.json(classData);
     } catch (error: any) {
-      res.status(500).json({ error: error.message });
+      const msg = error?.message || "Gagal memperbarui kelas";
+      const isValidation = /tidak dapat|tidak bisa|sudah memiliki|wali kelas|tidak ditemukan/i.test(msg);
+      res.status(isValidation ? 400 : 500).json({ error: msg });
     }
   }
 

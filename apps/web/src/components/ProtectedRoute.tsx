@@ -34,8 +34,8 @@ export const ProtectedRoute = ({ children, allowedRoles }: ProtectedRouteProps) 
   if (allowedRoles && allowedRoles.length > 0 && user) {
     if (!allowedRoles.includes(user.role)) {
       // orang_tua goes to portal, students go to select-role, others stay on dashboard
-      const fallback = user.role === 'orang_tua' ? '/portal-ortu' 
-        : user.role === 'student' ? '/select-role' 
+      const fallback = !user.role ? '/select-role'
+        : user.role === 'orang_tua' ? '/portal-ortu'
         : '/dashboard';
       return <Navigate to={fallback} replace />;
     }

@@ -63,7 +63,7 @@ function AppRootRedirect() {
       const dest =
         user.role === 'orang_tua'
           ? '/portal-ortu'
-          : !user.role || user.role === 'student'
+          : !user.role
             ? '/select-role'
             : '/dashboard';
       navigate(dest, { replace: true });

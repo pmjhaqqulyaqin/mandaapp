@@ -1896,8 +1896,8 @@ export class KomiteService {
       .where(eq(user.id, input.userId))
       .limit(1);
     if (!targetUser) throw new KomiteError("Pengguna tidak ditemukan.", 404);
-    if (["student", "orang_tua"].includes(targetUser.role || "")) {
-      throw new KomiteError("Siswa dan orang tua tidak dapat ditunjuk sebagai petugas Komite.", 400);
+    if (!targetUser.role || targetUser.role === "orang_tua") {
+      throw new KomiteError("Pengguna tanpa peran atau orang tua tidak dapat ditunjuk sebagai petugas Komite.", 400);
     }
 
     const allowDiscount =

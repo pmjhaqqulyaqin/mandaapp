@@ -107,12 +107,15 @@ export const ClassMajorView: React.FC<Props> = ({ classes, teachers, students, o
 
   const submitClass = async (e: React.FormEvent) => {
     e.preventDefault(); setSaving(true);
-    const data: any = { name: classForm.name };
-    if (classForm.homeroomTeacherId) data.homeroomTeacherId = classForm.homeroomTeacherId;
+    const data: any = {
+      name: classForm.name,
+      homeroomTeacherId: classForm.homeroomTeacherId || null,
+    };
     try {
       if (isEditingClass) await apiClientProp(`/classes/${classForm.id}`, { method: 'PUT', data });
       else await apiClientProp('/classes', { method: 'POST', data });
       toast.success(isEditingClass ? 'Kelas berhasil diperbarui' : 'Kelas berhasil ditambahkan');
+      window.dispatchEvent(new CustomEvent('mandaapp:roles-updated'));
       setIsClassModalOpen(false); onRefresh();
     } catch (err: any) { toast.error('Gagal: ' + err.message); }
     finally { setSaving(false); }
@@ -137,6 +140,7 @@ export const ClassMajorView: React.FC<Props> = ({ classes, teachers, students, o
     try {
       await apiClientProp(`/classes/${deleteTarget.id}`, { method: 'DELETE' });
       toast.success(`Kelas "${deleteTarget.name}" dihapus`);
+      window.dispatchEvent(new CustomEvent('mandaapp:roles-updated'));
       setDeleteTarget(null);
       onRefresh();
     } catch (err: any) {
@@ -554,7 +558,25 @@ export const ClassMajorView: React.FC<Props> = ({ classes, teachers, students, o
               onChange={e => setClassForm({ ...classForm, homeroomTeacherId: e.target.value })}
             >
               <option value="">-- Kosongkan --</option>
-              {teachers.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+              {teachers.map(t => {
+                const tugas: string[] = Array.isArray(t.tugasTambahan) ? t.tugasTambahan : [];
+                const isKamad = t.type === 'Kepala Madrasah';
+                const hasExcl = isKamad || tugas.some((s) => ['kepala_madrasah', 'wakil_kepala', 'kepala_unit'].includes(s));
+                const manualCount = tugas.filter((s) => s !== 'wali_kelas').length;
+                const isCurrent = t.id === classForm.homeroomTeacherId;
+                const blockedReason = !isCurrent
+                  ? hasExcl
+                    ? ' (Tidak dapat rangkap)'
+                    : manualCount >= 3
+                    ? ' (Maks 3 tugas tambahan)'
+                    : ''
+                  : '';
+                return (
+                  <option key={t.id} value={t.id} disabled={Boolean(blockedReason)}>
+                    {t.name}{blockedReason}
+                  </option>
+                );
+              })}
             </select>
           </div>
           <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-4 border-t border-[#DCE5E0] dark:border-[#273B31]">

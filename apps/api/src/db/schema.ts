@@ -9,7 +9,7 @@ export const user = pgTable("user", {
 					image: text("image"),
 					createdAt: timestamp("created_at").notNull(),
 					updatedAt: timestamp("updated_at").notNull(),
-     role: varchar("role", { length: 20 }).default("student"),
+     role: varchar("role", { length: 64 }).default(""),
      banned: boolean("banned").default(false),
      banReason: text("ban_reason"),
      banExpires: timestamp("ban_expires"),
@@ -70,6 +70,7 @@ export const employees = pgTable("employees", {
   signatureUrl: text("signature_url"), // Tanda tangan digital pegawai (untuk LKH / dokumen)
   phone: varchar("phone", { length: 50 }), // Nomor telepon pegawai
   task: varchar("task", { length: 100 }), // Tugas / Guru Mapel apa
+  tugasTambahan: jsonb("tugas_tambahan").$type<string[]>().default([]), // Daftar slug tugas tambahan (maks 3, atau 1 jika eksklusif)
   kodeGuru: varchar("kode_guru", { length: 10 }), // Kode singkat untuk jadwal Excel (1, 2, 3...)
   // Pembatasan (scheduling constraints)
   maxGapsPerWeek: integer("max_gaps_per_week"),         // Batas jumlah jam jeda per minggu
@@ -78,6 +79,22 @@ export const employees = pgTable("employees", {
   maxLessonsPerDay: integer("max_lessons_per_day"),     // Max pelajaran per hari
   maxConsecutiveLessons: integer("max_consecutive_lessons"), // Max pelajaran berurutan
   status: varchar("status", { length: 20 }).default("active"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow()
+});
+
+export const masterRoles = pgTable("master_roles", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  slug: varchar("slug", { length: 64 }).unique().notNull(),
+  name: varchar("name", { length: 100 }).notNull(),
+  description: varchar("description", { length: 255 }),
+  color: varchar("color", { length: 30 }).default("emerald").notNull(),
+  isSystem: boolean("is_system").default(false).notNull(),
+  isStaffRole: boolean("is_staff_role").default(true).notNull(),
+  isAssignableAsTugasTambahan: boolean("is_assignable_tugas_tambahan").default(true).notNull(),
+  isExclusive: boolean("is_exclusive").default(false).notNull(),
+  isAutoFromClass: boolean("is_auto_from_class").default(false).notNull(),
+  sortOrder: integer("sort_order").default(0).notNull(),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow()
 });
