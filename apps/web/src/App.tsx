@@ -13,6 +13,7 @@ import { Toaster, toast } from 'sonner';
 import { PwaInstallPrompt } from './components/PwaInstallPrompt';
 import { lazyWithRetry } from './lib/lazyWithRetry';
 import { WEBSITE_URL } from './lib/domainConfig';
+import { apiClient } from './lib/api';
 
 /**
  * AppRootRedirect: "/" on the APP subdomain.
@@ -22,6 +23,7 @@ import { WEBSITE_URL } from './lib/domainConfig';
 function NativeBackHandler() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { logout } = useAuth();
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
@@ -30,6 +32,14 @@ function NativeBackHandler() {
       __onNativeAuthCallback?: (code: string | null, error: string | null) => void;
     };
     win.__onAndroidBackPressed = () => {
+      if (location.pathname.startsWith('/select-role')) {
+        apiClient('/users/cancel-registration', { method: 'POST' })
+          .catch(() => {})
+          .finally(() => {
+            logout().finally(() => navigate('/login', { replace: true }));
+          });
+        return true;
+      }
       const rootPaths = ['/', '/dashboard', '/portal-ortu'];
       if (!rootPaths.includes(location.pathname)) {
         navigate(-1);

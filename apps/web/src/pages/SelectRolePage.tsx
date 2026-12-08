@@ -15,6 +15,7 @@ import {
   MailCheck,
   UserCheck,
   Send,
+  ArrowLeft,
 } from 'lucide-react';
 
 interface SetupStatusResponse {
@@ -180,6 +181,15 @@ export const SelectRolePage = () => {
     navigate('/login', { replace: true });
   };
 
+  const handleCancelAndBack = async () => {
+    const isUnsubmitted = !setupData?.registration && setupData?.approvalStatus !== 'approved';
+    if (isUnsubmitted) {
+      await apiClient('/users/cancel-registration', { method: 'POST' }).catch(() => {});
+    }
+    await logout();
+    navigate('/login', { replace: true });
+  };
+
   if (statusLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#fafcfa] dark:bg-[#0a0a0a] p-4">
@@ -202,7 +212,26 @@ export const SelectRolePage = () => {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-[#fafcfa] dark:bg-[#0a0a0a] p-4 transition-colors">
-      <div className="w-full max-w-md">
+      <div className="w-full max-w-md space-y-3">
+        {/* Permanent Top Back / Cancel Bar (always visible without scrolling) */}
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={isWaitingApproval || isRejected ? handleLogout : handleCancelAndBack}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white dark:bg-[#111] border border-slate-200 dark:border-gray-800 text-xs font-bold text-slate-700 dark:text-gray-200 hover:bg-red-50 dark:hover:bg-red-950/30 hover:text-red-700 dark:hover:text-red-400 hover:border-red-200 dark:hover:border-red-900/50 shadow-sm transition-colors"
+          >
+            <ArrowLeft size={14} />
+            <span>
+              {isWaitingApproval || isRejected
+                ? 'Kembali ke Login'
+                : 'Batal & Kembali ke Login'}
+            </span>
+          </button>
+          <span className="text-[11px] font-bold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/40 px-2.5 py-1 rounded-lg border border-teal-200/70 dark:border-teal-800/40">
+            {isWaitingApproval ? 'Menunggu Approval' : isRejected ? 'Ditolak' : 'Registrasi Pegawai'}
+          </span>
+        </div>
+
         {/* ─── STATE 2: MENUNGGU APPROVAL ADMIN ─── */}
         {isWaitingApproval ? (
           <div className="bg-white dark:bg-[#111] rounded-3xl border border-slate-200 dark:border-gray-800 p-6 shadow-md space-y-5">
@@ -542,10 +571,10 @@ export const SelectRolePage = () => {
 
               <button
                 type="button"
-                onClick={handleLogout}
+                onClick={handleCancelAndBack}
                 className="w-full py-2 text-xs font-semibold text-gray-500 hover:text-red-600 transition-colors flex items-center justify-center gap-1.5"
               >
-                <LogOut size={13} /> Batalkan &amp; Keluar
+                <ArrowLeft size={13} /> Batalkan &amp; Kembali ke Halaman Login
               </button>
             </form>
           </div>

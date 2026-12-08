@@ -12,6 +12,7 @@ import {
   getSetupStatusHandler,
   setupAccountHandler,
   submitPegawaiRegistrationHandler,
+  cancelPegawaiRegistrationHandler,
   getRegistrationsHandler,
   approveRegistrationHandler,
   rejectRegistrationHandler,
@@ -30,6 +31,7 @@ const router = Router();
 // Authenticated (onboarding / approval wait / role context / switch role / set password / read own menu permissions)
 router.get("/setup-status", requireAuth(), getSetupStatusHandler);
 router.post("/submit-registration", requireAuth(), submitPegawaiRegistrationHandler);
+router.post("/cancel-registration", requireAuth(), cancelPegawaiRegistrationHandler);
 router.get("/role-context", requireAuth(), getRoleContextHandler);
 router.post("/switch-role", requireAuth(), switchActiveRoleHandler);
 router.get("/my-permissions", requireAuth(), getMyMenuPermissionsHandler);

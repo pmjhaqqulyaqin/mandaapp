@@ -3,7 +3,7 @@ import { getAuditLogs, logAuditEvent } from "./service";
 import { auth } from "../auth";
 import { fromNodeHeaders } from "better-auth/node";
 import { db } from "../../db";
-import { user, employees, studentProfiles, auditLogs, pages, suratKeluars, suratMasuks, schoolEvents, nisActivityLogs, nisBatches, ppdbTesConfig, classSchedules, session, account, komitePetugasAkses, komitePengaturan, masterRoles, classes, employeeRegistrations } from "../../db/schema";
+import { user, employees, studentProfiles, parentLinks, auditLogs, pages, suratKeluars, suratMasuks, schoolEvents, nisActivityLogs, nisBatches, ppdbTesConfig, classSchedules, session, account, komitePetugasAkses, komitePengaturan, masterRoles, classes, employeeRegistrations } from "../../db/schema";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { SettingsService } from "../settings/service";
 import { decryptPendingSecret, encryptPendingSecret } from "../../lib/crypto";
@@ -915,6 +915,51 @@ export async function submitPegawaiRegistrationHandler(req: Request, res: Respon
   } catch (error) {
     console.error("Error submitting pegawai registration:", error);
     res.status(500).json({ error: "Gagal mengajukan registrasi pegawai." });
+  }
+}
+
+export async function cancelPegawaiRegistrationHandler(req: Request, res: Response) {
+  try {
+    const userId = req.authUser?.id;
+    if (!userId) {
+      return res.status(401).json({ error: "Tidak terautentikasi" });
+    }
+
+    const [dbUser] = await db
+      .select({ id: user.id, role: user.role, approvalStatus: user.approvalStatus })
+      .from(user)
+      .where(eq(user.id, userId))
+      .limit(1);
+
+    if (!dbUser) {
+      return res.json({ success: true, cleaned: false });
+    }
+
+    // Only delete temporary unsubmitted Google user row if strictly incomplete & unlinked
+    const [existingReg, linkedEmp, linkedParent] = await Promise.all([
+      db.select({ id: employeeRegistrations.id }).from(employeeRegistrations).where(eq(employeeRegistrations.userId, userId)).limit(1),
+      db.select({ id: employees.id }).from(employees).where(eq(employees.userId, userId)).limit(1),
+      db.select({ id: parentLinks.id }).from(parentLinks).where(eq(parentLinks.userId, userId)).limit(1),
+    ]);
+
+    const isSafeUnsubmittedTemp =
+      dbUser.approvalStatus !== "approved" &&
+      (!dbUser.role || dbUser.role === "student") &&
+      existingReg.length === 0 &&
+      linkedEmp.length === 0 &&
+      linkedParent.length === 0;
+
+    if (isSafeUnsubmittedTemp) {
+      await db.delete(session).where(eq(session.userId, userId));
+      await db.delete(account).where(eq(account.userId, userId));
+      await db.delete(user).where(eq(user.id, userId));
+      return res.json({ success: true, cleaned: true });
+    }
+
+    return res.json({ success: true, cleaned: false });
+  } catch (error) {
+    console.error("Error canceling registration:", error);
+    res.status(500).json({ error: "Gagal membatalkan registrasi." });
   }
 }
 

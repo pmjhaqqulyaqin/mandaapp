@@ -77,8 +77,15 @@
             .then(function(reg) {
               console.log('[PWA] Service Worker registered, scope:', reg.scope);
 
-              // Check for updates periodically (every 60 minutes)
+              // Check for updates periodically (every 60 minutes) and when returning to the app
               setInterval(function() { reg.update(); }, 60 * 60 * 1000);
+              var lastSwCheck = Date.now();
+              document.addEventListener('visibilitychange', function() {
+                if (document.visibilityState === 'visible' && Date.now() - lastSwCheck > 60000) {
+                  lastSwCheck = Date.now();
+                  reg.update().catch(function() {});
+                }
+              });
 
               // When a new SW is found, tell it to skip waiting so it activates
               reg.addEventListener('updatefound', function() {
