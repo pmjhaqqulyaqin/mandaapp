@@ -105,6 +105,21 @@ export const assignPetugasSchema = z.object({
   isActive: z.boolean().default(true),
 });
 
+export const updatePetugasSchema = z.object({
+  jabatanKomite: z.enum(["bendahara_komite", "kasir_komite", "pengawas_komite"]),
+  canViewDashboard: z.boolean().default(true),
+  canManageTagihan: z.boolean().default(false),
+  canKasir: z.boolean().default(false),
+  canDiscount: z.boolean().default(false),
+  canVerifyOnline: z.boolean().default(false),
+  canConfirmSetoran: z.boolean().default(false),
+  canArusKas: z.boolean().default(false),
+  canKoreksi: z.boolean().default(false),
+  canLaporan: z.boolean().default(true),
+  canPengaturan: z.boolean().default(false),
+  isActive: z.boolean().default(true),
+});
+
 export const updateSettingsSchema = z.object({
   modulAktif: z.boolean().optional(),
   prefixKuitansi: z.string().min(2).max(30).optional(),

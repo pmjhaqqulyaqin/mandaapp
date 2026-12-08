@@ -11,9 +11,12 @@ export interface KomiteAccessProfile {
   jabatanKomite: string | null;
   isWaliKelas: boolean;
   isKamad: boolean;
+  isWakamad?: boolean;
   isAdmin: boolean;
   ownedClassIds: string[];
   hasGlobalScope: boolean;
+  canViewKasBendahara?: boolean;
+  canManageBankQris?: boolean;
   canViewDashboard: boolean;
   canManageTagihan: boolean;
   canKasir: boolean;

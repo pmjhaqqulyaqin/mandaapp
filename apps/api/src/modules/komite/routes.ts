@@ -76,10 +76,16 @@ router.get("/laporan/export-bku", requireStaff, requireKomiteCap("canExport"), K
 router.get("/pengaturan", requireStaff, requireKomiteCap("canPengaturan", { allowWhenDisabled: true }), KomiteController.getSettings);
 router.put("/pengaturan", requireStaff, requireKomiteCap("canPengaturan", { allowWhenDisabled: true }), KomiteController.updateSettings);
 router.post("/petugas", requireStaff, requireKomiteCap("canAssignPetugas", { allowWhenDisabled: true }), KomiteController.assignPetugas);
-router.post("/rekening", requireStaff, requireKomiteCap("canArusKas"), KomiteController.createRekening);
-router.put("/rekening/:id/toggle", requireStaff, requireKomiteCap("canArusKas"), KomiteController.toggleRekening);
-router.post("/qris", requireStaff, requireKomiteCap("canArusKas"), KomiteController.createQris);
-router.put("/qris/:id/toggle", requireStaff, requireKomiteCap("canArusKas"), KomiteController.toggleQris);
+router.put("/petugas/:id", requireStaff, requireKomiteCap("canAssignPetugas", { allowWhenDisabled: true }), KomiteController.updatePetugas);
+router.delete("/petugas/:id", requireStaff, requireKomiteCap("canAssignPetugas", { allowWhenDisabled: true }), KomiteController.deletePetugas);
+router.post("/rekening", requireStaff, requireKomiteCap("canManageBankQris", { allowWhenDisabled: true }), KomiteController.createRekening);
+router.put("/rekening/:id", requireStaff, requireKomiteCap("canManageBankQris", { allowWhenDisabled: true }), KomiteController.updateRekening);
+router.delete("/rekening/:id", requireStaff, requireKomiteCap("canManageBankQris", { allowWhenDisabled: true }), KomiteController.deleteRekening);
+router.put("/rekening/:id/toggle", requireStaff, requireKomiteCap("canManageBankQris", { allowWhenDisabled: true }), KomiteController.toggleRekening);
+router.post("/qris", requireStaff, requireKomiteCap("canManageBankQris", { allowWhenDisabled: true }), KomiteController.createQris);
+router.put("/qris/:id", requireStaff, requireKomiteCap("canManageBankQris", { allowWhenDisabled: true }), KomiteController.updateQris);
+router.delete("/qris/:id", requireStaff, requireKomiteCap("canManageBankQris", { allowWhenDisabled: true }), KomiteController.deleteQris);
+router.put("/qris/:id/toggle", requireStaff, requireKomiteCap("canManageBankQris", { allowWhenDisabled: true }), KomiteController.toggleQris);
 router.post("/upload", requireStaff, requireKomiteCap("canViewDashboard"), komiteUpload.single("file"), KomiteController.uploadFile);
 
 export default router;

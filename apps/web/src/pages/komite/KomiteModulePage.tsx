@@ -144,11 +144,15 @@ export const KomiteModulePage: React.FC = () => {
                 ? 'Bendahara Komite'
                 : access.jabatanKomite === 'kasir_komite'
                   ? 'Kasir Penerima Komite'
-                  : access.isWaliKelas
-                    ? 'Wali Kelas — Penerimaan Siswa'
-                    : access.isKamad
-                      ? 'Monitoring Pimpinan Komite'
-                      : 'Pengelolaan Komite'}
+                  : access.isKamad
+                    ? 'Monitoring Pimpinan Komite'
+                    : access.isWakamad
+                      ? 'Wakil Kepala Madrasah — Monitoring Komite'
+                      : access.isWaliKelas
+                        ? 'Wali Kelas — Penerimaan Siswa'
+                        : access.isAdmin
+                          ? 'Administrator Sistem — Pengaturan Komite'
+                          : 'Pengelolaan Komite'}
             </h1>
           </div>
           {!access.modulAktif && (
@@ -158,44 +162,129 @@ export const KomiteModulePage: React.FC = () => {
           )}
         </div>
 
+        {/* Lingkar Kuning: Dinamis sesuai role (Kas Bendahara HANYA untuk Bendahara, Kepala Madrasah, Wakil Kepala Madrasah) */}
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-          <div className="rounded-xl p-2.5 bg-white/15 backdrop-blur-sm border border-white/20 flex items-center justify-between gap-2">
-            <div>
-              <span className="text-[11px] text-emerald-100 block">
-                {access.hasGlobalScope ? 'Kas di Bendahara' : 'Total Diterima'}
-              </span>
-              <strong className="text-sm sm:text-base font-extrabold tabular-nums">
-                {formatRp(access.hasGlobalScope ? walletSummary?.kasBendahara : walletSummary?.totalPemasukan)}
-              </strong>
-            </div>
-            <KomiteIcon3D name="tagihan" size={30} />
-          </div>
-
-          <div className="rounded-xl p-2.5 bg-white/15 backdrop-blur-sm border border-white/20 flex items-center justify-between gap-2">
-            <div>
-              <span className="text-[11px] text-emerald-100 block">
-                {access.hasGlobalScope ? 'Kas Masih di Wali' : 'Belum Disetor'}
-              </span>
-              <strong className="text-sm sm:text-base font-extrabold tabular-nums">
-                {formatRp(access.hasGlobalScope ? walletSummary?.kasWaliTotal : walletSummary?.kasWaliBelumDisetor)}
-              </strong>
-            </div>
-            <KomiteIcon3D name="waliSetor" size={30} />
-          </div>
-
-          <div className="col-span-2 sm:col-span-1 rounded-xl p-2.5 bg-white/15 backdrop-blur-sm border border-white/20 flex items-center justify-between gap-2">
-            <div>
-              <span className="text-[11px] text-emerald-100 block">
-                {access.hasGlobalScope ? 'Pending Verifikasi Ortu' : 'Sudah Disetor'}
-              </span>
-              <strong className="text-sm sm:text-base font-extrabold tabular-nums">
-                {access.hasGlobalScope
-                  ? `${walletSummary?.pendingOnlineCount || 0} Bukti (${formatRp(walletSummary?.pendingOnlineNominal)})`
-                  : formatRp(walletSummary?.totalSetoranDikonfirmasi)}
-              </strong>
-            </div>
-            <KomiteIcon3D name="verifikasi" size={30} />
-          </div>
+          {access.canViewKasBendahara ? (
+            <>
+              <div className="rounded-xl p-2.5 bg-white/15 backdrop-blur-sm border border-white/20 flex items-center justify-between gap-2">
+                <div>
+                  <span className="text-[11px] text-emerald-100 block">Kas di Bendahara</span>
+                  <strong className="text-sm sm:text-base font-extrabold tabular-nums">
+                    {formatRp(walletSummary?.kasBendahara)}
+                  </strong>
+                </div>
+                <KomiteIcon3D name="tagihan" size={30} />
+              </div>
+              <div className="rounded-xl p-2.5 bg-white/15 backdrop-blur-sm border border-white/20 flex items-center justify-between gap-2">
+                <div>
+                  <span className="text-[11px] text-emerald-100 block">Kas Masih di Wali</span>
+                  <strong className="text-sm sm:text-base font-extrabold tabular-nums">
+                    {formatRp(walletSummary?.kasWaliTotal)}
+                  </strong>
+                </div>
+                <KomiteIcon3D name="waliSetor" size={30} />
+              </div>
+              <div className="col-span-2 sm:col-span-1 rounded-xl p-2.5 bg-white/15 backdrop-blur-sm border border-white/20 flex items-center justify-between gap-2">
+                <div>
+                  <span className="text-[11px] text-emerald-100 block">Pending Verifikasi Ortu</span>
+                  <strong className="text-sm sm:text-base font-extrabold tabular-nums">
+                    {`${walletSummary?.pendingOnlineCount || 0} Bukti (${formatRp(walletSummary?.pendingOnlineNominal)})`}
+                  </strong>
+                </div>
+                <KomiteIcon3D name="verifikasi" size={30} />
+              </div>
+            </>
+          ) : access.isWaliKelas ? (
+            <>
+              <div className="rounded-xl p-2.5 bg-white/15 backdrop-blur-sm border border-white/20 flex items-center justify-between gap-2">
+                <div>
+                  <span className="text-[11px] text-emerald-100 block">Harus Dikumpulkan ({walletSummary?.waliSiswaMenunggakCount || 0} Siswa)</span>
+                  <strong className="text-sm sm:text-base font-extrabold tabular-nums">
+                    {formatRp(walletSummary?.waliTargetSisa)}
+                  </strong>
+                </div>
+                <KomiteIcon3D name="tagihan" size={30} />
+              </div>
+              <div className="rounded-xl p-2.5 bg-white/15 backdrop-blur-sm border border-white/20 flex items-center justify-between gap-2">
+                <div>
+                  <span className="text-[11px] text-emerald-100 block">Terkumpul di Wali (Belum Setor)</span>
+                  <strong className="text-sm sm:text-base font-extrabold tabular-nums">
+                    {formatRp(walletSummary?.kasWaliBelumDisetor)}
+                  </strong>
+                </div>
+                <KomiteIcon3D name="waliSetor" size={30} />
+              </div>
+              <div className="col-span-2 sm:col-span-1 rounded-xl p-2.5 bg-white/15 backdrop-blur-sm border border-white/20 flex items-center justify-between gap-2">
+                <div>
+                  <span className="text-[11px] text-emerald-100 block">Sudah Disetor ke Komite</span>
+                  <strong className="text-sm sm:text-base font-extrabold tabular-nums">
+                    {formatRp(walletSummary?.totalSetoranDikonfirmasi)}
+                  </strong>
+                </div>
+                <KomiteIcon3D name="verifikasi" size={30} />
+              </div>
+            </>
+          ) : access.isAdmin ? (
+            <>
+              <div className="rounded-xl p-2.5 bg-white/15 backdrop-blur-sm border border-white/20 flex items-center justify-between gap-2">
+                <div>
+                  <span className="text-[11px] text-emerald-100 block">Status Modul Komite</span>
+                  <strong className="text-sm sm:text-base font-extrabold tabular-nums">
+                    {access.modulAktif ? 'AKTIF & SIAP' : 'NONAKTIF'}
+                  </strong>
+                </div>
+                <KomiteIcon3D name="pengaturan" size={30} />
+              </div>
+              <div className="rounded-xl p-2.5 bg-white/15 backdrop-blur-sm border border-white/20 flex items-center justify-between gap-2">
+                <div>
+                  <span className="text-[11px] text-emerald-100 block">Petugas &amp; Kanal Bayar</span>
+                  <strong className="text-sm sm:text-base font-extrabold tabular-nums">
+                    {`${walletSummary?.petugasAktifCount || 0} Petugas • ${walletSummary?.rekeningAktifCount || 0} Rek`}
+                  </strong>
+                </div>
+                <KomiteIcon3D name="waliForm" size={30} />
+              </div>
+              <div className="col-span-2 sm:col-span-1 rounded-xl p-2.5 bg-white/15 backdrop-blur-sm border border-white/20 flex items-center justify-between gap-2">
+                <div>
+                  <span className="text-[11px] text-emerald-100 block">Antrean Verifikasi Ortu</span>
+                  <strong className="text-sm sm:text-base font-extrabold tabular-nums">
+                    {`${walletSummary?.pendingOnlineCount || 0} Bukti (${formatRp(walletSummary?.pendingOnlineNominal)})`}
+                  </strong>
+                </div>
+                <KomiteIcon3D name="verifikasi" size={30} />
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="rounded-xl p-2.5 bg-white/15 backdrop-blur-sm border border-white/20 flex items-center justify-between gap-2">
+                <div>
+                  <span className="text-[11px] text-emerald-100 block">Penerimaan Kasir Komite</span>
+                  <strong className="text-sm sm:text-base font-extrabold tabular-nums">
+                    {formatRp(walletSummary?.kasirTotalDiterima)}
+                  </strong>
+                </div>
+                <KomiteIcon3D name="kasir" size={30} />
+              </div>
+              <div className="rounded-xl p-2.5 bg-white/15 backdrop-blur-sm border border-white/20 flex items-center justify-between gap-2">
+                <div>
+                  <span className="text-[11px] text-emerald-100 block">Pending Verifikasi Ortu</span>
+                  <strong className="text-sm sm:text-base font-extrabold tabular-nums">
+                    {`${walletSummary?.pendingOnlineCount || 0} Bukti`}
+                  </strong>
+                </div>
+                <KomiteIcon3D name="verifikasi" size={30} />
+              </div>
+              <div className="col-span-2 sm:col-span-1 rounded-xl p-2.5 bg-white/15 backdrop-blur-sm border border-white/20 flex items-center justify-between gap-2">
+                <div>
+                  <span className="text-[11px] text-emerald-100 block">Setoran Wali Pending</span>
+                  <strong className="text-sm sm:text-base font-extrabold tabular-nums">
+                    {`${walletSummary?.pendingSetoranCount || 0} Pengajuan`}
+                  </strong>
+                </div>
+                <KomiteIcon3D name="waliSetor" size={30} />
+              </div>
+            </>
+          )}
         </div>
       </div>
 

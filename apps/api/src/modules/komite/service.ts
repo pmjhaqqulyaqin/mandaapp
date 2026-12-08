@@ -197,6 +197,7 @@ export class KomiteService {
 
     const billRows = await db
       .select({
+        studentId: komiteTagihanSiswa.studentId,
         kategori: komiteTagihanSiswa.kategori,
         nominalNetto: komiteTagihanSiswa.nominalNetto,
         nominalTerbayar: komiteTagihanSiswa.nominalTerbayar,
@@ -212,6 +213,12 @@ export class KomiteService {
       ? billRows.filter((r) => r.classId && scopedClassIds.includes(r.classId))
       : billRows;
 
+    const waliTargetSisa = filteredBills.reduce((s, b) => s + b.sisaTagihan, 0);
+    const waliTotalTagihan = filteredBills.reduce((s, b) => s + b.nominalNetto, 0);
+    const waliSiswaMenunggakCount = new Set(
+      filteredBills.filter((b) => b.sisaTagihan > 0).map((b) => b.studentId)
+    ).size;
+
     const sumCat = (cat: string) => {
       const items = filteredBills.filter((b) => b.kategori === cat);
       return {
@@ -223,13 +230,19 @@ export class KomiteService {
       };
     };
 
-    // 2. Kas Riil (Hanya jika global scope; wali kelas hanya melihat rekap miliknya sendiri)
-    let kasSummary = {
+    // 2. Kas Riil (Kas Bendahara hanya untuk Bendahara Komite, Kamad & Wakamad)
+    const [activePetugasRows, activeRekRows, activeQrisRows] = await Promise.all([
+      db.select({ id: komitePetugasAkses.id }).from(komitePetugasAkses).where(eq(komitePetugasAkses.isActive, true)),
+      db.select({ id: komiteRekening.id }).from(komiteRekening).where(eq(komiteRekening.isActive, true)),
+      db.select({ id: komiteQris.id }).from(komiteQris).where(eq(komiteQris.isActive, true)),
+    ]);
+
+    let kasSummary: any = {
       totalPemasukan: 0,
       totalPengeluaran: 0,
       totalKoreksi: 0,
-      saldoKasTotal: 0,
-      kasBendahara: 0,
+      saldoKasTotal: null,
+      kasBendahara: null,
       kasWaliTotal: 0,
       kasWaliBelumDisetor: 0,
       kasWaliMenungguKonfirmasi: 0,
@@ -238,6 +251,13 @@ export class KomiteService {
       pendingOnlineNominal: 0,
       pendingSetoranCount: 0,
       pendingSetoranNominal: 0,
+      waliTargetSisa,
+      waliTotalTagihan,
+      waliSiswaMenunggakCount,
+      petugasAktifCount: activePetugasRows.length,
+      rekeningAktifCount: activeRekRows.length,
+      qrisAktifCount: activeQrisRows.length,
+      kasirTotalDiterima: 0,
     };
 
     if (access.hasGlobalScope) {
@@ -275,6 +295,12 @@ export class KomiteService {
           )
         );
 
+      const kasirTxs = await db
+        .select({ totalBayar: komiteTransaksi.totalBayar })
+        .from(komiteTransaksi)
+        .where(and(eq(komiteTransaksi.statusPembayaran, "sah"), eq(komiteTransaksi.sumberPenerimaan, "kasir")));
+      const kasirTotalDiterima = kasirTxs.reduce((s, t) => s + t.totalBayar, 0);
+
       const kasWaliBelumDisetor = waliHeld
         .filter((t) => t.custodyStatus === "di_wali_kelas")
         .reduce((s, t) => s + t.totalBayar, 0);
@@ -298,11 +324,12 @@ export class KomiteService {
         .where(inArray(komitePembayaranOnline.statusVerifikasi, ["menunggu_verifikasi", "janji_bayar_kontan"]));
 
       kasSummary = {
-        totalPemasukan,
-        totalPengeluaran,
-        totalKoreksi,
-        saldoKasTotal,
-        kasBendahara,
+        ...kasSummary,
+        totalPemasukan: access.canViewKasBendahara ? totalPemasukan : 0,
+        totalPengeluaran: access.canViewKasBendahara ? totalPengeluaran : 0,
+        totalKoreksi: access.canViewKasBendahara ? totalKoreksi : 0,
+        saldoKasTotal: access.canViewKasBendahara ? saldoKasTotal : null,
+        kasBendahara: access.canViewKasBendahara ? kasBendahara : null,
         kasWaliTotal,
         kasWaliBelumDisetor,
         kasWaliMenungguKonfirmasi,
@@ -311,6 +338,7 @@ export class KomiteService {
         pendingOnlineNominal: pendingOnline.reduce((s, r) => s + r.nominal, 0),
         pendingSetoranCount: pendingSetoran.length,
         pendingSetoranNominal: pendingSetoran.reduce((s, r) => s + r.totalNominal, 0),
+        kasirTotalDiterima,
       };
     } else if (access.employeeId) {
       const myTxs = await db
@@ -1909,9 +1937,68 @@ export class KomiteService {
     return row;
   }
 
+  static async updatePetugas(access: KomiteAccessProfile, id: string, input: any) {
+    const [cur] = await db.select().from(komitePetugasAkses).where(eq(komitePetugasAkses.id, id)).limit(1);
+    if (!cur) throw new KomiteError("Data petugas tidak ditemukan.", 404);
+
+    const [targetUser] = await db
+      .select({ id: user.id, role: user.role })
+      .from(user)
+      .where(eq(user.id, cur.userId))
+      .limit(1);
+
+    const allowDiscount =
+      input.canDiscount && (input.jabatanKomite === "bendahara_komite" || targetUser?.role === "kepala_madrasah");
+
+    const [row] = await db
+      .update(komitePetugasAkses)
+      .set({
+        jabatanKomite: input.jabatanKomite,
+        canViewDashboard: input.canViewDashboard,
+        canManageTagihan: input.canManageTagihan,
+        canKasir: input.canKasir,
+        canDiscount: allowDiscount,
+        canVerifyOnline: input.canVerifyOnline,
+        canConfirmSetoran: input.canConfirmSetoran,
+        canArusKas: input.canArusKas,
+        canKoreksi: input.canKoreksi,
+        canLaporan: input.canLaporan,
+        canPengaturan: input.canPengaturan,
+        isActive: input.isActive,
+        assignedBy: access.userId,
+        updatedAt: new Date(),
+      })
+      .where(eq(komitePetugasAkses.id, id))
+      .returning();
+
+    return row;
+  }
+
+  static async deletePetugas(id: string) {
+    const [deleted] = await db.delete(komitePetugasAkses).where(eq(komitePetugasAkses.id, id)).returning();
+    if (!deleted) throw new KomiteError("Data petugas tidak ditemukan.", 404);
+    return { success: true, id: deleted.id };
+  }
+
   static async createRekening(data: any) {
     const [row] = await db.insert(komiteRekening).values(data).returning();
     return row;
+  }
+
+  static async updateRekening(id: string, data: any) {
+    const [row] = await db
+      .update(komiteRekening)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(komiteRekening.id, id))
+      .returning();
+    if (!row) throw new KomiteError("Rekening tidak ditemukan.", 404);
+    return row;
+  }
+
+  static async deleteRekening(id: string) {
+    const [row] = await db.delete(komiteRekening).where(eq(komiteRekening.id, id)).returning();
+    if (!row) throw new KomiteError("Rekening tidak ditemukan.", 404);
+    return { success: true, id: row.id };
   }
 
   static async toggleRekening(id: string) {
@@ -1929,6 +2016,22 @@ export class KomiteService {
   static async createQris(data: any) {
     const [row] = await db.insert(komiteQris).values(data).returning();
     return row;
+  }
+
+  static async updateQris(id: string, data: any) {
+    const [row] = await db
+      .update(komiteQris)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(komiteQris.id, id))
+      .returning();
+    if (!row) throw new KomiteError("QRIS tidak ditemukan.", 404);
+    return row;
+  }
+
+  static async deleteQris(id: string) {
+    const [row] = await db.delete(komiteQris).where(eq(komiteQris.id, id)).returning();
+    if (!row) throw new KomiteError("QRIS tidak ditemukan.", 404);
+    return { success: true, id: row.id };
   }
 
   static async toggleQris(id: string) {

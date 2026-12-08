@@ -13,6 +13,7 @@ import {
   kasirPaymentSchema,
   koreksiTransaksiSchema,
   submitSetoranSchema,
+  updatePetugasSchema,
   updateSettingsSchema,
   updateTagihanSchema,
   verifyOnlineSchema,
@@ -343,12 +344,54 @@ export class KomiteController {
     }
   }
 
+  static async updatePetugas(req: Request, res: Response) {
+    try {
+      const input = updatePetugasSchema.parse(req.body);
+      const row = await KomiteService.updatePetugas(acc(req), req.params.id, input);
+      await AuditLogger.log(req, "KOMITE_AKSES", "komite_petugas_akses", row.id, input);
+      return res.json(row);
+    } catch (err) {
+      return handleErr(res, err);
+    }
+  }
+
+  static async deletePetugas(req: Request, res: Response) {
+    try {
+      const result = await KomiteService.deletePetugas(req.params.id);
+      await AuditLogger.log(req, "KOMITE_AKSES", "komite_petugas_akses", req.params.id, { deleted: true });
+      return res.json(result);
+    } catch (err) {
+      return handleErr(res, err);
+    }
+  }
+
   static async createRekening(req: Request, res: Response) {
     try {
       const input = createRekeningSchema.parse(req.body);
       const row = await KomiteService.createRekening(input);
       await AuditLogger.log(req, "KOMITE_SETTINGS", "komite_rekening", row.id, input);
       return res.status(201).json(row);
+    } catch (err) {
+      return handleErr(res, err);
+    }
+  }
+
+  static async updateRekening(req: Request, res: Response) {
+    try {
+      const input = createRekeningSchema.partial().parse(req.body);
+      const row = await KomiteService.updateRekening(req.params.id, input);
+      await AuditLogger.log(req, "KOMITE_SETTINGS", "komite_rekening", row.id, input);
+      return res.json(row);
+    } catch (err) {
+      return handleErr(res, err);
+    }
+  }
+
+  static async deleteRekening(req: Request, res: Response) {
+    try {
+      const result = await KomiteService.deleteRekening(req.params.id);
+      await AuditLogger.log(req, "KOMITE_SETTINGS", "komite_rekening", req.params.id, { deleted: true });
+      return res.json(result);
     } catch (err) {
       return handleErr(res, err);
     }
@@ -370,6 +413,27 @@ export class KomiteController {
       const row = await KomiteService.createQris(input);
       await AuditLogger.log(req, "KOMITE_SETTINGS", "komite_qris", row.id, input);
       return res.status(201).json(row);
+    } catch (err) {
+      return handleErr(res, err);
+    }
+  }
+
+  static async updateQris(req: Request, res: Response) {
+    try {
+      const input = createQrisSchema.partial().parse(req.body);
+      const row = await KomiteService.updateQris(req.params.id, input);
+      await AuditLogger.log(req, "KOMITE_SETTINGS", "komite_qris", row.id, input);
+      return res.json(row);
+    } catch (err) {
+      return handleErr(res, err);
+    }
+  }
+
+  static async deleteQris(req: Request, res: Response) {
+    try {
+      const result = await KomiteService.deleteQris(req.params.id);
+      await AuditLogger.log(req, "KOMITE_SETTINGS", "komite_qris", req.params.id, { deleted: true });
+      return res.json(result);
     } catch (err) {
       return handleErr(res, err);
     }

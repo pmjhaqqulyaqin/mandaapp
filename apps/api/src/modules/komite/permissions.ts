@@ -14,9 +14,12 @@ export interface KomiteAccessProfile {
   jabatanKomite: string | null; // bendahara_komite | kasir_komite | pengawas_komite
   isWaliKelas: boolean;
   isKamad: boolean;
+  isWakamad: boolean;
   isAdmin: boolean;
   ownedClassIds: string[];
   hasGlobalScope: boolean;
+  canViewKasBendahara: boolean;
+  canManageBankQris: boolean;
   canViewDashboard: boolean;
   canManageTagihan: boolean;
   canKasir: boolean;
@@ -58,6 +61,7 @@ export async function resolveKomiteAccess(userId: string, userRole: string): Pro
 
   const isAdmin = userRole === "admin";
   const isKamad = userRole === "kepala_madrasah";
+  const isWakamad = userRole === "wakil_kepala";
   const isWaliKelas = userRole === "wali_kelas" || ownedClassIds.length > 0;
   const isAssignedOfficer = Boolean(officer);
   const jabatan = officer?.jabatanKomite || null;
@@ -66,7 +70,9 @@ export async function resolveKomiteAccess(userId: string, userRole: string): Pro
   const allowDiscountByRole = isKamad || jabatan === "bendahara_komite";
   const canDiscount = Boolean(allowDiscountByRole && (officer?.canDiscount || jabatan === "bendahara_komite" || isKamad));
 
-  const hasGlobalScope = Boolean(isAssignedOfficer || isKamad || isAdmin);
+  const hasGlobalScope = Boolean(isAssignedOfficer || isKamad || isWakamad || isAdmin);
+  const canViewKasBendahara = Boolean(jabatan === "bendahara_komite" || isKamad || isWakamad);
+  const canManageBankQris = isAdmin;
 
   return {
     userId,
@@ -79,10 +85,13 @@ export async function resolveKomiteAccess(userId: string, userRole: string): Pro
     jabatanKomite: jabatan,
     isWaliKelas,
     isKamad,
+    isWakamad,
     isAdmin,
     ownedClassIds,
     hasGlobalScope,
-    canViewDashboard: Boolean(isAssignedOfficer || isKamad || isAdmin || isWaliKelas),
+    canViewKasBendahara,
+    canManageBankQris,
+    canViewDashboard: Boolean(isAssignedOfficer || isKamad || isWakamad || isAdmin || isWaliKelas),
     canManageTagihan: Boolean(officer?.canManageTagihan || jabatan === "bendahara_komite"),
     canKasir: Boolean(officer?.canKasir || jabatan === "bendahara_komite" || jabatan === "kasir_komite"),
     canDiscount,
@@ -90,7 +99,7 @@ export async function resolveKomiteAccess(userId: string, userRole: string): Pro
     canConfirmSetoran: Boolean(officer?.canConfirmSetoran || jabatan === "bendahara_komite"),
     canArusKas: Boolean(officer?.canArusKas || jabatan === "bendahara_komite"),
     canKoreksi: Boolean(officer?.canKoreksi || jabatan === "bendahara_komite"),
-    canLaporan: Boolean(officer?.canLaporan || jabatan === "bendahara_komite" || isKamad || isWaliKelas),
+    canLaporan: Boolean(officer?.canLaporan || jabatan === "bendahara_komite" || isKamad || isWakamad || isWaliKelas),
     canPengaturan: Boolean(officer?.canPengaturan || jabatan === "bendahara_komite" || isAdmin || isKamad),
     canToggleModul: isAdmin,
     canAssignPetugas: isAdmin || jabatan === "bendahara_komite",
@@ -103,6 +112,8 @@ export async function resolveKomiteAccess(userId: string, userRole: string): Pro
 export type KomiteCapability = keyof Pick<
   KomiteAccessProfile,
   | "hasGlobalScope"
+  | "canViewKasBendahara"
+  | "canManageBankQris"
   | "canViewDashboard"
   | "canManageTagihan"
   | "canKasir"

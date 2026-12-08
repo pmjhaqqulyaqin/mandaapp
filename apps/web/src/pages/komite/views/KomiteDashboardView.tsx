@@ -116,17 +116,29 @@ export const KomiteDashboardView: React.FC<Props> = ({
             <div className="flex items-center gap-2.5 mb-2">
               <KomiteIcon3D name="tagihan" size={32} />
               <span className="text-xs font-bold text-emerald-100">
-                {access.hasGlobalScope ? 'Saldo Kas Komite' : 'Penerimaan Kelas Anda'}
+                {access.canViewKasBendahara
+                  ? 'Saldo Kas Komite'
+                  : access.isWaliKelas
+                    ? 'Harus Dikumpulkan (Kelas Anda)'
+                    : 'Total Sisa Tagihan Siswa'}
               </span>
             </div>
             <div className="text-xl sm:text-2xl font-black tabular-nums">
-              {formatRp(access.hasGlobalScope ? kas.saldoKasTotal : kas.totalPemasukan)}
+              {formatRp(
+                access.canViewKasBendahara
+                  ? kas.saldoKasTotal
+                  : access.isWaliKelas
+                    ? kas.waliTargetSisa
+                    : dspt.totalTunggakan + spp.totalTunggakan + daftarUlang.totalTunggakan
+              )}
             </div>
             <div className="text-[11px] text-emerald-100 mt-1">
-              {access.hasGlobalScope ? (
+              {access.canViewKasBendahara ? (
                 <>Bendahara: <b>{formatRp(kas.kasBendahara)}</b> &bull; Wali: <b>{formatRp(kas.kasWaliTotal)}</b></>
+              ) : access.isWaliKelas ? (
+                <>Dari {kas.waliSiswaMenunggakCount || 0} siswa menunggak &bull; Terkumpul: <b>{formatRp(kas.totalPemasukan)}</b></>
               ) : (
-                <>Sudah Disetor: <b>{formatRp(kas.totalSetoranDikonfirmasi)}</b></>
+                <>Total Terbayar Sekolah: <b>{formatRp(dspt.totalTerbayar + spp.totalTerbayar + daftarUlang.totalTerbayar)}</b></>
               )}
             </div>
           </div>
@@ -134,16 +146,26 @@ export const KomiteDashboardView: React.FC<Props> = ({
           <div className="rounded-2xl p-4 bg-white dark:bg-[#121D18] border border-gray-200 dark:border-[#273B31] shadow-sm">
             <div className="flex items-center gap-2.5 mb-2">
               <KomiteIcon3D name="arusKas" size={32} />
-              <span className="text-xs font-bold text-gray-500">Penerimaan &amp; Keluar SNP</span>
+              <span className="text-xs font-bold text-gray-500">
+                {access.canViewKasBendahara ? 'Penerimaan & Keluar SNP' : access.isWaliKelas ? 'Sudah Disetor ke Komite' : 'Penerimaan Jalur Kasir'}
+              </span>
             </div>
             <div className="text-xl font-black tabular-nums text-gray-900 dark:text-white">
-              {formatRp(kas.totalPemasukan)}
+              {formatRp(
+                access.canViewKasBendahara
+                  ? kas.totalPemasukan
+                  : access.isWaliKelas
+                    ? kas.totalSetoranDikonfirmasi
+                    : kas.kasirTotalDiterima
+              )}
             </div>
             <div className="text-[11px] text-gray-500 mt-1">
-              {access.hasGlobalScope ? (
+              {access.canViewKasBendahara ? (
                 <>Keluar SNP: <b className="text-red-600">{formatRp(kas.totalPengeluaran)}</b></>
+              ) : access.isWaliKelas ? (
+                'Setoran yang sudah dikonfirmasi Bendahara'
               ) : (
-                'Seluruh penerimaan siswa di kelas Anda'
+                'Akumulasi pembayaran lewat loket Kasir'
               )}
             </div>
           </div>

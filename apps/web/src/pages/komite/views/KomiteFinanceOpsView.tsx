@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { toast } from 'sonner';
-import { Check, Download, ExternalLink, Plus, Printer, RotateCcw, Upload, X } from 'lucide-react';
+import { Check, Download, ExternalLink, Pencil, Plus, Printer, RotateCcw, Trash2, Upload, X } from 'lucide-react';
 import { apiClient, API_BASE_URL } from '../../../lib/api';
 import {
   formatDateTime,
@@ -53,6 +53,8 @@ export const KomiteFinanceOpsView: React.FC<Props> = ({
   // Pengaturan & Petugas
   const [settingsData, setSettingsData] = useState<any>(null);
   const [staffUsers, setStaffUsers] = useState<any[]>([]);
+  const [editingPetugasId, setEditingPetugasId] = useState<string | null>(null);
+  const [editingPetugasName, setEditingPetugasName] = useState('');
   const [petugasForm, setPetugasForm] = useState({
     userId: '',
     jabatanKomite: 'kasir_komite' as 'bendahara_komite' | 'kasir_komite' | 'pengawas_komite',
@@ -64,9 +66,13 @@ export const KomiteFinanceOpsView: React.FC<Props> = ({
     canArusKas: false,
     canKoreksi: false,
     canPengaturan: false,
+    isActive: true,
   });
+  const [editingRekId, setEditingRekId] = useState<string | null>(null);
   const [rekForm, setRekForm] = useState({ namaBank: '', nomorRekening: '', atasNama: 'KOMITE MAN 2 LOMBOK TIMUR', cabang: 'Selong' });
+  const [editingQrisId, setEditingQrisId] = useState<string | null>(null);
   const [qrisForm, setQrisForm] = useState({ labelQris: 'QRIS Utama Komite', merchantName: 'KOMITE MAN 2 LOMBOK TIMUR', nmid: '', imageUrl: '' });
+  const [genForm, setGenForm] = useState({ prefixKuitansi: 'KMT', waKonfirmasi: '', waNotifOtomatis: true, kontanPortalAktif: true, kontanBatasHari: 3 });
 
   const loadData = useCallback(async () => {
     try {
@@ -90,6 +96,16 @@ export const KomiteFinanceOpsView: React.FC<Props> = ({
           access.canAssignPetugas ? apiClient<any[]>('/users/dropdown').catch(() => []) : Promise.resolve([]),
         ]);
         setSettingsData(st);
+        const p = (st as any)?.pengaturan;
+        if (p) {
+          setGenForm({
+            prefixKuitansi: p.prefixKuitansi || 'KMT',
+            waKonfirmasi: p.waKonfirmasi || '',
+            waNotifOtomatis: Boolean(p.waNotifOtomatis),
+            kontanPortalAktif: Boolean(p.kontanPortalAktif),
+            kontanBatasHari: Number(p.kontanBatasHari || 3),
+          });
+        }
         setStaffUsers((usr || []).filter((u: any) => !['student', 'orang_tua'].includes(u.role)));
       }
     } catch (e: any) {
@@ -552,22 +568,93 @@ export const KomiteFinanceOpsView: React.FC<Props> = ({
 
   const handleAssignPetugas = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!petugasForm.userId) return;
     try {
-      await apiClient('/komite/petugas', { method: 'POST', data: petugasForm });
-      toast.success('Otorisasi petugas Komite disimpan.');
+      if (editingPetugasId) {
+        await apiClient(`/komite/petugas/${editingPetugasId}`, { method: 'PUT', data: petugasForm });
+        toast.success('Data petugas Komite berhasil diperbarui.');
+        setEditingPetugasId(null);
+        setEditingPetugasName('');
+      } else {
+        if (!petugasForm.userId) return;
+        await apiClient('/komite/petugas', { method: 'POST', data: petugasForm });
+        toast.success('Otorisasi petugas Komite disimpan.');
+      }
+      setPetugasForm({
+        userId: '',
+        jabatanKomite: 'kasir_komite',
+        canKasir: true,
+        canManageTagihan: false,
+        canDiscount: false,
+        canVerifyOnline: true,
+        canConfirmSetoran: false,
+        canArusKas: false,
+        canKoreksi: false,
+        canPengaturan: false,
+        isActive: true,
+      });
       loadData();
-    } catch (e: any) { toast.error(e.message || 'Gagal menunjuk petugas'); }
+      onRefreshParentShell();
+    } catch (e: any) { toast.error(e.message || 'Gagal menyimpan petugas'); }
+  };
+
+  const handleEditPetugas = (p: any) => {
+    setEditingPetugasId(p.id);
+    setEditingPetugasName(p.userName || '');
+    setPetugasForm({
+      userId: p.userId,
+      jabatanKomite: p.jabatanKomite,
+      canKasir: Boolean(p.canKasir),
+      canManageTagihan: Boolean(p.canManageTagihan),
+      canDiscount: Boolean(p.canDiscount),
+      canVerifyOnline: Boolean(p.canVerifyOnline),
+      canConfirmSetoran: Boolean(p.canConfirmSetoran),
+      canArusKas: Boolean(p.canArusKas),
+      canKoreksi: Boolean(p.canKoreksi),
+      canPengaturan: Boolean(p.canPengaturan),
+      isActive: Boolean(p.isActive),
+    });
+  };
+
+  const handleDeletePetugas = async (p: any) => {
+    if (!window.confirm(`Hapus penugasan Komite untuk ${p.userName}?`)) return;
+    try {
+      await apiClient(`/komite/petugas/${p.id}`, { method: 'DELETE' });
+      toast.success(`Penugasan ${p.userName} dihapus.`);
+      if (editingPetugasId === p.id) {
+        setEditingPetugasId(null);
+        setEditingPetugasName('');
+      }
+      loadData();
+      onRefreshParentShell();
+    } catch (e: any) { toast.error(e.message || 'Gagal menghapus petugas'); }
   };
 
   const handleAddRek = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await apiClient('/komite/rekening', { method: 'POST', data: rekForm });
-      toast.success('Rekening baru ditambahkan.');
+      if (editingRekId) {
+        await apiClient(`/komite/rekening/${editingRekId}`, { method: 'PUT', data: rekForm });
+        toast.success('Rekening bank berhasil diperbarui.');
+        setEditingRekId(null);
+      } else {
+        await apiClient('/komite/rekening', { method: 'POST', data: rekForm });
+        toast.success('Rekening baru ditambahkan.');
+      }
       setRekForm({ namaBank: '', nomorRekening: '', atasNama: 'KOMITE MAN 2 LOMBOK TIMUR', cabang: 'Selong' });
       loadData();
-    } catch (e: any) { toast.error(e.message || 'Gagal'); }
+      onRefreshParentShell();
+    } catch (e: any) { toast.error(e.message || 'Gagal menyimpan rekening'); }
+  };
+
+  const handleDeleteRek = async (id: string, namaBank: string) => {
+    if (!window.confirm(`Hapus rekening ${namaBank}?`)) return;
+    try {
+      await apiClient(`/komite/rekening/${id}`, { method: 'DELETE' });
+      toast.success('Rekening dihapus.');
+      if (editingRekId === id) setEditingRekId(null);
+      loadData();
+      onRefreshParentShell();
+    } catch (e: any) { toast.error(e.message || 'Gagal menghapus rekening'); }
   };
 
   const handleQrisUpload = async (file: File) => {
@@ -583,11 +670,38 @@ export const KomiteFinanceOpsView: React.FC<Props> = ({
   const handleAddQris = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await apiClient('/komite/qris', { method: 'POST', data: qrisForm });
-      toast.success('QRIS Komite tersimpan.');
+      if (editingQrisId) {
+        await apiClient(`/komite/qris/${editingQrisId}`, { method: 'PUT', data: qrisForm });
+        toast.success('Konfigurasi QRIS diperbarui.');
+        setEditingQrisId(null);
+      } else {
+        await apiClient('/komite/qris', { method: 'POST', data: qrisForm });
+        toast.success('QRIS Komite tersimpan.');
+      }
       setQrisForm({ labelQris: 'QRIS Utama Komite', merchantName: 'KOMITE MAN 2 LOMBOK TIMUR', nmid: '', imageUrl: '' });
       loadData();
-    } catch (e: any) { toast.error(e.message || 'Gagal'); }
+      onRefreshParentShell();
+    } catch (e: any) { toast.error(e.message || 'Gagal menyimpan QRIS'); }
+  };
+
+  const handleDeleteQris = async (id: string, label: string) => {
+    if (!window.confirm(`Hapus konfigurasi QRIS "${label}"?`)) return;
+    try {
+      await apiClient(`/komite/qris/${id}`, { method: 'DELETE' });
+      toast.success('QRIS dihapus.');
+      if (editingQrisId === id) setEditingQrisId(null);
+      loadData();
+      onRefreshParentShell();
+    } catch (e: any) { toast.error(e.message || 'Gagal menghapus QRIS'); }
+  };
+
+  const handleSaveGeneralSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await apiClient('/komite/pengaturan', { method: 'PUT', data: genForm });
+      toast.success('Pengaturan umum Komite disimpan.');
+      loadData();
+    } catch (e: any) { toast.error(e.message || 'Gagal menyimpan pengaturan'); }
   };
 
   return (
@@ -595,7 +709,11 @@ export const KomiteFinanceOpsView: React.FC<Props> = ({
       <div className="flex flex-wrap justify-between items-center gap-3">
         <div>
           <h2 className="text-lg font-extrabold">Pengaturan Komite &amp; Petugas Berwenang</h2>
-          <p className="text-xs text-gray-500">Rekening bank, QRIS Portal Orang Tua, konfirmasi WhatsApp, dan penunjukan petugas tanpa membuat role sistem baru.</p>
+          <p className="text-xs text-gray-500">
+            {access.isAdmin
+              ? 'Kelola kanal pembayaran (Rekening Bank & QRIS Portal Ortu), pengaturan umum, dan petugas berwenang Komite.'
+              : 'Kelola pengaturan umum dan penunjukan petugas Komite tanpa membuat role sistem baru.'}
+          </p>
         </div>
         {access.canToggleModul && (
           <button onClick={handleToggleAdminModul} className={`min-h-[40px] px-4 rounded-xl text-xs font-extrabold ${cfg.modulAktif ? 'bg-emerald-600 text-white' : 'bg-red-600 text-white'}`}>
@@ -604,73 +722,211 @@ export const KomiteFinanceOpsView: React.FC<Props> = ({
         )}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="rounded-2xl p-4 bg-white dark:bg-[#121D18] border border-gray-200 dark:border-[#273B31] space-y-3">
-          <strong className="text-sm block">Rekening Bank Komite (Tampil di Portal Ortu)</strong>
-          {(settingsData?.rekening || []).map((r: any) => (
-            <div key={r.id} className="flex justify-between items-center gap-2 p-2.5 rounded-xl border text-xs">
-              <div><b>{r.namaBank}</b> &bull; <span className="font-mono">{r.nomorRekening}</span><div className="text-[11px] text-gray-500">a.n. {r.atasNama}</div></div>
-              {access.canArusKas && (
-                <button onClick={() => apiClient(`/komite/rekening/${r.id}/toggle`, { method: 'PUT' }).then(loadData)} className={`px-2.5 py-1 rounded-lg font-bold ${r.isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-100 text-gray-500'}`}>
-                  {r.isActive ? 'Aktif' : 'Nonaktif'}
-                </button>
-              )}
+      <div className={`grid grid-cols-1 ${access.isAdmin ? 'lg:grid-cols-2' : ''} gap-4`}>
+        {/* Lingkar Oranye: Rekening Bank Komite & Pengaturan QRIS — HANYA MUNCUL & BERFUNGSI DI DASHBOARD ADMIN */}
+        {access.isAdmin && (
+          <div className="rounded-2xl p-4 bg-white dark:bg-[#121D18] border border-gray-200 dark:border-[#273B31] space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <strong className="text-sm block">Rekening Bank Komite (Tampil di Portal Ortu)</strong>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">Khusus Admin</span>
             </div>
-          ))}
-          {access.canArusKas && (
-            <form onSubmit={handleAddRek} className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t text-xs">
-              <input placeholder="Nama Bank (misal BSI)" value={rekForm.namaBank} onChange={(e) => setRekForm({ ...rekForm, namaBank: e.target.value })} className="min-h-[38px] px-3 rounded-xl border" required />
-              <input placeholder="No. Rekening" value={rekForm.nomorRekening} onChange={(e) => setRekForm({ ...rekForm, nomorRekening: e.target.value })} className="min-h-[38px] px-3 rounded-xl border" required />
-              <input placeholder="Atas Nama" value={rekForm.atasNama} onChange={(e) => setRekForm({ ...rekForm, atasNama: e.target.value })} className="min-h-[38px] px-3 rounded-xl border sm:col-span-2" required />
-              <button type="submit" className="min-h-[38px] rounded-xl bg-emerald-600 text-white font-bold sm:col-span-2">+ Tambah Rekening Komite</button>
-            </form>
-          )}
 
-          <hr className="my-2" />
-          <strong className="text-sm block">Pengaturan QRIS</strong>
-          {(settingsData?.qris || []).map((q: any) => (
-            <div key={q.id} className="flex justify-between items-center gap-2 p-2.5 rounded-xl border text-xs">
-              <div><b>{q.labelQris}</b><div className="text-[11px] text-gray-500">{q.merchantName} {q.nmid ? `• NMID ${q.nmid}` : ''}</div></div>
-              {access.canArusKas && (
-                <button onClick={() => apiClient(`/komite/qris/${q.id}/toggle`, { method: 'PUT' }).then(loadData)} className={`px-2.5 py-1 rounded-lg font-bold ${q.isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-100 text-gray-500'}`}>
-                  {q.isActive ? 'Aktif' : 'Nonaktif'}
+            {(settingsData?.rekening || []).length === 0 ? (
+              <p className="text-xs text-gray-400 italic">Belum ada rekening bank aktif. Tambahkan melalui form di bawah.</p>
+            ) : (
+              <div className="space-y-1.5">
+                {(settingsData?.rekening || []).map((r: any) => (
+                  <div key={r.id} className="flex justify-between items-center gap-2 p-2.5 rounded-xl border dark:border-[#273B31] text-xs">
+                    <div className="min-w-0">
+                      <b>{r.namaBank}</b> &bull; <span className="font-mono">{r.nomorRekening}</span>
+                      <div className="text-[11px] text-gray-500 truncate">a.n. {r.atasNama} {r.cabang ? `(${r.cabang})` : ''}</div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => apiClient(`/komite/rekening/${r.id}/toggle`, { method: 'PUT' }).then(() => { loadData(); onRefreshParentShell(); })}
+                        className={`px-2 py-1 rounded-lg font-bold ${r.isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-100 text-gray-500'}`}
+                      >
+                        {r.isActive ? 'Aktif' : 'Nonaktif'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setEditingRekId(r.id); setRekForm({ namaBank: r.namaBank, nomorRekening: r.nomorRekening, atasNama: r.atasNama, cabang: r.cabang || '' }); }}
+                        className="p-1.5 rounded-lg border hover:bg-gray-50 text-gray-600"
+                        title="Edit Rekening"
+                      >
+                        <Pencil size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteRek(r.id, r.namaBank)}
+                        className="p-1.5 rounded-lg border border-red-200 hover:bg-red-50 text-red-600"
+                        title="Hapus Rekening"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <form onSubmit={handleAddRek} className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t text-xs">
+              <input placeholder="Nama Bank (misal BSI / BRI)" value={rekForm.namaBank} onChange={(e) => setRekForm({ ...rekForm, namaBank: e.target.value })} className="min-h-[38px] px-3 rounded-xl border dark:bg-[#0A0A0A] dark:border-[#273B31]" required />
+              <input placeholder="No. Rekening" value={rekForm.nomorRekening} onChange={(e) => setRekForm({ ...rekForm, nomorRekening: e.target.value })} className="min-h-[38px] px-3 rounded-xl border dark:bg-[#0A0A0A] dark:border-[#273B31]" required />
+              <input placeholder="Atas Nama Rekening" value={rekForm.atasNama} onChange={(e) => setRekForm({ ...rekForm, atasNama: e.target.value })} className="min-h-[38px] px-3 rounded-xl border dark:bg-[#0A0A0A] dark:border-[#273B31]" required />
+              <input placeholder="Cabang (Opsional)" value={rekForm.cabang} onChange={(e) => setRekForm({ ...rekForm, cabang: e.target.value })} className="min-h-[38px] px-3 rounded-xl border dark:bg-[#0A0A0A] dark:border-[#273B31]" />
+              <div className="sm:col-span-2 flex gap-2">
+                <button type="submit" className="flex-1 min-h-[38px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold">
+                  {editingRekId ? 'Simpan Perubahan Rekening' : '+ Tambah Rekening Komite'}
                 </button>
-              )}
+                {editingRekId && (
+                  <button type="button" onClick={() => { setEditingRekId(null); setRekForm({ namaBank: '', nomorRekening: '', atasNama: 'KOMITE MAN 2 LOMBOK TIMUR', cabang: 'Selong' }); }} className="px-3 min-h-[38px] rounded-xl border font-bold">
+                    Batal
+                  </button>
+                )}
+              </div>
+            </form>
+
+            <hr className="my-2 dark:border-[#273B31]" />
+            <div className="flex items-center justify-between gap-2">
+              <strong className="text-sm block">Pengaturan QRIS (Tampil di Portal Ortu)</strong>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">Khusus Admin</span>
             </div>
-          ))}
-          {access.canArusKas && (
+
+            {(settingsData?.qris || []).length === 0 ? (
+              <p className="text-xs text-gray-400 italic">Belum ada gambar/konfigurasi QRIS tersimpan.</p>
+            ) : (
+              <div className="space-y-1.5">
+                {(settingsData?.qris || []).map((q: any) => (
+                  <div key={q.id} className="flex justify-between items-center gap-2 p-2.5 rounded-xl border dark:border-[#273B31] text-xs">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      {q.imageUrl && (
+                        <img src={resolveKomiteMediaUrl(q.imageUrl) || ''} alt={q.labelQris} className="w-10 h-10 rounded-lg object-cover border shrink-0 bg-white" />
+                      )}
+                      <div className="min-w-0">
+                        <b className="truncate block">{q.labelQris}</b>
+                        <div className="text-[11px] text-gray-500 truncate">{q.merchantName} {q.nmid ? `• NMID ${q.nmid}` : ''}</div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => apiClient(`/komite/qris/${q.id}/toggle`, { method: 'PUT' }).then(() => loadData())}
+                        className={`px-2 py-1 rounded-lg font-bold ${q.isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-100 text-gray-500'}`}
+                      >
+                        {q.isActive ? 'Aktif' : 'Nonaktif'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setEditingQrisId(q.id); setQrisForm({ labelQris: q.labelQris, merchantName: q.merchantName, nmid: q.nmid || '', imageUrl: q.imageUrl || '' }); }}
+                        className="p-1.5 rounded-lg border hover:bg-gray-50 text-gray-600"
+                        title="Edit QRIS"
+                      >
+                        <Pencil size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteQris(q.id, q.labelQris)}
+                        className="p-1.5 rounded-lg border border-red-200 hover:bg-red-50 text-red-600"
+                        title="Hapus QRIS"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
             <form onSubmit={handleAddQris} className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 text-xs">
-              <input placeholder="Label QRIS" value={qrisForm.labelQris} onChange={(e) => setQrisForm({ ...qrisForm, labelQris: e.target.value })} className="min-h-[38px] px-3 rounded-xl border" required />
-              <input placeholder="NMID (Opsional)" value={qrisForm.nmid} onChange={(e) => setQrisForm({ ...qrisForm, nmid: e.target.value })} className="min-h-[38px] px-3 rounded-xl border" />
-              <label className="min-h-[38px] px-3 rounded-xl border border-dashed flex items-center gap-2 cursor-pointer sm:col-span-2">
-                <Upload size={14} /> <span>{qrisForm.imageUrl ? 'Gambar QRIS siap disimpan' : 'Unggah Gambar QRIS'}</span>
+              <input placeholder="Label QRIS (misal QRIS BSI)" value={qrisForm.labelQris} onChange={(e) => setQrisForm({ ...qrisForm, labelQris: e.target.value })} className="min-h-[38px] px-3 rounded-xl border dark:bg-[#0A0A0A] dark:border-[#273B31]" required />
+              <input placeholder="Nama Merchant" value={qrisForm.merchantName} onChange={(e) => setQrisForm({ ...qrisForm, merchantName: e.target.value })} className="min-h-[38px] px-3 rounded-xl border dark:bg-[#0A0A0A] dark:border-[#273B31]" required />
+              <input placeholder="NMID (Opsional)" value={qrisForm.nmid} onChange={(e) => setQrisForm({ ...qrisForm, nmid: e.target.value })} className="min-h-[38px] px-3 rounded-xl border dark:bg-[#0A0A0A] dark:border-[#273B31] sm:col-span-2" />
+              <label className="min-h-[40px] px-3 rounded-xl border border-dashed flex items-center justify-between gap-2 cursor-pointer sm:col-span-2">
+                <span className="flex items-center gap-2">
+                  <Upload size={14} /> <span>{qrisForm.imageUrl ? 'Gambar QRIS siap (klik untuk ganti)' : 'Unggah Gambar QRIS (.png/.jpg)'}</span>
+                </span>
+                {qrisForm.imageUrl && <img src={resolveKomiteMediaUrl(qrisForm.imageUrl) || ''} alt="Preview" className="w-7 h-7 rounded object-cover border" />}
                 <input type="file" className="hidden" accept=".jpg,.jpeg,.png,.webp" onChange={(e) => e.target.files?.[0] && handleQrisUpload(e.target.files[0])} />
               </label>
-              <button type="submit" className="min-h-[38px] rounded-xl bg-emerald-600 text-white font-bold sm:col-span-2">+ Simpan Konfigurasi QRIS</button>
+              <div className="sm:col-span-2 flex gap-2">
+                <button type="submit" className="flex-1 min-h-[38px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold">
+                  {editingQrisId ? 'Simpan Perubahan QRIS' : '+ Simpan Konfigurasi QRIS'}
+                </button>
+                {editingQrisId && (
+                  <button type="button" onClick={() => { setEditingQrisId(null); setQrisForm({ labelQris: 'QRIS Utama Komite', merchantName: 'KOMITE MAN 2 LOMBOK TIMUR', nmid: '', imageUrl: '' }); }} className="px-3 min-h-[38px] rounded-xl border font-bold">
+                    Batal
+                  </button>
+                )}
+              </div>
             </form>
-          )}
-        </div>
+          </div>
+        )}
 
+        {/* Lingkar Merah: Penunjukan Petugas Komite + Edit / Hapus */}
         <div className="rounded-2xl p-4 bg-white dark:bg-[#121D18] border border-gray-200 dark:border-[#273B31] space-y-3">
           <strong className="text-sm block">Penunjukan Petugas Komite (User Eksisting)</strong>
           <div className="space-y-1.5">
             {(settingsData?.petugas || []).map((p: any) => (
-              <div key={p.id} className="p-2.5 rounded-xl border text-xs flex justify-between items-center gap-2">
-                <div>
+              <div key={p.id} className="p-2.5 rounded-xl border dark:border-[#273B31] text-xs flex flex-wrap justify-between items-center gap-2">
+                <div className="min-w-0">
                   <b>{p.userName}</b> <span className="text-gray-500">({p.userRole})</span>
                   <div className="text-[11px] text-emerald-700 font-semibold">{p.jabatanKomite} {p.canDiscount ? '• Diskon Resmi' : ''}</div>
                 </div>
-                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${p.isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-100'}`}>{p.isActive ? 'Aktif' : 'Nonaktif'}</span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${p.isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-100 text-gray-600'}`}>
+                    {p.isActive ? 'Aktif' : 'Nonaktif'}
+                  </span>
+                  {access.canAssignPetugas && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleEditPetugas(p)}
+                        className="px-2 py-1 rounded-lg border hover:bg-gray-50 text-gray-700 font-bold inline-flex items-center gap-1"
+                        title="Edit Penugasan"
+                      >
+                        <Pencil size={12} /> Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeletePetugas(p)}
+                        className="px-2 py-1 rounded-lg border border-red-200 hover:bg-red-50 text-red-600 font-bold inline-flex items-center gap-1"
+                        title="Hapus Penugasan"
+                      >
+                        <Trash2 size={12} /> Hapus
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
             ))}
           </div>
 
           {access.canAssignPetugas && (
             <form onSubmit={handleAssignPetugas} className="space-y-2 pt-2 border-t text-xs">
-              <select value={petugasForm.userId} onChange={(e) => setPetugasForm({ ...petugasForm, userId: e.target.value })} className="w-full min-h-[40px] px-3 rounded-xl border" required>
-                <option value="">-- Pilih Pegawai / Staf MandaApp --</option>
-                {staffUsers.map((u) => <option key={u.id} value={u.id}>{u.name} ({u.role})</option>)}
-              </select>
+              {editingPetugasId ? (
+                <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 font-bold flex items-center justify-between">
+                  <span>Mode Edit Petugas: {editingPetugasName}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingPetugasId(null);
+                      setEditingPetugasName('');
+                      setPetugasForm((f) => ({ ...f, userId: '', isActive: true }));
+                    }}
+                    className="text-xs underline"
+                  >
+                    Batal
+                  </button>
+                </div>
+              ) : (
+                <select value={petugasForm.userId} onChange={(e) => setPetugasForm({ ...petugasForm, userId: e.target.value })} className="w-full min-h-[40px] px-3 rounded-xl border dark:bg-[#0A0A0A] dark:border-[#273B31]" required>
+                  <option value="">-- Pilih Pegawai / Staf MandaApp --</option>
+                  {staffUsers.map((u) => <option key={u.id} value={u.id}>{u.name} ({u.role})</option>)}
+                </select>
+              )}
+
               <select
                 value={petugasForm.jabatanKomite}
                 onChange={(e) => {
@@ -689,14 +945,48 @@ export const KomiteFinanceOpsView: React.FC<Props> = ({
                     canPengaturan: isBend,
                   }));
                 }}
-                className="w-full min-h-[40px] px-3 rounded-xl border"
+                className="w-full min-h-[40px] px-3 rounded-xl border dark:bg-[#0A0A0A] dark:border-[#273B31]"
               >
                 <option value="bendahara_komite">Bendahara Komite (Penuh + Diskon + Konfirmasi + SNP)</option>
                 <option value="kasir_komite">Kasir / Penerima (Kasir &amp; Verifikasi Online, Tanpa Diskon)</option>
                 <option value="pengawas_komite">Pengawas Komite (Monitoring Read-Only)</option>
               </select>
-              <button type="submit" className="w-full min-h-[40px] rounded-xl bg-emerald-600 text-white font-bold">Simpan Penugasan Petugas Komite</button>
+
+              {editingPetugasId && (
+                <label className="flex items-center gap-2 p-2 rounded-xl border cursor-pointer">
+                  <input type="checkbox" checked={petugasForm.isActive} onChange={(e) => setPetugasForm((f) => ({ ...f, isActive: e.target.checked }))} />
+                  <span className="font-semibold">Status Petugas Aktif</span>
+                </label>
+              )}
+
+              <button type="submit" className="w-full min-h-[40px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold">
+                {editingPetugasId ? 'Simpan Perubahan Petugas' : 'Simpan Penugasan Petugas Komite'}
+              </button>
             </form>
+          )}
+
+          {access.isAdmin && (
+            <>
+              <hr className="my-2 dark:border-[#273B31]" />
+              <strong className="text-sm block">Pengaturan Operasional &amp; Notifikasi Komite</strong>
+              <form onSubmit={handleSaveGeneralSettings} className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                <div>
+                  <label className="text-[11px] font-bold text-gray-500">Prefix Kuitansi</label>
+                  <input value={genForm.prefixKuitansi} onChange={(e) => setGenForm({ ...genForm, prefixKuitansi: e.target.value })} className="w-full min-h-[38px] px-3 rounded-xl border dark:bg-[#0A0A0A] dark:border-[#273B31]" />
+                </div>
+                <div>
+                  <label className="text-[11px] font-bold text-gray-500">No. WA Konfirmasi Komite</label>
+                  <input placeholder="08..." value={genForm.waKonfirmasi} onChange={(e) => setGenForm({ ...genForm, waKonfirmasi: e.target.value })} className="w-full min-h-[38px] px-3 rounded-xl border dark:bg-[#0A0A0A] dark:border-[#273B31]" />
+                </div>
+                <label className="flex items-center gap-2 p-2 rounded-xl border cursor-pointer">
+                  <input type="checkbox" checked={genForm.waNotifOtomatis} onChange={(e) => setGenForm({ ...genForm, waNotifOtomatis: e.target.checked })} /> Notif WA Otomatis
+                </label>
+                <label className="flex items-center gap-2 p-2 rounded-xl border cursor-pointer">
+                  <input type="checkbox" checked={genForm.kontanPortalAktif} onChange={(e) => setGenForm({ ...genForm, kontanPortalAktif: e.target.checked })} /> Izinkan Janji Bayar Kontan Ortu
+                </label>
+                <button type="submit" className="sm:col-span-2 min-h-[38px] rounded-xl bg-slate-800 text-white font-bold">Simpan Pengaturan Umum</button>
+              </form>
+            </>
           )}
         </div>
       </div>
