@@ -12,6 +12,7 @@ declare global {
       authUser?: {
         id: string;
         role: string;
+        approvalStatus: string;
         email: string;
         name: string;
       };
@@ -35,7 +36,7 @@ export type UserRole =
 
 /**
  * Authentication middleware — verifies session via better-auth
- * and reads live user.role & banned directly from PostgreSQL to bypass stale cookie cache.
+ * and reads live user.role, approvalStatus & banned directly from PostgreSQL.
  */
 export function requireAuth(allowedRoles?: UserRole[]) {
   return async (req: Request, res: Response, next: NextFunction) => {
@@ -50,9 +51,15 @@ export function requireAuth(allowedRoles?: UserRole[]) {
 
       const sessionUser = session.user as any;
 
-      // Always read live role & ban status from DB so Role Switcher & Data Pegawai sync take effect immediately
+      // Always read live role, approvalStatus & ban status from DB so Role Switcher, Data Pegawai sync & Approval take effect immediately
       const [dbUser] = await db
-        .select({ role: userTable.role, banned: userTable.banned, name: userTable.name, email: userTable.email })
+        .select({
+          role: userTable.role,
+          approvalStatus: userTable.approvalStatus,
+          banned: userTable.banned,
+          name: userTable.name,
+          email: userTable.email,
+        })
         .from(userTable)
         .where(eq(userTable.id, sessionUser.id))
         .limit(1);
@@ -62,6 +69,7 @@ export function requireAuth(allowedRoles?: UserRole[]) {
       }
 
       const role = dbUser.role || '';
+      const approvalStatus = dbUser.approvalStatus || (role ? 'approved' : 'pending');
       const isBanned = Boolean(dbUser.banned ?? sessionUser.banned);
 
       // Check if user is banned
@@ -69,15 +77,21 @@ export function requireAuth(allowedRoles?: UserRole[]) {
         return res.status(403).json({ error: 'Akun Anda telah diblokir.' });
       }
 
-      // Role-based access check
-      if (allowedRoles && allowedRoles.length > 0 && !allowedRoles.includes(role as UserRole)) {
-        return res.status(403).json({ error: 'Anda tidak memiliki akses ke resource ini.' });
+      // Role-based access check (also blocks unapproved non-parent users from protected endpoints)
+      if (allowedRoles && allowedRoles.length > 0) {
+        if (role !== 'orang_tua' && approvalStatus !== 'approved') {
+          return res.status(403).json({ error: 'Akun Anda menunggu persetujuan Admin.' });
+        }
+        if (!allowedRoles.includes(role as UserRole)) {
+          return res.status(403).json({ error: 'Anda tidak memiliki akses ke resource ini.' });
+        }
       }
 
       // Attach user info to request
       req.authUser = {
         id: sessionUser.id,
         role,
+        approvalStatus,
         email: dbUser.email || sessionUser.email,
         name: dbUser.name || sessionUser.name,
       };
@@ -96,13 +110,14 @@ export function requireAuth(allowedRoles?: UserRole[]) {
 export const requireAdmin = requireAuth(['admin']);
 
 /**
- * Shortcut: require any authenticated staff role (supports built-in & custom master roles, excludes orang_tua/unassigned)
+ * Shortcut: require any authenticated & approved staff role (supports built-in & custom master roles, excludes orang_tua/unassigned/pending)
  */
 export async function requireStaff(req: Request, res: Response, next: NextFunction) {
   await requireAuth()(req, res, () => {
     const role = req.authUser?.role || '';
-    if (!role || role === 'orang_tua' || role === 'student') {
-      return res.status(403).json({ error: 'Anda tidak memiliki akses ke resource staf.' });
+    const approvalStatus = req.authUser?.approvalStatus || 'pending';
+    if (!role || role === 'orang_tua' || role === 'student' || approvalStatus !== 'approved') {
+      return res.status(403).json({ error: 'Akun Anda belum disetujui Admin atau tidak memiliki akses staf.' });
     }
     next();
   });

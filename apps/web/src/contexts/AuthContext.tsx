@@ -20,6 +20,7 @@ export interface User {
   name: string;
   email: string;
   role: UserRole;
+  approvalStatus?: 'approved' | 'pending' | 'rejected';
   roleLabel?: string;
   roleColor?: string;
   switchableRoles?: RoleMeta[];
@@ -48,11 +49,13 @@ interface AuthContextType {
 
 function parseUser(raw: any): User {
   const safeRole = raw.role === 'student' || raw.role === 'user' ? '' : (raw.role || '');
+  const approvalStatus = (raw.approvalStatus as User['approvalStatus']) || (safeRole ? 'approved' : 'pending');
   return {
     id: raw.id,
     name: raw.name,
     email: raw.email,
     role: safeRole,
+    approvalStatus,
     roleLabel: raw.roleLabel,
     roleColor: raw.roleColor,
     switchableRoles: Array.isArray(raw.switchableRoles) ? raw.switchableRoles : undefined,
@@ -69,6 +72,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 async function fetchLiveRoleContext(): Promise<{
   role: string;
+  approvalStatus?: 'approved' | 'pending' | 'rejected';
   roleLabel: string;
   roleColor?: string;
   switchableRoles?: RoleMeta[];
@@ -242,7 +246,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             if (liveCtx) {
               parsedUser = {
                 ...parsedUser,
-                role: liveCtx.role || parsedUser.role,
+                role: liveCtx.role !== undefined ? liveCtx.role : parsedUser.role,
+                approvalStatus: liveCtx.approvalStatus || parsedUser.approvalStatus,
                 roleLabel: liveCtx.roleLabel,
                 roleColor: liveCtx.roleColor,
                 switchableRoles: liveCtx.switchableRoles,
@@ -282,7 +287,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (liveCtx) {
             parsedUser = {
               ...parsedUser,
-              role: liveCtx.role || parsedUser.role,
+              role: liveCtx.role !== undefined ? liveCtx.role : parsedUser.role,
+              approvalStatus: liveCtx.approvalStatus || parsedUser.approvalStatus,
               roleLabel: liveCtx.roleLabel,
               roleColor: liveCtx.roleColor,
               switchableRoles: liveCtx.switchableRoles,
@@ -365,7 +371,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (liveCtx) {
           parsedUser = {
             ...parsedUser,
-            role: liveCtx.role || parsedUser.role,
+            role: liveCtx.role !== undefined ? liveCtx.role : parsedUser.role,
+            approvalStatus: liveCtx.approvalStatus || parsedUser.approvalStatus,
             roleLabel: liveCtx.roleLabel,
             roleColor: liveCtx.roleColor,
             switchableRoles: liveCtx.switchableRoles,
@@ -376,15 +383,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setUser(parsedUser);
         persistUser(parsedUser); // Dual-write to localStorage + IndexedDB
         
-        // Cache credentials for offline login — with verification
-        try {
-          await cacheCredentials(email, password, parsedUser);
-          // Verify it was actually stored
-          const verifyKey = 'simanda_offline_cred_' + email.toLowerCase().trim().replace(/[^a-z0-9@._-]/g, '');
-          const stored = localStorage.getItem(verifyKey);
-          console.log('[Auth] Credential cache verified:', !!stored, 'key:', verifyKey);
-        } catch (cacheErr) {
-          console.error('[Auth] FAILED to cache credentials:', cacheErr);
+        // Cache credentials for offline login ONLY when account is approved
+        if (parsedUser.approvalStatus === 'approved' && parsedUser.role) {
+          try {
+            await cacheCredentials(email, password, parsedUser);
+            const verifyKey = 'simanda_offline_cred_' + email.toLowerCase().trim().replace(/[^a-z0-9@._-]/g, '');
+            const stored = localStorage.getItem(verifyKey);
+            console.log('[Auth] Credential cache verified:', !!stored, 'key:', verifyKey);
+          } catch (cacheErr) {
+            console.error('[Auth] FAILED to cache credentials:', cacheErr);
+          }
         }
       }
     } finally {
@@ -481,6 +489,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           parsedUser = {
             ...parsedUser,
             role: liveCtx.role !== undefined ? liveCtx.role : parsedUser.role,
+            approvalStatus: liveCtx.approvalStatus || parsedUser.approvalStatus,
             roleLabel: liveCtx.roleLabel,
             roleColor: liveCtx.roleColor,
             switchableRoles: liveCtx.switchableRoles,
@@ -496,6 +505,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           const updated: User = {
             ...prev,
             role: liveCtx.role !== undefined ? liveCtx.role : prev.role,
+            approvalStatus: liveCtx.approvalStatus || prev.approvalStatus,
             roleLabel: liveCtx.roleLabel,
             roleColor: liveCtx.roleColor,
             switchableRoles: liveCtx.switchableRoles,
@@ -554,10 +564,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     window.dispatchEvent(new CustomEvent('mandaapp:permissions-updated'));
   }, []);
 
-  const isAdmin = user?.role === 'admin';
-  const isStaffRole = Boolean(user?.role && user.role !== 'orang_tua');
-  // New OAuth users have empty role '' until completing /select-role
-  const needsRoleSelection = !!user && !user.role;
+  const isAdmin = user?.role === 'admin' && user?.approvalStatus !== 'pending' && user?.approvalStatus !== 'rejected';
+  const isStaffRole = Boolean(
+    user?.role &&
+    user.role !== 'orang_tua' &&
+    (user.approvalStatus ? user.approvalStatus === 'approved' : true)
+  );
+  // Unapproved or unassigned staff users must complete registration & await approval
+  const needsRoleSelection = Boolean(
+    user &&
+    user.role !== 'orang_tua' &&
+    (!user.role || user.approvalStatus !== 'approved')
+  );
 
   return (
     <AuthContext.Provider value={{ 

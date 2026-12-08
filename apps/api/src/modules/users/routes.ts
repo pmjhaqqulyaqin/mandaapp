@@ -11,6 +11,10 @@ import {
   selectOwnRoleHandler,
   getSetupStatusHandler,
   setupAccountHandler,
+  submitPegawaiRegistrationHandler,
+  getRegistrationsHandler,
+  approveRegistrationHandler,
+  rejectRegistrationHandler,
   getMyMenuPermissionsHandler,
   getRoleMenuPermissionsHandler,
   updateRoleMenuPermissionsHandler,
@@ -23,8 +27,9 @@ import { requireAuth, requireAdmin, requireStaff } from "../auth/middleware";
 
 const router = Router();
 
-// Authenticated (any logged-in user can select their own role / switch role / set password / read own menu permissions)
+// Authenticated (onboarding / approval wait / role context / switch role / set password / read own menu permissions)
 router.get("/setup-status", requireAuth(), getSetupStatusHandler);
+router.post("/submit-registration", requireAuth(), submitPegawaiRegistrationHandler);
 router.get("/role-context", requireAuth(), getRoleContextHandler);
 router.post("/switch-role", requireAuth(), switchActiveRoleHandler);
 router.get("/my-permissions", requireAuth(), getMyMenuPermissionsHandler);
@@ -36,7 +41,10 @@ router.get("/roles", requireAuth(), getRolesHandler);
 router.get("/audit-logs", requireStaff, getAuditLogsHandler);
 router.get("/dropdown", requireStaff, getUsersDropdownHandler);
 
-// Admin only — Master Roles CRUD & User Role Override & Permissions
+// Admin only — Pegawai Registration Approval, Master Roles CRUD & Permissions
+router.get("/registrations", requireAdmin, getRegistrationsHandler);
+router.post("/registrations/:id/approve", requireAdmin, approveRegistrationHandler);
+router.post("/registrations/:id/reject", requireAdmin, rejectRegistrationHandler);
 router.post("/roles", requireAdmin, createMasterRoleHandler);
 router.put("/roles/:slug", requireAdmin, updateMasterRoleHandler);
 router.delete("/roles/:slug", requireAdmin, deleteMasterRoleHandler);

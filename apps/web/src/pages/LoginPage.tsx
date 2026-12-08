@@ -47,6 +47,8 @@ export const LoginPage = () => {
     if (isAuthenticated && user) {
       if (user.role === 'orang_tua') {
         navigate('/portal-ortu', { replace: true });
+      } else if (!user.role || (user.approvalStatus && user.approvalStatus !== 'approved')) {
+        navigate('/select-role', { replace: true });
       } else {
         navigate('/dashboard', { replace: true });
       }
@@ -97,9 +99,15 @@ export const LoginPage = () => {
     try {
       await login(email, password);
       const savedUser = localStorage.getItem('mandualotim_user');
-      const parsedRole = savedUser ? JSON.parse(savedUser)?.role : null;
-      const defaultDest = parsedRole === 'orang_tua' ? '/portal-ortu' : '/dashboard';
-      const from = (location.state as any)?.from?.pathname || defaultDest;
+      const parsedUser = savedUser ? JSON.parse(savedUser) : null;
+      const parsedRole = parsedUser?.role;
+      const isApproved = !parsedUser?.approvalStatus || parsedUser.approvalStatus === 'approved';
+      const defaultDest = parsedRole === 'orang_tua'
+        ? '/portal-ortu'
+        : (!parsedRole || !isApproved)
+          ? '/select-role'
+          : '/dashboard';
+      const from = (!parsedRole || !isApproved) ? defaultDest : ((location.state as any)?.from?.pathname || defaultDest);
       navigate(from, { replace: true });
     } catch (err: any) {
       const msg = err?.message || '';
@@ -360,9 +368,14 @@ export const LoginPage = () => {
               </button>
 
               {/* Access note */}
-              <div className="flex items-center justify-center gap-1.5 pt-1 text-[10px] text-slate-400">
-                <ShieldCheck className="h-3.5 w-3.5 text-teal-600 shrink-0" />
-                <span>Akses khusus pegawai {schoolName}</span>
+              <div className="flex flex-col items-center justify-center gap-0.5 pt-1 text-center text-[10px] text-slate-400">
+                <div className="flex items-center justify-center gap-1.5">
+                  <ShieldCheck className="h-3.5 w-3.5 text-teal-600 shrink-0" />
+                  <span>Akses khusus pegawai {schoolName}</span>
+                </div>
+                <span className="text-[9.5px] text-slate-400/90 leading-snug">
+                  Pegawai terdaftar dapat langsung masuk; pengguna baru akan diarahkan ke registrasi &amp; persetujuan Admin.
+                </span>
               </div>
 
               {/* Navigation links */}

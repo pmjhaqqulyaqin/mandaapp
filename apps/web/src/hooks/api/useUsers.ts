@@ -9,12 +9,39 @@ export interface UserItem {
   name: string;
   email: string;
   role: string;
+  approvalStatus?: string;
   image?: string | null;
   banned?: boolean;
   banReason?: string | null;
   banExpires?: number | null;
   emailVerified: boolean;
   createdAt: string;
+}
+
+export interface EmployeeRegistrationItem {
+  id: string;
+  userId: string;
+  fullName: string;
+  email: string;
+  nipOptional?: string | null;
+  phoneWa?: string | null;
+  notes?: string | null;
+  status: 'pending' | 'approved' | 'rejected';
+  rejectionReason?: string | null;
+  reviewedAt?: string | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+  userRole?: string | null;
+  userImage?: string | null;
+  userApprovalStatus?: string | null;
+}
+
+export interface UnlinkedEmployeeOption {
+  id: string;
+  name: string;
+  nip: string;
+  type: string;
+  position?: string | null;
 }
 
 export interface SessionItem {
@@ -556,4 +583,79 @@ export function useUserMenuPermissions() {
   }, []);
 
   return { saving, updateUserPermissions };
+}
+
+// ─── Employee Registration Approval ───
+export function useEmployeeRegistrations() {
+  const [registrations, setRegistrations] = useState<EmployeeRegistrationItem[]>([]);
+  const [unlinkedEmployees, setUnlinkedEmployees] = useState<UnlinkedEmployeeOption[]>([]);
+  const [pendingCount, setPendingCount] = useState(0);
+  const [adminWaInfo, setAdminWaInfo] = useState<{ number: string | null; source: string | null }>({ number: null, source: null });
+  const [loading, setLoading] = useState(false);
+  const [acting, setActing] = useState(false);
+
+  const fetchRegistrations = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await apiClient<{
+        registrations: EmployeeRegistrationItem[];
+        pendingCount: number;
+        unlinkedEmployees: UnlinkedEmployeeOption[];
+        adminWa?: { number: string | null; source: string | null };
+      }>('/users/registrations');
+      setRegistrations(Array.isArray(res?.registrations) ? res.registrations : []);
+      setPendingCount(Number(res?.pendingCount || 0));
+      setUnlinkedEmployees(Array.isArray(res?.unlinkedEmployees) ? res.unlinkedEmployees : []);
+      if (res?.adminWa) setAdminWaInfo(res.adminWa);
+    } catch (err) {
+      console.error('Failed to fetch employee registrations:', err);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const approveRegistration = useCallback(async (id: string, employeeId?: string) => {
+    setActing(true);
+    try {
+      const res = await apiClient<{
+        success: boolean;
+        emailSent: boolean;
+        emailReason?: string;
+        assignedRole: string;
+        roleLabel: string;
+        linkedEmployeeName?: string | null;
+      }>(`/users/registrations/${id}/approve`, {
+        method: 'POST',
+        data: employeeId ? { employeeId } : {},
+      });
+      return res;
+    } finally {
+      setActing(false);
+    }
+  }, []);
+
+  const rejectRegistration = useCallback(async (id: string, reason?: string) => {
+    setActing(true);
+    try {
+      const res = await apiClient<{ success: boolean; emailSent: boolean }>(`/users/registrations/${id}/reject`, {
+        method: 'POST',
+        data: reason ? { reason } : {},
+      });
+      return res;
+    } finally {
+      setActing(false);
+    }
+  }, []);
+
+  return {
+    registrations,
+    unlinkedEmployees,
+    pendingCount,
+    adminWaInfo,
+    loading,
+    acting,
+    fetchRegistrations,
+    approveRegistration,
+    rejectRegistration,
+  };
 }

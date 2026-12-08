@@ -3,9 +3,15 @@ import { getAuditLogs, logAuditEvent } from "./service";
 import { auth } from "../auth";
 import { fromNodeHeaders } from "better-auth/node";
 import { db } from "../../db";
-import { user, employees, studentProfiles, auditLogs, pages, suratKeluars, suratMasuks, schoolEvents, nisActivityLogs, nisBatches, ppdbTesConfig, classSchedules, session, account, komitePetugasAkses, komitePengaturan, masterRoles, classes } from "../../db/schema";
-import { and, eq } from "drizzle-orm";
+import { user, employees, studentProfiles, auditLogs, pages, suratKeluars, suratMasuks, schoolEvents, nisActivityLogs, nisBatches, ppdbTesConfig, classSchedules, session, account, komitePetugasAkses, komitePengaturan, masterRoles, classes, employeeRegistrations } from "../../db/schema";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { SettingsService } from "../settings/service";
+import { decryptPendingSecret, encryptPendingSecret } from "../../lib/crypto";
+import {
+  sendPegawaiRegistrationApprovedEmail,
+  sendPegawaiRegistrationReceiptEmail,
+  sendPegawaiRegistrationRejectedEmail,
+} from "../../lib/mailer";
 import {
   computeSwitchableRoles,
   getAllMasterRoles,
@@ -329,8 +335,20 @@ export async function adminSetUserRoleHandler(req: Request, res: Response) {
 
     await db
       .update(user)
-      .set({ role, updatedAt: new Date() })
+      .set({ role, approvalStatus: "approved", updatedAt: new Date() })
       .where(eq(user.id, targetUserId));
+
+    // Also resolve any pending registration record safely
+    await db
+      .update(employeeRegistrations)
+      .set({
+        status: "approved",
+        pendingPasswordEnc: null,
+        reviewedBy: req.authUser?.id || null,
+        reviewedAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .where(eq(employeeRegistrations.userId, targetUserId));
 
     // If downgraded from admin back to staff and linked employee has different computed role, re-sync
     if (linkedEmp && targetUser.role === "admin" && role !== "admin" && role !== "orang_tua") {
@@ -357,18 +375,62 @@ export async function adminSetUserRoleHandler(req: Request, res: Response) {
   }
 }
 
+async function resolveRegistrationContact(applicantName?: string, applicantEmail?: string) {
+  const allSettings = await SettingsService.getAll();
+  const byKey = new Map(allSettings.map((s) => [s.key, s.value || ""]));
+  const schoolName = byKey.get("school_name")?.trim() || "MAN 2 LOMBOK TIMUR";
+  const rawAdminWa = (byKey.get("admin_registration_wa") || "").trim();
+  const rawSchoolWa = (byKey.get("whatsapp_number") || "").trim();
+  const chosenDisplay = rawAdminWa || rawSchoolWa || "";
+  const digitsRaw = chosenDisplay.replace(/[^0-9]/g, "");
+  const normalizedDigits = digitsRaw
+    ? (digitsRaw.startsWith("0") ? `62${digitsRaw.slice(1)}` : digitsRaw)
+    : "";
+
+  const waText = applicantName || applicantEmail
+    ? `Assalamu'alaikum Admin ${schoolName}, saya ${applicantName || "pegawai"} (${applicantEmail || "-"}) telah mengajukan registrasi akun pegawai di MANDALOTIM App dan memohon persetujuan aktivasi akun. Terima kasih.`
+    : `Assalamu'alaikum Admin ${schoolName}, saya ingin mengonfirmasi persetujuan registrasi akun pegawai di MANDALOTIM App.`;
+
+  const waUrl = normalizedDigits
+    ? `https://wa.me/${normalizedDigits}?text=${encodeURIComponent(waText)}`
+    : null;
+
+  const appUrl = (
+    process.env.APP_URL ||
+    process.env.FRONTEND_URL ||
+    (process.env.NODE_ENV === "production"
+      ? "https://app.mandualotim.sch.id"
+      : "http://localhost:5173")
+  ).replace(/\/+$/, "");
+
+  return {
+    schoolName,
+    adminWaDisplay: chosenDisplay || null,
+    adminWaSource: rawAdminWa ? "admin_registration_wa" : (rawSchoolWa ? "whatsapp_number" : null),
+    waUrl,
+    appUrl,
+  };
+}
+
 async function buildUserRoleContext(userId: string) {
   const [dbUser] = await db
-    .select({ id: user.id, role: user.role, name: user.name, email: user.email })
+    .select({
+      id: user.id,
+      role: user.role,
+      approvalStatus: user.approvalStatus,
+      name: user.name,
+      email: user.email,
+    })
     .from(user)
     .where(eq(user.id, userId))
     .limit(1);
 
   if (!dbUser) return null;
 
-  const [roleMap, empRows] = await Promise.all([
+  const [roleMap, empRows, regContact] = await Promise.all([
     getMasterRolesMap(),
     db.select().from(employees).where(eq(employees.userId, userId)).limit(1),
+    resolveRegistrationContact(dbUser.name, dbUser.email),
   ]);
 
   const emp = empRows[0] || null;
@@ -404,10 +466,12 @@ async function buildUserRoleContext(userId: string) {
 
   const activeSlug = dbUser.role || "";
   const activeMeta = activeSlug ? formatRoleMeta(activeSlug) : null;
+  const approvalStatus = dbUser.approvalStatus || (activeSlug ? "approved" : "pending");
 
   return {
     role: activeSlug,
-    roleLabel: activeMeta?.name || activeSlug || "Belum Dipilih",
+    approvalStatus,
+    roleLabel: activeMeta?.name || activeSlug || (approvalStatus === "approved" ? "Belum Dipilih" : "Menunggu Persetujuan"),
     roleColor: activeMeta?.color || "emerald",
     isLinkedEmployee: Boolean(emp),
     employeeId: emp?.id || null,
@@ -420,6 +484,10 @@ async function buildUserRoleContext(userId: string) {
       value: r.slug,
       label: r.name,
     })),
+    adminWa: {
+      number: regContact.adminWaDisplay,
+      waUrl: regContact.waUrl,
+    },
   };
 }
 
@@ -485,28 +553,37 @@ export async function switchActiveRoleHandler(req: Request, res: Response) {
   }
 }
 
-// Allows a new user (non-admin) to select their own role (guru/orang_tua only)
-const SELF_SELECTABLE_ROLES = ["guru", "orang_tua"];
+// Only pre-approved accounts may keep selecting own role via legacy endpoint; never auto-grant access to unapproved Google signups
+const SELF_SELECTABLE_ROLES = ["guru"];
 
 export async function selectOwnRoleHandler(req: Request, res: Response) {
   try {
-    // Verify the user's session
     const session = await auth.api.getSession({ headers: req.headers as any });
     if (!session?.user) {
       return res.status(401).json({ error: "Tidak terautentikasi" });
     }
 
-    const { role } = req.body;
-    if (!role || !SELF_SELECTABLE_ROLES.includes(role)) {
-      return res.status(400).json({ error: "Role tidak valid. Pilih 'guru' atau 'orang_tua'." });
+    const [dbUser] = await db
+      .select({ id: user.id, role: user.role, approvalStatus: user.approvalStatus })
+      .from(user)
+      .where(eq(user.id, session.user.id))
+      .limit(1);
+
+    if (!dbUser || dbUser.approvalStatus !== "approved") {
+      return res.status(403).json({
+        error: "Akun baru harus mengajukan registrasi pegawai dan menunggu persetujuan Admin.",
+      });
     }
 
-    // Update the user's role
+    const { role } = req.body;
+    if (!role || !SELF_SELECTABLE_ROLES.includes(role)) {
+      return res.status(400).json({ error: "Role tidak valid." });
+    }
+
     await db.update(user)
       .set({ role })
       .where(eq(user.id, session.user.id));
 
-    // Log the audit event
     await logAuditEvent({
       userId: session.user.id,
       action: "select_role",
@@ -523,8 +600,7 @@ export async function selectOwnRoleHandler(req: Request, res: Response) {
   }
 }
 
-// Combined: set role + create credential password (for Google OAuth users)
-const SETUP_SELECTABLE_ROLES = ["guru", "orang_tua"];
+const SETUP_SELECTABLE_ROLES = ["guru"];
 
 export async function getSetupStatusHandler(req: Request, res: Response) {
   try {
@@ -534,27 +610,64 @@ export async function getSetupStatusHandler(req: Request, res: Response) {
     }
 
     const [dbUser] = await db
-      .select({ id: user.id, role: user.role })
+      .select({
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        approvalStatus: user.approvalStatus,
+      })
       .from(user)
       .where(eq(user.id, userId))
       .limit(1);
 
-    const accounts = await db
-      .select({
-        providerId: account.providerId,
-        password: account.password,
-      })
-      .from(account)
-      .where(eq(account.userId, userId));
+    if (!dbUser) {
+      return res.status(404).json({ error: "Akun pengguna tidak ditemukan" });
+    }
+
+    const [accounts, regRows, contact] = await Promise.all([
+      db
+        .select({
+          providerId: account.providerId,
+          password: account.password,
+        })
+        .from(account)
+        .where(eq(account.userId, userId)),
+      db
+        .select({
+          id: employeeRegistrations.id,
+          fullName: employeeRegistrations.fullName,
+          email: employeeRegistrations.email,
+          nipOptional: employeeRegistrations.nipOptional,
+          phoneWa: employeeRegistrations.phoneWa,
+          status: employeeRegistrations.status,
+          rejectionReason: employeeRegistrations.rejectionReason,
+          reviewedAt: employeeRegistrations.reviewedAt,
+          createdAt: employeeRegistrations.createdAt,
+        })
+        .from(employeeRegistrations)
+        .where(eq(employeeRegistrations.userId, userId))
+        .limit(1),
+      resolveRegistrationContact(dbUser.name, dbUser.email),
+    ]);
 
     const hasPassword = accounts.some(
       (a) => a.providerId === "credential" && Boolean(a.password)
     );
 
-    const safeRole = dbUser?.role === "student" ? "" : (dbUser?.role || "");
+    const safeRole = dbUser.role === "student" ? "" : (dbUser.role || "");
+    const approvalStatus = dbUser.approvalStatus || (safeRole ? "approved" : "pending");
+
     res.json({
       role: safeRole,
+      approvalStatus,
       hasPassword,
+      registration: regRows[0] || null,
+      adminWa: {
+        number: contact.adminWaDisplay,
+        waUrl: contact.waUrl,
+      },
+      schoolName: contact.schoolName,
     });
   } catch (error) {
     console.error("Error fetching setup status:", error);
@@ -571,25 +684,19 @@ export async function setupAccountHandler(req: Request, res: Response) {
       return res.status(401).json({ error: "Tidak terautentikasi" });
     }
 
-    const { role, password } = req.body;
+    const { password } = req.body;
 
     // Fetch current DB user & credential account state
     const [dbUser] = await db
-      .select({ id: user.id, role: user.role })
+      .select({ id: user.id, role: user.role, approvalStatus: user.approvalStatus })
       .from(user)
       .where(eq(user.id, userId))
       .limit(1);
 
-    const currentRole = dbUser?.role === "student" ? "" : (dbUser?.role || "");
-    const isPrivilegedRole = Boolean(currentRole) && !SETUP_SELECTABLE_ROLES.includes(currentRole);
-
-    // Preserve pre-assigned privileged staff/admin roles; otherwise validate selectable role
-    let targetRole = currentRole;
-    if (!isPrivilegedRole) {
-      if (!role || !SETUP_SELECTABLE_ROLES.includes(role)) {
-        return res.status(400).json({ error: "Role tidak valid. Pilih guru atau orang_tua." });
-      }
-      targetRole = role;
+    if (!dbUser || dbUser.approvalStatus !== "approved" || !dbUser.role) {
+      return res.status(403).json({
+        error: "Akun belum disetujui Admin. Silakan ajukan registrasi pegawai terlebih dahulu.",
+      });
     }
 
     const [existingCred] = await db
@@ -599,20 +706,10 @@ export async function setupAccountHandler(req: Request, res: Response) {
       .limit(1);
 
     const hasPassword = Boolean(existingCred?.password);
-
-    // Password is required if user doesn't have a credential password yet
     if (!hasPassword && (!password || typeof password !== "string" || password.length < 8)) {
       return res.status(400).json({ error: "Password minimal 8 karakter." });
     }
 
-    // 1. Update role if changed and allowed
-    if (targetRole !== currentRole) {
-      await db.update(user)
-        .set({ role: targetRole })
-        .where(eq(user.id, userId));
-    }
-
-    // 2. Set password if credential password hasn't been created yet
     let passwordSet = hasPassword;
     if (!hasPassword && password) {
       try {
@@ -630,20 +727,463 @@ export async function setupAccountHandler(req: Request, res: Response) {
       }
     }
 
-    // 3. Audit log
     await logAuditEvent({
       userId,
       action: "setup_account",
       targetType: "user",
       targetId: userId,
-      details: JSON.stringify({ role: targetRole, hasPassword: passwordSet }),
+      details: JSON.stringify({ role: dbUser.role, hasPassword: passwordSet }),
       ipAddress: req.ip || undefined,
     });
 
-    res.json({ success: true, role: targetRole, hasPassword: passwordSet });
+    res.json({ success: true, role: dbUser.role, hasPassword: passwordSet });
   } catch (error) {
     console.error("Error setting up account:", error);
     res.status(500).json({ error: "Gagal menyiapkan akun" });
+  }
+}
+
+export async function submitPegawaiRegistrationHandler(req: Request, res: Response) {
+  try {
+    const headers = fromNodeHeaders(req.headers);
+    const sessionData = await auth.api.getSession({ headers });
+    const userId = req.authUser?.id || sessionData?.user?.id;
+    if (!userId) {
+      return res.status(401).json({ error: "Tidak terautentikasi" });
+    }
+
+    const [dbUser] = await db
+      .select({
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        approvalStatus: user.approvalStatus,
+      })
+      .from(user)
+      .where(eq(user.id, userId))
+      .limit(1);
+
+    if (!dbUser) {
+      return res.status(404).json({ error: "Akun pengguna tidak ditemukan." });
+    }
+    if (dbUser.role === "orang_tua") {
+      return res.status(403).json({ error: "Akun Orang Tua / Wali login melalui Portal Orang Tua." });
+    }
+    if (dbUser.approvalStatus === "approved" && dbUser.role) {
+      return res.status(400).json({ error: "Akun Anda sudah disetujui dan aktif." });
+    }
+
+    const rawName = typeof req.body.fullName === "string" ? req.body.fullName.trim() : dbUser.name;
+    const nipOptional = typeof req.body.nip === "string" ? req.body.nip.trim() : null;
+    const phoneWa = typeof req.body.phoneWa === "string" ? req.body.phoneWa.trim() : null;
+    const notes = typeof req.body.notes === "string" ? req.body.notes.trim() : null;
+    const password = typeof req.body.password === "string" ? req.body.password : "";
+
+    if (!rawName || rawName.length < 2) {
+      return res.status(400).json({ error: "Nama lengkap wajib diisi (minimal 2 karakter)." });
+    }
+
+    const [existingCred] = await db
+      .select({ id: account.id, password: account.password })
+      .from(account)
+      .where(and(eq(account.userId, userId), eq(account.providerId, "credential")))
+      .limit(1);
+
+    const hasPassword = Boolean(existingCred?.password);
+    if (!hasPassword && (!password || password.length < 8)) {
+      return res.status(400).json({ error: "Password wajib diisi (minimal 8 karakter)." });
+    }
+    if (password && password.length < 8) {
+      return res.status(400).json({ error: "Password baru minimal 8 karakter." });
+    }
+
+    if (!hasPassword && password) {
+      try {
+        await auth.api.setPassword({
+          body: { newPassword: password },
+          headers,
+        });
+      } catch (pwErr: any) {
+        const msg = String(pwErr?.message || pwErr?.body?.code || "");
+        if (!msg.includes("PASSWORD_ALREADY_SET")) {
+          throw pwErr;
+        }
+      }
+    }
+
+    const encryptedPw = password ? encryptPendingSecret(password) : null;
+
+    await db
+      .update(user)
+      .set({
+        name: rawName,
+        role: "",
+        approvalStatus: "pending",
+        updatedAt: new Date(),
+      })
+      .where(eq(user.id, userId));
+
+    const existingReg = await db
+      .select()
+      .from(employeeRegistrations)
+      .where(eq(employeeRegistrations.userId, userId))
+      .limit(1);
+
+    let registration;
+    if (existingReg.length > 0) {
+      const [updated] = await db
+        .update(employeeRegistrations)
+        .set({
+          fullName: rawName,
+          email: dbUser.email,
+          nipOptional: nipOptional || null,
+          phoneWa: phoneWa || null,
+          notes: notes || null,
+          status: "pending",
+          pendingPasswordEnc: encryptedPw || existingReg[0].pendingPasswordEnc,
+          rejectionReason: null,
+          reviewedBy: null,
+          reviewedAt: null,
+          updatedAt: new Date(),
+        })
+        .where(eq(employeeRegistrations.id, existingReg[0].id))
+        .returning();
+      registration = updated;
+    } else {
+      const [inserted] = await db
+        .insert(employeeRegistrations)
+        .values({
+          userId,
+          fullName: rawName,
+          email: dbUser.email,
+          nipOptional: nipOptional || null,
+          phoneWa: phoneWa || null,
+          notes: notes || null,
+          status: "pending",
+          pendingPasswordEnc: encryptedPw,
+        })
+        .returning();
+      registration = inserted;
+    }
+
+    const contact = await resolveRegistrationContact(rawName, dbUser.email);
+    const emailResult = await sendPegawaiRegistrationReceiptEmail({
+      to: dbUser.email,
+      fullName: rawName,
+      nip: nipOptional,
+      phoneWa,
+      schoolName: contact.schoolName,
+      adminWaDisplay: contact.adminWaDisplay,
+      adminWaUrl: contact.waUrl,
+      appUrl: contact.appUrl,
+    });
+
+    await logAuditEvent({
+      userId,
+      action: "submit_pegawai_registration",
+      targetType: "employee_registration",
+      targetId: registration.id,
+      details: JSON.stringify({
+        email: dbUser.email,
+        nipOptional,
+        emailSent: emailResult.sent,
+      }),
+      ipAddress: req.ip || undefined,
+    });
+
+    res.json({
+      success: true,
+      approvalStatus: "pending",
+      emailSent: emailResult.sent,
+      emailReason: emailResult.reason,
+      registration: {
+        id: registration.id,
+        fullName: registration.fullName,
+        email: registration.email,
+        nipOptional: registration.nipOptional,
+        phoneWa: registration.phoneWa,
+        status: registration.status,
+        createdAt: registration.createdAt,
+      },
+      adminWa: {
+        number: contact.adminWaDisplay,
+        waUrl: contact.waUrl,
+      },
+      schoolName: contact.schoolName,
+    });
+  } catch (error) {
+    console.error("Error submitting pegawai registration:", error);
+    res.status(500).json({ error: "Gagal mengajukan registrasi pegawai." });
+  }
+}
+
+export async function getRegistrationsHandler(_req: Request, res: Response) {
+  try {
+    const [rows, unlinkedEmployees, contact] = await Promise.all([
+      db
+        .select({
+          id: employeeRegistrations.id,
+          userId: employeeRegistrations.userId,
+          fullName: employeeRegistrations.fullName,
+          email: employeeRegistrations.email,
+          nipOptional: employeeRegistrations.nipOptional,
+          phoneWa: employeeRegistrations.phoneWa,
+          notes: employeeRegistrations.notes,
+          status: employeeRegistrations.status,
+          rejectionReason: employeeRegistrations.rejectionReason,
+          reviewedAt: employeeRegistrations.reviewedAt,
+          createdAt: employeeRegistrations.createdAt,
+          updatedAt: employeeRegistrations.updatedAt,
+          userRole: user.role,
+          userImage: user.image,
+          userApprovalStatus: user.approvalStatus,
+        })
+        .from(employeeRegistrations)
+        .leftJoin(user, eq(employeeRegistrations.userId, user.id))
+        .orderBy(desc(employeeRegistrations.createdAt)),
+      db
+        .select({
+          id: employees.id,
+          name: employees.name,
+          nip: employees.nip,
+          type: employees.type,
+          position: employees.position,
+        })
+        .from(employees)
+        .where(isNull(employees.userId)),
+      resolveRegistrationContact(),
+    ]);
+
+    const sorted = [...rows].sort((a, b) => {
+      if (a.status === "pending" && b.status !== "pending") return -1;
+      if (a.status !== "pending" && b.status === "pending") return 1;
+      return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+    });
+
+    res.json({
+      registrations: sorted,
+      pendingCount: rows.filter((r) => r.status === "pending").length,
+      unlinkedEmployees,
+      adminWa: {
+        number: contact.adminWaDisplay,
+        source: contact.adminWaSource,
+      },
+    });
+  } catch (error) {
+    console.error("Error fetching registrations:", error);
+    res.status(500).json({ error: "Gagal mengambil daftar pengajuan registrasi." });
+  }
+}
+
+export async function approveRegistrationHandler(req: Request, res: Response) {
+  try {
+    const regId = req.params.id;
+    const { employeeId } = req.body || {};
+
+    const [reg] = await db
+      .select()
+      .from(employeeRegistrations)
+      .where(eq(employeeRegistrations.id, regId))
+      .limit(1);
+
+    if (!reg) {
+      return res.status(404).json({ error: "Data pengajuan registrasi tidak ditemukan." });
+    }
+
+    const [targetUser] = await db
+      .select()
+      .from(user)
+      .where(eq(user.id, reg.userId))
+      .limit(1);
+
+    if (!targetUser) {
+      return res.status(404).json({ error: "Akun pengguna pendaftar tidak ditemukan." });
+    }
+
+    const plainPassword = decryptPendingSecret(reg.pendingPasswordEnc);
+
+    let linkedEmp: typeof employees.$inferSelect | null = null;
+    if (employeeId) {
+      const [empRow] = await db
+        .select()
+        .from(employees)
+        .where(eq(employees.id, employeeId))
+        .limit(1);
+      if (!empRow) {
+        return res.status(404).json({ error: "Data pegawai yang dipilih tidak ditemukan." });
+      }
+      if (empRow.userId && empRow.userId !== reg.userId) {
+        return res.status(409).json({ error: `Pegawai ${empRow.name} sudah terhubung dengan akun lain.` });
+      }
+      linkedEmp = empRow;
+    } else if (reg.nipOptional) {
+      const [byNip] = await db
+        .select()
+        .from(employees)
+        .where(eq(employees.nip, reg.nipOptional.trim()))
+        .limit(1);
+      if (byNip && !byNip.userId) {
+        linkedEmp = byNip;
+      }
+    }
+
+    let finalRole = "guru";
+    await db
+      .update(user)
+      .set({
+        approvalStatus: "approved",
+        role: targetUser.role === "admin" ? "admin" : "guru",
+        updatedAt: new Date(),
+      })
+      .where(eq(user.id, reg.userId));
+
+    if (linkedEmp) {
+      await db
+        .update(employees)
+        .set({
+          userId: reg.userId,
+          updatedAt: new Date(),
+        })
+        .where(eq(employees.id, linkedEmp.id));
+
+      if (linkedEmp.photoUrl) {
+        await db
+          .update(user)
+          .set({ image: linkedEmp.photoUrl, updatedAt: new Date() })
+          .where(eq(user.id, reg.userId));
+      }
+
+      const synced = await syncEmployeeAndUserRole(linkedEmp.id);
+      if (synced.activeRole) {
+        finalRole = synced.activeRole;
+      }
+    }
+
+    // Read actual final user role after sync
+    const [refreshedUser] = await db
+      .select({ role: user.role })
+      .from(user)
+      .where(eq(user.id, reg.userId))
+      .limit(1);
+    finalRole = refreshedUser?.role || finalRole;
+
+    // Permanently wipe temporary encrypted password once approved
+    await db
+      .update(employeeRegistrations)
+      .set({
+        status: "approved",
+        pendingPasswordEnc: null,
+        reviewedBy: req.authUser?.id || null,
+        reviewedAt: new Date(),
+        rejectionReason: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(employeeRegistrations.id, reg.id));
+
+    const [roleMap, contact] = await Promise.all([
+      getMasterRolesMap(),
+      resolveRegistrationContact(reg.fullName, reg.email),
+    ]);
+    const roleLabel = roleMap.get(finalRole)?.name || finalRole;
+
+    const emailResult = await sendPegawaiRegistrationApprovedEmail({
+      to: reg.email,
+      fullName: reg.fullName,
+      plainPassword,
+      roleLabel,
+      schoolName: contact.schoolName,
+      loginUrl: `${contact.appUrl}/login`,
+    });
+
+    await logAuditEvent({
+      userId: req.authUser?.id || reg.userId,
+      action: "approve_pegawai_registration",
+      targetType: "employee_registration",
+      targetId: reg.id,
+      details: JSON.stringify({
+        approvedUserId: reg.userId,
+        email: reg.email,
+        assignedRole: finalRole,
+        linkedEmployeeId: linkedEmp?.id || null,
+        emailSent: emailResult.sent,
+      }),
+      ipAddress: req.ip || undefined,
+    });
+
+    res.json({
+      success: true,
+      emailSent: emailResult.sent,
+      emailReason: emailResult.reason,
+      assignedRole: finalRole,
+      roleLabel,
+      linkedEmployeeName: linkedEmp?.name || null,
+    });
+  } catch (error) {
+    console.error("Error approving registration:", error);
+    res.status(500).json({ error: "Gagal menyetujui pengajuan registrasi." });
+  }
+}
+
+export async function rejectRegistrationHandler(req: Request, res: Response) {
+  try {
+    const regId = req.params.id;
+    const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : null;
+
+    const [reg] = await db
+      .select()
+      .from(employeeRegistrations)
+      .where(eq(employeeRegistrations.id, regId))
+      .limit(1);
+
+    if (!reg) {
+      return res.status(404).json({ error: "Data pengajuan registrasi tidak ditemukan." });
+    }
+
+    await db
+      .update(user)
+      .set({
+        approvalStatus: "rejected",
+        role: "",
+        updatedAt: new Date(),
+      })
+      .where(eq(user.id, reg.userId));
+
+    await db
+      .update(employeeRegistrations)
+      .set({
+        status: "rejected",
+        pendingPasswordEnc: null,
+        rejectionReason: reason || null,
+        reviewedBy: req.authUser?.id || null,
+        reviewedAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .where(eq(employeeRegistrations.id, reg.id));
+
+    const contact = await resolveRegistrationContact(reg.fullName, reg.email);
+    const emailResult = await sendPegawaiRegistrationRejectedEmail({
+      to: reg.email,
+      fullName: reg.fullName,
+      reason,
+      schoolName: contact.schoolName,
+      adminWaUrl: contact.waUrl,
+      adminWaDisplay: contact.adminWaDisplay,
+    });
+
+    await logAuditEvent({
+      userId: req.authUser?.id || reg.userId,
+      action: "reject_pegawai_registration",
+      targetType: "employee_registration",
+      targetId: reg.id,
+      details: JSON.stringify({ email: reg.email, reason, emailSent: emailResult.sent }),
+      ipAddress: req.ip || undefined,
+    });
+
+    res.json({ success: true, emailSent: emailResult.sent });
+  } catch (error) {
+    console.error("Error rejecting registration:", error);
+    res.status(500).json({ error: "Gagal menolak pengajuan registrasi." });
   }
 }
 

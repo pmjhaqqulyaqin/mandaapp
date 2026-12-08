@@ -63,7 +63,7 @@ function AppRootRedirect() {
       const dest =
         user.role === 'orang_tua'
           ? '/portal-ortu'
-          : !user.role
+          : !user.role || (user.approvalStatus && user.approvalStatus !== 'approved')
             ? '/select-role'
             : '/dashboard';
       navigate(dest, { replace: true });
@@ -369,7 +369,7 @@ function App() {
             } />
             
             <Route path="/dashboard" element={
-              <ProtectedRoute allowedRoles={['admin','kepala_madrasah','wakil_kepala','kepala_unit','wali_kelas','pembina_ekstra','guru','kepala_tu','pegawai_tu','operator']}>
+              <ProtectedRoute allowedRoles={['__staff__']}>
                 <DashboardLayout />
               </ProtectedRoute>
             }>

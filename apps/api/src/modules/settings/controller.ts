@@ -25,6 +25,7 @@ const PUBLIC_SETTING_KEYS = new Set([
   "youtube_url",
   "tiktok_url",
   "whatsapp_number",
+  "admin_registration_wa",
   "telegram_url",
   "latitude",
   "longitude",

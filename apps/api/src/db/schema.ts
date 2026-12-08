@@ -10,6 +10,7 @@ export const user = pgTable("user", {
 					createdAt: timestamp("created_at").notNull(),
 					updatedAt: timestamp("updated_at").notNull(),
      role: varchar("role", { length: 64 }).default(""),
+     approvalStatus: varchar("approval_status", { length: 30 }).default("pending"),
      banned: boolean("banned").default(false),
      banReason: text("ban_reason"),
      banExpires: timestamp("ban_expires"),
@@ -95,6 +96,23 @@ export const masterRoles = pgTable("master_roles", {
   isExclusive: boolean("is_exclusive").default(false).notNull(),
   isAutoFromClass: boolean("is_auto_from_class").default(false).notNull(),
   sortOrder: integer("sort_order").default(0).notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow()
+});
+
+export const employeeRegistrations = pgTable("employee_registrations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: text("user_id").notNull().unique().references(() => user.id, { onDelete: "cascade" }),
+  fullName: varchar("full_name", { length: 150 }).notNull(),
+  email: text("email").notNull(),
+  nipOptional: varchar("nip_optional", { length: 50 }),
+  phoneWa: varchar("phone_wa", { length: 50 }),
+  notes: text("notes"),
+  status: varchar("status", { length: 30 }).default("pending").notNull(), // pending | approved | rejected
+  pendingPasswordEnc: text("pending_password_enc"), // AES-256-GCM encrypted temporary password (wiped on approve/reject)
+  reviewedBy: text("reviewed_by").references(() => user.id, { onDelete: "set null" }),
+  reviewedAt: timestamp("reviewed_at"),
+  rejectionReason: text("rejection_reason"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow()
 });

@@ -90,6 +90,7 @@ const socialFields = [
   { key: 'youtube_url', label: 'YouTube', placeholder: 'https://youtube.com/@...', icon: '🎬' },
   { key: 'tiktok_url', label: 'TikTok', placeholder: 'https://tiktok.com/@...', icon: '🎵' },
   { key: 'whatsapp_number', label: 'WhatsApp', placeholder: '628xxxxxxxxxx', icon: '💬' },
+  { key: 'admin_registration_wa', label: 'WhatsApp Admin Verifikator Akun (Terpisah)', placeholder: '628xxxxxxxxxx (khusus konfirmasi registrasi pegawai; jika kosong pakai WA Sekolah)', icon: '🛡️' },
   { key: 'telegram_url', label: 'Telegram', placeholder: 'https://t.me/...', icon: '✈️' },
 ];
 

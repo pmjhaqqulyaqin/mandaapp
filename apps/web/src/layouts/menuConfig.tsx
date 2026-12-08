@@ -58,6 +58,7 @@ import {
   StickyNote,
   HelpCircle,
   Wallet,
+  UserCheck,
 } from 'lucide-react';
 
 // ═══════════════════════════════════════════════════════════════
@@ -474,6 +475,7 @@ export const ALL_MENU_ITEMS: MenuItemConfig[] = [
     group: 'system',
     subItems: [
       { key: 'list', label: 'Daftar Pengguna', href: '/dashboard/users', exact: true, icon: <Users size={16} /> },
+      { key: 'registrations', label: 'Persetujuan Akun', href: '/dashboard/users/registrations', icon: <UserCheck size={16} /> },
       { key: 'permissions', label: 'Hak Akses Menu', href: '/dashboard/users/permissions', icon: <Lock size={16} /> },
       { key: 'audit', label: 'Audit Log', href: '/dashboard/users/audit', icon: <ScrollText size={16} /> },
       { key: 'sessions', label: 'Sessions Aktif', href: '/dashboard/users/sessions', icon: <Monitor size={16} /> },

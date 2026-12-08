@@ -100,6 +100,30 @@ export const auth = betterAuth({
         required: false,
         defaultValue: "",
       },
+      approvalStatus: {
+        type: "string",
+        required: false,
+        defaultValue: "pending",
+      },
+    },
+  },
+  databaseHooks: {
+    user: {
+      create: {
+        before: async (newUser: any) => {
+          const rawRole = typeof newUser.role === "string" ? newUser.role.trim() : "";
+          const isUnassignedOAuth = !rawRole || rawRole === "student" || rawRole === "user";
+          return {
+            data: {
+              ...newUser,
+              role: isUnassignedOAuth ? "" : rawRole,
+              approvalStatus: isUnassignedOAuth
+                ? "pending"
+                : (newUser.approvalStatus || "approved"),
+            },
+          };
+        },
+      },
     },
   },
   plugins: [

@@ -152,7 +152,7 @@ export const AppPortalHomePage = () => {
       const dest =
         user.role === 'orang_tua'
           ? '/portal-ortu'
-          : !user.role
+          : !user.role || (user.approvalStatus && user.approvalStatus !== 'approved')
             ? '/select-role'
             : '/dashboard';
       navigate(dest, { replace: true });

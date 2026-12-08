@@ -30,13 +30,22 @@ export const ProtectedRoute = ({ children, allowedRoles }: ProtectedRouteProps) 
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  // Role-based access check
+  // Role & approval-based access check
   if (allowedRoles && allowedRoles.length > 0 && user) {
-    if (!allowedRoles.includes(user.role)) {
-      // orang_tua goes to portal, students go to select-role, others stay on dashboard
-      const fallback = !user.role ? '/select-role'
-        : user.role === 'orang_tua' ? '/portal-ortu'
-        : '/dashboard';
+    const isParent = user.role === 'orang_tua';
+    const isApprovedStaff = Boolean(user.role && !isParent && (user.approvalStatus ? user.approvalStatus === 'approved' : true));
+    const isAllowed = allowedRoles.includes('__staff__')
+      ? isApprovedStaff
+      : (!isParent && user.approvalStatus && user.approvalStatus !== 'approved'
+          ? false
+          : allowedRoles.includes(user.role));
+
+    if (!isAllowed) {
+      const fallback = isParent
+        ? '/portal-ortu'
+        : (!user.role || user.approvalStatus !== 'approved')
+          ? '/select-role'
+          : '/dashboard';
       return <Navigate to={fallback} replace />;
     }
   }

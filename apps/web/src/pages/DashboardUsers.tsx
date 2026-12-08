@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
 import {
-  Users as UsersLucide, Lock, ScrollText, Monitor, SlidersHorizontal,
+  Users as UsersLucide, Lock, ScrollText, Monitor, SlidersHorizontal, UserCheck,
+  CheckCircle2, XCircle, MessageCircle, Clock, Link2, RefreshCw,
 } from 'lucide-react';
 import { ModuleHeaderChips } from '../components/mobile/ModuleHeaderChips';
 import { ConfirmSheet } from '../components/mobile/ConfirmSheet';
@@ -21,10 +23,13 @@ import {
   useRoles,
   useRoleMenuPermissions,
   useUserMenuPermissions,
+  useEmployeeRegistrations,
   getRoleBadgeClass,
   UserItem,
   SessionItem,
   RoleItem,
+  EmployeeRegistrationItem,
+  UnlinkedEmployeeOption,
 } from '../hooks/api/useUsers';
 
 // ─── Role label map (fallback; live names come from /users/roles) ───
@@ -69,10 +74,11 @@ const ACTION_LABELS: Record<string, string> = {
 };
 
 // ─── Tabs ───
-type Tab = 'users' | 'audit' | 'sessions' | 'permissions';
+type Tab = 'users' | 'registrations' | 'audit' | 'sessions' | 'permissions';
 
 const TAB_CONFIG = [
   { key: 'users' as Tab, label: 'Daftar Pengguna', icon: <UsersLucide size={13} /> },
+  { key: 'registrations' as Tab, label: 'Persetujuan Akun', icon: <UserCheck size={13} /> },
   { key: 'permissions' as Tab, label: 'Hak Akses Menu', icon: <Lock size={13} /> },
   { key: 'audit' as Tab, label: 'Audit Log', icon: <ScrollText size={13} /> },
   { key: 'sessions' as Tab, label: 'Sessions Aktif', icon: <Monitor size={13} /> },
@@ -82,10 +88,15 @@ export const DashboardUsers = () => {
   // URL-driven tabs
   const location = useLocation();
   const navigate = useNavigate();
+  const { pendingCount, fetchRegistrations } = useEmployeeRegistrations();
   const tabSegment = location.pathname.split('/').filter(Boolean).pop();
-  const activeTab: Tab = (['permissions', 'audit', 'sessions'].includes(tabSegment || ''))
+  const activeTab: Tab = (['permissions', 'audit', 'sessions', 'registrations'].includes(tabSegment || ''))
     ? tabSegment as Tab
     : 'users';
+
+  useEffect(() => {
+    fetchRegistrations();
+  }, [fetchRegistrations, activeTab]);
 
   return (
     <div className="space-y-6">
@@ -95,14 +106,48 @@ export const DashboardUsers = () => {
         <ModuleHeaderChips
           title="Manajemen Users"
           icon={<UsersLucide size={18} />}
-          tabs={TAB_CONFIG.map(tab => ({ key: tab.key, label: tab.label, icon: tab.icon }))}
+          tabs={TAB_CONFIG.map(tab => ({
+            key: tab.key,
+            label: tab.key === 'registrations' && pendingCount > 0 ? `${tab.label} (${pendingCount})` : tab.label,
+            icon: tab.icon,
+          }))}
           activeKey={activeTab}
           onSelect={(key) => navigate(key === 'users' ? '/dashboard/users' : `/dashboard/users/${key}`)}
         />
       </div>
 
+      {/* ── Desktop Tab Switcher (hidden on mobile) ── */}
+      <div className="hidden md:flex items-center gap-2 border-b border-border-light dark:border-border-dark pb-3 overflow-x-auto">
+        {TAB_CONFIG.map((tab) => {
+          const isActive = activeTab === tab.key;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => navigate(tab.key === 'users' ? '/dashboard/users' : `/dashboard/users/${tab.key}`)}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all shrink-0 ${
+                isActive
+                  ? 'bg-primary text-white shadow-sm'
+                  : 'bg-white dark:bg-[#121D18] text-text-secondary hover:text-text-primary dark:hover:text-text-darkPrimary border border-border-light dark:border-border-dark'
+              }`}
+            >
+              {tab.icon}
+              <span>{tab.label}</span>
+              {tab.key === 'registrations' && pendingCount > 0 && (
+                <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
+                  isActive ? 'bg-white text-primary' : 'bg-amber-500 text-white'
+                }`}>
+                  {pendingCount}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
       {/* Tab Content */}
       {activeTab === 'users' && <UsersTab />}
+      {activeTab === 'registrations' && <RegistrationsTab onPendingUpdated={fetchRegistrations} />}
       {activeTab === 'permissions' && <PermissionsTab />}
       {activeTab === 'audit' && <AuditTab />}
       {activeTab === 'sessions' && <SessionsTab />}
@@ -225,9 +270,20 @@ function UsersTab() {
                   )}
                 </div>
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className={`inline-block px-2.5 py-0.5 rounded-full font-medium ${getRoleColor(u.role)}`}>
-                    {getRoleLabel(u.role)}
-                  </span>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className={`inline-block px-2.5 py-0.5 rounded-full font-medium ${getRoleColor(u.role)}`}>
+                      {getRoleLabel(u.role)}
+                    </span>
+                    {u.approvalStatus && u.approvalStatus !== 'approved' && (
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                        u.approvalStatus === 'rejected'
+                          ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
+                          : 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300'
+                      }`}>
+                        {u.approvalStatus === 'rejected' ? 'Ditolak' : 'Menunggu Approval'}
+                      </span>
+                    )}
+                  </div>
                   <span className="text-[#4A6156] dark:text-[#9BB2A7]">
                     {u.createdAt ? new Date(u.createdAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '-'}
                   </span>
@@ -287,9 +343,20 @@ function UsersTab() {
                     </td>
                     <td className="px-4 py-3 text-text-secondary">{u.email}</td>
                     <td className="px-4 py-3">
-                      <span className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-medium ${getRoleColor(u.role)}`}>
-                        {getRoleLabel(u.role)}
-                      </span>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-medium ${getRoleColor(u.role)}`}>
+                          {getRoleLabel(u.role)}
+                        </span>
+                        {u.approvalStatus && u.approvalStatus !== 'approved' && (
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                            u.approvalStatus === 'rejected'
+                              ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
+                              : 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300'
+                          }`}>
+                            {u.approvalStatus === 'rejected' ? 'Ditolak' : 'Pending'}
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="px-4 py-3">
                       {u.banned ? (
@@ -1607,4 +1674,314 @@ function TrashIcon() {
 }
 function LockIcon() {
   return <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>;
+}
+
+// ══════════════════════════════════════════
+// TAB: PERSETUJUAN REGISTRASI PEGAWAI
+// ══════════════════════════════════════════
+function RegistrationsTab({ onPendingUpdated }: { onPendingUpdated?: () => void }) {
+  const {
+    registrations,
+    unlinkedEmployees,
+    adminWaInfo,
+    loading,
+    acting,
+    fetchRegistrations,
+    approveRegistration,
+    rejectRegistration,
+  } = useEmployeeRegistrations();
+  const navigate = useNavigate();
+
+  const [filterStatus, setFilterStatus] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
+  const [approveTarget, setApproveTarget] = useState<EmployeeRegistrationItem | null>(null);
+  const [selectedEmpId, setSelectedEmpId] = useState<string>('');
+  const [rejectTarget, setRejectTarget] = useState<EmployeeRegistrationItem | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
+
+  useEffect(() => {
+    fetchRegistrations();
+  }, [fetchRegistrations]);
+
+  const openApproveModal = (reg: EmployeeRegistrationItem) => {
+    setApproveTarget(reg);
+    const matched = reg.nipOptional
+      ? unlinkedEmployees.find((e: UnlinkedEmployeeOption) => e.nip?.trim() === reg.nipOptional?.trim())
+      : undefined;
+    setSelectedEmpId(matched?.id || '');
+  };
+
+  const handleConfirmApprove = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!approveTarget) return;
+    try {
+      const res = await approveRegistration(approveTarget.id, selectedEmpId || undefined);
+      toast.success(
+        res.emailSent
+          ? `Akun ${approveTarget.fullName} disetujui (${res.roleLabel}) & notifikasi dikirim ke email!`
+          : `Akun ${approveTarget.fullName} disetujui (${res.roleLabel}). Email SMTP belum terkonfigurasi.`
+      );
+      setApproveTarget(null);
+      await fetchRegistrations();
+      onPendingUpdated?.();
+    } catch (err: any) {
+      toast.error(err?.message || 'Gagal menyetujui registrasi');
+    }
+  };
+
+  const handleConfirmReject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rejectTarget) return;
+    try {
+      await rejectRegistration(rejectTarget.id, rejectReason.trim() || undefined);
+      toast.success(`Pengajuan ${rejectTarget.fullName} ditolak`);
+      setRejectTarget(null);
+      setRejectReason('');
+      await fetchRegistrations();
+      onPendingUpdated?.();
+    } catch (err: any) {
+      toast.error(err?.message || 'Gagal menolak registrasi');
+    }
+  };
+
+  const filtered = registrations.filter((r) => filterStatus === 'all' || r.status === filterStatus);
+
+  const buildApplicantWaUrl = (reg: EmployeeRegistrationItem) => {
+    const digits = (reg.phoneWa || '').replace(/[^0-9]/g, '');
+    if (!digits) return null;
+    const normalized = digits.startsWith('0') ? `62${digits.slice(1)}` : digits;
+    return `https://wa.me/${normalized}`;
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Info Banner */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#F2F6F4] dark:bg-[#182921] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl p-4">
+        <div className="space-y-1">
+          <h3 className="text-sm font-bold text-[#0F1F18] dark:text-[#EDF4F0] flex items-center gap-2">
+            <UserCheck size={16} className="text-primary" /> Persetujuan Registrasi Akun Pegawai (Google OAuth)
+          </h3>
+          <p className="text-xs text-[#4A6156] dark:text-[#9BB2A7]">
+            Kontak WA Admin yang dikirim pada bukti registrasi pendaftar:{' '}
+            {adminWaInfo.number ? (
+              <strong className="text-[#0F1F18] dark:text-white">
+                {adminWaInfo.number} ({adminWaInfo.source === 'admin_registration_wa' ? 'Khusus Admin Verifikator' : 'Fallback WA Sekolah'})
+              </strong>
+            ) : (
+              <span className="text-amber-600 font-semibold">Belum diatur</span>
+            )}
+          </p>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => navigate('/dashboard/settings')}
+            className="px-3 py-2 rounded-xl text-xs font-semibold border border-[#DCE5E0] dark:border-[#273B31] bg-white dark:bg-[#121D18] text-[#0F1F18] dark:text-[#EDF4F0] hover:bg-gray-50"
+          >
+            Atur No. WA Admin
+          </button>
+          <button
+            type="button"
+            onClick={() => fetchRegistrations()}
+            className="p-2 rounded-xl border border-[#DCE5E0] dark:border-[#273B31] bg-white dark:bg-[#121D18] text-[#4A6156] hover:text-primary"
+            title="Muat ulang"
+          >
+            <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
+          </button>
+        </div>
+      </div>
+
+      {/* Filter Chips */}
+      <div className="flex flex-wrap gap-2">
+        {[
+          { key: 'all' as const, label: 'Semua' },
+          { key: 'pending' as const, label: 'Menunggu Approval' },
+          { key: 'approved' as const, label: 'Disetujui' },
+          { key: 'rejected' as const, label: 'Ditolak' },
+        ].map((f) => (
+          <button
+            key={f.key}
+            type="button"
+            onClick={() => setFilterStatus(f.key)}
+            className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-colors ${
+              filterStatus === f.key
+                ? 'bg-primary text-white'
+                : 'bg-white dark:bg-[#121D18] text-[#4A6156] dark:text-[#9BB2A7] border border-[#DCE5E0] dark:border-[#273B31]'
+            }`}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+
+      {/* List */}
+      <div className="bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl overflow-hidden shadow-sm">
+        {loading ? (
+          <div className="py-12 text-center text-sm text-[#4A6156]">Memuat daftar pengajuan...</div>
+        ) : filtered.length === 0 ? (
+          <div className="py-12 text-center text-sm text-[#4A6156]">Belum ada data pengajuan registrasi pada filter ini.</div>
+        ) : (
+          <div className="divide-y divide-[#DCE5E0]/70 dark:divide-[#273B31]">
+            {filtered.map((reg) => {
+              const waHref = buildApplicantWaUrl(reg);
+              return (
+                <div key={reg.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#F2F6F4]/40 dark:hover:bg-[#182921]/30">
+                  <div className="flex items-start gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-full bg-[#D1FAE5] dark:bg-emerald-950/60 text-[#065F46] dark:text-emerald-300 flex items-center justify-center text-sm font-bold uppercase shrink-0">
+                      {reg.fullName?.charAt(0) || '?'}
+                    </div>
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-bold text-sm text-[#0F1F18] dark:text-[#EDF4F0]">{reg.fullName}</span>
+                        {reg.status === 'pending' && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+                            <Clock size={11} /> Menunggu
+                          </span>
+                        )}
+                        {reg.status === 'approved' && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">
+                            <CheckCircle2 size={11} /> Disetujui
+                          </span>
+                        )}
+                        {reg.status === 'rejected' && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400">
+                            <XCircle size={11} /> Ditolak
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-[#4A6156] dark:text-[#9BB2A7] break-all">{reg.email}</p>
+                      <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#4A6156] dark:text-[#9BB2A7]">
+                        {reg.nipOptional && <span className="font-mono">NIP: {reg.nipOptional}</span>}
+                        {reg.phoneWa && (
+                          waHref ? (
+                            <a href={waHref} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-green-600 dark:text-green-400 font-semibold hover:underline">
+                              <MessageCircle size={12} /> {reg.phoneWa}
+                            </a>
+                          ) : (
+                            <span>WA: {reg.phoneWa}</span>
+                          )
+                        )}
+                        {reg.createdAt && (
+                          <span>Diajukan: {new Date(reg.createdAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</span>
+                        )}
+                      </div>
+                      {reg.rejectionReason && (
+                        <p className="text-xs text-red-600 dark:text-red-400">Alasan: {reg.rejectionReason}</p>
+                      )}
+                    </div>
+                  </div>
+
+                  {reg.status !== 'approved' && (
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => openApproveModal(reg)}
+                        className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition-colors"
+                      >
+                        <CheckCircle2 size={14} /> Setujui
+                      </button>
+                      {reg.status !== 'rejected' && (
+                        <button
+                          type="button"
+                          onClick={() => { setRejectTarget(reg); setRejectReason(''); }}
+                          className="px-3.5 py-2 rounded-xl border border-red-200 dark:border-red-900/50 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 text-xs font-bold flex items-center gap-1.5 transition-colors"
+                        >
+                          <XCircle size={14} /> Tolak
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Approve Modal */}
+      {approveTarget && (
+        <ModalOverlay onClose={() => !acting && setApproveTarget(null)}>
+          <h2 className="text-lg font-heading font-bold text-text-primary dark:text-text-darkPrimary mb-2">
+            Setujui Akun Pegawai
+          </h2>
+          <p className="text-xs text-text-secondary mb-4">
+            Menyetujui <strong>{approveTarget.fullName}</strong> ({approveTarget.email}). Sistem akan mengaktifkan akun &amp; mengirim email pemberitahuan beserta nama pengguna dan password yang dibuat.
+          </p>
+          <form onSubmit={handleConfirmApprove} className="space-y-4">
+            <FormField label="Tautkan ke Data Pegawai (Opsional)">
+              <select
+                value={selectedEmpId}
+                onChange={(e) => setSelectedEmpId(e.target.value)}
+                className="modal-input"
+              >
+                <option value="">-- Tidak ditautkan dulu (Role awal: Guru) --</option>
+                {unlinkedEmployees.map((emp) => (
+                  <option key={emp.id} value={emp.id}>
+                    {emp.name} — {emp.type} (NIP: {emp.nip})
+                  </option>
+                ))}
+              </select>
+              <p className="text-[11px] text-text-secondary mt-1 flex items-center gap-1">
+                <Link2 size={11} /> Jika ditautkan, role akun otomatis mengikuti Jenis Pegawai &amp; Tugas Tambahan di Data Pegawai.
+              </p>
+            </FormField>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={acting}
+                onClick={() => setApproveTarget(null)}
+                className="px-4 py-2 text-sm text-text-secondary rounded-lg hover:bg-gray-100 dark:hover:bg-[#111]"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={acting}
+                className="px-4 py-2 text-sm text-white font-semibold bg-emerald-600 rounded-lg hover:bg-emerald-700 disabled:opacity-50"
+              >
+                {acting ? 'Memproses...' : 'Setujui & Kirim Email'}
+              </button>
+            </div>
+          </form>
+        </ModalOverlay>
+      )}
+
+      {/* Reject Modal */}
+      {rejectTarget && (
+        <ModalOverlay onClose={() => !acting && setRejectTarget(null)}>
+          <h2 className="text-lg font-heading font-bold text-red-600 mb-2">Tolak Pengajuan Registrasi</h2>
+          <p className="text-xs text-text-secondary mb-4">
+            Pendaftar: <strong>{rejectTarget.fullName}</strong> ({rejectTarget.email})
+          </p>
+          <form onSubmit={handleConfirmReject} className="space-y-4">
+            <FormField label="Alasan Penolakan (Opsional)">
+              <textarea
+                rows={3}
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+                placeholder="Contoh: Email belum terdaftar sebagai pegawai MAN 2 Lombok Timur."
+                className="modal-input"
+              />
+            </FormField>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={acting}
+                onClick={() => setRejectTarget(null)}
+                className="px-4 py-2 text-sm text-text-secondary rounded-lg hover:bg-gray-100 dark:hover:bg-[#111]"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={acting}
+                className="px-4 py-2 text-sm text-white font-semibold bg-red-600 rounded-lg hover:bg-red-700 disabled:opacity-50"
+              >
+                {acting ? 'Memproses...' : 'Tolak Registrasi'}
+              </button>
+            </div>
+          </form>
+        </ModalOverlay>
+      )}
+    </div>
+  );
 }
