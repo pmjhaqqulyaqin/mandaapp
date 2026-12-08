@@ -25,6 +25,7 @@ import {
   Database,
   ArrowLeftRight,
   Shield,
+  ShieldAlert,
   ChevronRight,
   Eye,
   Pencil,
