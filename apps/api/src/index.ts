@@ -49,6 +49,7 @@ import { lkhRoutes } from './modules/lkh/routes';
 import waRoutes from './modules/wa/routes';
 import komiteRoutes from './modules/komite/routes';
 import { kesiswaanBkRoutes } from './modules/kesiswaan-bk/routes';
+import { ensureKbkTables } from './modules/kesiswaan-bk/migrate';
 
 dotenv.config();
 
@@ -1160,6 +1161,7 @@ async function runAutoMigration() {
     await db.execute(sql`CREATE INDEX IF NOT EXISTS idx_employees_status ON employees(status);`);
     await db.execute(sql`CREATE INDEX IF NOT EXISTS idx_session_user ON session(user_id);`);
     await ensureKomiteTables();
+    await ensureKbkTables();
     logger.info("Database indexes verified.");
 
   } catch (err) {
