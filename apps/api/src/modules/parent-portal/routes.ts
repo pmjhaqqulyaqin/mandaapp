@@ -52,6 +52,8 @@ router.get("/student/:studentId/komite", requireParent, ParentPortalController.g
 router.post("/student/:studentId/komite/upload", requireParent, parentProofUpload.single("file"), ParentPortalController.uploadKomiteProof);
 router.post("/student/:studentId/komite/pay", requireParent, ParentPortalController.submitKomitePayment);
 router.get("/student/:studentId/komite/receipt/:transaksiId", requireParent, ParentPortalController.getKomiteReceipt);
+router.get("/student/:studentId/kesiswaan", requireParent, ParentPortalController.getKesiswaanSummary);
+router.post("/student/:studentId/kesiswaan/sp/:spId/respond", requireParent, ParentPortalController.respondKesiswaanSp);
 router.delete("/link/:linkId", requireParent, ParentPortalController.unlinkChild);
 router.put("/link/:linkId/notification", requireParent, ParentPortalController.updateNotification);
 

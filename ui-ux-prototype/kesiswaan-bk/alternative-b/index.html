@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/png" href="../../assets/logo.png" />
+  <title>Alternatif B: Modern Mobile App (3D Icons) — Kesiswaan & BK MandaApp</title>
+  <link rel="stylesheet" href="../shared/kbk-base.css" />
+  <style>
+    :root {
+      --bg: #EEF4F1;
+      --surface: #FFFFFF;
+      --surface-alt: #EAF2EE;
+      --border: #D5E3DC;
+      --text: #0F172A;
+      --muted: #475569;
+      --primary: #059669;
+      --primary-hover: #047857;
+      --shadow: 0 6px 20px rgba(6, 78, 59, 0.06);
+      --radius: 18px;
+    }
+
+    .mob-top {
+      background: linear-gradient(135deg, #064E3B 0%, #059669 65%, #0D9488 100%);
+      color: #fff; padding: 12px 14px 20px;
+      border-radius: 0 0 26px 26px;
+      box-shadow: 0 10px 28px rgba(6, 78, 59, 0.22);
+    }
+    .mob-bar {
+      max-width: 1220px; margin: 0 auto;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    }
+    .brand-mob { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand-mob img { width: 38px; height: 38px; border-radius: 12px; background: #fff; padding: 3px; object-fit: contain; flex-shrink: 0; }
+    .brand-mob h1 { margin: 0; font-size: 15px; font-weight: 800; line-height: 1.2; }
+    .brand-mob p { margin: 2px 0 0; font-size: 11px; color: #D1FAE5; }
+
+    .mob-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .role-pill-sel {
+      min-height: 38px; padding: 4px 10px; border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.35); background: rgba(255,255,255,0.16);
+      color: #fff; font-size: 12px; font-weight: 700; max-width: 205px;
+    }
+    .role-pill-sel option { color: #0F172A; background: #fff; }
+    .top-ghost {
+      min-height: 38px; padding: 0 10px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.3);
+      background: rgba(255,255,255,0.14); color: #fff; font-size: 12px; font-weight: 700;
+      text-decoration: none; display: inline-flex; align-items: center;
+    }
+
+    /* Pocket Summary Strip */
+    .pocket-strip {
+      max-width: 1220px; margin: 10px auto 0;
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px;
+    }
+    @media (min-width: 640px) { .pocket-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; } }
+    .p-chip {
+      background: rgba(255, 255, 255, 0.14); backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,255,255,0.22); border-radius: 14px; padding: 8px 10px;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .p-chip:nth-child(3) { grid-column: 1 / -1; }
+    @media (min-width: 640px) { .p-chip:nth-child(3) { grid-column: auto; } }
+    .p-chip span { font-size: 11px; color: #D1FAE5; display: block; line-height: 1.2; }
+    .p-chip strong { font-size: 14.5px; font-weight: 800; color: #fff; }
+
+    /* Sleek 3D Launcher Rail */
+    .quick-rail-wrap { max-width: 1220px; margin: -12px auto 0; padding: 0 12px; position: relative; z-index: 10; }
+    .quick-rail {
+      background: #FFFFFF; border: 1px solid var(--border); border-radius: 20px; padding: 10px 8px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+      display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none;
+    }
+    .quick-rail::-webkit-scrollbar { display: none; }
+    .tile-3d {
+      flex: 0 0 auto; min-width: 78px; padding: 7px 6px; border-radius: 14px; border: 1px solid transparent;
+      background: transparent; display: flex; flex-direction: column; align-items: center; gap: 5px;
+      color: var(--text); font-size: 11px; font-weight: 700; text-align: center; position: relative;
+    }
+    .tile-3d:hover { background: var(--surface-alt); }
+    .tile-3d.active { background: #ECFDF5; border-color: #6EE7B7; color: #065F46; }
+    .tile-badge {
+      position: absolute; top: 2px; right: 8px; background: #EF4444; color: #fff;
+      font-size: 10px; font-weight: 800; border-radius: 999px; padding: 1px 5px;
+    }
+
+    .app-main { max-width: 1220px; margin: 0 auto; padding: 14px 12px 104px; }
+    @media (min-width: 768px) { .app-main { padding: 18px 18px 98px; } }
+
+    .bottom-nav-3d {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 45;
+      background: rgba(255, 255, 255, 0.97); backdrop-filter: blur(12px);
+      border-top: 1px solid var(--border); box-shadow: 0 -6px 24px rgba(15, 23, 42, 0.08);
+      display: grid; grid-template-columns: repeat(5, 1fr);
+      padding: 6px 4px calc(8px + env(safe-area-inset-bottom));
+    }
+    @media (min-width: 1024px) {
+      .bottom-nav-3d {
+        max-width: 640px; left: 50%; transform: translateX(-50%); bottom: 12px;
+        border: 1px solid var(--border); border-radius: 22px; padding: 6px 10px;
+      }
+    }
+    .bn3d-item {
+      border: 0; background: transparent; color: var(--muted);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+      font-size: 10.5px; font-weight: 700; padding: 3px 2px; min-height: 52px;
+    }
+    .bn3d-item.active { color: #047857; }
+    .bn3d-item.active .ico-3d { transform: translateY(-2px) scale(1.06); transition: transform 0.16s ease; }
+
+    .fab-btn {
+      position: fixed; right: 14px; bottom: 76px; z-index: 44;
+      min-height: 46px; padding: 0 15px; border-radius: 999px; border: 0;
+      background: linear-gradient(135deg, #059669, #0F766E); color: #fff;
+      font-size: 12.5px; font-weight: 800; box-shadow: 0 10px 24px rgba(5, 150, 105, 0.35);
+      display: inline-flex; align-items: center; gap: 7px;
+    }
+    @media (min-width: 1024px) { .fab-btn { bottom: 24px; right: 24px; } }
+
+    .drawer-overlay {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.52); z-index: 80;
+      display: none; align-items: flex-end; justify-content: center;
+    }
+    .drawer-overlay.open { display: flex; }
+    .drawer-card {
+      width: 100%; max-width: 600px; background: #fff; border-radius: 24px 24px 0 0;
+      padding: 18px; max-height: 84vh; overflow-y: auto;
+    }
+    .drawer-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-top: 12px; }
+    @media (min-width: 480px) { .drawer-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    .drawer-tile {
+      display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px;
+      padding: 11px 8px; border-radius: 16px; border: 1px solid var(--border); background: #F8FAFC;
+      color: var(--text); font-size: 11.5px; font-weight: 700; min-height: 82px; justify-content: center;
+    }
+    .drawer-tile.active { background: #ECFDF5; border-color: #10B981; color: #065F46; }
+  </style>
+</head>
+<body>
+  <header class="mob-top no-print">
+    <div class="mob-bar">
+      <div class="brand-mob">
+        <img src="../../assets/logo.png" alt="Logo MandaApp" />
+        <div>
+          <h1>Kesiswaan &amp; BK <span style="font-size:10.5px;background:rgba(255,255,255,0.22);padding:2px 7px;border-radius:999px;">Alt B • 3D App</span></h1>
+          <p id="subRoleLabel">MAN 2 Lombok Timur</p>
+        </div>
+      </div>
+      <div class="mob-actions">
+        <select id="roleSelect" class="role-pill-sel" aria-label="Pilih Peran Simulasi"></select>
+        <button id="btnAll23" class="top-ghost">23 Layar</button>
+        <button id="btnResetDemo" class="top-ghost">Reset</button>
+        <a href="../index.html" class="top-ghost">Hub</a>
+      </div>
+    </div>
+    <div id="pocketStrip" class="pocket-strip"></div>
+  </header>
+
+  <div class="quick-rail-wrap no-print">
+    <div id="quickRail" class="quick-rail" aria-label="Pintasan 3D Kesiswaan & BK"></div>
+  </div>
+
+  <main id="screenContent" class="app-main"></main>
+
+  <button id="fabAction" class="fab-btn no-print"></button>
+  <nav id="bottomNav" class="bottom-nav-3d no-print" aria-label="Navigasi Utama"></nav>
+
+  <div id="drawerOverlay" class="drawer-overlay no-print">
+    <div class="drawer-card">
+      <div class="card-head">
+        <strong>Seluruh 23 Layar Kesiswaan &amp; BK</strong>
+        <button id="closeDrawerBtn" class="btn-outline btn-xs">Tutup</button>
+      </div>
+      <div id="drawerGrid" class="drawer-grid"></div>
+    </div>
+  </div>
+
+  <div id="toastRoot"></div>
+
+  <script src="../shared/kbk-data.js"></script>
+  <script src="../shared/kbk-engine.js"></script>
+  <script src="../shared/kbk-views.js"></script>
+  <script>
+    (function () {
+      const E = window.KbkEngine;
+      const V = window.KbkViews;
+
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('role')) E.setRole(params.get('role'));
+      if (params.get('all') === '1') E.toggleAllScreensMode(true);
+      let activeScreen = params.get('screen') || E.getSnapshot().activeRole.defaultScreen;
+
+      const roleSel = document.getElementById('roleSelect');
+      const subRoleLabel = document.getElementById('subRoleLabel');
+      const pocketStrip = document.getElementById('pocketStrip');
+      const quickRail = document.getElementById('quickRail');
+      const bottomNav = document.getElementById('bottomNav');
+      const drawerOverlay = document.getElementById('drawerOverlay');
+      const drawerGrid = document.getElementById('drawerGrid');
+      const fabAction = document.getElementById('fabAction');
+      const screenContent = document.getElementById('screenContent');
+      const toastRoot = document.getElementById('toastRoot');
+
+      function navigate(screenId) {
+        activeScreen = screenId;
+        drawerOverlay.classList.remove('open');
+        renderAll();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      function renderShell() {
+        const snap = E.getSnapshot();
+        const role = snap.activeRole;
+        const m = snap.metrics;
+        const allowed = snap.accessibleScreens;
+
+        subRoleLabel.textContent = `${role.label} • ${role.userName}`;
+        roleSel.innerHTML = E.ROLES.map((r) => `<option value="${r.id}" ${r.id === role.id ? 'selected' : ''}>${r.label}</option>`).join('');
+
+        if (role.id === 'guru_bk') {
+          pocketStrip.innerHTML = `
+            <div class="p-chip"><div><span>Kasus Privat Aktif</span><strong>${m.openBkCount} Kasus</strong></div>${V.icon3D('bk', 32)}</div>
+            <div class="p-chip"><div><span>Home Visit Tercatat</span><strong>${snap.state.homeVisits.length} Laporan</strong></div>${V.icon3D('homeVisit', 32)}</div>
+            <div class="p-chip"><div><span>Psikotes Terdata</span><strong>${m.psikotesCount} Siswa</strong></div>${V.icon3D('psikotes', 32)}</div>`;
+        } else if (role.id === 'orang_tua') {
+          pocketStrip.innerHTML = `
+            <div class="p-chip"><div><span>Anak Terhubung</span><strong>${snap.visibleStudents.length} Anak</strong></div>${V.icon3D('siswa', 32)}</div>
+            <div class="p-chip"><div><span>Panggilan / SP</span><strong>${m.activeSpCount} Surat</strong></div>${V.icon3D('sp', 32)}</div>
+            <div class="p-chip"><div><span>Privasi Konseling</span><strong>Terkunci Aman</strong></div>${V.icon3D('lock', 32)}</div>`;
+        } else {
+          pocketStrip.innerHTML = `
+            <div class="p-chip"><div><span>Hadir Hari Ini</span><strong>${m.hadirCount}/${m.visibleStudentCount} (${m.correctedCount} Koreksi)</strong></div>${V.icon3D('absensi', 32)}</div>
+            <div class="p-chip"><div><span>Izin Keluar Aktif</span><strong>${m.openPermsCount} (${m.lateReturnCount} Telat)</strong></div>${V.icon3D('izin', 32)}</div>
+            <div class="p-chip"><div><span>SP &amp; Lulus PT XII</span><strong>${m.activeSpCount} SP • ${m.ptUniqueStudentCount} PT</strong></div>${V.icon3D('pt', 32)}</div>`;
+        }
+
+        const railList = V.SCREEN_META.filter((sc) => allowed.includes(sc.id));
+        quickRail.innerHTML = railList.map((sc) => {
+          let cnt = 0;
+          if (sc.id === 'perizinan' || sc.id === 'dashboard_piket') cnt = m.openPermsCount;
+          if (sc.id === 'surat_peringatan') cnt = m.activeSpCount;
+          return `<button class="tile-3d ${activeScreen === sc.id ? 'active' : ''}" data-nav="${sc.id}">
+            ${cnt > 0 ? `<span class="tile-badge">${cnt}</span>` : ''}
+            ${V.icon3D(sc.icon, 40)}
+            <span>${sc.short}</span>
+          </button>`;
+        }).join('');
+
+        const pick4 = railList.slice(0, 4);
+        bottomNav.innerHTML = pick4.map((sc) => `
+          <button class="bn3d-item ${activeScreen === sc.id ? 'active' : ''}" data-nav="${sc.id}">
+            ${V.icon3D(sc.icon, 28)}<span>${sc.short}</span>
+          </button>
+        `).join('') + `<button class="bn3d-item" id="openDrawerBtn">${V.icon3D('dashboard', 28)}<span>Semua</span></button>`;
+
+        drawerGrid.innerHTML = V.SCREEN_META.map((sc) => `
+          <button class="drawer-tile ${activeScreen === sc.id ? 'active' : ''}" data-nav="${sc.id}">
+            ${V.icon3D(sc.icon, 36)}
+            <span>${sc.label}</span>
+          </button>
+        `).join('');
+
+        if (role.id === 'guru_bk') {
+          fabAction.textContent = '+ Catat Sesi BK';
+          fabAction.setAttribute('data-nav', 'detail_konseling');
+        } else if (role.id === 'orang_tua') {
+          fabAction.textContent = 'Cek Pemanggilan';
+          fabAction.setAttribute('data-nav', 'surat_peringatan');
+        } else if (role.id === 'petugas_pt') {
+          fabAction.textContent = '+ Lulus PT / Import';
+          fabAction.setAttribute('data-nav', 'form_import');
+        } else {
+          fabAction.textContent = '+ Izin / Langgar';
+          fabAction.setAttribute('data-nav', 'form_perizinan');
+        }
+      }
+
+      function renderAll() {
+        const snap = E.getSnapshot();
+        renderShell();
+        screenContent.innerHTML = V.renderScreen(activeScreen, snap);
+        V.bindEvents(screenContent, navigate, toastRoot, renderAll);
+      }
+
+      document.body.addEventListener('click', (e) => {
+        const navBtn = e.target.closest('[data-nav]');
+        if (navBtn) { navigate(navBtn.getAttribute('data-nav')); return; }
+        if (e.target.closest('#openDrawerBtn') || e.target.closest('#btnAll23')) { drawerOverlay.classList.add('open'); return; }
+        if (e.target.closest('#closeDrawerBtn') || e.target === drawerOverlay) { drawerOverlay.classList.remove('open'); }
+      });
+
+      roleSel.addEventListener('change', (e) => {
+        const r = E.setRole(e.target.value);
+        activeScreen = r.defaultScreen;
+        renderAll();
+      });
+
+      document.getElementById('btnResetDemo').addEventListener('click', () => {
+        E.resetDemo();
+        activeScreen = E.getSnapshot().activeRole.defaultScreen;
+        renderAll();
+      });
+
+      renderAll();
+    })();
+  </script>
+</body>
+</html>

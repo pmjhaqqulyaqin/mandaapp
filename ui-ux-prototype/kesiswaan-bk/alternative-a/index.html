@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/png" href="../../assets/logo.png" />
+  <title>Alternatif A: Modern Minimalist — Kesiswaan & BK MandaApp</title>
+  <link rel="stylesheet" href="../shared/kbk-base.css" />
+  <style>
+    :root {
+      --bg: #FAFAFA;
+      --surface: #FFFFFF;
+      --surface-alt: #F4F4F5;
+      --border: #E4E4E7;
+      --text: #18181B;
+      --muted: #52525B;
+      --primary: #059669;
+      --primary-hover: #047857;
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+      --radius: 12px;
+    }
+
+    .topbar {
+      position: sticky; top: 0; z-index: 40;
+      background: rgba(255, 255, 255, 0.96); backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      max-width: 1320px; margin: 0 auto; padding: 10px 14px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand img { width: 32px; height: 32px; border-radius: 8px; object-fit: contain; border: 1px solid var(--border); background: #fff; padding: 2px; flex-shrink: 0; }
+    .brand-title { font-weight: 800; font-size: 14px; line-height: 1.2; }
+    .brand-sub { font-size: 11px; color: var(--muted); }
+
+    .topbar-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .role-select {
+      min-height: 40px; padding: 4px 10px; border-radius: 10px; border: 1px solid var(--border);
+      background: #fff; color: var(--text); font-size: 12.5px; font-weight: 700; max-width: 210px;
+    }
+
+    .top-nav-wrap { border-top: 1px solid var(--border); background: #FFFFFF; }
+    .top-nav-scroll {
+      max-width: 1320px; margin: 0 auto; padding: 8px 14px;
+      display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none;
+    }
+    .top-nav-scroll::-webkit-scrollbar { display: none; }
+    .nav-pill {
+      display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+      padding: 7px 12px; min-height: 38px; border-radius: 999px;
+      border: 1px solid transparent; background: transparent; color: var(--muted);
+      font-size: 12px; font-weight: 700; transition: all 0.14s;
+    }
+    .nav-pill:hover { background: var(--surface-alt); color: var(--text); }
+    .nav-pill.active { background: var(--primary-soft); border-color: #A7F3D0; color: var(--primary-ink); }
+    .nav-cnt { background: #EF4444; color: #fff; border-radius: 999px; padding: 1px 6px; font-size: 10px; font-weight: 800; }
+
+    .app-main { max-width: 1320px; margin: 0 auto; padding: 16px 14px 96px; }
+    @media (min-width: 768px) { .app-main { padding: 22px 22px 48px; } }
+
+    .kpi-card.kpi-hero { background: #FFFFFF; color: var(--text); border: 1.5px solid #059669; }
+    .kpi-card.kpi-hero .kpi-title { color: #065F46; }
+    .kpi-card.kpi-hero .kpi-val { color: #059669; }
+    .kpi-card.kpi-hero .kpi-meta { color: var(--muted); }
+
+    /* Minimalist Mobile Bottom Bar */
+    .bottom-nav {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 45;
+      background: rgba(255,255,255,0.97); backdrop-filter: blur(10px);
+      border-top: 1px solid var(--border);
+      display: grid; grid-template-columns: repeat(5, 1fr);
+      padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+    }
+    @media (min-width: 768px) { .bottom-nav { display: none; } }
+    .bnav-btn {
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+      background: transparent; border: 0; color: var(--muted); padding: 4px 2px; min-height: 48px;
+      font-size: 10.5px; font-weight: 700;
+    }
+    .bnav-btn.active { color: var(--primary); }
+    .bnav-dot { padding: 3px 10px; border-radius: 999px; display: inline-flex; }
+    .bnav-btn.active .bnav-dot { background: var(--primary-soft); }
+
+    .sheet-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 80;
+      display: none; align-items: flex-end; justify-content: center;
+    }
+    .sheet-backdrop.open { display: flex; }
+    .sheet-panel {
+      width: 100%; max-width: 560px; background: #fff; border-radius: 20px 20px 0 0;
+      padding: 16px; max-height: 82vh; overflow-y: auto;
+    }
+    .sheet-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+    @media (min-width: 480px) { .sheet-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    .sheet-item {
+      display: flex; align-items: center; gap: 8px; padding: 10px; min-height: 46px;
+      border-radius: 12px; border: 1px solid var(--border); background: var(--bg);
+      color: var(--text); font-size: 12px; font-weight: 700; text-align: left;
+    }
+    .sheet-item.active { background: var(--primary-soft); border-color: var(--primary); color: var(--primary-ink); }
+  </style>
+</head>
+<body>
+  <header class="topbar no-print">
+    <div class="topbar-inner">
+      <div class="brand">
+        <img src="../../assets/logo.png" alt="Logo MandaApp" />
+        <div>
+          <div class="brand-title">Kesiswaan &amp; BK <span class="badge b-ok">Alt A • Minimalist</span></div>
+          <div id="subRoleLabel" class="brand-sub">MAN 2 Lombok Timur</div>
+        </div>
+      </div>
+      <div class="topbar-controls">
+        <select id="roleSelect" class="role-select" aria-label="Pilih Peran Pengguna"></select>
+        <button id="btnAll23" class="btn-outline btn-xs" title="Tampilkan Peta 23 Layar">Peta 23 Layar</button>
+        <button id="btnResetDemo" class="btn-outline btn-xs">Reset</button>
+        <a href="../index.html" class="btn-outline btn-xs">Hub</a>
+      </div>
+    </div>
+    <div class="top-nav-wrap">
+      <nav id="topNavPills" class="top-nav-scroll" aria-label="Navigasi Modul Kesiswaan"></nav>
+    </div>
+  </header>
+
+  <main id="screenContent" class="app-main"></main>
+
+  <nav id="bottomNav" class="bottom-nav no-print" aria-label="Navigasi Mobile"></nav>
+
+  <div id="allSheet" class="sheet-backdrop no-print">
+    <div class="sheet-panel">
+      <div class="card-head">
+        <strong>Navigasi Layar Modul Kesiswaan &amp; BK</strong>
+        <button id="closeSheetBtn" class="btn-outline btn-xs">Tutup</button>
+      </div>
+      <div id="sheetGrid" class="sheet-grid"></div>
+    </div>
+  </div>
+
+  <div id="toastRoot"></div>
+
+  <script src="../shared/kbk-data.js"></script>
+  <script src="../shared/kbk-engine.js"></script>
+  <script src="../shared/kbk-views.js"></script>
+  <script>
+    (function () {
+      const E = window.KbkEngine;
+      const V = window.KbkViews;
+
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('role')) E.setRole(params.get('role'));
+      if (params.get('all') === '1') E.toggleAllScreensMode(true);
+      let activeScreen = params.get('screen') || E.getSnapshot().activeRole.defaultScreen;
+
+      const roleSel = document.getElementById('roleSelect');
+      const subRoleLabel = document.getElementById('subRoleLabel');
+      const topNavPills = document.getElementById('topNavPills');
+      const bottomNav = document.getElementById('bottomNav');
+      const allSheet = document.getElementById('allSheet');
+      const sheetGrid = document.getElementById('sheetGrid');
+      const screenContent = document.getElementById('screenContent');
+      const toastRoot = document.getElementById('toastRoot');
+      const btnAll23 = document.getElementById('btnAll23');
+
+      function navigate(screenId) {
+        activeScreen = screenId;
+        allSheet.classList.remove('open');
+        renderAll();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      function renderShell() {
+        const snap = E.getSnapshot();
+        const allowed = snap.accessibleScreens;
+        if (!allowed.includes(activeScreen) && !snap.state.unlockAllScreensMode) {
+          // Izinkan layar detail diakses jika dibuka via tautan langsung (untuk uji Privacy Shield)
+          if (!E.SCREENS_23.some((x) => x.id === activeScreen)) {
+            activeScreen = allowed[0] || 'dashboard_kesiswaan';
+          }
+        }
+        const role = snap.activeRole;
+        subRoleLabel.textContent = `${role.userName} • ${snap.state.meta.madrasah}`;
+        roleSel.innerHTML = E.ROLES.map((r) => `<option value="${r.id}" ${r.id === role.id ? 'selected' : ''}>${r.label}</option>`).join('');
+        btnAll23.className = snap.state.unlockAllScreensMode ? 'btn-primary btn-xs' : 'btn-outline btn-xs';
+        btnAll23.textContent = snap.state.unlockAllScreensMode ? 'Mode 23 Layar: ON' : 'Peta 23 Layar';
+
+        const navList = V.SCREEN_META.filter((sc) => allowed.includes(sc.id));
+        const m = snap.metrics;
+        topNavPills.innerHTML = navList.map((sc) => {
+          let cnt = 0;
+          if (sc.id === 'perizinan' || sc.id === 'dashboard_piket') cnt = m.openPermsCount;
+          if (sc.id === 'surat_peringatan') cnt = m.activeSpCount;
+          return `<button class="nav-pill ${activeScreen === sc.id ? 'active' : ''}" data-nav="${sc.id}">
+            ${V.iconSvg(sc.icon, 14)}<span>${sc.short}</span>${cnt > 0 ? `<span class="nav-cnt">${cnt}</span>` : ''}
+          </button>`;
+        }).join('');
+
+        const pick4 = navList.slice(0, 4);
+        bottomNav.innerHTML = pick4.map((sc) => `
+          <button class="bnav-btn ${activeScreen === sc.id ? 'active' : ''}" data-nav="${sc.id}">
+            <span class="bnav-dot">${V.iconSvg(sc.icon, 18)}</span><span>${sc.short}</span>
+          </button>
+        `).join('') + `<button class="bnav-btn" id="openSheetBtn"><span class="bnav-dot">${V.iconSvg('dashboard', 18)}</span><span>Semua</span></button>`;
+
+        sheetGrid.innerHTML = V.SCREEN_META.map((sc) => `
+          <button class="sheet-item ${activeScreen === sc.id ? 'active' : ''}" data-nav="${sc.id}">
+            ${V.iconSvg(sc.icon, 16)}<span>${sc.label}</span>
+          </button>
+        `).join('');
+      }
+
+      function renderAll() {
+        const snap = E.getSnapshot();
+        renderShell();
+        screenContent.innerHTML = V.renderScreen(activeScreen, snap);
+        V.bindEvents(screenContent, navigate, toastRoot, renderAll);
+      }
+
+      document.body.addEventListener('click', (e) => {
+        const navBtn = e.target.closest('[data-nav]');
+        if (navBtn) { navigate(navBtn.getAttribute('data-nav')); return; }
+        if (e.target.closest('#openSheetBtn')) { allSheet.classList.add('open'); return; }
+        if (e.target.closest('#closeSheetBtn') || e.target === allSheet) { allSheet.classList.remove('open'); }
+      });
+
+      roleSel.addEventListener('change', (e) => {
+        const r = E.setRole(e.target.value);
+        activeScreen = r.defaultScreen;
+        renderAll();
+      });
+
+      btnAll23.addEventListener('click', () => {
+        E.toggleAllScreensMode(!E.getSnapshot().state.unlockAllScreensMode);
+        renderAll();
+      });
+
+      document.getElementById('btnResetDemo').addEventListener('click', () => {
+        E.resetDemo();
+        activeScreen = E.getSnapshot().activeRole.defaultScreen;
+        renderAll();
+      });
+
+      renderAll();
+    })();
+  </script>
+</body>
+</html>

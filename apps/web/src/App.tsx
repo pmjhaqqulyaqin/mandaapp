@@ -166,6 +166,7 @@ const DashboardAttendance = lazyWithRetry(() => import('./pages/attendance/Dashb
 const DashboardJurnal = lazyWithRetry(() => import('./pages/jurnal/DashboardJurnal').then(m => ({ default: m.DashboardJurnal })));
 const DashboardKBM = lazyWithRetry(() => import('./pages/kbm/DashboardKBM').then(m => ({ default: m.DashboardKBM })));
 const KomiteModulePage = lazyWithRetry(() => import('./pages/komite/KomiteModulePage').then(m => ({ default: m.KomiteModulePage })));
+const KesiswaanBkPage = lazyWithRetry(() => import('./pages/kesiswaan-bk/KesiswaanBkPage').then(m => ({ default: m.KesiswaanBkPage })));
 const ParentPortal = lazyWithRetry(() => import('./pages/parent/ParentPortal').then(m => ({ default: m.ParentPortal })));
 const ParentLoginPage = lazyWithRetry(() => import('./pages/parent/ParentLoginPage').then(m => ({ default: m.ParentLoginPage })));
 const BatchPrintPage = lazyWithRetry(() => import('./pages/BatchPrintPage').then(m => ({ default: m.BatchPrintPage })));
@@ -399,6 +400,7 @@ function App() {
               <Route path="jurnal" element={<DashboardJurnal />} />
               <Route path="kbm/*" element={<DashboardKBM />} />
               <Route path="komite/*" element={<KomiteModulePage />} />
+              <Route path="kesiswaan-bk/*" element={<KesiswaanBkPage />} />
               <Route path="rapor/*" element={<DashboardRapor />} />
               <Route path="lkh-generator" element={<LkhModuleShell />}>
                 <Route index element={<DashboardLkhPage />} />

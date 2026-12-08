@@ -331,4 +331,60 @@ export class ParentPortalController {
       return handleControllerError(res, error, "Gagal mengambil kuitansi resmi.");
     }
   }
+
+  /** Parent: Kesiswaan summary (strictly non-confidential, respects kbk_pengaturan toggles) */
+  static async getKesiswaanSummary(req: Request, res: Response) {
+    try {
+      const { studentId } = req.params;
+      await ParentPortalService.assertParentLinked(req.authUser!.id, studentId);
+      const { kbkPengaturan, kbkAbsensiFinalHarian, kbkPerizinan, kbkPelanggaranSiswa, kbkSuratPeringatan, kbkPenerimaanPt, kbkPsikotesHasil } = await import("../../db/schema");
+      const { desc } = await import("drizzle-orm");
+
+      const [cfg] = await db.select().from(kbkPengaturan).limit(1);
+      const toggles = {
+        kehadiran: cfg ? cfg.ortuTampilKehadiran : true,
+        perizinan: cfg ? cfg.ortuTampilPerizinan : true,
+        kedisiplinan: cfg ? cfg.ortuTampilKedisiplinan : true,
+        sp: cfg ? cfg.ortuTampilSp : true,
+        pt: cfg ? cfg.ortuTampilPt : true,
+        minatPsikotes: cfg ? cfg.izinkanOrtuLihatMinatPsikotes : true,
+      };
+
+      const [koreksiAbsensi, perizinan, pelanggaran, spList, ptList, psikotes] = await Promise.all([
+        toggles.kehadiran ? db.select().from(kbkAbsensiFinalHarian).where(eq(kbkAbsensiFinalHarian.studentId, studentId)).orderBy(desc(kbkAbsensiFinalHarian.tanggal)).limit(10) : [],
+        toggles.perizinan ? db.select().from(kbkPerizinan).where(eq(kbkPerizinan.studentId, studentId)).orderBy(desc(kbkPerizinan.tanggal)).limit(10) : [],
+        toggles.kedisiplinan ? db.select().from(kbkPelanggaranSiswa).where(eq(kbkPelanggaranSiswa.studentId, studentId)).orderBy(desc(kbkPelanggaranSiswa.tanggal)).limit(15) : [],
+        toggles.sp ? db.select().from(kbkSuratPeringatan).where(eq(kbkSuratPeringatan.studentId, studentId)).orderBy(desc(kbkSuratPeringatan.createdAt)) : [],
+        toggles.pt ? db.select().from(kbkPenerimaanPt).where(eq(kbkPenerimaanPt.studentId, studentId)).orderBy(desc(kbkPenerimaanPt.createdAt)) : [],
+        toggles.minatPsikotes ? db.select({ gayaBelajar: kbkPsikotesHasil.gayaBelajar, rekomendasiJurusan: kbkPsikotesHasil.rekomendasiJurusan }).from(kbkPsikotesHasil).where(eq(kbkPsikotesHasil.studentId, studentId)).limit(1) : [],
+      ]);
+
+      const totalPoin = pelanggaran.reduce((acc, p) => acc + Number(p.poinSnapshot || 0), 0);
+      return res.json({ toggles, koreksiAbsensi, perizinan, pelanggaran, totalPoin, spList, ptList, minatPsikotes: psikotes[0] || null });
+    } catch (error: any) {
+      return handleControllerError(res, error, "Gagal memuat ringkasan Kesiswaan siswa.");
+    }
+  }
+
+  /** Parent: respond to SP / Pemanggilan Orang Tua */
+  static async respondKesiswaanSp(req: Request, res: Response) {
+    try {
+      const { studentId, spId } = req.params;
+      await ParentPortalService.assertParentLinked(req.authUser!.id, studentId);
+      const { kbkSuratPeringatan } = await import("../../db/schema");
+      const { status, catatan } = req.body || {};
+      if (!["akan_hadir", "minta_reschedule"].includes(status)) {
+        return res.status(400).json({ error: "Status konfirmasi tidak valid." });
+      }
+      const [updated] = await db
+        .update(kbkSuratPeringatan)
+        .set({ konfirmasiOrtuStatus: status, konfirmasiOrtuCatatan: catatan || null, konfirmasiOrtuAt: new Date() })
+        .where(and(eq(kbkSuratPeringatan.id, spId), eq(kbkSuratPeringatan.studentId, studentId)))
+        .returning();
+      if (!updated) return res.status(404).json({ error: "Surat Peringatan tidak ditemukan." });
+      return res.json(updated);
+    } catch (error: any) {
+      return handleControllerError(res, error, "Gagal mengirim konfirmasi pemanggilan.");
+    }
+  }
 }

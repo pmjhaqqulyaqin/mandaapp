@@ -392,6 +392,14 @@ export const ALL_MENU_ITEMS: MenuItemConfig[] = [
     ],
   },
   {
+    key: 'kesiswaan-bk',
+    label: 'Kesiswaan & BK',
+    desc: 'Kelas binaan, koreksi absensi, guru piket, perizinan, disiplin, SP, BK, psikotes & PT',
+    href: '/dashboard/kesiswaan-bk',
+    icon: <ShieldAlert size={16} />,
+    group: 'main',
+  },
+  {
     key: 'ptsp',
     label: 'Pusat Layanan',
     desc: 'Pelayanan terpadu satu pintu, loket & antrean tiket',
@@ -536,6 +544,7 @@ export const MENU_ICON_COLORS: Record<string, { bg: string; text: string }> = {
   'integrations':  { bg: 'bg-gradient-to-br from-purple-500 to-indigo-600',   text: 'text-white' },
   'wa-settings':   { bg: 'bg-gradient-to-br from-emerald-500 to-green-600',    text: 'text-white' },
   'komite':        { bg: 'bg-gradient-to-br from-emerald-500 to-teal-700',     text: 'text-white' },
+  'kesiswaan-bk':  { bg: 'bg-gradient-to-br from-emerald-500 to-teal-700',     text: 'text-white' },
 };
 
 // Map route segments to menu keys for route protection
@@ -565,6 +574,7 @@ export const ROUTE_TO_MENU_KEY: Record<string, string> = {
   'lkh-generator': 'lkh-generator',
   'kbm': 'kbm',
   'komite': 'komite',
+  'kesiswaan-bk': 'kesiswaan-bk',
   'rapor': 'rapor',
   'alumni': 'alumni',
   'mutasi': 'mutasi',
@@ -609,6 +619,7 @@ export const MENU_CATEGORY_MAP: Record<string, MenuCategory> = {
   'jurnal': 'app-dashboard',
   'lkh-generator': 'app-dashboard',
   'komite': 'app-dashboard',
+  'kesiswaan-bk': 'app-dashboard',
   'kbm': 'data-master',
   'rapor': 'app-dashboard',
   'subjects': 'data-master',
@@ -743,7 +754,7 @@ export const BOTTOM_NAV_3D_STYLES: Record<string, BottomNav3DStyle> = {
 
 // ── Mobile Menu Sections for Searchable Launcher ──
 export const MOBILE_MENU_SECTIONS = [
-  { title: 'App Master & Layanan', keys: ['overview', 'komite', 'lkh-generator', 'ptsp', 'e-office', 'teacher-duties'] },
+  { title: 'App Master & Layanan', keys: ['overview', 'komite', 'kesiswaan-bk', 'lkh-generator', 'ptsp', 'e-office', 'teacher-duties'] },
   { title: 'Akademik & Presensi', keys: ['jurnal', 'attendance', 'kbm', 'rapor', 'exams', 'subjects'] },
   { title: 'Kesiswaan & Master Data', keys: ['students', 'classes', 'student-card', 'nis', 'employees', 'identity'] },
   { title: 'Mutasi, PMB & Alumni', keys: ['ppdb', 'penilaian-pmb', 'mutasi', 'ijazah', 'alumni'] },

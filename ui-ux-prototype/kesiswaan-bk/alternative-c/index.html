@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/png" href="../../assets/logo.png" />
+  <title>Alternatif C: Professional Education Dashboard — Kesiswaan & BK MandaApp</title>
+  <link rel="stylesheet" href="../shared/kbk-base.css" />
+  <style>
+    :root {
+      --bg: #F1F5F9;
+      --surface: #FFFFFF;
+      --surface-alt: #F8FAFC;
+      --border: #CBD5E1;
+      --text: #0F172A;
+      --muted: #475569;
+      --primary: #0F766E;
+      --primary-hover: #115E59;
+      --primary-soft: #CCFBF1;
+      --primary-ink: #115E59;
+      --radius: 10px;
+      --shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+    }
+
+    .pro-shell { display: flex; min-height: 100vh; width: 100%; max-width: 100%; }
+
+    .sidebar {
+      position: fixed; top: 0; bottom: 0; left: 0; width: 266px; z-index: 60;
+      background: #0F172A; color: #E2E8F0; border-right: 1px solid #1E293B;
+      display: flex; flex-direction: column; transform: translateX(-100%); transition: transform 0.2s ease;
+    }
+    .sidebar.open { transform: translateX(0); }
+    @media (min-width: 1024px) {
+      .sidebar { position: sticky; top: 0; height: 100vh; transform: none; flex-shrink: 0; }
+    }
+
+    .side-brand {
+      padding: 14px 16px; border-bottom: 1px solid #1E293B;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .side-brand img { width: 32px; height: 32px; border-radius: 8px; background: #fff; padding: 2px; flex-shrink: 0; }
+    .side-brand strong { font-size: 13.5px; color: #fff; display: block; }
+    .side-brand span { font-size: 11px; color: #94A3B8; }
+
+    .side-nav { flex: 1; overflow-y: auto; padding: 10px; }
+    .side-group { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: #64748B; padding: 10px 8px 4px; }
+    .side-btn {
+      width: 100%; min-height: 36px; padding: 6px 9px; margin-bottom: 2px; border-radius: 8px;
+      border: 0; background: transparent; color: #CBD5E1; font-size: 12px; font-weight: 600;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left;
+    }
+    .side-btn-l { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .side-btn-l span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .side-btn:hover { background: #1E293B; color: #fff; }
+    .side-btn.active { background: #0F766E; color: #fff; font-weight: 700; }
+    .side-badge { background: #F59E0B; color: #0F172A; padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 800; }
+
+    .side-foot { padding: 12px; border-top: 1px solid #1E293B; font-size: 11px; color: #94A3B8; }
+    .pro-workspace { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+    .pro-topbar {
+      position: sticky; top: 0; z-index: 35; background: #FFFFFF; border-bottom: 1px solid var(--border);
+      padding: 8px 14px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    }
+    .top-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .burger-btn {
+      min-width: 42px; min-height: 42px; border-radius: 9px; border: 1px solid var(--border);
+      background: var(--surface-alt); color: var(--text); font-weight: 800;
+    }
+    @media (min-width: 1024px) { .burger-btn { display: none; } }
+
+    .crumb-title { font-weight: 800; font-size: 14px; }
+    .top-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .pro-role-sel {
+      min-height: 38px; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface-alt); color: var(--text); font-size: 12.5px; font-weight: 700; max-width: 215px;
+    }
+
+    .app-main { padding: 16px 14px 48px; width: 100%; }
+    @media (min-width: 1024px) { .app-main { padding: 18px 22px 48px; } }
+    .data-tbl { font-size: 12px; }
+    .data-tbl th, .data-tbl td { padding: 8px 10px; }
+    .kpi-card.kpi-hero { background: #0F172A; border-color: #1E293B; }
+
+    .side-backdrop {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 55; display: none;
+    }
+    .side-backdrop.open { display: block; }
+    @media (min-width: 1024px) { .side-backdrop.open { display: none; } }
+  </style>
+</head>
+<body>
+  <div class="pro-shell">
+    <aside id="sidebar" class="sidebar no-print">
+      <div class="side-brand">
+        <img src="../../assets/logo.png" alt="Logo" />
+        <div>
+          <strong>Kesiswaan &amp; BK</strong>
+          <span>Alt C • Pro Education</span>
+        </div>
+      </div>
+      <div id="sideNav" class="side-nav"></div>
+      <div class="side-foot">
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-bottom:8px;">
+          <input type="checkbox" id="chkAll23" /> Tampilkan seluruh 23 layar
+        </label>
+        <span>MAN 2 Lombok Timur • TA 2026/2027</span>
+      </div>
+    </aside>
+
+    <div id="sideBackdrop" class="side-backdrop no-print"></div>
+
+    <div class="pro-workspace">
+      <header class="pro-topbar no-print">
+        <div class="top-left">
+          <button id="burgerBtn" class="burger-btn" aria-label="Buka Menu">&#9776;</button>
+          <div>
+            <div id="crumbTitle" class="crumb-title">Dashboard Kesiswaan</div>
+            <div id="crumbRole" class="xs muted">Wakamad Kesiswaan</div>
+          </div>
+        </div>
+        <div class="top-right">
+          <select id="roleSelect" class="pro-role-sel" aria-label="Pilih Peran Simulasi"></select>
+          <button id="btnResetDemo" class="btn-outline btn-xs">Reset</button>
+          <a href="../index.html" class="btn-outline btn-xs">Hub</a>
+        </div>
+      </header>
+      <main id="screenContent" class="app-main"></main>
+    </div>
+  </div>
+
+  <div id="toastRoot"></div>
+
+  <script src="../shared/kbk-data.js"></script>
+  <script src="../shared/kbk-engine.js"></script>
+  <script src="../shared/kbk-views.js"></script>
+  <script>
+    (function () {
+      const E = window.KbkEngine;
+      const V = window.KbkViews;
+
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('role')) E.setRole(params.get('role'));
+      if (params.get('all') === '1') E.toggleAllScreensMode(true);
+      let activeScreen = params.get('screen') || E.getSnapshot().activeRole.defaultScreen;
+
+      const sidebar = document.getElementById('sidebar');
+      const sideBackdrop = document.getElementById('sideBackdrop');
+      const sideNav = document.getElementById('sideNav');
+      const roleSel = document.getElementById('roleSelect');
+      const crumbTitle = document.getElementById('crumbTitle');
+      const crumbRole = document.getElementById('crumbRole');
+      const screenContent = document.getElementById('screenContent');
+      const toastRoot = document.getElementById('toastRoot');
+      const chkAll23 = document.getElementById('chkAll23');
+
+      function toggleSide(open) {
+        sidebar.classList.toggle('open', open);
+        sideBackdrop.classList.toggle('open', open);
+      }
+
+      function navigate(screenId) {
+        activeScreen = screenId;
+        toggleSide(false);
+        renderAll();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      function renderShell() {
+        const snap = E.getSnapshot();
+        const allowed = snap.accessibleScreens;
+        const m = snap.metrics;
+        const role = snap.activeRole;
+
+        chkAll23.checked = snap.state.unlockAllScreensMode;
+        roleSel.innerHTML = E.ROLES.map((r) => `<option value="${r.id}" ${r.id === role.id ? 'selected' : ''}>${r.label}</option>`).join('');
+        const scObj = V.SCREEN_META.find((x) => x.id === activeScreen) || V.SCREEN_META[0];
+        crumbTitle.textContent = scObj.label;
+        crumbRole.textContent = `${role.label} • ${role.userName}`;
+
+        const groups = ['Dashboard', 'Siswa & Absensi', 'Piket & Izin', 'Disiplin & SP', 'Zona Privat BK', 'Asesmen & PT'];
+        let navHtml = '';
+        groups.forEach((g) => {
+          const items = V.SCREEN_META.filter((s) => s.group === g && allowed.includes(s.id));
+          if (items.length === 0) return;
+          navHtml += `<div class="side-group">${g}</div>`;
+          items.forEach((sc) => {
+            let b = '';
+            if (sc.id === 'perizinan' && m.openPermsCount > 0) b = `<span class="side-badge">${m.openPermsCount}</span>`;
+            if (sc.id === 'surat_peringatan' && m.activeSpCount > 0) b = `<span class="side-badge">${m.activeSpCount}</span>`;
+            navHtml += `<button class="side-btn ${activeScreen === sc.id ? 'active' : ''}" data-nav="${sc.id}">
+              <span class="side-btn-l">${V.iconSvg(sc.icon, 14)}<span>${sc.label}</span></span>${b}
+            </button>`;
+          });
+        });
+        sideNav.innerHTML = navHtml;
+      }
+
+      function renderAll() {
+        const snap = E.getSnapshot();
+        renderShell();
+        screenContent.innerHTML = V.renderScreen(activeScreen, snap);
+        V.bindEvents(screenContent, navigate, toastRoot, renderAll);
+      }
+
+      document.getElementById('burgerBtn').addEventListener('click', () => toggleSide(!sidebar.classList.contains('open')));
+      sideBackdrop.addEventListener('click', () => toggleSide(false));
+      sideNav.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-nav]');
+        if (btn) navigate(btn.getAttribute('data-nav'));
+      });
+      roleSel.addEventListener('change', (e) => {
+        const r = E.setRole(e.target.value);
+        activeScreen = r.defaultScreen;
+        renderAll();
+      });
+      chkAll23.addEventListener('change', (e) => {
+        E.toggleAllScreensMode(e.target.checked);
+        renderAll();
+      });
+      document.getElementById('btnResetDemo').addEventListener('click', () => {
+        E.resetDemo();
+        activeScreen = E.getSnapshot().activeRole.defaultScreen;
+        renderAll();
+      });
+
+      renderAll();
+    })();
+  </script>
+</body>
+</html>

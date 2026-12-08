@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/png" href="../assets/logo.png" />
+  <title>Hub Prototipe UI/UX Kesiswaan & BK — MandaApp (MAN 2 Lombok Timur)</title>
+  <style>
+    :root {
+      --bg: #0B1120;
+      --surface: #111827;
+      --surface-2: #1E293B;
+      --border: #273449;
+      --text: #F8FAFC;
+      --muted: #94A3B8;
+      --emerald: #10B981;
+      --blue: #3B82F6;
+      --violet: #8B5CF6;
+      --amber: #F59E0B;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; max-width: 100%; overflow-x: hidden;
+      font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.5;
+    }
+    button, select { font: inherit; cursor: pointer; }
+    .wrap { max-width: 1380px; margin: 0 auto; padding: 18px 12px 64px; }
+    @media (min-width: 768px) { .wrap { padding: 26px 24px 72px; } }
+
+    .hero {
+      background: linear-gradient(135deg, #064E3B 0%, #0F172A 65%, #3B0764 100%);
+      border: 1px solid var(--border); border-radius: 20px; padding: 20px 16px; margin-bottom: 20px;
+    }
+    @media (min-width: 768px) { .hero { padding: 28px 26px; } }
+    .hero-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand img { width: 46px; height: 46px; border-radius: 12px; background: #fff; padding: 4px; object-fit: contain; }
+    .hero h1 { margin: 0; font-size: 20px; font-weight: 800; line-height: 1.25; }
+    @media (min-width: 768px) { .hero h1 { font-size: 24px; } }
+    .hero p { margin: 6px 0 0; color: #CBD5E1; font-size: 13px; max-width: 840px; }
+
+    .scope-badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    .spill {
+      padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+      background: rgba(16, 185, 129, 0.16); border: 1px solid rgba(52, 211, 153, 0.35); color: #A7F3D0;
+    }
+    .spill.violet { background: rgba(139, 92, 246, 0.18); border-color: rgba(167, 139, 250, 0.4); color: #DDD6FE; }
+    .spill.warn { background: rgba(245, 158, 11, 0.16); border-color: rgba(251, 191, 36, 0.35); color: #FDE68A; }
+
+    .grid-3 { display: grid; grid-template-columns: 1fr; gap: 14px; margin-bottom: 22px; }
+    @media (min-width: 920px) { .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 16px;
+      display: flex; flex-direction: column; gap: 10px; min-width: 0;
+    }
+    .card.featured { border-color: var(--emerald); box-shadow: 0 10px 30px rgba(16, 185, 129, 0.14); }
+    .card h2 { margin: 0; font-size: 16.5px; font-weight: 800; }
+    .card ul { margin: 0; padding-left: 18px; color: #CBD5E1; font-size: 12.5px; flex: 1; }
+    .card li { margin-bottom: 4px; }
+
+    .tag { display: inline-flex; width: fit-content; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 800; }
+    .t-a { background: #1E293B; color: #E2E8F0; border: 1px solid #334155; }
+    .t-b { background: rgba(16,185,129,0.2); color: #6EE7B7; }
+    .t-c { background: rgba(59,130,246,0.2); color: #93C5FD; }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .btn {
+      min-height: 40px; padding: 0 13px; border-radius: 10px; font-size: 12.5px; font-weight: 700;
+      border: 1px solid var(--border); background: var(--surface-2); color: #fff;
+      text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .btn.primary { background: var(--emerald); border-color: var(--emerald); color: #022C22; }
+    .btn.active { background: var(--blue); border-color: var(--blue); color: #fff; }
+
+    .sim-box { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 16px; margin-bottom: 22px; }
+    .sim-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+    .ctl-group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .ctl-select {
+      min-height: 40px; padding: 4px 10px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface-2); color: #fff; font-size: 12.5px; font-weight: 700; max-width: 240px;
+    }
+    .stage-wrap {
+      overflow-x: auto; padding: 14px 4px; background: #020617; border-radius: 14px; border: 1px solid #1E293B;
+      display: flex; justify-content: center;
+    }
+    .device-frame {
+      background: #0F172A; border: 3px solid #334155; border-radius: 26px; padding: 8px;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.5); max-width: 100%;
+    }
+    .device-frame iframe { display: block; border: 0; border-radius: 18px; background: #fff; max-width: 100%; }
+
+    .eval-tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    .eval-tbl th, .eval-tbl td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; }
+    .eval-tbl th { color: #94A3B8; font-size: 11px; text-transform: uppercase; background: #0F172A; }
+    .tbl-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <section class="hero">
+      <div class="hero-top">
+        <div class="brand">
+          <img src="../assets/logo.png" alt="Logo MAN 2 Lombok Timur" />
+          <div>
+            <h1>Hub Prototipe UI/UX — Modul Kesiswaan &amp; Bimbingan Konseling (BK)</h1>
+            <p>Simulasi interaktif lengkap <strong>23 layar</strong>, <strong>11 simulasi peran pengguna</strong>, isolasi zona privat BK &amp; Psikotes, koreksi absensi non-destruktif, Portal Orang Tua, dan import Excel untuk MAN 2 Lombok Timur.</p>
+          </div>
+        </div>
+        <div class="btn-row">
+          <a href="../index.html" class="btn">Beranda Semua Prototipe</a>
+          <a href="alternative-b/index.html" class="btn primary">Buka Rekomendasi (Alt B) &rarr;</a>
+        </div>
+      </div>
+      <div class="scope-badges">
+        <span class="spill">23 Layar Interaktif Penuh</span>
+        <span class="spill violet">Privasi BK &amp; Psikotes Terisolasi</span>
+        <span class="spill">Absensi Asli Guru Immutable</span>
+        <span class="spill warn">Data Simulasi Fiktif (Aman PII)</span>
+      </div>
+    </section>
+
+    <section class="grid-3">
+      <article class="card">
+        <span class="tag t-a">Alternatif A • Modern Minimalist</span>
+        <h2>Tenang, Lapang &amp; Bersih</h2>
+        <ul>
+          <li>Dominan putih &amp; hijau MandaApp, minim gangguan visual.</li>
+          <li>Pills navigasi horizontal di desktop + bottom bar minimalis 4 tombol di HP.</li>
+          <li>Nyaman untuk membaca kasus, mengisi form koreksi, &amp; konseling BK.</li>
+        </ul>
+        <div class="btn-row">
+          <button class="btn active" data-sim-alt="alternative-a/index.html">Muat di Simulator</button>
+          <a href="alternative-a/index.html?all=1" class="btn" target="_blank">Buka Penuh &#8599;</a>
+        </div>
+      </article>
+
+      <article class="card featured">
+        <span class="tag t-b">Alternatif B • Modern Mobile App (3D)</span>
+        <h2>Card-Based, Ikon 3D &amp; Mobile-First</h2>
+        <ul>
+          <li>Header emerald-teal dengan ringkasan cepat (*Summary Before Detail*).</li>
+          <li><strong>Ikon 3D berwarna</strong> di Quick Rail, Drawer 23 Layar, &amp; Bottom Nav 3D.</li>
+          <li>Paling ergonomis dipakai Guru Piket, Wali Kelas, &amp; Orang Tua lewat HP.</li>
+        </ul>
+        <div class="btn-row">
+          <button class="btn primary" data-sim-alt="alternative-b/index.html">Muat di Simulator</button>
+          <a href="alternative-b/index.html?all=1" class="btn" target="_blank">Buka Penuh &#8599;</a>
+        </div>
+      </article>
+
+      <article class="card">
+        <span class="tag t-c">Alternatif C • Pro Education Dashboard</span>
+        <h2>Sidebar Institusional &amp; Tabel Analitik</h2>
+        <ul>
+          <li>Sidebar tetap berkelompok di desktop + off-canvas drawer di tablet/HP.</li>
+          <li>Optimal untuk audit lintas kelas, pratinjau Excel, &amp; penerbitan SP massal.</li>
+          <li>Ideal dikombinasikan dengan mode mobile Alternatif B (Rekomendasi Hybrid).</li>
+        </ul>
+        <div class="btn-row">
+          <button class="btn" data-sim-alt="alternative-c/index.html">Muat di Simulator</button>
+          <a href="alternative-c/index.html?all=1" class="btn" target="_blank">Buka Penuh &#8599;</a>
+        </div>
+      </article>
+    </section>
+
+    <section class="sim-box">
+      <div class="sim-controls">
+        <div class="ctl-group">
+          <strong style="font-size:13px;margin-right:4px;">Pratinjau Langsung:</strong>
+          <select id="altSelect" class="ctl-select">
+            <option value="alternative-b/index.html">Alt B — Modern Mobile App (3D)</option>
+            <option value="alternative-a/index.html">Alt A — Modern Minimalist</option>
+            <option value="alternative-c/index.html">Alt C — Pro Education Dashboard</option>
+          </select>
+          <select id="roleSimSelect" class="ctl-select" aria-label="Pilih Simulasi Peran"></select>
+          <select id="screenSimSelect" class="ctl-select" aria-label="Lompat ke Salah Satu dari 23 Layar"></select>
+        </div>
+        <div class="ctl-group" id="vpBtns">
+          <button class="btn" data-w="320" data-h="680">HP Sempit (320px)</button>
+          <button class="btn active" data-w="375" data-h="720">Smartphone (375px)</button>
+          <button class="btn" data-w="768" data-h="760">Tablet (768px)</button>
+          <button class="btn" data-w="1366" data-h="780">Desktop (1366px)</button>
+        </div>
+      </div>
+      <div class="stage-wrap">
+        <div class="device-frame">
+          <iframe id="simFrame" src="alternative-b/index.html?all=1" width="375" height="720" title="Simulator Kesiswaan & BK"></iframe>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Evaluasi Komparatif &amp; Rekomendasi Implementasi</h2>
+      <div class="tbl-wrap">
+        <table class="eval-tbl">
+          <thead>
+            <tr><th>Kriteria UX &amp; Operasional</th><th>Alt A (Minimalist)</th><th>Alt B (Mobile App 3D)</th><th>Alt C (Pro Dashboard)</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Kecepatan Guru Piket &amp; Wali Kelas di HP (320px–430px)</td><td>Baik</td><td><strong>Sangat Unggul</strong></td><td>Baik (Drawer)</td></tr>
+            <tr><td>Ketahanan Audit &amp; Pengolahan Data Tabel Besar (Desktop)</td><td>Baik</td><td>Cukup</td><td><strong>Sangat Unggul</strong></td></tr>
+            <tr><td>Kenyamanan Membaca &amp; Mengisi Catatan BK Rahasia</td><td><strong>Sangat Unggul</strong></td><td>Baik</td><td>Baik</td></tr>
+            <tr><td><strong>Rekomendasi Arsitektur Final</strong></td><td colspan="3"><strong>Hybrid Alt B (Smartphone &amp; Portal Ortu) + Alt C (Desktop Sidebar &amp; Tabel Wakamad/BK/TU)</strong></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script src="shared/kbk-data.js"></script>
+  <script src="shared/kbk-engine.js"></script>
+  <script>
+    (function () {
+      const E = window.KbkEngine;
+      const frame = document.getElementById('simFrame');
+      const altSelect = document.getElementById('altSelect');
+      const roleSimSelect = document.getElementById('roleSimSelect');
+      const screenSimSelect = document.getElementById('screenSimSelect');
+
+      roleSimSelect.innerHTML = E.ROLES.map((r) => `<option value="${r.id}">${r.label}</option>`).join('');
+      screenSimSelect.innerHTML = E.SCREENS_23.map((s) => `<option value="${s.id}">${s.label}</option>`).join('');
+
+      function reloadFrame() {
+        const base = altSelect.value;
+        const role = roleSimSelect.value;
+        const screen = screenSimSelect.value;
+        frame.src = `${base}?all=1&role=${encodeURIComponent(role)}&screen=${encodeURIComponent(screen)}`;
+      }
+
+      altSelect.addEventListener('change', reloadFrame);
+      roleSimSelect.addEventListener('change', reloadFrame);
+      screenSimSelect.addEventListener('change', reloadFrame);
+
+      document.querySelectorAll('[data-sim-alt]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          altSelect.value = btn.getAttribute('data-sim-alt');
+          reloadFrame();
+        });
+      });
+
+      document.querySelectorAll('#vpBtns button').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('#vpBtns button').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          frame.width = btn.getAttribute('data-w');
+          frame.height = btn.getAttribute('data-h');
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

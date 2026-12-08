@@ -414,6 +414,9 @@ export async function getMyMenuPermissionsHandler(req: Request, res: Response) {
         const idx = allowedMenus.indexOf("komite");
         if (idx >= 0) allowedMenus.splice(idx, 1);
       }
+      if (!allowedMenus.includes("kesiswaan-bk") && ["admin", "kepala_madrasah", "wakil_kepala", "wali_kelas", "guru"].includes(role)) {
+        allowedMenus.push("kesiswaan-bk");
+      }
     } catch { /* table might not be migrated yet in early boot */ }
 
     res.json({

@@ -48,6 +48,7 @@ import { raporRoutes } from './modules/rapor/routes';
 import { lkhRoutes } from './modules/lkh/routes';
 import waRoutes from './modules/wa/routes';
 import komiteRoutes from './modules/komite/routes';
+import { kesiswaanBkRoutes } from './modules/kesiswaan-bk/routes';
 
 dotenv.config();
 
@@ -288,6 +289,7 @@ app.use("/api/integrations", integrationsRoutes);
 app.use("/api/rapor", raporRoutes);
 app.use("/api/lkh", lkhRoutes);
 app.use("/api/komite", komiteRoutes);
+app.use("/api/kesiswaan-bk", kesiswaanBkRoutes);
 
 app.get('/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
