@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import { db } from "../../db";
-import { parentLinks, studentProfiles, classes, attendanceRecords, jurnalEntries, classSchedules, user, account, session, employees, siteSettings, masterSubjects, auditLogs } from "../../db/schema";
+import { parentLinks, studentProfiles, classes, attendanceRecords, jurnalEntries, classSchedules, user, account, session, employees, siteSettings, masterSubjects, auditLogs, gwPenugasanGuruWali, gwTargetPengembangan, gwRencanaStudi, gwMasterPtProdi, gwJurnalPendampingan, gwKonsultasiOrtu, kbkAuditAksesSensitif } from "../../db/schema";
 import { eq, and, desc, asc, count, sql, gte, lte, or, inArray, ilike } from "drizzle-orm";
 import { auth } from "../auth";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
@@ -1070,5 +1070,143 @@ export class ParentPortalService {
     }
 
     return { success: true };
+  }
+
+  /**
+   * Portal Orang Tua: Ringkasan Pendampingan Guru Wali, Target PDP & Rencana Studi (non-sensitif)
+   */
+  static async getGuruWaliSummary(studentId: string) {
+    const [penugasan, targets, rencanas, jurnalsShared, konsultasi] = await Promise.all([
+      db.select({
+        id: gwPenugasanGuruWali.id,
+        guruEmployeeId: gwPenugasanGuruWali.guruEmployeeId,
+        guruName: employees.name,
+        guruPhone: employees.phone,
+        tanggalMulai: gwPenugasanGuruWali.tanggalMulai,
+      })
+        .from(gwPenugasanGuruWali)
+        .leftJoin(employees, eq(gwPenugasanGuruWali.guruEmployeeId, employees.id))
+        .where(and(eq(gwPenugasanGuruWali.studentId, studentId), eq(gwPenugasanGuruWali.status, "aktif")))
+        .limit(1),
+      db.select({
+        id: gwTargetPengembangan.id,
+        jangka: gwTargetPengembangan.jangka,
+        kategori: gwTargetPengembangan.kategori,
+        namaTarget: gwTargetPengembangan.namaTarget,
+        targetCapai: gwTargetPengembangan.targetCapai,
+        dukunganDiperlukan: gwTargetPengembangan.dukunganDiperlukan,
+        persentaseProgres: gwTargetPengembangan.persentaseProgres,
+        status: gwTargetPengembangan.status,
+      })
+        .from(gwTargetPengembangan)
+        .where(eq(gwTargetPengembangan.studentId, studentId))
+        .orderBy(desc(gwTargetPengembangan.createdAt)),
+      db.select({
+        id: gwRencanaStudi.id,
+        prioritasPilihan: gwRencanaStudi.prioritasPilihan,
+        jalurPascaLulus: gwRencanaStudi.jalurPascaLulus,
+        kategoriBidangUtama: gwRencanaStudi.kategoriBidangUtama,
+        namaPtCustom: gwRencanaStudi.namaPtCustom,
+        masterPtName: gwMasterPtProdi.namaPt,
+        masterProdiName: gwMasterPtProdi.programStudi,
+        namaProdiMinat: gwRencanaStudi.namaProdiMinat,
+        alasanMemilih: gwRencanaStudi.alasanMemilih,
+        aspirasiKarier: gwRencanaStudi.aspirasiKarier,
+        statusTahap: gwRencanaStudi.statusTahap,
+        statusPersetujuanOrtu: gwRencanaStudi.statusPersetujuanOrtu,
+      })
+        .from(gwRencanaStudi)
+        .leftJoin(gwMasterPtProdi, eq(gwRencanaStudi.ptProdiId, gwMasterPtProdi.id))
+        .where(eq(gwRencanaStudi.studentId, studentId))
+        .orderBy(gwRencanaStudi.prioritasPilihan),
+      // Strictly ONLY share journals explicitly flagged by Guru Wali
+      db.select({
+        id: gwJurnalPendampingan.id,
+        tanggal: gwJurnalPendampingan.tanggal,
+        topikPembahasan: gwJurnalPendampingan.topikPembahasan,
+        halPositif: gwJurnalPendampingan.halPositif,
+        kesepakatanMurid: gwJurnalPendampingan.kesepakatanMurid,
+        rencanaTindakLanjut: gwJurnalPendampingan.rencanaTindakLanjut,
+      })
+        .from(gwJurnalPendampingan)
+        .where(and(eq(gwJurnalPendampingan.studentId, studentId), eq(gwJurnalPendampingan.bagikanRingkasanOrtu, true)))
+        .orderBy(desc(gwJurnalPendampingan.tanggal))
+        .limit(10),
+      db.select()
+        .from(gwKonsultasiOrtu)
+        .where(eq(gwKonsultasiOrtu.studentId, studentId))
+        .orderBy(desc(gwKonsultasiOrtu.createdAt))
+        .limit(15),
+    ]);
+
+    return {
+      guruWali: penugasan[0] || null,
+      targetsPdp: targets,
+      rencanaStudi: rencanas,
+      jurnalDibagikan: jurnalsShared,
+      konsultasiList: konsultasi,
+    };
+  }
+
+  static async submitGuruWaliParentResponse(
+    parentUserId: string,
+    studentId: string,
+    payload: {
+      rencanaStudiId?: string;
+      jenisAktivitas?: string;
+      tanggapanStatus?: string;
+      masukanOrangTua?: string;
+      dukunganKeluarga?: string;
+      jadwalKonsultasi?: string;
+    },
+    ipAddress?: string | null
+  ) {
+    const [penugasan] = await db
+      .select({ guruEmployeeId: gwPenugasanGuruWali.guruEmployeeId })
+      .from(gwPenugasanGuruWali)
+      .where(and(eq(gwPenugasanGuruWali.studentId, studentId), eq(gwPenugasanGuruWali.status, "aktif")))
+      .limit(1);
+
+    const status = payload.tanggapanStatus === "perlu_diskusi" ? "perlu_diskusi" : "setuju";
+    const [created] = await db
+      .insert(gwKonsultasiOrtu)
+      .values({
+        studentId,
+        parentUserId,
+        guruEmployeeId: penugasan?.guruEmployeeId || null,
+        rencanaStudiId: payload.rencanaStudiId || null,
+        jenisAktivitas: payload.jenisAktivitas || "konfirmasi_rencana",
+        tanggapanStatus: status,
+        masukanOrangTua: payload.masukanOrangTua || null,
+        dukunganKeluarga: payload.dukunganKeluarga || null,
+        jadwalKonsultasi: payload.jadwalKonsultasi || null,
+        konfirmasiIp: ipAddress || null,
+      })
+      .returning();
+
+    if (payload.rencanaStudiId) {
+      await db
+        .update(gwRencanaStudi)
+        .set({
+          statusPersetujuanOrtu: status === "setuju" ? "diketahui_disetujui" : "perlu_diskusi",
+          updatedAt: new Date(),
+        })
+        .where(and(eq(gwRencanaStudi.id, payload.rencanaStudiId), eq(gwRencanaStudi.studentId, studentId)));
+    }
+
+    try {
+      await db.insert(kbkAuditAksesSensitif).values({
+        userId: parentUserId,
+        roleSaatAkses: "orang_tua",
+        modul: "guru_wali",
+        aksi: "konfirmasi_rencana_ortu",
+        targetId: created.id,
+        studentId,
+        ipAddress: ipAddress || null,
+        keterangan: `Orang tua merespon pendampingan Guru Wali (${status})`,
+      });
+    } catch {}
+
+    return created;
   }
 }

@@ -59,8 +59,8 @@ import {
   HelpCircle,
   Wallet,
   UserCheck,
-  DoorOpen,
   HeartHandshake,
+  Compass,
 } from 'lucide-react';
 
 // ═══════════════════════════════════════════════════════════════
@@ -125,6 +125,17 @@ const LKH_SUB_ITEMS: SubMenuItem[] = [
   { key: 'laporan', label: 'Laporan & Ekspor', href: '/dashboard/lkh-generator/laporan', icon: <FileSpreadsheet size={16} /> },
   { key: 'pengaturan', label: 'Pengaturan LKH', href: '/dashboard/lkh-generator/pengaturan', icon: <SettingsIcon size={16} /> },
   { key: 'bantuan', label: 'Bantuan & FAQ', href: '/dashboard/lkh-generator/bantuan', icon: <HelpCircle size={16} /> },
+];
+
+const GURU_WALI_SUB_ITEMS: SubMenuItem[] = [
+  { key: 'dashboard', label: 'Dashboard Guru Wali', href: '/dashboard/guru-wali', exact: true, icon: <LayoutDashboard size={16} /> },
+  { key: 'murid', label: 'Murid Dampingan', href: '/dashboard/guru-wali/murid', icon: <Users size={16} /> },
+  { key: 'jurnal', label: 'Jurnal & Jadwal', href: '/dashboard/guru-wali/jurnal', icon: <NotebookPen size={16} /> },
+  { key: 'perkembangan', label: 'Target PDP & Monitoring', href: '/dashboard/guru-wali/perkembangan', icon: <Sparkles size={16} /> },
+  { key: 'studi-lanjut', label: 'Studi Lanjut & Karier', href: '/dashboard/guru-wali/studi-lanjut', icon: <GraduationCap size={16} /> },
+  { key: 'portofolio', label: 'Portofolio & Kelulusan', href: '/dashboard/guru-wali/portofolio', icon: <Trophy size={16} /> },
+  { key: 'laporan', label: 'Laporan Guru Wali', href: '/dashboard/guru-wali/laporan', icon: <FileSpreadsheet size={16} /> },
+  { key: 'pengaturan', label: 'Penetapan & Mapping', href: '/dashboard/guru-wali/pengaturan', icon: <SettingsIcon size={16} />, roles: ['admin', 'operator', 'kepala_madrasah', 'wakil_kepala'] },
 ];
 
 export function getVisibleSubItems(item: MenuItemConfig, userRole?: string): SubMenuItem[] {
@@ -428,6 +439,15 @@ export const ALL_MENU_ITEMS: MenuItemConfig[] = [
     group: 'main',
   },
   {
+    key: 'guru-wali',
+    label: 'Guru Wali',
+    desc: 'Pendampingan potensi, target PDP, jurnal & perencanaan studi murid (X–XII)',
+    href: '/dashboard/guru-wali',
+    icon: <Compass size={16} />,
+    group: 'main',
+    subItems: GURU_WALI_SUB_ITEMS,
+  },
+  {
     key: 'ptsp',
     label: 'Pusat Layanan',
     desc: 'Pelayanan terpadu satu pintu, loket & antrean tiket',
@@ -577,6 +597,7 @@ export const MENU_ICON_COLORS: Record<string, { bg: string; text: string }> = {
   'guru-piket':          { bg: 'bg-gradient-to-br from-amber-500 to-orange-600',     text: 'text-white' },
   'bimbingan-konseling': { bg: 'bg-gradient-to-br from-teal-600 to-indigo-700',      text: 'text-white' },
   'kesiswaan-bk':        { bg: 'bg-gradient-to-br from-slate-700 to-emerald-800',    text: 'text-white' },
+  'guru-wali':           { bg: 'bg-gradient-to-br from-indigo-500 to-teal-600',      text: 'text-white' },
 };
 
 // Map route segments to menu keys for route protection
@@ -610,6 +631,7 @@ export const ROUTE_TO_MENU_KEY: Record<string, string> = {
   'guru-piket': 'guru-piket',
   'bimbingan-konseling': 'bimbingan-konseling',
   'kesiswaan-bk': 'kesiswaan-bk',
+  'guru-wali': 'guru-wali',
   'rapor': 'rapor',
   'alumni': 'alumni',
   'mutasi': 'mutasi',
@@ -658,6 +680,7 @@ export const MENU_CATEGORY_MAP: Record<string, MenuCategory> = {
   'guru-piket': 'app-dashboard',
   'bimbingan-konseling': 'app-dashboard',
   'kesiswaan-bk': 'app-dashboard',
+  'guru-wali': 'app-dashboard',
   'kbm': 'data-master',
   'rapor': 'app-dashboard',
   'subjects': 'data-master',
@@ -723,16 +746,25 @@ export const SUB_APP_CONFIGS: SubAppConfig[] = [
     basePath: '/dashboard/lkh-generator',
     items: LKH_SUB_ITEMS.map(({ href, ...rest }) => ({ ...rest, path: href })),
   },
+  {
+    label: 'GURU WALI',
+    menuKey: 'guru-wali',
+    icon: <Compass size={18} />,
+    basePath: '/dashboard/guru-wali',
+    items: GURU_WALI_SUB_ITEMS.map(({ href, ...rest }) => ({ ...rest, path: href })),
+  },
 ];
 
 // ── Role-Based Mobile Bottom Bar Tabs (max 4 primary + 'menu' = 5 tabs) ──
 // All staff roles share unified core tabs (Beranda, Jurnal, LKH Gen, Presensi + Semua),
-// while student & orang_tua keep their dedicated tabs unchanged.
+// while guru_wali, guru_bk, & orang_tua keep dedicated role tabs.
 export const ROLE_BOTTOM_BAR_KEYS: Record<string, string[]> = {
   admin: ['overview', 'jurnal', 'lkh-generator', 'attendance'],
   kepala_madrasah: ['overview', 'jurnal', 'lkh-generator', 'attendance'],
   wakil_kepala: ['overview', 'jurnal', 'lkh-generator', 'attendance'],
   guru: ['overview', 'jurnal', 'lkh-generator', 'attendance'],
+  guru_bk: ['overview', 'bimbingan-konseling', 'jurnal', 'lkh-generator'],
+  guru_wali: ['overview', 'guru-wali', 'jurnal', 'lkh-generator'],
   wali_kelas: ['overview', 'jurnal', 'lkh-generator', 'attendance'],
   kepala_tu: ['overview', 'jurnal', 'lkh-generator', 'attendance'],
   pegawai_tu: ['overview', 'jurnal', 'lkh-generator', 'attendance'],
@@ -780,6 +812,20 @@ export const BOTTOM_NAV_3D_STYLES: Record<string, BottomNav3DStyle> = {
     activeText: 'text-violet-700 dark:text-violet-400',
     indicatorBg: 'bg-violet-600 dark:bg-violet-400',
   },
+  'guru-wali': {
+    gradient: 'bg-gradient-to-br from-indigo-400 via-indigo-500 to-teal-600',
+    glow: 'shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.48),inset_0_-2.5px_0_rgba(0,0,0,0.2),0_4px_10px_-2px_rgba(79,70,229,0.42)]',
+    activeGlow: 'shadow-[inset_0_2px_1.5px_rgba(255,255,255,0.58),inset_0_-3px_0_rgba(0,0,0,0.22),0_8px_16px_-3px_rgba(79,70,229,0.52)] ring-2 ring-white dark:ring-[#121D18]',
+    activeText: 'text-indigo-700 dark:text-indigo-400',
+    indicatorBg: 'bg-indigo-600 dark:bg-indigo-400',
+  },
+  'bimbingan-konseling': {
+    gradient: 'bg-gradient-to-br from-teal-500 via-cyan-600 to-indigo-600',
+    glow: 'shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.48),inset_0_-2.5px_0_rgba(0,0,0,0.2),0_4px_10px_-2px_rgba(13,148,136,0.42)]',
+    activeGlow: 'shadow-[inset_0_2px_1.5px_rgba(255,255,255,0.58),inset_0_-3px_0_rgba(0,0,0,0.22),0_8px_16px_-3px_rgba(13,148,136,0.52)] ring-2 ring-white dark:ring-[#121D18]',
+    activeText: 'text-teal-700 dark:text-teal-400',
+    indicatorBg: 'bg-teal-600 dark:bg-teal-400',
+  },
   semua: {
     gradient: 'bg-gradient-to-br from-slate-600 via-slate-700 to-slate-900 dark:from-slate-500 dark:via-slate-600 dark:to-slate-800',
     glow: 'shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.42),inset_0_-2.5px_0_rgba(0,0,0,0.26),0_4px_10px_-2px_rgba(51,65,85,0.4)]',
@@ -791,7 +837,7 @@ export const BOTTOM_NAV_3D_STYLES: Record<string, BottomNav3DStyle> = {
 
 // ── Mobile Menu Sections for Searchable Launcher ──
 export const MOBILE_MENU_SECTIONS = [
-  { title: 'App Master & Layanan', keys: ['overview', 'wali-kelas', 'guru-piket', 'bimbingan-konseling', 'kesiswaan-bk', 'komite', 'lkh-generator', 'ptsp', 'e-office', 'teacher-duties'] },
+  { title: 'App Master & Layanan', keys: ['overview', 'guru-wali', 'wali-kelas', 'guru-piket', 'bimbingan-konseling', 'kesiswaan-bk', 'komite', 'lkh-generator', 'ptsp', 'e-office', 'teacher-duties'] },
   { title: 'Akademik & Presensi', keys: ['jurnal', 'attendance', 'kbm', 'rapor', 'exams', 'subjects'] },
   { title: 'Kesiswaan & Master Data', keys: ['students', 'classes', 'student-card', 'nis', 'employees', 'identity'] },
   { title: 'Mutasi, PMB & Alumni', keys: ['ppdb', 'penilaian-pmb', 'mutasi', 'ijazah', 'alumni'] },

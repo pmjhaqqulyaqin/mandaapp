@@ -91,6 +91,15 @@ export const guruBKRole = ac.newRole({
   schedule: ["create", "update"],
 });
 
+// ─── Role: Guru Wali ───
+// Pendampingan murid dampingan, profil potensi, target PDP, rencana studi & portofolio
+export const guruWaliRole = ac.newRole({
+  news: ["create", "update"],
+  gallery: ["create", "update"],
+  student: ["view", "input"],
+  schedule: ["create", "update"],
+});
+
 // ─── Role: Kepala TU ───
 // Overview, internal management, students, employees, reports
 export const kepalaTURole = ac.newRole({

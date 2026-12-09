@@ -2179,7 +2179,7 @@ export const gpBukuTamu = pgTable("gp_buku_tamu", {
 
 export const kbkPrivateAttachments = pgTable("kbk_private_attachments", {
   id: uuid("id").primaryKey().defaultRandom(),
-  modul: varchar("modul", { length: 50 }).notNull(), // koreksi_absensi | perizinan | pelanggaran | home_visit | sesi_bk
+  modul: varchar("modul", { length: 50 }).notNull(), // koreksi_absensi | perizinan | pelanggaran | home_visit | sesi_bk | gw_portofolio | gw_beasiswa
   ownerRecordId: uuid("owner_record_id"),
   studentId: uuid("student_id").references(() => studentProfiles.id, { onDelete: "cascade" }),
   classId: uuid("class_id").references(() => classes.id, { onDelete: "set null" }),
@@ -2188,6 +2188,305 @@ export const kbkPrivateAttachments = pgTable("kbk_private_attachments", {
   mimeType: varchar("mime_type", { length: 100 }).notNull(),
   fileSize: integer("file_size").notNull().default(0),
   uploadedByUserId: text("uploaded_by_user_id").references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// ═══════════════════════════════════════════════════════════════
+// Modul Guru Wali (gw_*) — Pendampingan Longitudinal Murid (X-XII)
+// ═══════════════════════════════════════════════════════════════
+
+export const gwPenugasanGuruWali = pgTable("gw_penugasan_guru_wali", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  guruEmployeeId: uuid("guru_employee_id").references(() => employees.id, { onDelete: "cascade" }).notNull(),
+  studentId: uuid("student_id").references(() => studentProfiles.id, { onDelete: "cascade" }).notNull(),
+  academicYearMulaiId: uuid("academic_year_mulai_id").references(() => academicYears.id, { onDelete: "set null" }),
+  nomorSk: varchar("nomor_sk", { length: 120 }),
+  tanggalSk: date("tanggal_sk"),
+  tanggalMulai: date("tanggal_mulai").notNull(),
+  tanggalSelesai: date("tanggal_selesai"),
+  status: varchar("status", { length: 30 }).notNull().default("aktif"), // aktif | selesai | dialihkan
+  alasanPengalihan: text("alasan_pengalihan"),
+  assignedBy: text("assigned_by").references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const gwProfilMinatPotensi = pgTable("gw_profil_minat_potensi", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  studentId: uuid("student_id").references(() => studentProfiles.id, { onDelete: "cascade" }).notNull(),
+  academicYearId: uuid("academic_year_id").references(() => academicYears.id, { onDelete: "set null" }),
+  updatedByUserId: text("updated_by_user_id").references(() => user.id, { onDelete: "set null" }),
+  mapelDiminati: jsonb("mapel_diminati").$type<string[]>().default([]),
+  mapelSulit: jsonb("mapel_sulit").$type<string[]>().default([]),
+  bidangAkademik: jsonb("bidang_akademik").$type<string[]>().default([]),
+  bidangNonakademik: jsonb("bidang_nonakademik").$type<string[]>().default([]),
+  hobiAktivitas: text("hobi_aktivitas"),
+  keterampilan: jsonb("keterampilan").$type<string[]>().default([]),
+  pengalamanOrganisasi: jsonb("pengalaman_organisasi").$type<string[]>().default([]),
+  kegiatanSosialKeagamaan: text("kegiatan_sosial_keagamaan"),
+  prestasiRingkas: jsonb("prestasi_ringkas").$type<string[]>().default([]),
+  citaCita: varchar("cita_cita", { length: 255 }),
+  bidangPekerjaanMinat: varchar("bidang_pekerjaan_minat", { length: 255 }),
+  halInginDikembangkan: text("hal_ingin_dikembangkan"),
+  refleksiMurid: text("refleksi_murid"),
+  catatanObservasiGw: text("catatan_observasi_gw"),
+  diisiMandiriAt: timestamp("diisi_mandiri_at"),
+  ditinjauGwAt: timestamp("ditinjau_gw_at"),
+  sumberIsian: varchar("sumber_isian", { length: 30 }).notNull().default("guru_wali"), // murid | guru_wali | kolaborasi
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const gwJurnalPendampingan = pgTable("gw_jurnal_pendampingan", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  penugasanId: uuid("penugasan_id").references(() => gwPenugasanGuruWali.id, { onDelete: "set null" }),
+  studentId: uuid("student_id").references(() => studentProfiles.id, { onDelete: "cascade" }).notNull(),
+  guruEmployeeId: uuid("guru_employee_id").references(() => employees.id, { onDelete: "cascade" }).notNull(),
+  academicYearId: uuid("academic_year_id").references(() => academicYears.id, { onDelete: "set null" }),
+  referralBkKasusId: uuid("referral_bk_kasus_id").references(() => kbkBkMasalahKasus.id, { onDelete: "set null" }),
+  lkhEntryId: uuid("lkh_entry_id").references(() => lkhEntries.id, { onDelete: "set null" }),
+  semester: varchar("semester", { length: 15 }).notNull().default("Ganjil"),
+  tanggal: date("tanggal").notNull(),
+  metodePertemuan: varchar("metode_pertemuan", { length: 40 }).notNull().default("tatap_muka"), // tatap_muka | kelompok | daring | koordinasi_ortu
+  topikPembahasan: varchar("topik_pembahasan", { length: 255 }).notNull(),
+  kondisiPerkembangan: text("kondisi_perkembangan").notNull(),
+  halPositif: text("hal_positif").notNull(),
+  kendalaDihadapi: text("kendala_dihadapi"),
+  arahanRekomendasi: text("arahan_rekomendasi"),
+  kesepakatanMurid: text("kesepakatan_murid"),
+  rencanaTindakLanjut: text("rencana_tindak_lanjut"),
+  jadwalPertemuanBerikutnya: date("jadwal_pertemuan_berikutnya"),
+  statusPenyelesaian: varchar("status_penyelesaian", { length: 30 }).notNull().default("selesai"), // terjadwal | berjalan | selesai
+  perluPerhatianKhusus: boolean("perlu_perhatian_khusus").notNull().default(false),
+  bagikanRingkasanOrtu: boolean("bagikan_ringkasan_ortu").notNull().default(false),
+  syncedToLkh: boolean("synced_to_lkh").notNull().default(false),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const gwTargetPengembangan = pgTable("gw_target_pengembangan", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  studentId: uuid("student_id").references(() => studentProfiles.id, { onDelete: "cascade" }).notNull(),
+  guruEmployeeId: uuid("guru_employee_id").references(() => employees.id, { onDelete: "cascade" }).notNull(),
+  academicYearId: uuid("academic_year_id").references(() => academicYears.id, { onDelete: "set null" }),
+  createdByUserId: text("created_by_user_id").references(() => user.id, { onDelete: "set null" }),
+  jangka: varchar("jangka", { length: 20 }).notNull().default("menengah"), // pendek | menengah | panjang
+  kategori: varchar("kategori", { length: 60 }).notNull().default("akademik"),
+  namaTarget: varchar("nama_target", { length: 200 }).notNull(),
+  latarBelakang: text("latar_belakang"),
+  kondisiAwal: text("kondisi_awal"),
+  targetCapai: text("target_capai").notNull(),
+  langkahKegiatan: text("langkah_kegiatan"),
+  dukunganDiperlukan: text("dukungan_diperlukan"),
+  indikatorKeberhasilan: text("indikator_keberhasilan"),
+  mulaiTanggal: date("mulai_tanggal"),
+  targetTanggal: date("target_tanggal"),
+  persentaseProgres: integer("persentase_progres").notNull().default(0),
+  status: varchar("status", { length: 30 }).notNull().default("aktif"), // draf | aktif | dalam_progres | perlu_penyesuaian | tercapai | dihentikan
+  hasilEvaluasi: text("hasil_evaluasi"),
+  catatanGuruWali: text("catatan_guru_wali"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const gwProgresTarget = pgTable("gw_progres_target", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  targetId: uuid("target_id").references(() => gwTargetPengembangan.id, { onDelete: "cascade" }).notNull(),
+  dicatatOlehUserId: text("dicatat_oleh_user_id").references(() => user.id, { onDelete: "set null" }),
+  tanggal: date("tanggal").notNull(),
+  persentase: integer("persentase").notNull().default(0),
+  catatanProgres: text("catatan_progres").notNull(),
+  hambatan: text("hambatan"),
+  buktiRef: text("bukti_ref"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const gwMonitoringPeriode = pgTable("gw_monitoring_periode", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  studentId: uuid("student_id").references(() => studentProfiles.id, { onDelete: "cascade" }).notNull(),
+  guruEmployeeId: uuid("guru_employee_id").references(() => employees.id, { onDelete: "cascade" }).notNull(),
+  academicYearId: uuid("academic_year_id").references(() => academicYears.id, { onDelete: "set null" }).notNull(),
+  semester: varchar("semester", { length: 15 }).notNull(), // Ganjil | Genap
+  aspekData: jsonb("aspek_data").$type<Record<string, { rating: string; catatan: string }>>().default({}),
+  snapshotAkademik: jsonb("snapshot_akademik").$type<any>().default({}),
+  snapshotKehadiran: jsonb("snapshot_kehadiran").$type<any>().default({}),
+  catatanUmumPeriode: text("catatan_umum_periode"),
+  rekomendasiPeriodeDepan: text("rekomendasi_periode_depan"),
+  disetujuiPada: timestamp("disetujui_pada"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const gwMasterPtProdi = pgTable("gw_master_pt_prodi", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  namaPt: varchar("nama_pt", { length: 200 }).notNull(),
+  jenisPt: varchar("jenis_pt", { length: 30 }).notNull().default("PTN"), // PTN | PTS | PTKIN | PTKIS | Politeknik | Kedinasan
+  provinsi: varchar("provinsi", { length: 100 }),
+  kota: varchar("kota", { length: 100 }),
+  fakultas: varchar("fakultas", { length: 150 }),
+  programStudi: varchar("program_studi", { length: 200 }).notNull(),
+  jenjang: varchar("jenjang", { length: 20 }).notNull().default("S1"),
+  kategoriBidang: varchar("kategori_bidang", { length: 100 }).notNull(),
+  akreditasi: varchar("akreditasi", { length: 40 }),
+  mapelPendukung: jsonb("mapel_pendukung").$type<string[]>().default([]),
+  jalurTersedia: jsonb("jalur_tersedia").$type<string[]>().default([]),
+  perkiraanUktBiaya: text("perkiraan_ukt_biaya"),
+  infoBeasiswa: text("info_beasiswa"),
+  persyaratanRingkas: text("persyaratan_ringkas"),
+  tautanResmi: text("tautan_resmi"),
+  statusVerifikasi: varchar("status_verifikasi", { length: 30 }).notNull().default("perlu_pemeriksaan"), // terverifikasi | perlu_pemeriksaan | kedaluwarsa
+  verifiedByUserId: text("verified_by_user_id").references(() => user.id, { onDelete: "set null" }),
+  verifiedAt: timestamp("verified_at"),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const gwMasterJalurSeleksi = pgTable("gw_master_jalur_seleksi", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  academicYearId: uuid("academic_year_id").references(() => academicYears.id, { onDelete: "set null" }),
+  kode: varchar("kode", { length: 40 }).notNull(),
+  namaJalur: varchar("nama_jalur", { length: 150 }).notNull(),
+  kategori: varchar("kategori", { length: 50 }).notNull().default("SNPMB"), // SNPMB | PTKIN | Mandiri | Kedinasan | Vokasi | Kerja_Wirausaha
+  persyaratanUmum: text("persyaratan_umum"),
+  jadwalBuka: date("jadwal_buka"),
+  jadwalTutup: date("jadwal_tutup"),
+  checklistTemplate: jsonb("checklist_template").$type<Array<{ kode: string; nama: string }>>().default([]),
+  tautanResmi: text("tautan_resmi"),
+  statusVerifikasi: varchar("status_verifikasi", { length: 30 }).notNull().default("perlu_pemeriksaan"),
+  verifiedByUserId: text("verified_by_user_id").references(() => user.id, { onDelete: "set null" }),
+  verifiedAt: timestamp("verified_at"),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const gwMasterBeasiswa = pgTable("gw_master_beasiswa", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  namaBeasiswa: varchar("nama_beasiswa", { length: 200 }).notNull(),
+  penyelenggara: varchar("penyelenggara", { length: 150 }).notNull(),
+  jenis: varchar("jenis", { length: 60 }).notNull().default("Nasional"),
+  persyaratanRingkas: text("persyaratan_ringkas"),
+  jadwalPendaftaran: varchar("jadwal_pendaftaran", { length: 150 }),
+  tautanResmi: text("tautan_resmi"),
+  statusVerifikasi: varchar("status_verifikasi", { length: 30 }).notNull().default("perlu_pemeriksaan"),
+  verifiedByUserId: text("verified_by_user_id").references(() => user.id, { onDelete: "set null" }),
+  verifiedAt: timestamp("verified_at"),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const gwRencanaStudi = pgTable("gw_rencana_studi", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  studentId: uuid("student_id").references(() => studentProfiles.id, { onDelete: "cascade" }).notNull(),
+  academicYearId: uuid("academic_year_id").references(() => academicYears.id, { onDelete: "set null" }),
+  ptProdiId: uuid("pt_prodi_id").references(() => gwMasterPtProdi.id, { onDelete: "set null" }),
+  jalurSeleksiId: uuid("jalur_seleksi_id").references(() => gwMasterJalurSeleksi.id, { onDelete: "set null" }),
+  updatedByUserId: text("updated_by_user_id").references(() => user.id, { onDelete: "set null" }),
+  prioritasPilihan: varchar("prioritas_pilihan", { length: 20 }).notNull().default("utama"), // utama | alternatif_1 | alternatif_2
+  jalurPascaLulus: varchar("jalur_pasca_lulus", { length: 60 }).notNull().default("Belum Menentukan Pilihan"),
+  kategoriBidangUtama: varchar("kategori_bidang_utama", { length: 100 }),
+  kategoriBidangAlternatif: varchar("kategori_bidang_alternatif", { length: 100 }),
+  namaPtCustom: varchar("nama_pt_custom", { length: 200 }),
+  namaProdiMinat: varchar("nama_prodi_minat", { length: 200 }),
+  alasanMemilih: text("alasan_memilih"),
+  mapelPendukung: jsonb("mapel_pendukung").$type<string[]>().default([]),
+  kemampuanPerluDitingkatkan: text("kemampuan_perlu_ditingkatkan"),
+  aspirasiKarier: varchar("aspirasi_karier", { length: 200 }),
+  tingkatKeyakinan: integer("tingkat_keyakinan").notNull().default(3),
+  pertanyaanKonsultasi: text("pertanyaan_konsultasi"),
+  catatanKonsultasiGw: text("catatan_konsultasi_gw"),
+  statusTahap: varchar("status_tahap", { length: 40 }).notNull().default("eksplorasi"), // belum_menentukan | eksplorasi | rencana_ditetapkan | persiapan_berkas | proses_seleksi | final_terkonfirmasi
+  statusPersetujuanOrtu: varchar("status_persetujuan_ortu", { length: 30 }).notNull().default("belum_dibagikan"), // belum_dibagikan | menunggu | diketahui_disetujui | perlu_diskusi
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const gwRiwayatPerubahanRencana = pgTable("gw_riwayat_perubahan_rencana", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  rencanaStudiId: uuid("rencana_studi_id").references(() => gwRencanaStudi.id, { onDelete: "cascade" }).notNull(),
+  studentId: uuid("student_id").references(() => studentProfiles.id, { onDelete: "cascade" }).notNull(),
+  changedByUserId: text("changed_by_user_id").references(() => user.id, { onDelete: "set null" }),
+  snapshotSebelum: jsonb("snapshot_sebelum").$type<any>(),
+  snapshotSesudah: jsonb("snapshot_sesudah").$type<any>().notNull(),
+  alasanPerubahan: text("alasan_perubahan"),
+  catatanMurid: text("catatan_murid"),
+  catatanGuruWali: text("catatan_guru_wali"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const gwPersiapanStudi = pgTable("gw_persiapan_studi", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  studentId: uuid("student_id").references(() => studentProfiles.id, { onDelete: "cascade" }).notNull(),
+  rencanaStudiId: uuid("rencana_studi_id").references(() => gwRencanaStudi.id, { onDelete: "set null" }),
+  jalurSeleksiId: uuid("jalur_seleksi_id").references(() => gwMasterJalurSeleksi.id, { onDelete: "set null" }),
+  itemKode: varchar("item_kode", { length: 50 }).notNull(),
+  namaItem: varchar("nama_item", { length: 200 }).notNull(),
+  status: varchar("status", { length: 20 }).notNull().default("belum"), // belum | proses | selesai
+  catatanKelengkapan: text("catatan_kelengkapan"),
+  verifiedByGwAt: timestamp("verified_by_gw_at"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const gwPendampinganBeasiswa = pgTable("gw_pendampingan_beasiswa", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  studentId: uuid("student_id").references(() => studentProfiles.id, { onDelete: "cascade" }).notNull(),
+  beasiswaId: uuid("beasiswa_id").references(() => gwMasterBeasiswa.id, { onDelete: "cascade" }).notNull(),
+  statusKelayakanAwal: varchar("status_kelayakan_awal", { length: 40 }).notNull().default("perlu_verifikasi"), // perlu_verifikasi | memenuhi_kriteria_awal | belum_memenuhi_sementara
+  statusPendaftaran: varchar("status_pendaftaran", { length: 30 }).notNull().default("minat"), // minat | siapkan_berkas | terdaftar | lulus | tidak_lulus
+  hasilSeleksi: varchar("hasil_seleksi", { length: 100 }),
+  catatanPendampingan: text("catatan_pendampingan"),
+  attachmentId: uuid("attachment_id").references(() => kbkPrivateAttachments.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const gwKonsultasiOrtu = pgTable("gw_konsultasi_ortu", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  studentId: uuid("student_id").references(() => studentProfiles.id, { onDelete: "cascade" }).notNull(),
+  parentUserId: text("parent_user_id").references(() => user.id, { onDelete: "set null" }),
+  guruEmployeeId: uuid("guru_employee_id").references(() => employees.id, { onDelete: "set null" }),
+  rencanaStudiId: uuid("rencana_studi_id").references(() => gwRencanaStudi.id, { onDelete: "set null" }),
+  jenisAktivitas: varchar("jenis_aktivitas", { length: 40 }).notNull().default("konfirmasi_rencana"), // konfirmasi_rencana | permintaan_konsultasi | catatan_komunikasi
+  tanggapanStatus: varchar("tanggapan_status", { length: 30 }).notNull().default("menunggu"), // menunggu | setuju | perlu_diskusi | selesai
+  masukanOrangTua: text("masukan_orang_tua"),
+  dukunganKeluarga: text("dukungan_keluarga"),
+  jadwalKonsultasi: varchar("jadwal_konsultasi", { length: 100 }),
+  catatanHasilGw: text("catatan_hasil_gw"),
+  konfirmasiIp: varchar("konfirmasi_ip", { length: 64 }),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const gwPortofolioItem = pgTable("gw_portofolio_item", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  studentId: uuid("student_id").references(() => studentProfiles.id, { onDelete: "cascade" }).notNull(),
+  academicYearId: uuid("academic_year_id").references(() => academicYears.id, { onDelete: "set null" }),
+  attachmentId: uuid("attachment_id").references(() => kbkPrivateAttachments.id, { onDelete: "set null" }),
+  createdByUserId: text("created_by_user_id").references(() => user.id, { onDelete: "set null" }),
+  kategori: varchar("kategori", { length: 50 }).notNull().default("karya_proyek"),
+  judul: varchar("judul", { length: 255 }).notNull(),
+  penyelenggara: varchar("penyelenggara", { length: 150 }),
+  tingkat: varchar("tingkat", { length: 60 }),
+  tahun: varchar("tahun", { length: 10 }),
+  deskripsi: text("deskripsi"),
+  statusVerifikasiGw: varchar("status_verifikasi_gw", { length: 30 }).notNull().default("tercatat"), // tercatat | terverifikasi
+  tampilkanPortofolioCetak: boolean("tampilkan_portofolio_cetak").notNull().default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const gwStudentSelfTokens = pgTable("gw_student_self_tokens", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  studentId: uuid("student_id").references(() => studentProfiles.id, { onDelete: "cascade" }).notNull(),
+  issuedByEmployeeId: uuid("issued_by_employee_id").references(() => employees.id, { onDelete: "set null" }),
+  tokenHash: varchar("token_hash", { length: 128 }).notNull(),
+  scope: varchar("scope", { length: 60 }).notNull().default("profil_dan_rencana"),
+  expiresAt: timestamp("expires_at").notNull(),
+  usedCount: integer("used_count").notNull().default(0),
+  revoked: boolean("revoked").notNull().default(false),
   createdAt: timestamp("created_at").defaultNow(),
 });
 

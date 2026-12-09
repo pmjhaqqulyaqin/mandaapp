@@ -176,8 +176,8 @@ export async function normalizeAndValidateTugasTambahan(params: {
  * Computes which roles an employee may actively assume in Opsi A Role Switcher.
  * - If exclusive (`kepala_madrasah`, `wakil_kepala`, `kepala_unit`): strictly 1 role.
  * - If 0 tugas tambahan: `[baseRole]`.
- * - If 1 tugas tambahan: `[tugasTambahan[0]]` (per rule: role follows tugas tambahan).
- * - If >1 tugas tambahan (2..3): `[...tugasTambahan, baseRole]` so user can switch between tugas tambahan & base teaching/staff role.
+ * - If >=1 tugas tambahan (1..3): `[...tugasTambahan, baseRole]` so teachers assigned Guru Wali /
+ *   Wali Kelas / Pembina / Piket always retain access to switch back to their base teaching role (`guru` / `guru_bk`).
  */
 export function computeSwitchableRoles(
   employeeType: string,
@@ -193,11 +193,6 @@ export function computeSwitchableRoles(
     return [baseRole];
   }
 
-  if (tugasTambahan.length === 1) {
-    return [tugasTambahan[0]];
-  }
-
-  // >1 tugas tambahan: allow switching among all tugas tambahan + baseRole
   const result = [...tugasTambahan];
   if (!result.includes(baseRole)) {
     result.push(baseRole);

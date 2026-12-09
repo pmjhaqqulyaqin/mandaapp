@@ -56,6 +56,8 @@ router.get("/student/:studentId/kesiswaan", requireParent, ParentPortalControlle
 router.post("/student/:studentId/kesiswaan/sp/:spId/respond", requireParent, ParentPortalController.respondKesiswaanSp);
 router.post("/student/:studentId/kesiswaan/bk-appointment", requireParent, ParentPortalController.requestBkAppointment);
 router.post("/student/:studentId/kesiswaan/kesepakatan/:jenis/:id/confirm", requireParent, ParentPortalController.confirmKesepakatan);
+router.get("/student/:studentId/guru-wali", requireParent, ParentPortalController.getGuruWaliSummary);
+router.post("/student/:studentId/guru-wali/confirm", requireParent, ParentPortalController.confirmGuruWali);
 router.delete("/link/:linkId", requireParent, ParentPortalController.unlinkChild);
 router.put("/link/:linkId/notification", requireParent, ParentPortalController.updateNotification);
 

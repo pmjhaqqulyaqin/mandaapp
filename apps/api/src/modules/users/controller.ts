@@ -28,7 +28,7 @@ import { resolveKbkAccess } from "../kesiswaan-bk/permissions";
 // All available menu keys
 const ALL_MENU_KEYS = [
   "overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "classes", "employees", "nis",
-  "gallery", "contacts", "pages", "menus", "settings", "users", "updates", "e-office", "ptsp", "exams", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads", "integrations", "rapor", "wa-settings", "komite", "wali-kelas", "guru-piket", "bimbingan-konseling", "kesiswaan-bk"
+  "gallery", "contacts", "pages", "menus", "settings", "users", "updates", "e-office", "ptsp", "exams", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads", "integrations", "rapor", "wa-settings", "komite", "wali-kelas", "guru-piket", "bimbingan-konseling", "kesiswaan-bk", "guru-wali"
 ];
 
 const DEFAULT_CUSTOM_ROLE_MENUS = [
@@ -37,13 +37,14 @@ const DEFAULT_CUSTOM_ROLE_MENUS = [
 
 const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
   admin: ALL_MENU_KEYS,
-  kepala_madrasah: ["overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "classes", "employees", "gallery", "contacts", "e-office", "exams", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads", "komite"],
-  wakil_kepala: ["overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "classes", "employees", "gallery", "contacts", "e-office", "exams", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads"],
+  kepala_madrasah: ["overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "classes", "employees", "gallery", "contacts", "e-office", "exams", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads", "komite", "wali-kelas", "guru-piket", "bimbingan-konseling", "kesiswaan-bk", "guru-wali"],
+  wakil_kepala: ["overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "classes", "employees", "gallery", "contacts", "e-office", "exams", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads", "wali-kelas", "guru-piket", "bimbingan-konseling", "kesiswaan-bk", "guru-wali"],
   kepala_unit: ["overview", "news", "calendar", "teacher-duties", "student-card", "gallery", "contacts", "exams", "penilaian-pmb", "attendance", "jurnal", "lkh-generator", "downloads"],
   wali_kelas: ["overview", "news", "calendar", "teacher-duties", "student-card", "students", "gallery", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "rapor", "downloads", "komite", "wali-kelas"],
   pembina_ekstra: ["overview", "news", "calendar", "teacher-duties", "student-card", "gallery", "penilaian-pmb", "attendance", "jurnal", "lkh-generator", "downloads"],
   guru: ["overview", "news", "calendar", "teacher-duties", "student-card", "exams", "penilaian-pmb", "attendance", "jurnal", "lkh-generator", "rapor", "downloads"],
-  guru_bk: ["overview", "news", "calendar", "teacher-duties", "student-card", "students", "classes", "exams", "penilaian-pmb", "attendance", "jurnal", "lkh-generator", "rapor", "downloads", "bimbingan-konseling", "kesiswaan-bk"],
+  guru_bk: ["overview", "news", "calendar", "teacher-duties", "student-card", "students", "classes", "exams", "penilaian-pmb", "attendance", "jurnal", "lkh-generator", "rapor", "downloads", "bimbingan-konseling", "kesiswaan-bk", "guru-wali"],
+  guru_wali: ["overview", "news", "calendar", "teacher-duties", "student-card", "attendance", "jurnal", "lkh-generator", "rapor", "downloads", "guru-wali"],
   kepala_tu: ["overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "classes", "employees", "gallery", "contacts", "e-office", "exams", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads", "komite"],
   pegawai_tu: ["overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "employees", "e-office", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads"],
   operator: ["overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "employees", "gallery", "e-office", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads"],
@@ -1329,6 +1330,15 @@ async function loadPermissionsState(): Promise<{
           if (!knownSet.has(menuKey) && !permissions[role].includes(menuKey)) {
             permissions[role].push(menuKey);
             roleConfigChanged = true;
+          }
+        }
+        // One-time rollout for Decision #7: grant supervision keys to Kamad/Wakamad when introducing 'guru-wali'
+        if (!knownSet.has("guru-wali") && (role === "kepala_madrasah" || role === "wakil_kepala")) {
+          for (const supKey of ["wali-kelas", "guru-piket", "bimbingan-konseling", "kesiswaan-bk", "guru-wali"]) {
+            if (!permissions[role].includes(supKey)) {
+              permissions[role].push(supKey);
+              roleConfigChanged = true;
+            }
           }
         }
       }

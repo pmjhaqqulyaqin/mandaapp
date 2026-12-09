@@ -6,11 +6,12 @@ import { useAuth } from '../../contexts/AuthContext';
 import {
   CalendarDays, BookOpen, Clock, TrendingUp,
   UserPlus, Trash2, Bell, BellOff, ChevronLeft, ChevronRight,
-  Heart, Lock, LogOut, Eye, EyeOff, KeyRound, Loader2, X, Wallet, ShieldAlert
+  Heart, Lock, LogOut, Eye, EyeOff, KeyRound, Loader2, X, Wallet, ShieldAlert, Compass
 } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { KomiteParentFinanceTab } from './KomiteParentFinanceTab';
 import { KesiswaanParentTab } from './KesiswaanParentTab';
+import { GuruWaliParentTab } from './GuruWaliParentTab';
 
 const SERVER_BASE = API_BASE_URL.replace(/\/api$/, '');
 
@@ -39,7 +40,7 @@ export const ParentPortal = () => {
   const [schedule, setSchedule] = useState<any[]>([]);
   const [trend, setTrend] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [portalTab, setPortalTab] = useState<'akademik' | 'komite' | 'kesiswaan'>('akademik');
+  const [portalTab, setPortalTab] = useState<'akademik' | 'komite' | 'kesiswaan' | 'guru_wali'>('akademik');
 
   // Pair child modal state
   const [showPairModal, setShowPairModal] = useState(false);
@@ -588,9 +589,9 @@ export const ParentPortal = () => {
           </div>
         )}
 
-        {/* Portal Orang Tua Section Switcher (Akademik vs Keuangan Komite) */}
+        {/* Portal Orang Tua Section Switcher */}
         {selectedChild && (
-          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-gray-100 dark:bg-[#1a1a1a] border border-gray-200 dark:border-[#222]">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 rounded-xl bg-gray-100 dark:bg-[#1a1a1a] border border-gray-200 dark:border-[#222]">
             <button
               type="button"
               onClick={() => setPortalTab('akademik')}
@@ -624,6 +625,17 @@ export const ParentPortal = () => {
             >
               <ShieldAlert size={15} /> Pembinaan &amp; BK
             </button>
+            <button
+              type="button"
+              onClick={() => setPortalTab('guru_wali')}
+              className={`min-h-[42px] rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-all ${
+                portalTab === 'guru_wali'
+                  ? 'bg-white dark:bg-[#111] text-indigo-700 dark:text-indigo-400 shadow-sm'
+                  : 'text-gray-500 hover:text-gray-800'
+              }`}
+            >
+              <Compass size={15} /> Guru Wali
+            </button>
           </div>
         )}
 
@@ -634,6 +646,11 @@ export const ParentPortal = () => {
           />
         ) : portalTab === 'kesiswaan' && selectedChild ? (
           <KesiswaanParentTab
+            studentId={selectedChild.studentId}
+            studentName={studentDetail?.fullName || selectedChild.fullName}
+          />
+        ) : portalTab === 'guru_wali' && selectedChild ? (
+          <GuruWaliParentTab
             studentId={selectedChild.studentId}
             studentName={studentDetail?.fullName || selectedChild.fullName}
           />

@@ -28,6 +28,8 @@ export type UserRole =
   | 'wali_kelas'
   | 'pembina_ekstra'
   | 'guru'
+  | 'guru_bk'
+  | 'guru_wali'
   | 'kepala_tu'
   | 'pegawai_tu'
   | 'operator'

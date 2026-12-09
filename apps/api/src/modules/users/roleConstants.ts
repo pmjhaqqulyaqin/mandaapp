@@ -109,6 +109,18 @@ export const SYSTEM_ROLE_SEEDS: SystemRoleSeed[] = [
     sortOrder: 8,
   },
   {
+    slug: "guru_wali",
+    name: "Guru Wali",
+    description: "Pendamping perkembangan potensi, target diri, jurnal pendampingan, dan studi lanjut murid (X-XII)",
+    color: "indigo",
+    isSystem: true,
+    isStaffRole: true,
+    isAssignableAsTugasTambahan: true,
+    isExclusive: false,
+    isAutoFromClass: false,
+    sortOrder: 9,
+  },
+  {
     slug: "kepala_tu",
     name: "Kepala TU",
     description: "Kepala Tata Usaha dan administrasi sekolah",
@@ -118,7 +130,7 @@ export const SYSTEM_ROLE_SEEDS: SystemRoleSeed[] = [
     isAssignableAsTugasTambahan: true,
     isExclusive: false,
     isAutoFromClass: false,
-    sortOrder: 9,
+    sortOrder: 10,
   },
   {
     slug: "pegawai_tu",
@@ -130,7 +142,7 @@ export const SYSTEM_ROLE_SEEDS: SystemRoleSeed[] = [
     isAssignableAsTugasTambahan: true,
     isExclusive: false,
     isAutoFromClass: false,
-    sortOrder: 10,
+    sortOrder: 11,
   },
   {
     slug: "operator",
@@ -142,7 +154,7 @@ export const SYSTEM_ROLE_SEEDS: SystemRoleSeed[] = [
     isAssignableAsTugasTambahan: true,
     isExclusive: false,
     isAutoFromClass: false,
-    sortOrder: 11,
+    sortOrder: 12,
   },
   {
     slug: "orang_tua",

@@ -4,6 +4,58 @@ import * as xlsx from "xlsx";
 import puppeteer from "puppeteer";
 import { generateBukuIndukTemplate } from "./template";
 import { AuditLogger } from "../../utils/auditLogger";
+import { db } from "../../db";
+import { classes, employees, gwPenugasanGuruWali, studentProfiles } from "../../db/schema";
+import { and, eq } from "drizzle-orm";
+
+async function checkStudentScopeAccess(req: Request, studentId: string): Promise<{ allowed: boolean; reason?: string }> {
+  const role = req.authUser?.role || "";
+  if (role !== "wali_kelas" && role !== "guru_wali") {
+    return { allowed: true };
+  }
+  const [stu] = await db
+    .select({ id: studentProfiles.id, classId: studentProfiles.classId })
+    .from(studentProfiles)
+    .where(eq(studentProfiles.id, studentId))
+    .limit(1);
+  if (!stu) return { allowed: true }; // let caller return 404
+
+  const [emp] = await db
+    .select({ id: employees.id })
+    .from(employees)
+    .where(eq(employees.userId, req.authUser!.id))
+    .limit(1);
+  if (!emp) {
+    return { allowed: false, reason: "Profil pegawai belum tertaut." };
+  }
+
+  if (role === "wali_kelas") {
+    if (stu.classId) {
+      const [cls] = await db
+        .select({ id: classes.id })
+        .from(classes)
+        .where(and(eq(classes.id, stu.classId), eq(classes.homeroomTeacherId, emp.id)))
+        .limit(1);
+      if (cls) return { allowed: true };
+    }
+    return { allowed: false, reason: "Akses ditolak: siswa bukan bagian dari kelas binaan Anda." };
+  }
+
+  // role === 'guru_wali'
+  const [gw] = await db
+    .select({ id: gwPenugasanGuruWali.id })
+    .from(gwPenugasanGuruWali)
+    .where(
+      and(
+        eq(gwPenugasanGuruWali.guruEmployeeId, emp.id),
+        eq(gwPenugasanGuruWali.studentId, studentId),
+        eq(gwPenugasanGuruWali.status, "aktif")
+      )
+    )
+    .limit(1);
+  if (gw) return { allowed: true };
+  return { allowed: false, reason: "Akses ditolak: siswa bukan murid dampingan Guru Wali Anda." };
+}
 
 export class StudentController {
   static async getAll(req: Request, res: Response) {
@@ -197,6 +249,10 @@ export class StudentController {
 
   static async getById(req: Request, res: Response) {
     try {
+      const scope = await checkStudentScopeAccess(req, req.params.id);
+      if (!scope.allowed) {
+        return res.status(403).json({ error: scope.reason || "Akses ditolak." });
+      }
       let student;
       if (req.query.complete === 'true') {
         student = await StudentService.getStudentCompleteData(req.params.id);
@@ -215,6 +271,10 @@ export class StudentController {
 
   static async generateBukuInduk(req: Request, res: Response) {
     try {
+      const scope = await checkStudentScopeAccess(req, req.params.id);
+      if (!scope.allowed) {
+        return res.status(403).json({ error: scope.reason || "Akses ditolak." });
+      }
       const completeStudentData = await StudentService.getStudentCompleteData(req.params.id);
       if (!completeStudentData) return res.status(404).json({ error: "Not found" });
 
@@ -260,6 +320,10 @@ export class StudentController {
 
   static async update(req: Request, res: Response) {
     try {
+      const scope = await checkStudentScopeAccess(req, req.params.id);
+      if (!scope.allowed) {
+        return res.status(403).json({ error: scope.reason || "Akses ditolak." });
+      }
       if (req.body.student || req.body.parents || req.body.education || req.body.physical || req.body.grades || req.body.attendance || req.body.extracurriculars || req.body.p5) {
         // Complete Data Update
         const updated = await StudentService.saveStudentCompleteData(req.params.id, req.body);
@@ -283,6 +347,10 @@ export class StudentController {
 
   static async delete(req: Request, res: Response) {
     try {
+      const role = req.authUser?.role || "";
+      if (!["admin", "kepala_madrasah", "wakil_kepala", "kepala_tu", "pegawai_tu", "operator"].includes(role)) {
+        return res.status(403).json({ error: "Hanya Admin / TU / Operator / Pimpinan yang berwenang menghapus data siswa." });
+      }
       const deleted = await StudentService.deleteStudent(req.params.id);
       if (!deleted) return res.status(404).json({ error: "Not found" });
       res.json({ message: "Student deleted successfully", data: deleted });

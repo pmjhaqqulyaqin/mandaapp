@@ -9,6 +9,9 @@ import {
   employees,
   gpBukuTamu,
   gpKelasKosongLog,
+  gwPenugasanGuruWali,
+  gwRencanaStudi,
+  gwTargetPengembangan,
   kbkAbsensiFinalHarian,
   kbkBkBinaanKelas,
   kbkBkHomeVisit,
@@ -812,6 +815,45 @@ export class KbkWorkspaceService {
           }
     );
 
+    let guruWaliRingkas: {
+      guruWaliNama: string | null;
+      rencanaStudi: any[];
+      targetPdp: any[];
+    } | null = null;
+    const isKelasDuaBelas = /^XII(\b|\s|-|_|\.)/i.test((stu.className || "").trim()) || (stu.className || "").trim() === "12";
+    if (access.canViewBkSecret || (access.isWaliKelas && isKelasDuaBelas)) {
+      const [gwAssign, gwPlans, gwTargets] = await Promise.all([
+        db.select({ guruName: employees.name })
+          .from(gwPenugasanGuruWali)
+          .leftJoin(employees, eq(gwPenugasanGuruWali.guruEmployeeId, employees.id))
+          .where(and(eq(gwPenugasanGuruWali.studentId, studentId), eq(gwPenugasanGuruWali.status, "aktif")))
+          .limit(1),
+        db.select({
+          id: gwRencanaStudi.id,
+          prioritasPilihan: gwRencanaStudi.prioritasPilihan,
+          jalurPascaLulus: gwRencanaStudi.jalurPascaLulus,
+          kategoriBidangUtama: gwRencanaStudi.kategoriBidangUtama,
+          namaPtCustom: gwRencanaStudi.namaPtCustom,
+          namaProdiMinat: gwRencanaStudi.namaProdiMinat,
+          statusTahap: gwRencanaStudi.statusTahap,
+          statusPersetujuanOrtu: gwRencanaStudi.statusPersetujuanOrtu,
+        }).from(gwRencanaStudi).where(eq(gwRencanaStudi.studentId, studentId)),
+        db.select({
+          id: gwTargetPengembangan.id,
+          jangka: gwTargetPengembangan.jangka,
+          kategori: gwTargetPengembangan.kategori,
+          namaTarget: gwTargetPengembangan.namaTarget,
+          persentaseProgres: gwTargetPengembangan.persentaseProgres,
+          status: gwTargetPengembangan.status,
+        }).from(gwTargetPengembangan).where(eq(gwTargetPengembangan.studentId, studentId)),
+      ]);
+      guruWaliRingkas = {
+        guruWaliNama: gwAssign[0]?.guruName || null,
+        rencanaStudi: gwPlans,
+        targetPdp: gwTargets,
+      };
+    }
+
     if (access.canViewBkSecret) {
       await KesiswaanBkService.logAudit(access, "bk_konseling", "view_profil_360", studentId, studentId, "Guru BK membuka Profil Siswa 360°");
     }
@@ -830,6 +872,7 @@ export class KbkWorkspaceService {
       statusReferralBk: safeCases,
       psikotes: safePsikotes,
       penerimaanPt: ptList,
+      guruWaliRingkas,
     };
   }
 

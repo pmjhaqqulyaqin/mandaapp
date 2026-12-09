@@ -618,4 +618,31 @@ export class ParentPortalController {
       return handleControllerError(res, error, "Gagal mengirim konfirmasi pemanggilan.");
     }
   }
+
+  /** Parent: get Guru Wali mentoring, PDP & study plan summary */
+  static async getGuruWaliSummary(req: Request, res: Response) {
+    try {
+      await ParentPortalService.assertParentLinked(req.authUser!.id, req.params.studentId);
+      const data = await ParentPortalService.getGuruWaliSummary(req.params.studentId);
+      return res.json(data);
+    } catch (error: any) {
+      return handleControllerError(res, error, "Gagal memuat informasi pendampingan Guru Wali.");
+    }
+  }
+
+  /** Parent: confirm study plan or request Guru Wali consultation */
+  static async confirmGuruWali(req: Request, res: Response) {
+    try {
+      await ParentPortalService.assertParentLinked(req.authUser!.id, req.params.studentId);
+      const result = await ParentPortalService.submitGuruWaliParentResponse(
+        req.authUser!.id,
+        req.params.studentId,
+        req.body || {},
+        req.ip || null
+      );
+      return res.status(201).json(result);
+    } catch (error: any) {
+      return handleControllerError(res, error, "Gagal menyimpan konfirmasi orang tua.");
+    }
+  }
 }

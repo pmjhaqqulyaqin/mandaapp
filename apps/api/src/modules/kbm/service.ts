@@ -273,6 +273,7 @@ export class KbmService {
       { namaTugas: 'Kepala Lab Bahasa', kategori: 'kurikulum', defaultSetaraJam: 12 },
       { namaTugas: 'Kepala Lab Komputer', kategori: 'kurikulum', defaultSetaraJam: 12 },
       { namaTugas: 'Wali Kelas', kategori: 'kurikulum', defaultSetaraJam: 6 },
+      { namaTugas: 'Guru Wali', kategori: 'kurikulum', defaultSetaraJam: 0 },
       { namaTugas: 'Guru Piket', kategori: 'kurikulum', defaultSetaraJam: 1 },
       { namaTugas: 'Koordinator Projek', kategori: 'kurikulum', defaultSetaraJam: 2 },
       // Kesiswaan

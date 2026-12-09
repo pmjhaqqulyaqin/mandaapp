@@ -396,6 +396,55 @@ export const StudentProfile360Drawer: React.FC<Props> = ({ studentId, onClose })
                       </div>
                     )}
                   </div>
+
+                  {data.guruWaliRingkas && (
+                    <div className="p-3.5 rounded-xl border border-indigo-100 dark:border-indigo-900/40 bg-indigo-50/50 dark:bg-indigo-950/20 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <h4 className="text-xs font-bold uppercase tracking-wider text-indigo-800 dark:text-indigo-300">
+                          Ringkasan Rencana Studi &amp; PDP Guru Wali (Kelas XII / BK)
+                        </h4>
+                        {data.guruWaliRingkas.guruWaliNama && (
+                          <span className="text-[11px] font-semibold text-indigo-700 dark:text-indigo-400">
+                            Guru Wali: {data.guruWaliRingkas.guruWaliNama}
+                          </span>
+                        )}
+                      </div>
+                      {(data.guruWaliRingkas.rencanaStudi || []).length === 0 ? (
+                        <p className="text-xs text-gray-500">Belum ada rencana studi lanjut tercatat oleh Guru Wali.</p>
+                      ) : (
+                        <div className="space-y-1.5">
+                          {data.guruWaliRingkas.rencanaStudi.map((r: any) => (
+                            <div key={r.id} className="p-2.5 rounded-lg bg-white dark:bg-[#141414] border border-indigo-100/70 dark:border-[#262626] text-xs">
+                              <div className="flex items-center justify-between">
+                                <span className="font-bold text-gray-800 dark:text-gray-100 uppercase text-[10px]">
+                                  {r.prioritasPilihan} • {r.jalurPascaLulus}
+                                </span>
+                                <span className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-700 text-[10px] font-semibold">
+                                  Ortu: {r.statusPersetujuanOrtu}
+                                </span>
+                              </div>
+                              <p className="text-gray-700 dark:text-gray-300 mt-1">
+                                {r.namaProdiMinat || r.kategoriBidangUtama || '-'} {r.namaPtCustom ? `• ${r.namaPtCustom}` : ''}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      {(data.guruWaliRingkas.targetPdp || []).length > 0 && (
+                        <div className="pt-1">
+                          <p className="text-[11px] font-bold text-gray-600 dark:text-gray-400 mb-1">Target Pengembangan Diri Aktif:</p>
+                          <div className="space-y-1">
+                            {data.guruWaliRingkas.targetPdp.slice(0, 4).map((t: any) => (
+                              <div key={t.id} className="flex items-center justify-between text-[11px] bg-white/80 dark:bg-[#181818] px-2.5 py-1.5 rounded-md">
+                                <span className="truncate font-medium text-gray-800 dark:text-gray-200">{t.namaTarget}</span>
+                                <span className="font-bold text-emerald-700 dark:text-emerald-400 shrink-0 ml-2">{t.persentaseProgres}%</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </>
