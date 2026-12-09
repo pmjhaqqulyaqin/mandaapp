@@ -39,7 +39,7 @@ export const SYSTEM_ROLE_SEEDS: SystemRoleSeed[] = [
   {
     slug: "wakil_kepala",
     name: "Wakil Kepala",
-    description: "Wakil Kepala Madrasah/Sekolah (tidak bisa dirangkap)",
+    description: "Wakil Kepala Madrasah/Sekolah (hanya dapat dirangkap dengan Guru Wali)",
     color: "indigo",
     isSystem: true,
     isStaffRole: true,
@@ -51,7 +51,7 @@ export const SYSTEM_ROLE_SEEDS: SystemRoleSeed[] = [
   {
     slug: "kepala_unit",
     name: "Kepala Unit",
-    description: "Kepala unit/divisi layanan (tidak bisa dirangkap)",
+    description: "Kepala unit/divisi layanan (hanya dapat dirangkap dengan Guru Wali)",
     color: "blue",
     isSystem: true,
     isStaffRole: true,
@@ -170,14 +170,36 @@ export const SYSTEM_ROLE_SEEDS: SystemRoleSeed[] = [
   },
 ];
 
+export type RoleExclusivityMode = "strict" | "guru_wali_only" | "none";
+
 export const MAX_TUGAS_TAMBAHAN = 3;
 
-export const EXCLUSIVE_SYSTEM_ROLES = new Set([
+export const STRICT_EXCLUSIVE_SYSTEM_ROLES = new Set([
   "admin",
   "kepala_madrasah",
+]);
+
+export const GURU_WALI_ONLY_COASSIGN_ROLES = new Set([
   "wakil_kepala",
   "kepala_unit",
 ]);
+
+export const EXCLUSIVE_SYSTEM_ROLES = new Set([
+  ...STRICT_EXCLUSIVE_SYSTEM_ROLES,
+  ...GURU_WALI_ONLY_COASSIGN_ROLES,
+]);
+
+export function resolveExclusivityMode(slug: string, isExclusiveFlag?: boolean): RoleExclusivityMode {
+  if (STRICT_EXCLUSIVE_SYSTEM_ROLES.has(slug)) return "strict";
+  if (GURU_WALI_ONLY_COASSIGN_ROLES.has(slug)) return "guru_wali_only";
+  if (isExclusiveFlag) return "strict";
+  return "none";
+}
+
+export function isGuruWaliEligibleEmployeeType(empType?: string | null): boolean {
+  const normalized = (empType || "").trim();
+  return normalized === "Guru" || normalized === "Guru BK" || normalized === "BK";
+}
 
 export function mapEmployeeTypeToBaseRole(empType?: string | null): string {
   switch ((empType || "").trim()) {

@@ -2,10 +2,12 @@ import { asc, eq } from "drizzle-orm";
 import { db } from "../../db";
 import { classes, employees, masterRoles, user as userTable } from "../../db/schema";
 import {
-  EXCLUSIVE_SYSTEM_ROLES,
   MAX_TUGAS_TAMBAHAN,
+  RoleExclusivityMode,
   SYSTEM_ROLE_SEEDS,
+  isGuruWaliEligibleEmployeeType,
   mapEmployeeTypeToBaseRole,
+  resolveExclusivityMode,
 } from "./roleConstants";
 
 export interface MasterRoleRecord {
@@ -18,6 +20,7 @@ export interface MasterRoleRecord {
   isStaffRole: boolean;
   isAssignableAsTugasTambahan: boolean;
   isExclusive: boolean;
+  exclusivityMode: RoleExclusivityMode;
   isAutoFromClass: boolean;
   sortOrder: number;
 }
@@ -38,6 +41,7 @@ export async function getMasterRolesMap(): Promise<Map<string, MasterRoleRecord>
           isStaffRole: r.isStaffRole,
           isAssignableAsTugasTambahan: r.isAssignableAsTugasTambahan,
           isExclusive: r.isExclusive,
+          exclusivityMode: resolveExclusivityMode(r.slug, r.isExclusive),
           isAutoFromClass: r.isAutoFromClass,
           sortOrder: r.sortOrder,
         });
@@ -49,7 +53,10 @@ export async function getMasterRolesMap(): Promise<Map<string, MasterRoleRecord>
   }
 
   for (const seed of SYSTEM_ROLE_SEEDS) {
-    map.set(seed.slug, { ...seed });
+    map.set(seed.slug, {
+      ...seed,
+      exclusivityMode: resolveExclusivityMode(seed.slug, seed.isExclusive),
+    });
   }
   return map;
 }
@@ -59,9 +66,15 @@ export async function getAllMasterRoles(): Promise<MasterRoleRecord[]> {
   return Array.from(map.values());
 }
 
+export function getRoleExclusivityMode(
+  slug: string,
+  roleMap?: Map<string, MasterRoleRecord>
+): RoleExclusivityMode {
+  return resolveExclusivityMode(slug, roleMap?.get(slug)?.isExclusive);
+}
+
 export function isExclusiveRole(slug: string, roleMap?: Map<string, MasterRoleRecord>): boolean {
-  if (EXCLUSIVE_SYSTEM_ROLES.has(slug)) return true;
-  return Boolean(roleMap?.get(slug)?.isExclusive);
+  return getRoleExclusivityMode(slug, roleMap) !== "none";
 }
 
 export function parseTugasTambahanArray(raw: unknown): string[] {
@@ -88,10 +101,13 @@ export function parseTugasTambahanArray(raw: unknown): string[] {
 
 /**
  * Validates & normalizes tugasTambahan according to MandaApp rules:
- * 1. Kepala Madrasah, Wakil Kepala, Kepala Unit (or any exclusive role) CANNOT double-up with other roles.
- * 2. Non-exclusive employees can have at most MAX_TUGAS_TAMBAHAN (3) additional tasks.
- * 3. 'admin', 'orang_tua', 'student' are NEVER permitted in tugasTambahan.
- * 4. wali_kelas is strictly synced from Kelas & Rombel (`isHomeroomTeacher`), never spoofed manually.
+ * 1. Kepala Madrasah & custom exclusive roles are strictly single-role (0 tugas tambahan).
+ * 2. Wakil Kepala & Kepala Unit may ONLY co-occur with Guru Wali (max 2 items: `[primary, "guru_wali"]`).
+ *    They CANNOT co-occur with Wali Kelas, Pembina Ekstra, custom roles, or each other.
+ * 3. Guru Wali is restricted to employees with Jenis Pegawai Guru or Guru BK.
+ * 4. Regular non-exclusive employees can hold at most MAX_TUGAS_TAMBAHAN (3) additional tasks.
+ * 5. 'admin', 'orang_tua', 'student' are NEVER permitted in tugasTambahan.
+ * 6. wali_kelas is strictly synced from Kelas & Rombel (`isHomeroomTeacher`), never spoofed manually.
  */
 export async function normalizeAndValidateTugasTambahan(params: {
   employeeType: string;
@@ -128,22 +144,31 @@ export async function normalizeAndValidateTugasTambahan(params: {
     }
   }
 
-  // Rule 1: Kepala Madrasah (from Jenis Pegawai) cannot have any Tugas Tambahan
-  if (isExclusiveRole(baseRole, roleMap)) {
+  // Rule 1: Kepala Madrasah (from Jenis Pegawai) is strictly mutlak 1 role (0 Tugas Tambahan)
+  if (getRoleExclusivityMode(baseRole, roleMap) === "strict") {
     if (params.strict && (uniqueCleaned.length > 0 || params.isHomeroomTeacher)) {
       const label = roleMap.get(baseRole)?.name || "Kepala Madrasah";
-      throw new Error(`${label} tidak dapat ditambahkan atau dirangkap dengan tugas tambahan lain.`);
+      throw new Error(`${label} bersifat mutlak 1 role dan tidak dapat dirangkap dengan tugas tambahan lain.`);
     }
     return { tugasTambahan: [], baseRole };
   }
 
-  // Check exclusive roles inside requested tasks
-  const exclusiveSelected = uniqueCleaned.filter((s) => isExclusiveRole(s, roleMap));
-  if (exclusiveSelected.length > 0) {
-    const primaryExcl = exclusiveSelected[0];
+  // Rule 2: Guru Wali requires Jenis Pegawai Guru or Guru BK
+  let workingList = [...uniqueCleaned];
+  if (workingList.includes("guru_wali") && !isGuruWaliEligibleEmployeeType(params.employeeType)) {
+    if (params.strict) {
+      throw new Error("Tugas tambahan Guru Wali hanya berlaku untuk pegawai dengan jenis Guru atau Guru BK.");
+    }
+    workingList = workingList.filter((s) => s !== "guru_wali");
+  }
+
+  // Rule 3: Strictly exclusive roles inside requested tasks (e.g. Kepala Madrasah or custom Exclusive role)
+  const strictSelected = workingList.filter((s) => getRoleExclusivityMode(s, roleMap) === "strict");
+  if (strictSelected.length > 0) {
+    const primaryExcl = strictSelected[0];
     const exclName = roleMap.get(primaryExcl)?.name || primaryExcl;
     if (params.strict) {
-      if (uniqueCleaned.length > 1) {
+      if (workingList.length > 1) {
         throw new Error(`${exclName} tidak bisa dirangkap dengan tugas tambahan lain.`);
       }
       if (params.isHomeroomTeacher) {
@@ -153,10 +178,35 @@ export async function normalizeAndValidateTugasTambahan(params: {
     return { tugasTambahan: [primaryExcl], baseRole };
   }
 
-  // Combine with auto-synced wali_kelas from Kelas & Rombel
+  // Rule 4: Wakil Kepala & Kepala Unit — Guru Wali is the ONLY allowed co-assignment
+  const gwOnlySelected = workingList.filter((s) => getRoleExclusivityMode(s, roleMap) === "guru_wali_only");
+  if (gwOnlySelected.length > 0) {
+    const primaryLeadership = gwOnlySelected[0];
+    const leadershipName = roleMap.get(primaryLeadership)?.name || primaryLeadership;
+    if (params.strict) {
+      if (gwOnlySelected.length > 1) {
+        const names = gwOnlySelected.map((s) => roleMap.get(s)?.name || s).join(" dan ");
+        throw new Error(`Pegawai tidak dapat merangkap dua jabatan struktural (${names}) sekaligus.`);
+      }
+      if (params.isHomeroomTeacher) {
+        throw new Error(`Pegawai ini aktif sebagai Wali Kelas. Lepas jabatan Wali Kelas di Kelas & Rombel terlebih dahulu sebelum memilih ${leadershipName}.`);
+      }
+      const disallowed = workingList.filter((s) => s !== primaryLeadership && s !== "guru_wali");
+      if (disallowed.length > 0) {
+        const disallowedNames = disallowed.map((s) => roleMap.get(s)?.name || s).join(", ");
+        throw new Error(`${leadershipName} hanya dapat dirangkap dengan Guru Wali, tidak dapat dirangkap dengan ${disallowedNames}.`);
+      }
+    }
+    const normalizedPair = workingList.includes("guru_wali")
+      ? [primaryLeadership, "guru_wali"]
+      : [primaryLeadership];
+    return { tugasTambahan: normalizedPair, baseRole };
+  }
+
+  // Rule 5: Regular roles combined with auto-synced wali_kelas from Kelas & Rombel (max 3)
   const finalTugas = params.isHomeroomTeacher
-    ? ["wali_kelas", ...uniqueCleaned]
-    : [...uniqueCleaned];
+    ? ["wali_kelas", ...workingList]
+    : [...workingList];
 
   if (finalTugas.length > MAX_TUGAS_TAMBAHAN) {
     if (params.strict) {
@@ -173,11 +223,12 @@ export async function normalizeAndValidateTugasTambahan(params: {
 }
 
 /**
- * Computes which roles an employee may actively assume in Opsi A Role Switcher.
- * - If exclusive (`kepala_madrasah`, `wakil_kepala`, `kepala_unit`): strictly 1 role.
+ * Computes which roles an employee may actively assume in Role Switcher:
+ * - If strictly exclusive base role (`kepala_madrasah`): strictly `[baseRole]`.
  * - If 0 tugas tambahan: `[baseRole]`.
- * - If >=1 tugas tambahan (1..3): `[...tugasTambahan, baseRole]` so teachers assigned Guru Wali /
- *   Wali Kelas / Pembina / Piket always retain access to switch back to their base teaching role (`guru` / `guru_bk`).
+ * - If >=1 tugas tambahan and `baseRole === "guru"`: strictly `[...tugasTambahan]` (no `"guru"` switcher needed).
+ * - If >=1 tugas tambahan and `baseRole !== "guru"` (e.g. `guru_bk`, `pegawai_tu`): `[...tugasTambahan, baseRole]`
+ *   so Guru BK retains counseling access alongside extra roles like `guru_wali`.
  */
 export function computeSwitchableRoles(
   employeeType: string,
@@ -185,7 +236,7 @@ export function computeSwitchableRoles(
   roleMap?: Map<string, MasterRoleRecord>
 ): string[] {
   const baseRole = mapEmployeeTypeToBaseRole(employeeType);
-  if (isExclusiveRole(baseRole, roleMap)) {
+  if (getRoleExclusivityMode(baseRole, roleMap) === "strict") {
     return [baseRole];
   }
 
@@ -194,7 +245,7 @@ export function computeSwitchableRoles(
   }
 
   const result = [...tugasTambahan];
-  if (!result.includes(baseRole)) {
+  if (baseRole !== "guru" && !result.includes(baseRole)) {
     result.push(baseRole);
   }
   return result;
@@ -211,16 +262,21 @@ export async function validateHomeroomCandidate(employeeId: string, excludingCla
 
   const roleMap = await getMasterRolesMap();
   const baseRole = mapEmployeeTypeToBaseRole(emp.type);
-  if (isExclusiveRole(baseRole, roleMap)) {
+  if (getRoleExclusivityMode(baseRole, roleMap) !== "none") {
     const label = roleMap.get(baseRole)?.name || emp.type;
     throw new Error(`${emp.name} berstatus ${label} yang tidak dapat dirangkap dengan Wali Kelas.`);
   }
 
   const currentTugas = parseTugasTambahanArray(emp.tugasTambahan);
-  const exclSlug = currentTugas.find((s) => isExclusiveRole(s, roleMap));
+  const exclSlug = currentTugas.find((s) => getRoleExclusivityMode(s, roleMap) !== "none");
   if (exclSlug) {
     const label = roleMap.get(exclSlug)?.name || exclSlug;
-    throw new Error(`${emp.name} memiliki tugas tambahan ${label} yang tidak bisa dirangkap dengan Wali Kelas.`);
+    const mode = getRoleExclusivityMode(exclSlug, roleMap);
+    throw new Error(
+      mode === "guru_wali_only"
+        ? `${emp.name} memiliki tugas tambahan ${label} yang hanya dapat dirangkap dengan Guru Wali, tidak bisa dirangkap dengan Wali Kelas.`
+        : `${emp.name} memiliki tugas tambahan ${label} yang tidak bisa dirangkap dengan Wali Kelas.`
+    );
   }
 
   const manualNonWali = currentTugas.filter((s) => s !== "wali_kelas" && s !== baseRole);

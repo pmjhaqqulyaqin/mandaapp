@@ -55,7 +55,7 @@ export async function resolveKbkAccess(
 ): Promise<KbkAccessProfile> {
   const [cfg] = await db.select().from(kbkPengaturan).limit(1);
   const [empRow] = await db
-    .select({ id: employees.id, name: employees.name, tugasTambahan: employees.tugasTambahan })
+    .select({ id: employees.id, name: employees.name, type: employees.type, tugasTambahan: employees.tugasTambahan })
     .from(employees)
     .where(eq(employees.userId, userId))
     .limit(1);
@@ -105,7 +105,12 @@ export async function resolveKbkAccess(
   const isPetugasPsikotes = peranSet.has("petugas_psikotes");
   const isPetugasPt = peranSet.has("petugas_pt");
   const isWaliKelas = userRole === "wali_kelas" || ownedClassIds.length > 0;
-  const isGuru = userRole === "guru" || isWaliKelas || isGuruBk;
+  const isGuru =
+    userRole === "guru" ||
+    isWaliKelas ||
+    isGuruBk ||
+    userRole === "guru_wali" ||
+    empRow?.type === "Guru";
   const isGuruPiket = peranSet.has("guru_piket") || isScheduledPiketToday || userRole === "guru_piket";
 
   const izinkanWaliMinat = cfg ? cfg.izinkanWaliLihatMinatPsikotes : true;

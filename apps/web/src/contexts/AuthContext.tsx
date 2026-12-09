@@ -13,6 +13,7 @@ export interface RoleMeta {
   color?: string;
   isAutoFromClass?: boolean;
   isExclusive?: boolean;
+  exclusivityMode?: 'strict' | 'guru_wali_only' | 'none';
 }
 
 export interface User {

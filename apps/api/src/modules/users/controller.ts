@@ -16,7 +16,7 @@ import {
   computeSwitchableRoles,
   getAllMasterRoles,
   getMasterRolesMap,
-  isExclusiveRole,
+  getRoleExclusivityMode,
   normalizeAndValidateTugasTambahan,
   parseTugasTambahanArray,
   syncEmployeeAndUserRole,
@@ -319,10 +319,32 @@ export async function adminSetUserRoleHandler(req: Request, res: Response) {
 
       if (!switchable.includes(role)) {
         const isHomeroom = currentTugas.includes("wali_kelas");
+        if (role === baseRole && baseRole === "guru" && currentTugas.length > 0) {
+          return res.status(400).json({
+            error: `Pegawai memiliki tugas tambahan (${currentTugas.join(", ")}) sehingga role aktif memakai tugas tambahannya. Hapus tugas tambahan di Data Pegawai untuk mengembalikan ke role Guru.`,
+          });
+        }
         if (role !== baseRole) {
-          const nextTugas = isExclusiveRole(role, roleMap)
-            ? [role]
-            : [...currentTugas.filter((s) => !isExclusiveRole(s, roleMap)), role];
+          const targetMode = getRoleExclusivityMode(role, roleMap);
+          let nextTugas: string[];
+          if (targetMode === "strict") {
+            nextTugas = [role];
+          } else if (targetMode === "guru_wali_only") {
+            nextTugas = currentTugas.includes("guru_wali") ? [role, "guru_wali"] : [role];
+          } else if (role === "guru_wali") {
+            const existingLeadership = currentTugas.find(
+              (s) => getRoleExclusivityMode(s, roleMap) === "guru_wali_only"
+            );
+            nextTugas = existingLeadership
+              ? [existingLeadership, "guru_wali"]
+              : [...currentTugas.filter((s) => getRoleExclusivityMode(s, roleMap) === "none"), "guru_wali"];
+          } else {
+            nextTugas = [
+              ...currentTugas.filter((s) => getRoleExclusivityMode(s, roleMap) === "none"),
+              role,
+            ];
+          }
+
           const validated = await normalizeAndValidateTugasTambahan({
             employeeType: linkedEmp.type,
             requestedTugas: nextTugas,
@@ -374,7 +396,7 @@ export async function adminSetUserRoleHandler(req: Request, res: Response) {
   } catch (error: any) {
     console.error("Error setting user role:", error);
     const msg = error?.message || "Gagal mengubah role pengguna.";
-    const isValidation = /maksimal|tidak dapat|tidak bisa|wali kelas|admin|eksklusif/i.test(msg);
+    const isValidation = /maksimal|tidak dapat|tidak bisa|hanya dapat|hanya berlaku|wali kelas|admin|eksklusif|merangkap|struktural|mutlak|tugas tambahan/i.test(msg);
     res.status(isValidation ? 400 : 500).json({ error: msg });
   }
 }
@@ -465,6 +487,7 @@ async function buildUserRoleContext(userId: string) {
       color: meta?.color || "emerald",
       isAutoFromClass: Boolean(meta?.isAutoFromClass),
       isExclusive: Boolean(meta?.isExclusive),
+      exclusivityMode: meta?.exclusivityMode || "none",
     };
   };
 

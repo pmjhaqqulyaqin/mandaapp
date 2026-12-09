@@ -42,7 +42,14 @@ import {
   GwAccessError,
   logGwAudit,
 } from "./permissions";
-import { normalizeAndValidateTugasTambahan, parseTugasTambahanArray, syncEmployeeAndUserRole } from "../users/roleSyncService";
+import { isGuruWaliEligibleEmployeeType, MAX_TUGAS_TAMBAHAN } from "../users/roleConstants";
+import {
+  getMasterRolesMap,
+  getRoleExclusivityMode,
+  normalizeAndValidateTugasTambahan,
+  parseTugasTambahanArray,
+  syncEmployeeAndUserRole,
+} from "../users/roleSyncService";
 
 function inferTingkat(className?: string | null): "X" | "XI" | "XII" | "Lainnya" {
   const upper = (className || "").trim().toUpperCase();
@@ -279,7 +286,7 @@ export class GuruWaliCoreService {
    * References for assignment/filters (Teachers, Classes, Active AY)
    */
   static async getAdminRefs() {
-    const [teachers, classRows, ay] = await Promise.all([
+    const [teachers, classRows, ay, roleMap] = await Promise.all([
       db
         .select({
           id: employees.id,
@@ -293,11 +300,15 @@ export class GuruWaliCoreService {
         })
         .from(employees)
         .where(eq(employees.status, "active")),
-      db.select({ id: classes.id, name: classes.name }).from(classes),
+      db.select({ id: classes.id, name: classes.name, homeroomTeacherId: classes.homeroomTeacherId }).from(classes),
       getActiveAcademicYear(),
+      getMasterRolesMap(),
     ]);
 
-    const educatorTeachers = teachers.filter((t) => ["Guru", "Guru BK", "BK"].includes(t.type));
+    const homeroomTeacherSet = new Set(
+      classRows.map((c) => c.homeroomTeacherId).filter((v): v is string => Boolean(v))
+    );
+    const educatorTeachers = teachers.filter((t) => isGuruWaliEligibleEmployeeType(t.type));
     const activeAssignments = await db
       .select({
         guruEmployeeId: gwPenugasanGuruWali.guruEmployeeId,
@@ -327,12 +338,45 @@ export class GuruWaliCoreService {
 
     return {
       academicYear: ay,
-      teachers: educatorTeachers.map((t) => ({
-        ...t,
-        tugasTambahanArr: parseTugasTambahanArray(t.tugasTambahan),
-        activeStudentCount: countByGuru.get(t.id) || 0,
-      })),
-      classes: classRows,
+      teachers: educatorTeachers.map((t) => {
+        const tugasTambahanArr = parseTugasTambahanArray(t.tugasTambahan);
+        const isHomeroom = homeroomTeacherSet.has(t.id);
+        const effectiveSet = new Set(tugasTambahanArr);
+        if (isHomeroom) effectiveSet.add("wali_kelas");
+        const effectiveList = Array.from(effectiveSet);
+
+        let canAssignGuruWali = true;
+        let ineligibleReason: string | null = null;
+        if (!effectiveSet.has("guru_wali")) {
+          const strictRole = effectiveList.find((s) => getRoleExclusivityMode(s, roleMap) === "strict");
+          const gwOnlyRole = effectiveList.find((s) => getRoleExclusivityMode(s, roleMap) === "guru_wali_only");
+          if (strictRole) {
+            canAssignGuruWali = false;
+            ineligibleReason = `${roleMap.get(strictRole)?.name || strictRole} mutlak tidak dapat dirangkap dengan Guru Wali.`;
+          } else if (gwOnlyRole && isHomeroom) {
+            canAssignGuruWali = false;
+            ineligibleReason = "Aktif sebagai Wali Kelas sekaligus jabatan struktural.";
+          } else if (!gwOnlyRole && effectiveList.length >= MAX_TUGAS_TAMBAHAN) {
+            canAssignGuruWali = false;
+            ineligibleReason = `Slot tugas tambahan penuh (${effectiveList.length}/${MAX_TUGAS_TAMBAHAN}).`;
+          }
+        }
+
+        return {
+          ...t,
+          tugasTambahanArr,
+          tugasMeta: effectiveList.map((slug) => ({
+            slug,
+            name: roleMap.get(slug)?.name || slug,
+            color: roleMap.get(slug)?.color || "emerald",
+            exclusivityMode: getRoleExclusivityMode(slug, roleMap),
+          })),
+          canAssignGuruWali,
+          ineligibleReason,
+          activeStudentCount: countByGuru.get(t.id) || 0,
+        };
+      }),
+      classes: classRows.map(({ id, name }) => ({ id, name })),
       unassignedStudents: allActiveStudents.filter((s) => !assignedSet.has(s.id)),
       totalActiveStudents: allActiveStudents.length,
     };
@@ -383,6 +427,9 @@ export class GuruWaliCoreService {
   private static async ensureGuruWaliRoleOnEmployee(guruEmployeeId: string) {
     const [emp] = await db.select().from(employees).where(eq(employees.id, guruEmployeeId)).limit(1);
     if (!emp) throw new GwAccessError("Data pegawai Guru Wali tidak ditemukan.", 404);
+    if (!isGuruWaliEligibleEmployeeType(emp.type)) {
+      throw new GwAccessError("Tugas tambahan Guru Wali hanya berlaku untuk pegawai berjenis Guru atau Guru BK.", 400);
+    }
     const currTugas = parseTugasTambahanArray(emp.tugasTambahan);
     if (!currTugas.includes("guru_wali")) {
       const homeroomClasses = await db
@@ -392,12 +439,17 @@ export class GuruWaliCoreService {
         .limit(1);
       const isHomeroomTeacher = homeroomClasses.length > 0;
       const nextTugas = [...currTugas, "guru_wali"];
-      const validated = await normalizeAndValidateTugasTambahan({
-        employeeType: emp.type,
-        requestedTugas: nextTugas,
-        isHomeroomTeacher,
-        strict: true,
-      });
+      let validated: { tugasTambahan: string[]; baseRole: string };
+      try {
+        validated = await normalizeAndValidateTugasTambahan({
+          employeeType: emp.type,
+          requestedTugas: nextTugas,
+          isHomeroomTeacher,
+          strict: true,
+        });
+      } catch (err: any) {
+        throw new GwAccessError(err?.message || "Pegawai tidak dapat merangkap tugas Guru Wali.", 400);
+      }
       await db
         .update(employees)
         .set({ tugasTambahan: validated.tugasTambahan, updatedAt: new Date() })

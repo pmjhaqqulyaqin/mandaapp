@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Users, Shuffle, UserPlus, ArrowLeftRight } from 'lucide-react';
 import { apiClient } from '../../lib/api';
+import { getRoleBadgeClass } from '../../hooks/api/useUsers';
 
 export const PenetapanMappingPage: React.FC = () => {
   const [refs, setRefs] = useState<any>(null);
@@ -96,7 +97,7 @@ export const PenetapanMappingPage: React.FC = () => {
           <Users size={18} className="text-indigo-600" /> Penetapan &amp; Pemetaan Murid Guru Wali (Admin &amp; Wakamad)
         </h1>
         <p className="text-gray-500">
-          Total siswa aktif: <strong>{refs?.totalActiveStudents ?? 0}</strong> • Belum punya Guru Wali aktif: <strong className="text-amber-700 dark:text-amber-400">{unassigned.length}</strong> • Penetapan otomatis menambahkan peran <code>guru_wali</code> pada tugas tambahan guru terkait (maks. 3 tugas, JTM awal 0 dapat diatur di KBM).
+          Total siswa aktif: <strong>{refs?.totalActiveStudents ?? 0}</strong> • Belum punya Guru Wali aktif: <strong className="text-amber-700 dark:text-amber-400">{unassigned.length}</strong> • Penetapan otomatis menambahkan peran <code>guru_wali</code> pada guru/BK terpilih (Wakil Kepala &amp; Kepala Unit tetap dapat ditugaskan sebagai Guru Wali; guru lainnya maks. 3 tugas, JTM awal 0 dapat diatur di KBM).
         </p>
       </div>
 
@@ -117,24 +118,56 @@ export const PenetapanMappingPage: React.FC = () => {
         <div>
           <strong className="block mb-1.5">1. Centang Guru yang Akan Ditugaskan ({selectedGurus.length} dipilih):</strong>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-56 overflow-y-auto p-1">
-            {teachers.map((t) => (
-              <label
-                key={t.id}
-                className={`p-2.5 rounded-xl border cursor-pointer flex items-center justify-between gap-2 ${
-                  selectedGurus.includes(t.id)
-                    ? 'border-teal-500 bg-teal-50/60 dark:bg-teal-950/20'
-                    : 'border-gray-200 dark:border-[#2a2a2a]'
-                }`}
-              >
-                <span className="flex items-center gap-2 min-w-0">
-                  <input type="checkbox" checked={selectedGurus.includes(t.id)} onChange={() => toggleGuru(t.id)} />
-                  <span className="truncate font-semibold">{t.name}</span>
-                </span>
-                <span className="px-2 py-0.5 rounded bg-gray-100 dark:bg-[#222] text-[10px] font-bold shrink-0">
-                  {t.activeStudentCount} murid
-                </span>
-              </label>
-            ))}
+            {teachers.map((t) => {
+              const disabled = t.canAssignGuruWali === false;
+              const badgeRoles = Array.isArray(t.tugasMeta) ? t.tugasMeta : [];
+              return (
+                <label
+                  key={t.id}
+                  title={disabled ? t.ineligibleReason || 'Slot tugas tambahan penuh' : undefined}
+                  className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 ${
+                    disabled
+                      ? 'opacity-60 cursor-not-allowed border-gray-200 dark:border-[#2a2a2a] bg-gray-50 dark:bg-[#151515]'
+                      : selectedGurus.includes(t.id)
+                      ? 'cursor-pointer border-teal-500 bg-teal-50/60 dark:bg-teal-950/20'
+                      : 'cursor-pointer border-gray-200 dark:border-[#2a2a2a]'
+                  }`}
+                >
+                  <span className="flex items-start gap-2 min-w-0">
+                    <input
+                      type="checkbox"
+                      disabled={disabled}
+                      checked={selectedGurus.includes(t.id)}
+                      onChange={() => !disabled && toggleGuru(t.id)}
+                      className="mt-0.5 shrink-0"
+                    />
+                    <span className="min-w-0 flex-1 space-y-0.5">
+                      <span className="block truncate font-semibold">{t.name}</span>
+                      <span className="flex flex-wrap gap-1">
+                        {badgeRoles.map((b: any) => (
+                          <span key={b.slug} className={`px-1.5 py-0.2 rounded text-[9px] font-semibold ${getRoleBadgeClass(b.color, b.slug)}`}>
+                            {b.name}
+                          </span>
+                        ))}
+                        {t.type === 'Guru BK' || t.type === 'BK' ? (
+                          <span className="px-1.5 py-0.2 rounded text-[9px] font-semibold bg-teal-100 text-teal-700 dark:bg-teal-900/30 dark:text-teal-300">
+                            Guru BK
+                          </span>
+                        ) : null}
+                        {disabled && (
+                          <span className="text-[9px] text-red-600 dark:text-red-400 font-medium">
+                            ({t.ineligibleReason || 'Tidak memenuhi syarat'})
+                          </span>
+                        )}
+                      </span>
+                    </span>
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-gray-100 dark:bg-[#222] text-[10px] font-bold shrink-0">
+                    {t.activeStudentCount} murid
+                  </span>
+                </label>
+              );
+            })}
           </div>
         </div>
 
@@ -173,7 +206,17 @@ export const PenetapanMappingPage: React.FC = () => {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           <select value={manualForm.guruEmployeeId} onChange={(e) => setManualForm({ ...manualForm, guruEmployeeId: e.target.value })} className="px-3 py-2 rounded-lg border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#0a0a0a]">
             <option value="">-- Pilih Guru Wali --</option>
-            {teachers.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.activeStudentCount} murid)</option>)}
+            {teachers.map((t) => {
+              const roleTag = Array.isArray(t.tugasMeta) && t.tugasMeta.length > 0
+                ? ` — ${t.tugasMeta.map((b: any) => b.name).join(', ')}`
+                : '';
+              const disabled = t.canAssignGuruWali === false;
+              return (
+                <option key={t.id} value={t.id} disabled={disabled}>
+                  {t.name}{roleTag} ({t.activeStudentCount} murid){disabled ? ` [${t.ineligibleReason || 'Penuh'}]` : ''}
+                </option>
+              );
+            })}
           </select>
           <select value={manualForm.studentId} onChange={(e) => setManualForm({ ...manualForm, studentId: e.target.value })} className="px-3 py-2 rounded-lg border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#0a0a0a]">
             <option value="">-- Pilih Murid (Belum Terpetakan: {unassigned.length}) --</option>

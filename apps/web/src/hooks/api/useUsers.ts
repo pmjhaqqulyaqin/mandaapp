@@ -80,6 +80,7 @@ export interface RoleItem {
   isStaffRole?: boolean;
   isAssignableAsTugasTambahan?: boolean;
   isExclusive?: boolean;
+  exclusivityMode?: 'strict' | 'guru_wali_only' | 'none';
   isAutoFromClass?: boolean;
   sortOrder?: number;
 }
@@ -107,6 +108,7 @@ const DEFAULT_SLUG_COLORS: Record<string, string> = {
   pembina_ekstra: 'teal',
   guru: 'emerald',
   guru_bk: 'teal',
+  guru_wali: 'indigo',
   kepala_tu: 'amber',
   pegawai_tu: 'orange',
   operator: 'sky',

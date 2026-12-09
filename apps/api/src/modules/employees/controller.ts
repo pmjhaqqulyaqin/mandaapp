@@ -180,7 +180,7 @@ export class EmployeeController {
       res.status(201).json(data);
     } catch (error: any) {
       const msg = error?.message || "Failed to create pegawai";
-      const isValidation = /maksimal|tidak dapat|tidak bisa|wali kelas|admin|tidak valid/i.test(msg);
+      const isValidation = /maksimal|tidak dapat|tidak bisa|hanya dapat|hanya berlaku|wali kelas|admin|tidak valid|merangkap|struktural|mutlak/i.test(msg);
       res.status(isValidation ? 400 : 500).json({ error: msg });
     }
   }
@@ -195,7 +195,7 @@ export class EmployeeController {
       res.json(data);
     } catch (error: any) {
       const msg = error?.message || "Gagal memperbarui pegawai";
-      const isValidation = /maksimal|tidak dapat|tidak bisa|wali kelas|admin|tidak valid/i.test(msg);
+      const isValidation = /maksimal|tidak dapat|tidak bisa|hanya dapat|hanya berlaku|wali kelas|admin|tidak valid|merangkap|struktural|mutlak/i.test(msg);
       res.status(isValidation ? 400 : 500).json({ error: msg });
     }
   }

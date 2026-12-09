@@ -55,6 +55,17 @@ export async function ensureRoleAndEmployeeSyncMigration() {
     SET "is_exclusive" = true
     WHERE "slug" IN ('kepala_madrasah', 'wakil_kepala', 'kepala_unit');
   `);
+  // Refresh default descriptions only if untouched by Admin customizations
+  await db.execute(sql`
+    UPDATE "master_roles"
+    SET "description" = 'Wakil Kepala Madrasah/Sekolah (hanya dapat dirangkap dengan Guru Wali)'
+    WHERE "slug" = 'wakil_kepala' AND "description" = 'Wakil Kepala Madrasah/Sekolah (tidak bisa dirangkap)';
+  `);
+  await db.execute(sql`
+    UPDATE "master_roles"
+    SET "description" = 'Kepala unit/divisi layanan (hanya dapat dirangkap dengan Guru Wali)'
+    WHERE "slug" = 'kepala_unit' AND "description" = 'Kepala unit/divisi layanan (tidak bisa dirangkap)';
+  `);
 
   // 3. Widen user.role to varchar(64) and change default from 'student' to ''
   await db.execute(sql`

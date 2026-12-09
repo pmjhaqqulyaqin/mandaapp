@@ -80,6 +80,13 @@ export const DashboardEmployees = () => {
 
   const getRoleName = (slug: string) => roleMetaMap.get(slug)?.label || slug;
   const getRoleColor = (slug: string) => getRoleBadgeClass(roleMetaMap.get(slug)?.color, slug);
+  const getExclusivityMode = (slug: string): 'strict' | 'guru_wali_only' | 'none' => {
+    const meta = roleMetaMap.get(slug);
+    if (meta?.exclusivityMode) return meta.exclusivityMode;
+    if (slug === 'admin' || slug === 'kepala_madrasah') return 'strict';
+    if (slug === 'wakil_kepala' || slug === 'kepala_unit') return 'guru_wali_only';
+    return meta?.isExclusive ? 'strict' : 'none';
+  };
 
   const getBaseRoleFromType = (empType: string) => {
     if (empType === 'Kepala Madrasah') return 'kepala_madrasah';
@@ -802,6 +809,8 @@ export const DashboardEmployees = () => {
                     tugasTambahan:
                       nextType === 'Kepala Madrasah'
                         ? []
+                        : nextType === 'Tenaga Kependidikan'
+                        ? prev.tugasTambahan.filter((s) => s !== getBaseRoleFromType(nextType) && s !== 'guru_wali' && s !== 'wali_kelas')
                         : prev.tugasTambahan.filter((s) => s !== getBaseRoleFromType(nextType)),
                   }));
                 }}
@@ -849,36 +858,86 @@ export const DashboardEmployees = () => {
               <Input placeholder="Guru Matematika" value={formData.task} onChange={e => setFormData({...formData, task: e.target.value})} />
             </div>
 
-            {/* Tugas Tambahan Section (0..3 items; exclusive roles single only; admin excluded; wali_kelas auto-synced) */}
+            {/* Tugas Tambahan Section (0..3 reguler; Wakamad/Kepala Unit hanya boleh rangkap Guru Wali; Kamad mutlak 1 role) */}
             {(() => {
               const baseSlug = getBaseRoleFromType(formData.type);
+              const isGuruOrBk = formData.type === 'Guru' || formData.type === 'Guru BK' || formData.type === 'BK';
               const hasHomeroom = formData.homeroomClassNames.length > 0 || formData.tugasTambahan.includes('wali_kelas');
               const manualTugas = formData.tugasTambahan.filter((s) => s !== 'wali_kelas');
-              const hasExclusiveManual = manualTugas.some((s) => roleMetaMap.get(s)?.isExclusive);
+              const hasStrictExclusive = manualTugas.some((s) => getExclusivityMode(s) === 'strict');
+              const gwOnlyRole = manualTugas.find((s) => getExclusivityMode(s) === 'guru_wali_only') || null;
               const totalSlots = (hasHomeroom ? 1 : 0) + manualTugas.length;
+              const maxAllowedSlots = gwOnlyRole ? 2 : 3;
               const isKamad = formData.type === 'Kepala Madrasah';
 
               const assignableRoles = masterRoles.filter((r) => {
                 const slug = r.slug || r.value;
                 if (!r.isAssignableAsTugasTambahan) return false;
                 if (slug === 'admin' || slug === 'orang_tua' || slug === 'wali_kelas' || slug === baseSlug) return false;
+                if (slug === 'guru_wali' && !isGuruOrBk) return false;
                 return true;
               });
 
+              const canAddSlot =
+                !isKamad &&
+                !hasStrictExclusive &&
+                (gwOnlyRole
+                  ? isGuruOrBk && !hasHomeroom && !manualTugas.includes('guru_wali') && totalSlots < 2
+                  : totalSlots < 3);
+
               const updateManualAt = (idx: number, nextSlug: string) => {
-                const isNextExclusive = Boolean(roleMetaMap.get(nextSlug)?.isExclusive);
-                if (isNextExclusive && hasHomeroom) {
-                  toast.error('Pegawai aktif sebagai Wali Kelas di Kelas & Rombel. Lepas Wali Kelas terlebih dahulu untuk memilih peran eksklusif.');
+                if (nextSlug === 'guru_wali' && !isGuruOrBk) {
+                  toast.error('Tugas tambahan Guru Wali hanya berlaku untuk pegawai berjenis Guru atau Guru BK.');
                   return;
                 }
-                if (isNextExclusive && manualTugas.length > 1) {
-                  toast.info('Role eksklusif tidak dapat dirangkap dengan tugas tambahan lainnya.');
+                const nextMode = getExclusivityMode(nextSlug);
+                if (nextMode === 'strict') {
+                  if (hasHomeroom) {
+                    toast.error('Pegawai aktif sebagai Wali Kelas di Kelas & Rombel. Lepas Wali Kelas terlebih dahulu untuk memilih peran eksklusif.');
+                    return;
+                  }
+                  if (manualTugas.length > 1) {
+                    toast.info(`${getRoleName(nextSlug)} bersifat eksklusif dan tidak dapat dirangkap dengan tugas tambahan lainnya.`);
+                  }
                   setFormData((prev) => ({ ...prev, tugasTambahan: [nextSlug] }));
                   return;
                 }
+
+                if (nextMode === 'guru_wali_only') {
+                  if (hasHomeroom) {
+                    toast.error('Pegawai aktif sebagai Wali Kelas di Kelas & Rombel. Lepas Wali Kelas terlebih dahulu untuk memilih jabatan ini.');
+                    return;
+                  }
+                  const hadGwElsewhere = manualTugas.some((m, i) => i !== idx && m === 'guru_wali');
+                  const hadIncompatible = manualTugas.some((m, i) => i !== idx && m !== 'guru_wali');
+                  if (hadIncompatible) {
+                    toast.info(`${getRoleName(nextSlug)} hanya dapat dirangkap dengan Guru Wali. Tugas tambahan lainnya dilepas.`);
+                  }
+                  setFormData((prev) => ({
+                    ...prev,
+                    tugasTambahan: hadGwElsewhere ? [nextSlug, 'guru_wali'] : [nextSlug],
+                  }));
+                  return;
+                }
+
+                const otherGwOnly = manualTugas.find((m, i) => i !== idx && getExclusivityMode(m) === 'guru_wali_only');
+                if (otherGwOnly && nextSlug !== 'guru_wali') {
+                  toast.error(`${getRoleName(otherGwOnly)} hanya dapat dirangkap dengan Guru Wali.`);
+                  return;
+                }
+
                 const nextManual = [...manualTugas];
                 nextManual[idx] = nextSlug;
                 const dedup = Array.from(new Set(nextManual));
+                const leadGwOnly = dedup.find((s) => getExclusivityMode(s) === 'guru_wali_only');
+                if (leadGwOnly) {
+                  setFormData((prev) => ({
+                    ...prev,
+                    tugasTambahan: dedup.includes('guru_wali') ? [leadGwOnly, 'guru_wali'] : [leadGwOnly],
+                  }));
+                  return;
+                }
+
                 setFormData((prev) => ({
                   ...prev,
                   tugasTambahan: hasHomeroom ? ['wali_kelas', ...dedup] : dedup,
@@ -894,11 +953,20 @@ export const DashboardEmployees = () => {
               };
 
               const addManualSlot = () => {
-                if (isKamad || hasExclusiveManual || totalSlots >= 3) return;
+                if (!canAddSlot) return;
+                if (gwOnlyRole) {
+                  setFormData((prev) => ({
+                    ...prev,
+                    tugasTambahan: [gwOnlyRole, 'guru_wali'],
+                  }));
+                  return;
+                }
                 const candidate = assignableRoles.find((r) => {
                   const slug = r.slug || r.value;
+                  const mode = getExclusivityMode(slug);
                   if (manualTugas.includes(slug)) return false;
-                  if ((hasHomeroom || manualTugas.length > 0) && r.isExclusive) return false;
+                  if (mode === 'strict' && (hasHomeroom || manualTugas.length > 0)) return false;
+                  if (mode === 'guru_wali_only' && (hasHomeroom || manualTugas.some((m) => m !== 'guru_wali'))) return false;
                   return true;
                 });
                 if (!candidate) {
@@ -906,6 +974,13 @@ export const DashboardEmployees = () => {
                   return;
                 }
                 const slug = candidate.slug || candidate.value;
+                if (getExclusivityMode(slug) === 'guru_wali_only' && manualTugas.includes('guru_wali')) {
+                  setFormData((prev) => ({
+                    ...prev,
+                    tugasTambahan: [slug, 'guru_wali'],
+                  }));
+                  return;
+                }
                 setFormData((prev) => ({
                   ...prev,
                   tugasTambahan: [...prev.tugasTambahan, slug],
@@ -920,7 +995,9 @@ export const DashboardEmployees = () => {
                         Tugas Tambahan
                       </label>
                       <p className="text-[11px] text-[#4A6156] dark:text-[#9BB2A7]">
-                        Maks. 3 tugas tambahan (Wakil Kepala / Kepala Unit tidak dapat dirangkap; kosongkan untuk memakai role dasar).
+                        {gwOnlyRole
+                          ? `${getRoleName(gwOnlyRole)} hanya dapat dirangkap dengan Guru Wali (maks. 2). Tanpa tugas tambahan memakai role dasar.`
+                          : 'Maks. 3 tugas tambahan (Wakil Kepala & Kepala Unit hanya dapat dirangkap dengan Guru Wali; Guru tanpa tugas memakai role Guru).'}
                       </p>
                     </div>
                     {!isKamad && (
@@ -928,18 +1005,25 @@ export const DashboardEmployees = () => {
                         type="button"
                         size="sm"
                         variant="outline"
-                        disabled={hasExclusiveManual || totalSlots >= 3}
+                        disabled={!canAddSlot}
                         onClick={addManualSlot}
                         className="shrink-0 flex items-center gap-1 text-xs"
+                        title={
+                          gwOnlyRole && !isGuruOrBk
+                            ? 'Guru Wali khusus pegawai jenis Guru / Guru BK'
+                            : gwOnlyRole && !manualTugas.includes('guru_wali')
+                            ? 'Tambahkan Guru Wali sebagai satu-satunya tugas rangkap'
+                            : undefined
+                        }
                       >
-                        <Plus size={13} /> Tambah ({totalSlots}/3)
+                        <Plus size={13} /> {gwOnlyRole && !manualTugas.includes('guru_wali') && canAddSlot ? 'Tambah Guru Wali' : `Tambah (${totalSlots}/${maxAllowedSlots})`}
                       </Button>
                     )}
                   </div>
 
                   {isKamad ? (
                     <p className="text-xs text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-900/20 px-3 py-2 rounded-lg border border-purple-200 dark:border-purple-800/40">
-                      Kepala Madrasah bersifat eksklusif dan tidak dapat dirangkap tugas tambahan lainnya.
+                      Kepala Madrasah bersifat mutlak 1 role dan tidak dapat dirangkap tugas tambahan lainnya.
                     </p>
                   ) : (
                     <div className="space-y-2">
@@ -965,11 +1049,24 @@ export const DashboardEmployees = () => {
                           >
                             {assignableRoles.map((r) => {
                               const optSlug = r.slug || r.value;
+                              const optMode = getExclusivityMode(optSlug);
                               const alreadyOther = manualTugas.some((m, i) => i !== idx && m === optSlug);
-                              const disabledExcl = Boolean(r.isExclusive) && (hasHomeroom || manualTugas.length > 1);
+                              const hasOtherTasks = manualTugas.some((m, i) => i !== idx);
+                              const hasOtherNonGw = manualTugas.some((m, i) => i !== idx && m !== 'guru_wali');
+                              const otherGwOnly = manualTugas.find((m, i) => i !== idx && getExclusivityMode(m) === 'guru_wali_only');
+                              const disabledExcl =
+                                (optMode === 'strict' && (hasHomeroom || hasOtherTasks)) ||
+                                (optMode === 'guru_wali_only' && (hasHomeroom || hasOtherNonGw)) ||
+                                (Boolean(otherGwOnly) && optSlug !== 'guru_wali');
+                              const suffix =
+                                optMode === 'strict'
+                                  ? ' (Eksklusif)'
+                                  : optMode === 'guru_wali_only'
+                                  ? ' (Rangkap: Guru Wali Saja)'
+                                  : '';
                               return (
                                 <option key={optSlug} value={optSlug} disabled={alreadyOther || disabledExcl}>
-                                  {r.label}{r.isExclusive ? ' (Eksklusif)' : ''}
+                                  {r.label}{suffix}
                                 </option>
                               );
                             })}

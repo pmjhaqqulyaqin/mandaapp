@@ -146,8 +146,9 @@ export const MasterRoleModal: React.FC<MasterRoleModalProps> = ({ isOpen, onClos
           <div className="flex items-start justify-between gap-3 bg-[#F2F6F4] dark:bg-[#182921] p-3 rounded-xl border border-[#DCE5E0] dark:border-[#273B31]">
             <div className="text-xs text-[#4A6156] dark:text-[#9BB2A7] leading-relaxed">
               <strong className="text-[#0F1F18] dark:text-[#EDF4F0]">Aturan Sistem:</strong>{' '}
-              Nama tampilan seluruh role bawaan maupun kustom dapat diubah. Role{' '}
-              <span className="font-semibold">Eksklusif</span> (Kepala Madrasah, Wakil Kepala, Kepala Unit) tidak dapat dirangkap, sedangkan role lain maksimal 3 tugas tambahan per guru.
+              Nama tampilan seluruh role bawaan maupun kustom dapat diubah.{' '}
+              <span className="font-semibold">Kepala Madrasah</span> bersifat mutlak 1 role,{' '}
+              <span className="font-semibold">Wakil Kepala &amp; Kepala Unit</span> hanya dapat dirangkap dengan <span className="font-semibold">Guru Wali</span>, sedangkan tugas lain maksimal 3 tugas tambahan per guru.
             </div>
             <Button size="sm" onClick={openCreate} className="shrink-0 flex items-center gap-1">
               <Plus size={14} /> Tambah
@@ -179,7 +180,9 @@ export const MasterRoleModal: React.FC<MasterRoleModalProps> = ({ isOpen, onClos
                         )}
                         {r.isExclusive && slug !== 'admin' && (
                           <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
-                            Eksklusif (Tidak Rangkap)
+                            {r.exclusivityMode === 'guru_wali_only' || slug === 'wakil_kepala' || slug === 'kepala_unit'
+                              ? 'Rangkap Guru Wali Saja'
+                              : 'Eksklusif Mutlak'}
                           </span>
                         )}
                         {r.isAutoFromClass && (
@@ -298,7 +301,7 @@ export const MasterRoleModal: React.FC<MasterRoleModalProps> = ({ isOpen, onClos
               />
               <div className="text-xs">
                 <p className="font-semibold text-[#0F1F18] dark:text-[#EDF4F0]">Role Eksklusif (Tidak Bisa Rangkap)</p>
-                <p className="text-[#4A6156] dark:text-[#9BB2A7]">Jika dicentang, pegawai dengan tugas ini tidak bisa diberi tugas tambahan lain (sama seperti Wakil Kepala / Kepala Unit).</p>
+                <p className="text-[#4A6156] dark:text-[#9BB2A7]">Jika dicentang, pegawai dengan tugas kustom ini mutlak tidak bisa dirangkap dengan tugas tambahan lain (seperti Kepala Madrasah).</p>
               </div>
             </label>
           )}
