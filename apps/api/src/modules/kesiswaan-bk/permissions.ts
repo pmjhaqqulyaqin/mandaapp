@@ -38,6 +38,9 @@ export interface KbkAccessProfile {
   canOperatePiket: boolean;
   canManagePerizinan: boolean;
   canManageDisiplin: boolean;
+  canProposeSp: boolean;
+  canIssueSpByBk: boolean;
+  canSignSpKamad: boolean;
   canApproveSp: boolean;
   canViewBkSecret: boolean;
   canViewPsikotesRaw: boolean;
@@ -143,7 +146,11 @@ export async function resolveKbkAccess(
     canOperatePiket: isGuruPiket || isWakamadKesiswaan || isPetugasKesiswaan || isAdmin,
     canManagePerizinan: isWakamadKesiswaan || isPetugasKesiswaan || isGuruPiket || isWaliKelas || isGuru || isAdmin,
     canManageDisiplin: isWakamadKesiswaan || isPetugasKesiswaan || isGuruPiket || isWaliKelas || isGuru || isAdmin,
-    // Decision #7: SP ditetapkan oleh Kepala Madrasah (Admin fallback for admin maintenance)
+    // Berjenjang: Wali Kelas mengusulkan, Guru BK menyetujui/menerbitkan langsung, Kamad menandatangani, Wakamad cukup memantau
+    canProposeSp: isWaliKelas || isGuruBk || isAdmin,
+    canIssueSpByBk: isGuruBk || isAdmin,
+    // Penandatangan SP oleh Kepala Madrasah (Admin fallback for admin maintenance)
+    canSignSpKamad: isKamad || isAdmin,
     canApproveSp: isKamad || isAdmin,
     // STRICT CONFIDENTIALITY: Only Guru BK can read/write private counseling & home visit notes
     canViewBkSecret: isGuruBk,

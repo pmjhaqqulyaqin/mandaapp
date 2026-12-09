@@ -219,6 +219,13 @@ export async function ensureKbkTables() {
 
   await db.execute(sql`ALTER TABLE "kbk_surat_peringatan" ADD COLUMN IF NOT EXISTS "academic_year_id" uuid REFERENCES "academic_years"("id") ON DELETE SET NULL;`);
   await db.execute(sql`ALTER TABLE "kbk_surat_peringatan" ADD COLUMN IF NOT EXISTS "verify_token" varchar(64);`);
+  await db.execute(sql`ALTER TABLE "kbk_surat_peringatan" ADD COLUMN IF NOT EXISTS "sumber_pengajuan" varchar(30) NOT NULL DEFAULT 'guru_bk';`);
+  await db.execute(sql`ALTER TABLE "kbk_surat_peringatan" ADD COLUMN IF NOT EXISTS "pengusul_user_id" text REFERENCES "user"("id") ON DELETE SET NULL;`);
+  await db.execute(sql`ALTER TABLE "kbk_surat_peringatan" ADD COLUMN IF NOT EXISTS "penerbit_bk_user_id" text REFERENCES "user"("id") ON DELETE SET NULL;`);
+  await db.execute(sql`ALTER TABLE "kbk_surat_peringatan" ADD COLUMN IF NOT EXISTS "disetujui_bk_at" timestamp;`);
+  await db.execute(sql`ALTER TABLE "kbk_surat_peringatan" ADD COLUMN IF NOT EXISTS "catatan_bk" text;`);
+  await db.execute(sql`ALTER TABLE "kbk_surat_peringatan" ADD COLUMN IF NOT EXISTS "ditandatangani_at" timestamp;`);
+  await db.execute(sql`CREATE INDEX IF NOT EXISTS "idx_kbk_sp_status" ON "kbk_surat_peringatan" ("status");`);
 
   await db.execute(sql`
     CREATE TABLE IF NOT EXISTS "kbk_bk_binaan_kelas" (

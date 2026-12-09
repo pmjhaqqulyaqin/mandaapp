@@ -643,6 +643,36 @@ export class KesiswaanBkController {
     }
   }
 
+  static async bkReviewSp(req: Request, res: Response) {
+    try {
+      const access = await getAccess(req);
+      const updated = await KesiswaanBkService.bkReviewSp(access, req.params.id, req.body || {});
+      return res.json(updated);
+    } catch (e: any) {
+      return res.status(e.message?.startsWith("Akses ditolak") ? 403 : 400).json({ error: e.message });
+    }
+  }
+
+  static async tarikNomorSp(req: Request, res: Response) {
+    try {
+      const access = await getAccess(req);
+      const updated = await KesiswaanBkService.tarikNomorSp(access, req.params.id, req.body || {});
+      return res.json(updated);
+    } catch (e: any) {
+      return res.status(400).json({ error: e.message });
+    }
+  }
+
+  static async deleteSpProposal(req: Request, res: Response) {
+    try {
+      const access = await getAccess(req);
+      const result = await KesiswaanBkService.deleteSpProposal(access, req.params.id);
+      return res.json(result);
+    } catch (e: any) {
+      return res.status(e.message?.includes("ditolak") ? 403 : 400).json({ error: e.message });
+    }
+  }
+
   // ── 7. Bimbingan & Konseling (Kelas Binaan, Topik, Kasus AES-256-GCM, Home Visit, Konferensi) ─
   static async listBkBinaanKelas(_req: Request, res: Response) {
     try {

@@ -1951,6 +1951,7 @@ export const kbkSuratPeringatan = pgTable("kbk_surat_peringatan", {
   studentId: uuid("student_id").references(() => studentProfiles.id, { onDelete: "cascade" }).notNull(),
   classId: uuid("class_id").references(() => classes.id, { onDelete: "set null" }),
   academicYearId: uuid("academic_year_id").references(() => academicYears.id, { onDelete: "set null" }),
+  sumberPengajuan: varchar("sumber_pengajuan", { length: 30 }).notNull().default("guru_bk"), // wali_kelas | guru_bk
   jenisSp: varchar("jenis_sp", { length: 30 }).notNull(), // SP1 | SP2 | SP3 | Pemanggilan_Ortu
   nomorSurat: varchar("nomor_surat", { length: 120 }).notNull(),
   eofficeSuratKeluarId: uuid("eoffice_surat_keluar_id").references(() => suratKeluars.id, { onDelete: "set null" }),
@@ -1960,8 +1961,13 @@ export const kbkSuratPeringatan = pgTable("kbk_surat_peringatan", {
   lokasiPertemuan: varchar("lokasi_pertemuan", { length: 150 }),
   ringkasanAlasan: text("ringkasan_alasan").notNull(),
   poinSaatTerbit: integer("poin_saat_terbit").notNull().default(0),
-  status: varchar("status", { length: 30 }).notNull().default("menunggu_ttd"), // draft | menunggu_ttd | terbit | diterima_ortu | selesai
+  status: varchar("status", { length: 30 }).notNull().default("menunggu_ttd"), // diusulkan_bk | ditolak_bk | menunggu_ttd | terbit | diterima_ortu | selesai
+  pengusulUserId: text("pengusul_user_id").references(() => user.id, { onDelete: "set null" }),
+  penerbitBkUserId: text("penerbit_bk_user_id").references(() => user.id, { onDelete: "set null" }),
+  disetujuiBkAt: timestamp("disetujui_bk_at"),
+  catatanBk: text("catatan_bk"),
   penandatanganUserId: text("penandatangan_user_id").references(() => user.id, { onDelete: "set null" }),
+  ditandatanganiAt: timestamp("ditandatangani_at"),
   konfirmasiOrtuStatus: varchar("konfirmasi_ortu_status", { length: 30 }).notNull().default("belum_respon"), // belum_respon | akan_hadir | minta_reschedule
   konfirmasiOrtuCatatan: text("konfirmasi_ortu_catatan"),
   konfirmasiOrtuAt: timestamp("konfirmasi_ortu_at"),

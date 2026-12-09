@@ -7,6 +7,7 @@ import {
   UserCheck, Eye, Upload, Clock, ShieldCheck,
 } from 'lucide-react';
 import { StudentProfile360Drawer } from './StudentProfile360Drawer';
+import { getSpStatusMeta, printSpLetter as printOfficialSpLetter } from './spPrintHelper';
 
 type TabKey = 'ringkasan' | 'absensi' | 'pembinaan' | 'administrasi' | 'disiplin' | 'minat';
 
@@ -56,7 +57,13 @@ export const WaliKelasPage: React.FC = () => {
   const [pengurusForm, setPengurusForm] = useState({ studentId: '', jabatan: 'Ketua Kelas', periode: 'TA Berjalan' });
   const [piketForm, setPiketForm] = useState({ studentId: '', hariKe: 1, areaTugas: 'Ruang Kelas' });
   const [disiplinForm, setDisiplinForm] = useState({ studentId: '', kategoriId: '', deskripsiKejadian: '', rujukBk: false });
-  const [spForm, setSpForm] = useState({ studentId: '', jenisSp: 'SP1', ringkasanAlasan: '', tanggalPemanggilan: '', lokasiPertemuan: 'Ruang BK / Kelas MAN 2 Lombok Timur' });
+  const [spForm, setSpForm] = useState({
+    studentId: '',
+    jenisSp: 'SP1',
+    ringkasanAlasan: '',
+    tanggalPemanggilan: '',
+    lokasiPertemuan: 'Ruang BK MAN 2 Lombok Timur',
+  });
 
   const studentsInClass: any[] = useMemo(() => dashboard?.students || [], [dashboard]);
 
@@ -241,55 +248,35 @@ export const WaliKelasPage: React.FC = () => {
     e.preventDefault();
     if (!spForm.studentId || !spForm.ringkasanAlasan.trim()) return toast.error('Pilih siswa & tulis dasar SP.');
     try {
-      await apiClient('/kesiswaan-bk/sp', { method: 'POST', data: spForm });
-      toast.success('Usulan Surat Peringatan dikirim untuk penetapan Kepala Madrasah.');
-      setSpForm({ studentId: '', jenisSp: 'SP1', ringkasanAlasan: '', tanggalPemanggilan: '', lokasiPertemuan: 'Ruang BK / Kelas MAN 2 Lombok Timur' });
+      await apiClient('/kesiswaan-bk/sp', {
+        method: 'POST',
+        data: { ...spForm, modePengajuan: 'wali_kelas' },
+      });
+      toast.success('Usulan Surat Peringatan dikirim ke Guru BK untuk persetujuan & penerbitan.');
+      setSpForm({
+        studentId: '',
+        jenisSp: 'SP1',
+        ringkasanAlasan: '',
+        tanggalPemanggilan: '',
+        lokasiPertemuan: 'Ruang BK MAN 2 Lombok Timur',
+      });
       loadWorkspaceData();
     } catch (err: any) {
       toast.error(err.message);
     }
   };
 
-  const printSpLetter = (sp: any) => {
-    const win = window.open('', '_blank', 'width=850,height=950');
-    if (!win) return;
-    const kamadName = signers?.kepalaMadrasah?.name || 'Kepala Madrasah';
-    const kamadNip = signers?.kepalaMadrasah?.nip || '-';
-    win.document.write(`
-      <html><head><title>Surat ${sp.jenisSp} - ${sp.studentName}</title>
-      <style>
-        body { font-family: "Times New Roman", serif; padding: 36px 48px; color: #111; line-height: 1.5; }
-        .kop { text-align: center; border-bottom: 3px double #111; padding-bottom: 10px; margin-bottom: 22px; }
-        .kop h2 { margin: 0; font-size: 16pt; text-transform: uppercase; }
-        .kop p { margin: 2px 0; font-size: 10.5pt; }
-        .meta { margin: 16px 0; font-size: 11.5pt; }
-        .ttd { margin-top: 48px; width: 42%; margin-left: auto; text-align: left; font-size: 11.5pt; }
-      </style></head><body>
-      <div class="kop">
-        <p>KEMENTERIAN AGAMA REPUBLIK INDONESIA</p>
-        <h2>MADRASAH ALIYAH NEGERI 2 LOMBOK TIMUR</h2>
-        <p>Jalan TGKH. Zainuddin Abdul Majid No. 192 Pancor, Selong, Lombok Timur</p>
-      </div>
-      <div class="meta">
-        <div><strong>Nomor</strong>: ${sp.nomorSurat}</div>
-        <div><strong>Perihal</strong>: ${sp.jenisSp === 'Pemanggilan Orang Tua' || sp.jenisSp === 'Pemanggilan_Ortu' ? 'Pemanggilan Orang Tua / Wali Siswa' : `Surat Peringatan (${sp.jenisSp})`}</div>
-      </div>
-      <p>Kepada Yth.<br/><strong>Bapak/Ibu Orang Tua / Wali dari ${sp.studentName || 'Peserta Didik'}</strong><br/>Kelas ${sp.className || '-'}</p>
-      <p>Dengan hormat,<br/>Berdasarkan catatan pembinaan dan kedisiplinan madrasah pada Tahun Ajaran berjalan, kami sampaikan pemberitahuan resmi dengan dasar pertimbangan sebagai berikut:</p>
-      <p style="padding:10px 14px;background:#f8f8f8;border-left:3px solid #047857;">${sp.ringkasanAlasan || '-'}</p>
-      ${sp.tanggalPemanggilan ? `<p>Sehubungan dengan hal tersebut, kami mengharap kehadiran Bapak/Ibu untuk koordinasi pembinaan pada:<br/><strong>Jadwal:</strong> ${sp.tanggalPemanggilan}<br/><strong>Tempat:</strong> ${sp.lokasiPertemuan || 'MAN 2 Lombok Timur'}</p>` : ''}
-      <p>Demikian surat resmi ini disampaikan demi kebaikan dan perkembangan pendidikan ananda. Atas perhatian dan kerja sama Bapak/Ibu kami ucapkan terima kasih.</p>
-      <div class="ttd">
-        Pancor, ${new Date().toLocaleDateString('id-ID', { dateStyle: 'long' })}<br/>
-        Kepala Madrasah,<br/><br/><br/><br/>
-        <strong>${kamadName}</strong><br/>
-        NIP. ${kamadNip}
-      </div>
-      <script>window.onload = () => window.print();</script>
-      </body></html>
-    `);
-    win.document.close();
+  const handleCancelSpProposal = async (spId: string) => {
+    try {
+      await apiClient(`/kesiswaan-bk/sp/${spId}`, { method: 'DELETE' });
+      toast.success('Usulan SP dibatalkan.');
+      loadWorkspaceData();
+    } catch (err: any) {
+      toast.error(err.message || 'Gagal membatalkan usulan SP.');
+    }
   };
+
+  const printSpLetter = (sp: any) => printOfficialSpLetter(sp, signers, false);
 
   if (loading) {
     return <div className="p-8 text-center text-sm text-gray-500">Memuat Ruang Kerja Wali Kelas...</div>;
@@ -891,7 +878,7 @@ export const WaliKelasPage: React.FC = () => {
                 <ShieldCheck size={15} className="text-amber-600" /> Usulkan Surat Peringatan / Pemanggilan Orang Tua
               </h3>
               <p className="text-[11px] text-gray-500">
-                Nomor surat otomatis ditarik dari E-Office dan diterbitkan setelah ditetapkan oleh <strong>Kepala Madrasah</strong>.
+                Pengajuan berjenjang: usulan Wali Kelas disetujui &amp; ditarik nomor E-Office oleh <strong>Guru BK</strong>, kemudian ditandatangani oleh <strong>Kepala Madrasah</strong>.
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <select
@@ -922,15 +909,24 @@ export const WaliKelasPage: React.FC = () => {
                 onChange={(e) => setSpForm({ ...spForm, ringkasanAlasan: e.target.value })}
                 className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#181818] text-xs"
               />
-              <input
-                type="date"
-                placeholder="Tanggal rencana pemanggilan (opsional)"
-                value={spForm.tanggalPemanggilan}
-                onChange={(e) => setSpForm({ ...spForm, tanggalPemanggilan: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#181818] text-xs"
-              />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input
+                  type="date"
+                  placeholder="Tanggal rencana pemanggilan (opsional)"
+                  value={spForm.tanggalPemanggilan}
+                  onChange={(e) => setSpForm({ ...spForm, tanggalPemanggilan: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#181818] text-xs"
+                />
+                <input
+                  type="text"
+                  placeholder="Lokasi pertemuan (opsional)"
+                  value={spForm.lokasiPertemuan}
+                  onChange={(e) => setSpForm({ ...spForm, lokasiPertemuan: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#181818] text-xs"
+                />
+              </div>
               <button type="submit" className="px-4 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold hover:bg-amber-700">
-                Ajukan ke Kepala Madrasah
+                Ajukan ke Guru BK
               </button>
             </form>
           </div>
@@ -959,27 +955,47 @@ export const WaliKelasPage: React.FC = () => {
             <div className="p-4 rounded-2xl bg-white dark:bg-[#111] border border-gray-100 dark:border-[#222]">
               <h4 className="text-sm font-bold text-gray-900 dark:text-white mb-2">Status Surat Peringatan Kelas</h4>
               <div className="max-h-72 overflow-y-auto space-y-2">
-                {spList.map((s) => (
-                  <div key={s.id} className="p-2.5 rounded-xl border border-gray-100 dark:border-[#222] text-xs flex justify-between items-start gap-2">
-                    <div>
-                      <div className="font-bold text-gray-800 dark:text-gray-100">{s.studentName} • {s.jenisSp}</div>
-                      <div className="font-mono text-[11px] text-gray-500">{s.nomorSurat}</div>
-                      <p className="text-gray-600 dark:text-gray-300 mt-0.5">{s.ringkasanAlasan}</p>
+                {spList.map((s) => {
+                  const meta = getSpStatusMeta(s.status);
+                  const canCancel = s.status === 'diusulkan_bk' || s.status === 'ditolak_bk';
+                  const canPrint = s.status === 'terbit' || s.status === 'diterima_ortu' || s.status === 'selesai';
+                  return (
+                    <div key={s.id} className="p-2.5 rounded-xl border border-gray-100 dark:border-[#222] text-xs flex justify-between items-start gap-2">
+                      <div className="space-y-0.5 min-w-0">
+                        <div className="font-bold text-gray-800 dark:text-gray-100">{s.studentName} • {s.jenisSp}</div>
+                        <div className="font-mono text-[11px] text-gray-500">{s.nomorSurat}</div>
+                        <p className="text-gray-600 dark:text-gray-300">{s.ringkasanAlasan}</p>
+                        {s.penerbitBkName && (
+                          <p className="text-[10px] text-teal-700 dark:text-teal-300">Disetujui BK: {s.penerbitBkName}</p>
+                        )}
+                        {s.status === 'ditolak_bk' && s.catatanBk && (
+                          <p className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold">Catatan BK: {s.catatanBk}</p>
+                        )}
+                      </div>
+                      <div className="flex flex-col items-end gap-1 shrink-0">
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${meta.badgeClass}`}>{meta.label}</span>
+                        {canPrint && (
+                          <button
+                            type="button"
+                            onClick={() => printSpLetter(s)}
+                            className="px-2 py-1 rounded bg-gray-900 dark:bg-gray-200 text-white dark:text-gray-900 text-[10px] font-bold inline-flex items-center gap-1"
+                          >
+                            <Printer size={11} /> Cetak
+                          </button>
+                        )}
+                        {canCancel && (
+                          <button
+                            type="button"
+                            onClick={() => handleCancelSpProposal(s.id)}
+                            className="px-2 py-1 rounded border border-rose-200 dark:border-rose-800/40 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-[10px] font-bold inline-flex items-center gap-1"
+                          >
+                            <Trash2 size={11} /> Batalkan
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    <div className="flex flex-col items-end gap-1 shrink-0">
-                      <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold uppercase">{s.status}</span>
-                      {(s.status === 'terbit' || s.status === 'diterima_ortu') && (
-                        <button
-                          type="button"
-                          onClick={() => printSpLetter(s)}
-                          className="px-2 py-1 rounded bg-gray-900 dark:bg-gray-200 text-white dark:text-gray-900 text-[10px] font-bold inline-flex items-center gap-1"
-                        >
-                          <Printer size={11} /> Cetak
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           </div>

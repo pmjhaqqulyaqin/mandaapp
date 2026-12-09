@@ -4,10 +4,12 @@ import { apiClient, API_BASE_URL } from '../../lib/api';
 import {
   HeartHandshake, Lock, Inbox, Home, Users2, Brain, GraduationCap,
   Settings2, Plus, Trash2, Upload, Eye, ShieldCheck, Calendar, FileText, Copy,
+  Printer, CheckCircle2, XCircle, Hash,
 } from 'lucide-react';
 import { StudentProfile360Drawer } from './StudentProfile360Drawer';
+import { getSpStatusMeta, printSpLetter } from './spPrintHelper';
 
-type BkTab = 'kasus' | 'kunjungan' | 'psikotes' | 'pt' | 'setup';
+type BkTab = 'kasus' | 'sp' | 'kunjungan' | 'psikotes' | 'pt' | 'setup';
 
 export const BimbinganKonselingPage: React.FC = () => {
   const [tab, setTab] = useState<BkTab>('kasus');
@@ -99,13 +101,31 @@ export const BimbinganKonselingPage: React.FC = () => {
   const [binaanForm, setBinaanForm] = useState({ employeeId: '', classId: '' });
   const [topikForm, setTopikForm] = useState({ bidang: 'Pribadi', judulTopik: '', tingkatSasaran: 'Semua Jenjang' });
 
+  // Berjenjang SP & Pemanggilan Ortu
+  const [spList, setSpList] = useState<any[]>([]);
+  const [signers, setSigners] = useState<any>(null);
+  const [eofficeJenis, setEofficeJenis] = useState<any[]>([]);
+  const [pullJenisSuratId, setPullJenisSuratId] = useState('');
+  const [directSpForm, setDirectSpForm] = useState({
+    studentId: '',
+    jenisSp: 'SP1',
+    ringkasanAlasan: '',
+    tanggalPemanggilan: '',
+    lokasiPertemuan: 'Ruang BK MAN 2 Lombok Timur',
+    catatanBk: '',
+    tarikNomorEoffice: true,
+    eofficeJenisSuratId: '',
+  });
+  const [reviewTarget, setReviewTarget] = useState<any>(null);
+  const [rejectTarget, setRejectTarget] = useState<{ id: string; catatanBk: string } | null>(null);
+
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
       const acc = await apiClient<any>('/kesiswaan-bk/access');
       setAccess(acc);
 
-      const [cases, stus, emps, cls, bin, top, pt] = await Promise.all([
+      const [cases, stus, emps, cls, bin, top, pt, spRows, signerRes, jenisRows] = await Promise.all([
         apiClient<any[]>('/kesiswaan-bk/bk/kasus'),
         apiClient<any[]>('/kesiswaan-bk/ref/students'),
         apiClient<any[]>('/kesiswaan-bk/ref/employees'),
@@ -113,6 +133,9 @@ export const BimbinganKonselingPage: React.FC = () => {
         apiClient<any[]>('/kesiswaan-bk/bk/binaan'),
         apiClient<any[]>('/kesiswaan-bk/bk/topik'),
         apiClient<any[]>('/kesiswaan-bk/penerimaan-pt'),
+        apiClient<any[]>('/kesiswaan-bk/sp').catch(() => []),
+        apiClient<any>('/kesiswaan-bk/ref/signers').catch(() => null),
+        apiClient<any[]>('/kesiswaan-bk/ref/eoffice-jenis-surat').catch(() => []),
       ]);
       setCasesList(cases || []);
       setStudentsRef(stus || []);
@@ -121,6 +144,9 @@ export const BimbinganKonselingPage: React.FC = () => {
       setBinaanList(bin || []);
       setTopikList(top || []);
       setPtList(pt || []);
+      setSpList(spRows || []);
+      setSigners(signerRes);
+      setEofficeJenis(jenisRows || []);
 
       if (acc?.canViewPsikotesSummary) {
         const psi = await apiClient<any[]>('/kesiswaan-bk/psikotes').catch(() => []);
@@ -304,6 +330,93 @@ export const BimbinganKonselingPage: React.FC = () => {
     toast.success(`Tautan Curhat & Konseling Siswa disalin: ${url}`);
   };
 
+  const handleCreateDirectSp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!directSpForm.studentId || !directSpForm.ringkasanAlasan.trim()) {
+      return toast.error('Pilih siswa dan tuliskan dasar penerbitan SP.');
+    }
+    try {
+      await apiClient('/kesiswaan-bk/sp', {
+        method: 'POST',
+        data: { ...directSpForm, modePengajuan: 'guru_bk' },
+      });
+      toast.success(
+        directSpForm.tarikNomorEoffice
+          ? 'SP diterbitkan BK beserta nomor resmi E-Office. Menunggu tanda tangan Kepala Madrasah.'
+          : 'SP diterbitkan BK (menunggu penarikan nomor E-Office & TTD Kepala Madrasah).'
+      );
+      setDirectSpForm({
+        studentId: '',
+        jenisSp: 'SP1',
+        ringkasanAlasan: '',
+        tanggalPemanggilan: '',
+        lokasiPertemuan: 'Ruang BK MAN 2 Lombok Timur',
+        catatanBk: '',
+        tarikNomorEoffice: true,
+        eofficeJenisSuratId: '',
+      });
+      loadAll();
+    } catch (err: any) {
+      toast.error(err.message || 'Gagal menerbitkan SP.');
+    }
+  };
+
+  const handleApproveProposal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reviewTarget) return;
+    try {
+      await apiClient(`/kesiswaan-bk/sp/${reviewTarget.id}/bk-review`, {
+        method: 'PUT',
+        data: {
+          approve: true,
+          jenisSp: reviewTarget.jenisSp,
+          ringkasanAlasan: reviewTarget.ringkasanAlasan,
+          tanggalPemanggilan: reviewTarget.tanggalPemanggilan,
+          lokasiPertemuan: reviewTarget.lokasiPertemuan,
+          catatanBk: reviewTarget.catatanBk,
+          tarikNomorEoffice: reviewTarget.tarikNomorEoffice,
+          eofficeJenisSuratId: reviewTarget.eofficeJenisSuratId || undefined,
+        },
+      });
+      toast.success('Usulan disetujui Guru BK & diteruskan ke antrean TTD Kepala Madrasah.');
+      setReviewTarget(null);
+      loadAll();
+    } catch (err: any) {
+      toast.error(err.message || 'Gagal menyetujui usulan SP.');
+    }
+  };
+
+  const handleRejectProposal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rejectTarget) return;
+    try {
+      await apiClient(`/kesiswaan-bk/sp/${rejectTarget.id}/bk-review`, {
+        method: 'PUT',
+        data: { approve: false, catatanBk: rejectTarget.catatanBk },
+      });
+      toast.success('Usulan SP ditolak / dikembalikan ke Wali Kelas.');
+      setRejectTarget(null);
+      loadAll();
+    } catch (err: any) {
+      toast.error(err.message || 'Gagal menolak usulan SP.');
+    }
+  };
+
+  const handlePullEofficeNumber = async (spId: string) => {
+    try {
+      const upd = await apiClient<any>(`/kesiswaan-bk/sp/${spId}/tarik-nomor`, {
+        method: 'POST',
+        data: { eofficeJenisSuratId: pullJenisSuratId || undefined },
+      });
+      toast.success(`Nomor resmi E-Office berhasil ditarik: ${upd.nomorSurat}`);
+      loadAll();
+    } catch (err: any) {
+      toast.error(err.message || 'Gagal menarik nomor E-Office.');
+    }
+  };
+
+  const proposedSpList = spList.filter((s) => s.status === 'diusulkan_bk' || s.status === 'draft');
+
   if (loading && !access) {
     return <div className="p-8 text-center text-sm text-gray-500">Memuat Ruang Kerja Bimbingan &amp; Konseling...</div>;
   }
@@ -337,6 +450,7 @@ export const BimbinganKonselingPage: React.FC = () => {
       <div className="flex gap-1.5 overflow-x-auto pb-1">
         {[
           { id: 'kasus', label: 'Inbox Rujukan & Sesi Konseling', icon: Inbox },
+          { id: 'sp', label: `Surat Peringatan & Pemanggilan${proposedSpList.length > 0 ? ` (${proposedSpList.length})` : ''}`, icon: FileText },
           { id: 'kunjungan', label: 'Home Visit & Konferensi Kasus', icon: Home },
           { id: 'psikotes', label: 'Psikotes & Gaya Belajar', icon: Brain },
           { id: 'pt', label: 'Penerimaan PT (Kelas XII)', icon: GraduationCap },
@@ -557,7 +671,383 @@ export const BimbinganKonselingPage: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 2: HOME VISIT & KONFERENSI KASUS */}
+      {/* TAB 2: SURAT PERINGATAN & PEMANGGILAN ORTU (BERJENJANG BK -> TTD KAMAD) */}
+      {tab === 'sp' && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            {/* Antrean Usulan Wali Kelas */}
+            <div className="lg:col-span-7 p-4 rounded-2xl bg-white dark:bg-[#111] border border-gray-100 dark:border-[#222] space-y-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-1.5">
+                    <ShieldCheck size={16} className="text-teal-600" /> Antrean Usulan SP / Pemanggilan Wali Kelas ({proposedSpList.length})
+                  </h3>
+                  <p className="text-[11px] text-gray-500">
+                    Guru BK memverifikasi &amp; menerbitkan surat (sekaligus menarik nomor resmi E-Office) sebelum dikirim untuk ditandatangani Kepala Madrasah.
+                  </p>
+                </div>
+              </div>
+
+              {proposedSpList.length === 0 ? (
+                <div className="py-10 text-center text-gray-400">
+                  Belum ada usulan SP baru dari Wali Kelas yang menunggu persetujuan BK.
+                </div>
+              ) : (
+                <div className="space-y-2.5 max-h-[480px] overflow-y-auto pr-1">
+                  {proposedSpList.map((s) => (
+                    <div key={s.id} className="p-3 rounded-xl border border-gray-100 dark:border-[#222] space-y-2">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <button type="button" onClick={() => setDrawerStudentId(s.studentId)} className="font-bold text-sm text-gray-900 dark:text-white hover:underline inline-flex items-center gap-1">
+                            {s.studentName} ({s.className || '-'}) <Eye size={13} />
+                          </button>
+                          <div className="text-[11px] text-gray-500">
+                            Usulan: <strong className="text-amber-700 dark:text-amber-400">{s.jenisSp}</strong> • Pengusul: <strong>{s.pengusulName || 'Wali Kelas'}</strong> • Poin Akumulasi: <strong>{s.poinSaatTerbit}</strong>
+                          </div>
+                        </div>
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${getSpStatusMeta(s.status).badgeClass}`}>
+                          {getSpStatusMeta(s.status).label}
+                        </span>
+                      </div>
+
+                      <p className="text-gray-700 dark:text-gray-200 bg-gray-50 dark:bg-[#171717] p-2.5 rounded-lg">{s.ringkasanAlasan}</p>
+                      <div className="text-[11px] text-gray-500 flex flex-wrap gap-3">
+                        <span>Jadwal Pemanggilan: <strong>{s.tanggalPemanggilan || '-'}</strong></span>
+                        <span>Lokasi: <strong>{s.lokasiPertemuan || '-'}</strong></span>
+                      </div>
+
+                      {access?.canIssueSpByBk ? (
+                        <>
+                          {reviewTarget?.id === s.id ? (
+                            <form onSubmit={handleApproveProposal} className="p-3 rounded-xl bg-teal-50/70 dark:bg-teal-950/30 border border-teal-200 dark:border-teal-800/40 space-y-2">
+                              <div className="font-bold text-teal-900 dark:text-teal-200">Tinjau &amp; Terbitkan Surat ke Kepala Madrasah</div>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <select
+                                  value={reviewTarget.jenisSp}
+                                  onChange={(e) => setReviewTarget({ ...reviewTarget, jenisSp: e.target.value })}
+                                  className="px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-[#333] bg-white dark:bg-[#111]"
+                                >
+                                  <option value="SP1">SP1</option>
+                                  <option value="SP2">SP2</option>
+                                  <option value="SP3">SP3</option>
+                                  <option value="Pemanggilan_Ortu">Pemanggilan Orang Tua</option>
+                                </select>
+                                <input
+                                  type="date"
+                                  value={reviewTarget.tanggalPemanggilan === '-' ? '' : reviewTarget.tanggalPemanggilan}
+                                  onChange={(e) => setReviewTarget({ ...reviewTarget, tanggalPemanggilan: e.target.value })}
+                                  className="px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-[#333] bg-white dark:bg-[#111]"
+                                />
+                              </div>
+                              <input
+                                placeholder="Lokasi pertemuan..."
+                                value={reviewTarget.lokasiPertemuan}
+                                onChange={(e) => setReviewTarget({ ...reviewTarget, lokasiPertemuan: e.target.value })}
+                                className="w-full px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-[#333] bg-white dark:bg-[#111]"
+                              />
+                              <textarea
+                                rows={2}
+                                required
+                                value={reviewTarget.ringkasanAlasan}
+                                onChange={(e) => setReviewTarget({ ...reviewTarget, ringkasanAlasan: e.target.value })}
+                                className="w-full px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-[#333] bg-white dark:bg-[#111]"
+                              />
+                              <input
+                                placeholder="Catatan konseling / persetujuan BK (opsional)..."
+                                value={reviewTarget.catatanBk}
+                                onChange={(e) => setReviewTarget({ ...reviewTarget, catatanBk: e.target.value })}
+                                className="w-full px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-[#333] bg-white dark:bg-[#111]"
+                              />
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 items-center pt-1">
+                                <label className="flex items-center gap-1.5 font-semibold text-gray-700 dark:text-gray-200 cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={reviewTarget.tarikNomorEoffice}
+                                    onChange={(e) => setReviewTarget({ ...reviewTarget, tarikNomorEoffice: e.target.checked })}
+                                  />
+                                  Tarik Nomor Surat E-Office sekarang
+                                </label>
+                                {reviewTarget.tarikNomorEoffice && eofficeJenis.length > 0 && (
+                                  <select
+                                    value={reviewTarget.eofficeJenisSuratId}
+                                    onChange={(e) => setReviewTarget({ ...reviewTarget, eofficeJenisSuratId: e.target.value })}
+                                    className="px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-[#333] bg-white dark:bg-[#111]"
+                                  >
+                                    <option value="">Jenis Surat E-Office (Default Pengaturan)</option>
+                                    {eofficeJenis.map((j) => (
+                                      <option key={j.id} value={j.id}>{j.kode} — {j.nama}</option>
+                                    ))}
+                                  </select>
+                                )}
+                              </div>
+                              <div className="flex flex-wrap gap-2 pt-1">
+                                <button type="submit" className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold inline-flex items-center gap-1">
+                                  <CheckCircle2 size={13} /> Setujui &amp; Kirim ke TTD Kamad
+                                </button>
+                                <button type="button" onClick={() => setReviewTarget(null)} className="px-3 py-1.5 rounded-lg border border-gray-300 dark:border-[#333] font-semibold">
+                                  Batal
+                                </button>
+                              </div>
+                            </form>
+                          ) : rejectTarget?.id === s.id ? (
+                            <form onSubmit={handleRejectProposal} className="p-3 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/40 space-y-2">
+                              <textarea
+                                required
+                                rows={2}
+                                placeholder="Alasan penolakan / arahan pembinaan dari BK untuk Wali Kelas..."
+                                value={rejectTarget.catatanBk}
+                                onChange={(e) => setRejectTarget({ ...rejectTarget, catatanBk: e.target.value })}
+                                className="w-full px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-[#333] bg-white dark:bg-[#111]"
+                              />
+                              <div className="flex gap-2">
+                                <button type="submit" className="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-bold">Konfirmasi Tolak Usulan</button>
+                                <button type="button" onClick={() => setRejectTarget(null)} className="px-3 py-1.5 rounded-lg border border-gray-300 dark:border-[#333]">Batal</button>
+                              </div>
+                            </form>
+                          ) : (
+                            <div className="flex flex-wrap gap-2 pt-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setRejectTarget(null);
+                                  setReviewTarget({
+                                    id: s.id,
+                                    jenisSp: s.jenisSp,
+                                    ringkasanAlasan: s.ringkasanAlasan || '',
+                                    tanggalPemanggilan: s.tanggalPemanggilan && s.tanggalPemanggilan !== '-' ? s.tanggalPemanggilan : '',
+                                    lokasiPertemuan: s.lokasiPertemuan || 'Ruang BK MAN 2 Lombok Timur',
+                                    catatanBk: '',
+                                    tarikNomorEoffice: true,
+                                    eofficeJenisSuratId: '',
+                                  });
+                                }}
+                                className="px-3 py-1.5 rounded-lg bg-teal-700 text-white font-bold inline-flex items-center gap-1 hover:bg-teal-800"
+                              >
+                                <CheckCircle2 size={13} /> Setujui &amp; Terbitkan SP
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setReviewTarget(null);
+                                  setRejectTarget({ id: s.id, catatanBk: '' });
+                                }}
+                                className="px-3 py-1.5 rounded-lg border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 font-bold inline-flex items-center gap-1"
+                              >
+                                <XCircle size={13} /> Tolak Usulan
+                              </button>
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        <p className="text-[11px] text-amber-700 font-semibold">Persetujuan hanya dapat diproses oleh Guru BK.</p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Buat SP Langsung oleh BK (tanpa usulan Wali Kelas) */}
+            <form onSubmit={handleCreateDirectSp} className="lg:col-span-5 p-4 rounded-2xl bg-white dark:bg-[#111] border border-gray-100 dark:border-[#222] space-y-2.5 text-xs h-fit">
+              <h3 className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-1.5">
+                <FileText size={16} className="text-indigo-600" /> Buat SP / Pemanggilan Langsung (Guru BK)
+              </h3>
+              <p className="text-[11px] text-gray-500">
+                Terbitkan SP atau surat pemanggilan orang tua secara langsung tanpa menunggu usulan Wali Kelas. Surat langsung diteruskan untuk tanda tangan <strong>Kepala Madrasah</strong>.
+              </p>
+
+              {!access?.canIssueSpByBk ? (
+                <div className="p-4 rounded-xl bg-gray-50 dark:bg-[#171717] text-gray-500 flex items-center gap-2">
+                  <Lock size={15} /> Pembuatan SP langsung khusus dilakukan oleh akun Guru BK.
+                </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <select
+                      required
+                      value={directSpForm.studentId}
+                      onChange={(e) => setDirectSpForm({ ...directSpForm, studentId: e.target.value })}
+                      className="px-3 py-2 rounded-xl border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#181818]"
+                    >
+                      <option value="">Pilih Siswa...</option>
+                      {studentsRef.map((s) => (
+                        <option key={s.id} value={s.id}>{s.fullName} ({s.className || '-'})</option>
+                      ))}
+                    </select>
+                    <select
+                      value={directSpForm.jenisSp}
+                      onChange={(e) => setDirectSpForm({ ...directSpForm, jenisSp: e.target.value })}
+                      className="px-3 py-2 rounded-xl border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#181818]"
+                    >
+                      <option value="SP1">SP1</option>
+                      <option value="SP2">SP2</option>
+                      <option value="SP3">SP3</option>
+                      <option value="Pemanggilan_Ortu">Pemanggilan Orang Tua</option>
+                    </select>
+                  </div>
+
+                  <textarea
+                    required
+                    rows={3}
+                    placeholder="Dasar / kronologi penerbitan SP atau pemanggilan orang tua..."
+                    value={directSpForm.ringkasanAlasan}
+                    onChange={(e) => setDirectSpForm({ ...directSpForm, ringkasanAlasan: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#181818]"
+                  />
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                      type="date"
+                      value={directSpForm.tanggalPemanggilan}
+                      onChange={(e) => setDirectSpForm({ ...directSpForm, tanggalPemanggilan: e.target.value })}
+                      className="px-3 py-2 rounded-xl border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#181818]"
+                    />
+                    <input
+                      placeholder="Lokasi pertemuan..."
+                      value={directSpForm.lokasiPertemuan}
+                      onChange={(e) => setDirectSpForm({ ...directSpForm, lokasiPertemuan: e.target.value })}
+                      className="px-3 py-2 rounded-xl border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#181818]"
+                    />
+                  </div>
+
+                  <input
+                    placeholder="Catatan internal/persetujuan BK (opsional)..."
+                    value={directSpForm.catatanBk}
+                    onChange={(e) => setDirectSpForm({ ...directSpForm, catatanBk: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#181818]"
+                  />
+
+                  <label className="flex items-center gap-2 font-semibold text-gray-700 dark:text-gray-200 cursor-pointer pt-1">
+                    <input
+                      type="checkbox"
+                      checked={directSpForm.tarikNomorEoffice}
+                      onChange={(e) => setDirectSpForm({ ...directSpForm, tarikNomorEoffice: e.target.checked })}
+                    />
+                    Tarik Nomor Surat Resmi E-Office langsung saat diterbitkan
+                  </label>
+
+                  {directSpForm.tarikNomorEoffice && eofficeJenis.length > 0 && (
+                    <select
+                      value={directSpForm.eofficeJenisSuratId}
+                      onChange={(e) => setDirectSpForm({ ...directSpForm, eofficeJenisSuratId: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#181818]"
+                    >
+                      <option value="">Jenis Surat E-Office (Default Pengaturan)</option>
+                      {eofficeJenis.map((j) => (
+                        <option key={j.id} value={j.id}>{j.kode} — {j.nama}</option>
+                      ))}
+                    </select>
+                  )}
+
+                  <button type="submit" className="w-full py-2.5 rounded-xl bg-teal-700 text-white font-bold hover:bg-teal-800">
+                    Terbitkan &amp; Kirim ke TTD Kepala Madrasah
+                  </button>
+                </>
+              )}
+            </form>
+          </div>
+
+          {/* Daftar SP Disetujui / Menunggu TTD / Terbit + Fitur Tarik Nomor Surat */}
+          <div className="p-4 rounded-2xl bg-white dark:bg-[#111] border border-gray-100 dark:border-[#222] space-y-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-gray-900 dark:text-white">
+                Riwayat &amp; Penomoran SP Madrasah ({spList.length})
+              </h3>
+              {access?.canIssueSpByBk && eofficeJenis.length > 0 && (
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] text-gray-500">Template Tarik Nomor:</span>
+                  <select
+                    value={pullJenisSuratId}
+                    onChange={(e) => setPullJenisSuratId(e.target.value)}
+                    className="px-2.5 py-1 rounded-lg border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#181818]"
+                  >
+                    <option value="">Default Pengaturan Kesiswaan</option>
+                    {eofficeJenis.map((j) => (
+                      <option key={j.id} value={j.id}>{j.kode} — {j.nama}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse min-w-[720px]">
+                <thead>
+                  <tr className="border-b border-gray-100 dark:border-[#222] text-left text-gray-500">
+                    <th className="py-2 pr-3">Siswa &amp; Jenis</th>
+                    <th className="py-2 pr-3">Nomor Surat E-Office</th>
+                    <th className="py-2 pr-3">Alur Berjenjang</th>
+                    <th className="py-2 pr-3">Status</th>
+                    <th className="py-2 text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {spList.map((s) => {
+                    const meta = getSpStatusMeta(s.status);
+                    const needsEofficePull =
+                      s.status === 'menunggu_ttd' && !s.eofficeSuratKeluarId && access?.canIssueSpByBk;
+                    const isSigned = ['terbit', 'diterima_ortu', 'selesai'].includes(s.status);
+                    return (
+                      <tr key={s.id} className="border-b border-gray-50 dark:border-[#1c1c1c]">
+                        <td className="py-2.5 pr-3">
+                          <div className="font-bold text-gray-900 dark:text-white">{s.studentName} ({s.className || '-'})</div>
+                          <div className="text-[11px] text-gray-500">{s.jenisSp} • {s.ringkasanAlasan}</div>
+                        </td>
+                        <td className="py-2.5 pr-3 font-mono text-[11px] text-gray-700 dark:text-gray-300">
+                          {s.nomorSurat}
+                        </td>
+                        <td className="py-2.5 pr-3 text-[11px] text-gray-500 space-y-0.5">
+                          <div>Sumber: <strong>{s.sumberPengajuan === 'wali_kelas' ? `Wali Kelas (${s.pengusulName || '-'})` : 'Langsung Guru BK'}</strong></div>
+                          {s.penerbitBkName && <div>BK: <strong>{s.penerbitBkName}</strong></div>}
+                          {s.penandatanganName && <div>TTD Kamad: <strong>{s.penandatanganName}</strong></div>}
+                        </td>
+                        <td className="py-2.5 pr-3">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold whitespace-nowrap ${meta.badgeClass}`}>
+                            {meta.label}
+                          </span>
+                        </td>
+                        <td className="py-2.5 text-right">
+                          <div className="inline-flex flex-wrap justify-end gap-1.5">
+                            {needsEofficePull && (
+                              <button
+                                type="button"
+                                onClick={() => handlePullEofficeNumber(s.id)}
+                                className="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-[11px] font-bold inline-flex items-center gap-1 hover:bg-indigo-700"
+                              >
+                                <Hash size={12} /> Tarik Nomor E-Office
+                              </button>
+                            )}
+                            {s.status === 'menunggu_ttd' && (
+                              <button
+                                type="button"
+                                onClick={() => printSpLetter(s, signers, true)}
+                                className="px-2.5 py-1 rounded-lg border border-gray-300 dark:border-[#333] text-[11px] font-semibold inline-flex items-center gap-1"
+                              >
+                                <Eye size={12} /> Pratinjau
+                              </button>
+                            )}
+                            {isSigned && (
+                              <button
+                                type="button"
+                                onClick={() => printSpLetter(s, signers, false)}
+                                className="px-2.5 py-1 rounded-lg bg-gray-900 dark:bg-gray-200 text-white dark:text-gray-900 text-[11px] font-bold inline-flex items-center gap-1"
+                              >
+                                <Printer size={12} /> Cetak
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: HOME VISIT & KONFERENSI KASUS */}
       {tab === 'kunjungan' && (
         !access?.canViewBkSecret ? (
           <div className="p-8 rounded-2xl bg-white dark:bg-[#111] border border-gray-200 dark:border-[#222] text-center text-sm text-gray-500 space-y-2">

@@ -204,7 +204,7 @@ export class KesiswaanBkService {
     const permConds: any[] = [inArray(kbkPerizinan.status, ["sedang_keluar", "terlambat_kembali"])];
     if (hasScopedClasses) permConds.push(inArray(kbkPerizinan.classId, access.ownedClassIds));
 
-    const spConds: any[] = [inArray(kbkSuratPeringatan.status, ["draft", "menunggu_ttd", "terbit", "diterima_ortu"])];
+    const spConds: any[] = [inArray(kbkSuratPeringatan.status, ["diusulkan_bk", "draft", "menunggu_ttd", "terbit", "diterima_ortu"])];
     if (hasScopedClasses) spConds.push(inArray(kbkSuratPeringatan.classId, access.ownedClassIds));
 
     const bkConds: any[] = [inArray(kbkBkMasalahKasus.status, ["terbuka", "dalam_konseling", "pemantauan"])];
@@ -890,15 +890,17 @@ export class KesiswaanBkService {
     const conds: any[] = [];
     if (isScopedWali) conds.push(inArray(kbkSuratPeringatan.classId, access.ownedClassIds));
 
-    return db
+    const rows = await db
       .select({
         id: kbkSuratPeringatan.id,
         studentId: kbkSuratPeringatan.studentId,
         classId: kbkSuratPeringatan.classId,
         studentName: studentProfiles.fullName,
         className: studentProfiles.className,
+        sumberPengajuan: kbkSuratPeringatan.sumberPengajuan,
         jenisSp: kbkSuratPeringatan.jenisSp,
         nomorSurat: kbkSuratPeringatan.nomorSurat,
+        eofficeSuratKeluarId: kbkSuratPeringatan.eofficeSuratKeluarId,
         verifyToken: kbkSuratPeringatan.verifyToken,
         tanggalTerbit: kbkSuratPeringatan.tanggalTerbit,
         tanggalPemanggilan: kbkSuratPeringatan.tanggalPemanggilan,
@@ -906,13 +908,83 @@ export class KesiswaanBkService {
         ringkasanAlasan: kbkSuratPeringatan.ringkasanAlasan,
         poinSaatTerbit: kbkSuratPeringatan.poinSaatTerbit,
         status: kbkSuratPeringatan.status,
+        pengusulUserId: kbkSuratPeringatan.pengusulUserId,
+        penerbitBkUserId: kbkSuratPeringatan.penerbitBkUserId,
+        disetujuiBkAt: kbkSuratPeringatan.disetujuiBkAt,
+        catatanBk: kbkSuratPeringatan.catatanBk,
+        penandatanganUserId: kbkSuratPeringatan.penandatanganUserId,
+        ditandatanganiAt: kbkSuratPeringatan.ditandatanganiAt,
         konfirmasiOrtuStatus: kbkSuratPeringatan.konfirmasiOrtuStatus,
         konfirmasiOrtuCatatan: kbkSuratPeringatan.konfirmasiOrtuCatatan,
+        createdAt: kbkSuratPeringatan.createdAt,
       })
       .from(kbkSuratPeringatan)
       .leftJoin(studentProfiles, eq(kbkSuratPeringatan.studentId, studentProfiles.id))
       .where(conds.length ? and(...conds) : undefined)
       .orderBy(desc(kbkSuratPeringatan.createdAt));
+
+    const actorIds = Array.from(
+      new Set(
+        rows
+          .flatMap((r) => [r.pengusulUserId, r.penerbitBkUserId, r.penandatanganUserId])
+          .filter((v): v is string => Boolean(v))
+      )
+    );
+    const userMap = new Map<string, string>();
+    if (actorIds.length > 0) {
+      const actorRows = await db
+        .select({ id: user.id, name: user.name })
+        .from(user)
+        .where(inArray(user.id, actorIds));
+      for (const a of actorRows) {
+        userMap.set(a.id, a.name);
+      }
+    }
+
+    return rows.map((r) => ({
+      ...r,
+      pengusulName: r.pengusulUserId ? userMap.get(r.pengusulUserId) || null : null,
+      penerbitBkName: r.penerbitBkUserId ? userMap.get(r.penerbitBkUserId) || null : null,
+      penandatanganName: r.penandatanganUserId ? userMap.get(r.penandatanganUserId) || null : null,
+    }));
+  }
+
+  private static async pullEofficeNumberForSp(
+    userId: string,
+    stu: { fullName: string | null; className: string | null },
+    jenisSp: string,
+    preferredJenisSuratId?: string | null
+  ): Promise<{ nomorSurat: string; eofficeSuratKeluarId: string | null }> {
+    const studentName = stu.fullName || "Peserta Didik";
+    const cfg = await this.getSettings();
+    let nomorSurat = `SP-KBK/${Date.now().toString().slice(-4)}/${new Date().getFullYear()}`;
+    let eofficeSuratKeluarId: string | null = null;
+
+    if (cfg.integrasiEofficeSp !== false || preferredJenisSuratId) {
+      try {
+        let targetJenisId = preferredJenisSuratId || cfg.eofficeJenisSuratId;
+        if (!targetJenisId) {
+          const allJenis = await db.select().from(jenisSurats).where(eq(jenisSurats.aktif, true));
+          const matched =
+            allJenis.find((j) => /peringatan|panggilan|kesiswaan|siswa|sp/i.test(j.namaJenis || "")) || allJenis[0];
+          targetJenisId = matched?.id || null;
+        }
+        if (targetJenisId) {
+          const generated = await EOfficeService.generateNomor({
+            jenisSuratId: targetJenisId,
+            perihal: `${jenisSp} - ${studentName} (${stu.className || "-"})`,
+            tujuan: `Orang Tua / Wali ${studentName}`,
+            userId,
+          });
+          nomorSurat = generated.nomorLengkap;
+          eofficeSuratKeluarId = generated.id;
+        }
+      } catch (_e) {
+        // Fallback safe if E-Office jenis surat not configured yet
+      }
+    }
+
+    return { nomorSurat, eofficeSuratKeluarId };
   }
 
   static async sendSpWhatsAppNotification(studentId: string, sp: { jenisSp: string; nomorSurat: string; tanggalPemanggilan: string | null; lokasiPertemuan: string | null }) {
@@ -992,36 +1064,21 @@ export class KesiswaanBkService {
   static async createSp(access: KbkAccessProfile, body: any) {
     const [stu] = await db.select().from(studentProfiles).where(eq(studentProfiles.id, body.studentId)).limit(1);
     if (!stu) throw new Error("Siswa tidak ditemukan.");
-    if (this.isWaliOnlyScoped(access) && (!stu.classId || !access.ownedClassIds.includes(stu.classId))) {
-      throw new Error("Akses ditolak: Wali Kelas hanya dapat mengusulkan SP untuk siswa kelas binaannya.");
+
+    // Strict mode determination:
+    // - Wali Kelas (bukan BK/Admin) selalu berstatus "wali_kelas" (diusulkan_bk)
+    // - Guru BK / Admin bisa memilih mode "guru_bk" (terbitkan ke TTD Kamad) atau "wali_kelas" (saat simulasi dari tab Wali Kelas)
+    const canIssueDirect = access.canIssueSpByBk;
+    const effectiveMode: "wali_kelas" | "guru_bk" =
+      !canIssueDirect || body.modePengajuan === "wali_kelas" ? "wali_kelas" : "guru_bk";
+
+    if (effectiveMode === "wali_kelas" && !access.isAdmin && !access.isGuruBk) {
+      if (!access.isWaliKelas || !stu.classId || !access.ownedClassIds.includes(stu.classId)) {
+        throw new Error("Akses ditolak: Wali Kelas hanya dapat mengusulkan SP untuk siswa kelas binaannya.");
+      }
     }
 
-    const [cfg, ayId] = await Promise.all([this.getSettings(), getActiveAcademicYearId()]);
-    let nomorSurat = `SP-KBK/${Date.now().toString().slice(-4)}/${new Date().getFullYear()}`;
-    let eofficeSuratKeluarId: string | null = null;
-
-    // Decision #7: Always pull from E-Office when configured or active template exists
-    try {
-      let targetJenisId = cfg.eofficeJenisSuratId;
-      if (!targetJenisId) {
-        const allJenis = await db.select().from(jenisSurats).where(eq(jenisSurats.aktif, true));
-        const matched =
-          allJenis.find((j) => /peringatan|panggilan|kesiswaan|siswa|sp/i.test(j.namaJenis || "")) || allJenis[0];
-        targetJenisId = matched?.id || null;
-      }
-      if (targetJenisId) {
-        const generated = await EOfficeService.generateNomor({
-          jenisSuratId: targetJenisId,
-          perihal: `${body.jenisSp} - ${stu.fullName} (${stu.className || "-"})`,
-          tujuan: `Orang Tua / Wali ${stu.fullName}`,
-          userId: access.userId,
-        });
-        nomorSurat = generated.nomorLengkap;
-        eofficeSuratKeluarId = generated.id;
-      }
-    } catch (_e) {
-      // Fallback safe if E-Office jenis surat not configured yet
-    }
+    const ayId = await getActiveAcademicYearId();
 
     // Calculate current academic-year violation points if poinSaatTerbit not given
     let currentPoints = Number(body.poinSaatTerbit || 0);
@@ -1039,45 +1096,235 @@ export class KesiswaanBkService {
       currentPoints = pRows.reduce((s, r) => s + Number(r.poinSnapshot || 0), 0);
     }
 
-    const isPublished = access.canApproveSp && body.langsungTerbit !== false;
-    const verifyToken = `SP-${crypto.randomBytes(5).toString("hex").toUpperCase()}`;
+    if (effectiveMode === "wali_kelas") {
+      const [created] = await db
+        .insert(kbkSuratPeringatan)
+        .values({
+          studentId: body.studentId,
+          classId: stu.classId,
+          academicYearId: ayId,
+          sumberPengajuan: "wali_kelas",
+          jenisSp: body.jenisSp,
+          nomorSurat: "USULAN (Menunggu Guru BK)",
+          eofficeSuratKeluarId: null,
+          verifyToken: null,
+          tanggalTerbit: todayWitaStr(),
+          tanggalPemanggilan: body.tanggalPemanggilan || "-",
+          lokasiPertemuan: body.lokasiPertemuan || "Ruang BK MAN 2 Lombok Timur",
+          ringkasanAlasan: body.ringkasanAlasan || body.alasanSp || "-",
+          poinSaatTerbit: currentPoints,
+          status: "diusulkan_bk",
+          pengusulUserId: access.userId,
+          penerbitBkUserId: null,
+          penandatanganUserId: null,
+        })
+        .returning();
 
+      await this.logAudit(access, "sp", "propose", created.id, body.studentId, `Usulan ${body.jenisSp} oleh Wali Kelas`);
+      return created;
+    }
+
+    // Direct issuance by Guru BK (no Wali Kelas proposal required -> menunggu TTD Kepala Madrasah)
+    let nomorSurat = "SIAP TTD (Belum Tarik Nomor E-Office)";
+    let eofficeSuratKeluarId: string | null = null;
+    if (body.tarikNomorEoffice !== false) {
+      const pulled = await this.pullEofficeNumberForSp(access.userId, stu, body.jenisSp, body.eofficeJenisSuratId);
+      nomorSurat = pulled.nomorSurat;
+      eofficeSuratKeluarId = pulled.eofficeSuratKeluarId;
+    }
+
+    const verifyToken = `SP-${crypto.randomBytes(5).toString("hex").toUpperCase()}`;
     const [created] = await db
       .insert(kbkSuratPeringatan)
       .values({
         studentId: body.studentId,
         classId: stu.classId,
         academicYearId: ayId,
+        sumberPengajuan: "guru_bk",
         jenisSp: body.jenisSp,
         nomorSurat,
         eofficeSuratKeluarId,
         verifyToken,
         tanggalTerbit: todayWitaStr(),
         tanggalPemanggilan: body.tanggalPemanggilan || "-",
-        lokasiPertemuan: body.lokasiPertemuan || "Ruang Kepala Madrasah / Wakamad Kesiswaan",
+        lokasiPertemuan: body.lokasiPertemuan || "Ruang BK MAN 2 Lombok Timur",
         ringkasanAlasan: body.ringkasanAlasan || body.alasanSp || "-",
         poinSaatTerbit: currentPoints,
-        status: isPublished ? "terbit" : "menunggu_ttd",
-        penandatanganUserId: isPublished ? access.userId : null,
+        status: "menunggu_ttd",
+        pengusulUserId: access.userId,
+        penerbitBkUserId: access.userId,
+        disetujuiBkAt: new Date(),
+        catatanBk: body.catatanBk || null,
+        penandatanganUserId: null,
       })
       .returning();
 
-    await this.logAudit(access, "sp", "create", created.id, body.studentId, `Buat ${body.jenisSp}: ${nomorSurat}`);
-    if (isPublished) {
-      this.sendSpWhatsAppNotification(body.studentId, created);
-    }
+    await this.logAudit(access, "sp", "issue_bk", created.id, body.studentId, `Terbit oleh BK ${body.jenisSp}: ${nomorSurat}`);
     return created;
   }
 
+  static async bkReviewSp(access: KbkAccessProfile, id: string, body: any) {
+    const [existing] = await db.select().from(kbkSuratPeringatan).where(eq(kbkSuratPeringatan.id, id)).limit(1);
+    if (!existing) throw new Error("Usulan Surat Peringatan tidak ditemukan.");
+    if (existing.status !== "diusulkan_bk" && existing.status !== "draft") {
+      throw new Error(`Usulan SP sudah diproses sebelumnya (status: ${existing.status}).`);
+    }
+
+    const approve = body?.approve !== false;
+    if (!approve) {
+      const catatan = typeof body?.catatanBk === "string" && body.catatanBk.trim()
+        ? body.catatanBk.trim()
+        : "Usulan ditolak / dikembalikan oleh Guru BK untuk pembinaan lebih lanjut.";
+      const [rejected] = await db
+        .update(kbkSuratPeringatan)
+        .set({
+          status: "ditolak_bk",
+          penerbitBkUserId: access.userId,
+          disetujuiBkAt: new Date(),
+          catatanBk: catatan,
+        })
+        .where(eq(kbkSuratPeringatan.id, id))
+        .returning();
+      await this.logAudit(access, "sp", "reject_bk", id, existing.studentId, `Usulan SP ditolak BK: ${catatan}`);
+      return rejected;
+    }
+
+    const [stu] = await db.select().from(studentProfiles).where(eq(studentProfiles.id, existing.studentId)).limit(1);
+    if (!stu) throw new Error("Data siswa tidak ditemukan.");
+
+    const finalJenisSp = body?.jenisSp || existing.jenisSp;
+    let nomorSurat = existing.nomorSurat;
+    let eofficeSuratKeluarId = existing.eofficeSuratKeluarId;
+
+    if (body?.tarikNomorEoffice !== false) {
+      if (!eofficeSuratKeluarId) {
+        const pulled = await this.pullEofficeNumberForSp(access.userId, stu, finalJenisSp, body?.eofficeJenisSuratId);
+        nomorSurat = pulled.nomorSurat;
+        eofficeSuratKeluarId = pulled.eofficeSuratKeluarId;
+      }
+    } else {
+      nomorSurat = "SIAP TTD (Belum Tarik Nomor E-Office)";
+      eofficeSuratKeluarId = null;
+    }
+
+    const verifyToken = existing.verifyToken || `SP-${crypto.randomBytes(5).toString("hex").toUpperCase()}`;
+    const [updated] = await db
+      .update(kbkSuratPeringatan)
+      .set({
+        jenisSp: finalJenisSp,
+        nomorSurat,
+        eofficeSuratKeluarId,
+        verifyToken,
+        tanggalTerbit: todayWitaStr(),
+        tanggalPemanggilan: body?.tanggalPemanggilan !== undefined ? body.tanggalPemanggilan || "-" : existing.tanggalPemanggilan,
+        lokasiPertemuan: body?.lokasiPertemuan !== undefined ? body.lokasiPertemuan || "Ruang BK MAN 2 Lombok Timur" : existing.lokasiPertemuan,
+        ringkasanAlasan: body?.ringkasanAlasan !== undefined ? body.ringkasanAlasan || existing.ringkasanAlasan : existing.ringkasanAlasan,
+        catatanBk: typeof body?.catatanBk === "string" && body.catatanBk.trim() ? body.catatanBk.trim() : null,
+        penerbitBkUserId: access.userId,
+        disetujuiBkAt: new Date(),
+        status: "menunggu_ttd",
+      })
+      .where(eq(kbkSuratPeringatan.id, id))
+      .returning();
+
+    await this.logAudit(access, "sp", "approve_bk", id, existing.studentId, `Disetujui & diterbitkan BK (${finalJenisSp}: ${nomorSurat})`);
+    return updated;
+  }
+
+  static async tarikNomorSp(access: KbkAccessProfile, id: string, body: any) {
+    const [existing] = await db.select().from(kbkSuratPeringatan).where(eq(kbkSuratPeringatan.id, id)).limit(1);
+    if (!existing) throw new Error("Surat Peringatan tidak ditemukan.");
+    if (existing.status === "diusulkan_bk" || existing.status === "ditolak_bk") {
+      throw new Error("Nomor surat E-Office hanya dapat ditarik setelah SP disetujui oleh Guru BK.");
+    }
+    if (["terbit", "diterima_ortu", "selesai"].includes(existing.status)) {
+      throw new Error("Surat sudah ditandatangani dan terbit, nomor surat resmi tidak dapat diubah.");
+    }
+    if (existing.eofficeSuratKeluarId && !body?.forceRefresh) {
+      throw new Error(`Surat ini sudah memiliki nomor E-Office (${existing.nomorSurat}).`);
+    }
+
+    const [stu] = await db.select().from(studentProfiles).where(eq(studentProfiles.id, existing.studentId)).limit(1);
+    if (!stu) throw new Error("Data siswa tidak ditemukan.");
+
+    const pulled = await this.pullEofficeNumberForSp(access.userId, stu, existing.jenisSp, body?.eofficeJenisSuratId);
+    const verifyToken = existing.verifyToken || `SP-${crypto.randomBytes(5).toString("hex").toUpperCase()}`;
+
+    const [updated] = await db
+      .update(kbkSuratPeringatan)
+      .set({
+        nomorSurat: pulled.nomorSurat,
+        eofficeSuratKeluarId: pulled.eofficeSuratKeluarId,
+        verifyToken,
+      })
+      .where(eq(kbkSuratPeringatan.id, id))
+      .returning();
+
+    await this.logAudit(access, "sp", "pull_eoffice_number", id, existing.studentId, `Tarik nomor E-Office: ${pulled.nomorSurat}`);
+    return updated;
+  }
+
+  static async deleteSpProposal(access: KbkAccessProfile, id: string) {
+    const [existing] = await db.select().from(kbkSuratPeringatan).where(eq(kbkSuratPeringatan.id, id)).limit(1);
+    if (!existing) throw new Error("Surat Peringatan tidak ditemukan.");
+    if (existing.status !== "diusulkan_bk" && existing.status !== "ditolak_bk") {
+      throw new Error("Hanya usulan yang masih menunggu atau ditolak BK yang dapat dibatalkan/dihapus.");
+    }
+    if (!access.canIssueSpByBk) {
+      const ownsRecord =
+        existing.pengusulUserId === access.userId ||
+        Boolean(existing.classId && access.ownedClassIds.includes(existing.classId));
+      if (!access.isWaliKelas || !ownsRecord) {
+        throw new Error("Akses ditolak: hanya Wali Kelas pengusul atau Guru BK yang dapat membatalkan usulan ini.");
+      }
+    }
+
+    await db.delete(kbkSuratPeringatan).where(eq(kbkSuratPeringatan.id, id));
+    await this.logAudit(access, "sp", "cancel_proposal", id, existing.studentId, `Batalkan usulan ${existing.jenisSp}`);
+    return { success: true };
+  }
+
   static async approveSp(access: KbkAccessProfile, id: string) {
+    const [existing] = await db.select().from(kbkSuratPeringatan).where(eq(kbkSuratPeringatan.id, id)).limit(1);
+    if (!existing) throw new Error("Surat Peringatan tidak ditemukan.");
+    if (existing.status === "diusulkan_bk") {
+      throw new Error("Usulan SP masih menunggu persetujuan & penerbitan oleh Guru BK sebelum dapat ditandatangani Kepala Madrasah.");
+    }
+    if (existing.status === "ditolak_bk") {
+      throw new Error("Usulan SP yang ditolak Guru BK tidak dapat ditandatangani.");
+    }
+    if (["terbit", "diterima_ortu", "selesai"].includes(existing.status)) {
+      throw new Error("Surat Peringatan ini sudah ditandatangani dan terbit sebelumnya.");
+    }
+
+    let nomorSurat = existing.nomorSurat;
+    let eofficeSuratKeluarId = existing.eofficeSuratKeluarId;
+    if (!eofficeSuratKeluarId && (!nomorSurat || /^(USULAN|DRAFT|SIAP)/i.test(nomorSurat))) {
+      const [stu] = await db.select().from(studentProfiles).where(eq(studentProfiles.id, existing.studentId)).limit(1);
+      if (stu) {
+        const pulled = await this.pullEofficeNumberForSp(access.userId, stu, existing.jenisSp);
+        nomorSurat = pulled.nomorSurat;
+        eofficeSuratKeluarId = pulled.eofficeSuratKeluarId;
+      }
+    }
+
+    const verifyToken = existing.verifyToken || `SP-${crypto.randomBytes(5).toString("hex").toUpperCase()}`;
     const [upd] = await db
       .update(kbkSuratPeringatan)
-      .set({ status: "terbit", penandatanganUserId: access.userId })
+      .set({
+        status: "terbit",
+        nomorSurat,
+        eofficeSuratKeluarId,
+        verifyToken,
+        tanggalTerbit: todayWitaStr(),
+        penandatanganUserId: access.userId,
+        ditandatanganiAt: new Date(),
+      })
       .where(eq(kbkSuratPeringatan.id, id))
       .returning();
     if (!upd) throw new Error("Surat Peringatan tidak ditemukan.");
-    await this.logAudit(access, "sp", "approve", id, upd.studentId, `Tetapkan & Terbitkan SP ${upd.nomorSurat}`);
-    // Decision #11: Auto WA upon SP publication
+    await this.logAudit(access, "sp", "sign_kamad", id, upd.studentId, `Ditandatangani Kepala Madrasah & Terbit: ${upd.nomorSurat}`);
+    // Decision #11: Auto WA upon SP publication after Kamad signature
     this.sendSpWhatsAppNotification(upd.studentId, upd);
     return upd;
   }

@@ -118,8 +118,12 @@ router.get("/pelanggaran", KesiswaanBkController.listPelanggaran);
 router.post("/pelanggaran", requireKbkCap("canManageDisiplin"), KesiswaanBkController.createPelanggaran);
 router.put("/pelanggaran/:id/status", requireKbkCap("canManageDisiplin"), KesiswaanBkController.updatePelanggaranStatus);
 router.get("/sp", KesiswaanBkController.listSp);
-router.post("/sp", requireKbkCap("canManageDisiplin"), KesiswaanBkController.createSp);
-router.put("/sp/:id/approve", requireKbkCap("canApproveSp"), KesiswaanBkController.approveSp);
+router.post("/sp", requireKbkCap("canProposeSp"), KesiswaanBkController.createSp);
+router.put("/sp/:id/bk-review", requireKbkCap("canIssueSpByBk"), KesiswaanBkController.bkReviewSp);
+router.post("/sp/:id/tarik-nomor", requireKbkCap("canIssueSpByBk"), KesiswaanBkController.tarikNomorSp);
+router.delete("/sp/:id", requireKbkCap("canProposeSp"), KesiswaanBkController.deleteSpProposal);
+router.put("/sp/:id/sign", requireKbkCap("canSignSpKamad"), KesiswaanBkController.approveSp);
+router.put("/sp/:id/approve", requireKbkCap("canSignSpKamad"), KesiswaanBkController.approveSp);
 
 // 7. Bimbingan & Konseling (Strict Confidentiality)
 router.get("/bk/binaan", KesiswaanBkController.listBkBinaanKelas);

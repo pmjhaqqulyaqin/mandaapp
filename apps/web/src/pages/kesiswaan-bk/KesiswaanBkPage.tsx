@@ -4,9 +4,10 @@ import { toast } from 'sonner';
 import { apiClient } from '../../lib/api';
 import {
   ShieldCheck, Users, ShieldAlert, HeartHandshake, CheckCircle2, XCircle,
-  BookOpen, UserPlus, Trash2, Settings, Eye, FileText, ArrowRight,
+  BookOpen, UserPlus, Trash2, Settings, Eye, FileText, ArrowRight, Printer,
 } from 'lucide-react';
 import { StudentProfile360Drawer } from './StudentProfile360Drawer';
+import { getSpStatusMeta, printSpLetter } from './spPrintHelper';
 
 type SupervisiTab = 'ringkasan' | 'persetujuan' | 'kamus' | 'petugas' | 'pengaturan';
 
@@ -22,6 +23,7 @@ export const KesiswaanBkPage: React.FC = () => {
   const [eofficeJenis, setEofficeJenis] = useState<any[]>([]);
   const [settings, setSettings] = useState<any>(null);
   const [auditList, setAuditList] = useState<any[]>([]);
+  const [signers, setSigners] = useState<any>(null);
   const [drawerStudentId, setDrawerStudentId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -38,7 +40,7 @@ export const KesiswaanBkPage: React.FC = () => {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [acc, dash, sp, kor, kamus, cfg, emps, jenis] = await Promise.all([
+      const [acc, dash, sp, kor, kamus, cfg, emps, jenis, signerRes] = await Promise.all([
         apiClient<any>('/kesiswaan-bk/access'),
         apiClient<any>('/kesiswaan-bk/dashboard'),
         apiClient<any[]>('/kesiswaan-bk/sp'),
@@ -47,6 +49,7 @@ export const KesiswaanBkPage: React.FC = () => {
         apiClient<any>('/kesiswaan-bk/settings'),
         apiClient<any[]>('/kesiswaan-bk/ref/employees'),
         apiClient<any[]>('/kesiswaan-bk/ref/eoffice-jenis-surat').catch(() => []),
+        apiClient<any>('/kesiswaan-bk/ref/signers').catch(() => null),
       ]);
       setAccess(acc);
       setDashboard(dash);
@@ -56,6 +59,7 @@ export const KesiswaanBkPage: React.FC = () => {
       setSettings(cfg);
       setEmployeesRef(emps || []);
       setEofficeJenis(jenis || []);
+      setSigners(signerRes);
 
       if (acc?.canManageSettings) {
         const off = await apiClient<any[]>('/kesiswaan-bk/officers').catch(() => []);
@@ -76,7 +80,8 @@ export const KesiswaanBkPage: React.FC = () => {
     loadAll();
   }, [loadAll]);
 
-  const pendingSp = spList.filter((s) => s.status === 'menunggu_ttd' || s.status === 'draft');
+  const pendingSp = spList.filter((s) => s.status === 'menunggu_ttd');
+  const pendingBkSp = spList.filter((s) => s.status === 'diusulkan_bk' || s.status === 'draft');
   const pendingKoreksi = koreksiList.filter((k) => k.statusPersetujuan === 'menunggu_wakamad');
 
   const handleSaveSettings = async (e: React.FormEvent) => {
@@ -105,14 +110,18 @@ export const KesiswaanBkPage: React.FC = () => {
           </div>
           <h1 className="text-xl md:text-2xl font-extrabold tracking-tight">Supervisi Kesiswaan &amp; Pengaturan Kebijakan</h1>
           <p className="text-xs md:text-sm text-teal-100 mt-0.5">
-            Penetapan SP oleh Kepala Madrasah, persetujuan koreksi &gt; H+3, delegasi petugas Piket/BK, kamus poin &amp; apresiasi per tahun ajaran.
+            Penandatanganan SP (yang telah disetujui Guru BK) oleh Kepala Madrasah, pemantauan alur kesiswaan, koreksi &gt; H+3, delegasi petugas &amp; kamus poin.
           </p>
         </div>
 
         <div className="flex gap-2 shrink-0 flex-wrap">
           <div className="px-3 py-2 rounded-xl bg-white/15 border border-white/20 text-center">
+            <div className="text-lg font-extrabold">{pendingBkSp.length}</div>
+            <div className="text-[10px] font-semibold">Diproses Guru BK</div>
+          </div>
+          <div className="px-3 py-2 rounded-xl bg-white/15 border border-white/20 text-center">
             <div className="text-lg font-extrabold">{pendingSp.length}</div>
-            <div className="text-[10px] font-semibold">SP Menunggu Kamad</div>
+            <div className="text-[10px] font-semibold">SP Menunggu TTD Kamad</div>
           </div>
           <div className="px-3 py-2 rounded-xl bg-white/15 border border-white/20 text-center">
             <div className="text-lg font-extrabold">{pendingKoreksi.length}</div>
@@ -216,47 +225,86 @@ export const KesiswaanBkPage: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 2: ANTREAN PERSETUJUAN (SP OLEH KAMAD + KOREKSI >H+3 OLEH WAKAMAD/BK) */}
+      {/* TAB 2: ANTREAN PENANDATANGANAN (SP SUDAH DISETUJUI BK -> TTD KAMAD + KOREKSI >H+3) */}
       {tab === 'persetujuan' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div className="p-4 rounded-2xl bg-white dark:bg-[#111] border border-gray-100 dark:border-[#222] space-y-3">
             <h3 className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-1.5">
-              <FileText size={16} className="text-amber-600" /> Penetapan Surat Peringatan &amp; Pemanggilan Ortu (Kepala Madrasah)
+              <FileText size={16} className="text-amber-600" /> Penandatanganan SP &amp; Pemanggilan Ortu (Kepala Madrasah)
             </h3>
-            <div className="space-y-2 max-h-96 overflow-y-auto">
+            <p className="text-[11px] text-gray-500">
+              Usulan disetujui oleh Guru BK terlebih dahulu. Kepala Madrasah hanya menandatangani surat resmi yang berstatus <strong>Menunggu TTD Kamad</strong>.
+            </p>
+            <div className="space-y-2 max-h-[420px] overflow-y-auto">
               {spList.length === 0 ? (
-                <p className="text-xs text-gray-400 py-6 text-center">Belum ada pengajuan SP.</p>
+                <p className="text-xs text-gray-400 py-6 text-center">Belum ada data Surat Peringatan.</p>
               ) : (
-                spList.map((s) => (
-                  <div key={s.id} className="p-3 rounded-xl border border-gray-100 dark:border-[#222] text-xs space-y-1.5">
-                    <div className="flex justify-between items-center">
-                      <button type="button" onClick={() => setDrawerStudentId(s.studentId)} className="font-bold text-gray-900 dark:text-white hover:underline inline-flex items-center gap-1">
-                        {s.studentName} ({s.className}) <Eye size={12} />
-                      </button>
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                        s.status === 'terbit' || s.status === 'diterima_ortu' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'
-                      }`}>{s.status}</span>
-                    </div>
-                    <div className="font-mono text-[11px] text-gray-500">{s.jenisSp} • {s.nomorSurat}</div>
-                    <p className="text-gray-600 dark:text-gray-300">{s.ringkasanAlasan}</p>
-                    {(s.status === 'menunggu_ttd' || s.status === 'draft') && (
-                      access?.canApproveSp ? (
-                        <button
-                          type="button"
-                          onClick={() => apiClient(`/kesiswaan-bk/sp/${s.id}/approve`, { method: 'PUT' }).then(() => {
-                            toast.success('SP resmi ditetapkan Kepala Madrasah & notifikasi WA Orang Tua dikirim.');
-                            loadAll();
-                          })}
-                          className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold hover:bg-emerald-700"
-                        >
-                          Tetapkan &amp; Terbitkan (+ Kirim WA Ortu)
+                spList.map((s) => {
+                  const meta = getSpStatusMeta(s.status);
+                  const canSign = s.status === 'menunggu_ttd' && (access?.canSignSpKamad || access?.canApproveSp);
+                  const isSigned = ['terbit', 'diterima_ortu', 'selesai'].includes(s.status);
+                  return (
+                    <div key={s.id} className="p-3 rounded-xl border border-gray-100 dark:border-[#222] text-xs space-y-1.5">
+                      <div className="flex justify-between items-center gap-2">
+                        <button type="button" onClick={() => setDrawerStudentId(s.studentId)} className="font-bold text-gray-900 dark:text-white hover:underline inline-flex items-center gap-1">
+                          {s.studentName} ({s.className}) <Eye size={12} />
                         </button>
-                      ) : (
-                        <span className="text-[11px] text-amber-700 font-semibold">Menunggu penetapan Kepala Madrasah</span>
-                      )
-                    )}
-                  </div>
-                ))
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${meta.badgeClass}`}>{meta.label}</span>
+                      </div>
+                      <div className="font-mono text-[11px] text-gray-500">{s.jenisSp} • {s.nomorSurat}</div>
+                      <p className="text-gray-600 dark:text-gray-300">{s.ringkasanAlasan}</p>
+                      <div className="text-[11px] text-gray-500 flex flex-wrap gap-x-3 gap-y-0.5">
+                        <span>Sumber: <strong>{s.sumberPengajuan === 'wali_kelas' ? `Wali Kelas (${s.pengusulName || '-'})` : 'Langsung BK'}</strong></span>
+                        {s.penerbitBkName && <span>Disetujui BK: <strong>{s.penerbitBkName}</strong></span>}
+                        {s.penandatanganName && <span>TTD Kamad: <strong>{s.penandatanganName}</strong></span>}
+                      </div>
+                      {s.status === 'diusulkan_bk' && (
+                        <div className="text-[11px] text-sky-700 dark:text-sky-300 font-semibold">
+                          Menunggu verifikasi &amp; persetujuan Guru BK terlebih dahulu.
+                        </div>
+                      )}
+                      {s.status === 'ditolak_bk' && s.catatanBk && (
+                        <div className="text-[11px] text-rose-600 dark:text-rose-400">Alasan ditolak BK: {s.catatanBk}</div>
+                      )}
+                      {s.status === 'menunggu_ttd' && (
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => printSpLetter(s, signers, true)}
+                            className="px-2.5 py-1.5 rounded-lg border border-gray-300 dark:border-[#333] font-semibold inline-flex items-center gap-1"
+                          >
+                            <Eye size={12} /> Pratinjau Surat
+                          </button>
+                          {canSign ? (
+                            <button
+                              type="button"
+                              onClick={() => apiClient(`/kesiswaan-bk/sp/${s.id}/sign`, { method: 'PUT' }).then(() => {
+                                toast.success('SP resmi ditandatangani Kepala Madrasah, tayang di Portal Ortu & notifikasi WA dikirim.');
+                                loadAll();
+                              })}
+                              className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold hover:bg-emerald-700"
+                            >
+                              Tandatangani Surat (+ Kirim WA Ortu)
+                            </button>
+                          ) : (
+                            <span className="text-[11px] text-amber-700 font-semibold">Menunggu tanda tangan Kepala Madrasah</span>
+                          )}
+                        </div>
+                      )}
+                      {isSigned && (
+                        <div className="pt-1">
+                          <button
+                            type="button"
+                            onClick={() => printSpLetter(s, signers, false)}
+                            className="px-2.5 py-1 rounded-lg bg-gray-900 dark:bg-gray-200 text-white dark:text-gray-900 text-[11px] font-bold inline-flex items-center gap-1"
+                          >
+                            <Printer size={12} /> Cetak Surat Resmi
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
               )}
             </div>
           </div>
