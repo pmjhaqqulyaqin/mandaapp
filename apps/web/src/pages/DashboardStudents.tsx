@@ -70,12 +70,14 @@ const DEFAULT_ITEMS_PER_PAGE = 10;
 
 export const DashboardStudents = () => {
   const { user, isAdmin } = useAuth();
+  const isWaliKelasScope = user?.role === 'wali_kelas';
+  const ownedClassIdSet = useMemo(() => new Set(user?.homeroomClassIds || []), [user?.homeroomClassIds]);
   const navigate = useNavigate();
   const location = useLocation();
 
   // Derive active tab from URL path segment
   const pathEndsWithClasses = location.pathname.endsWith('/classes');
-  const activeTab: Tab = pathEndsWithClasses ? 'classes' : 'students';
+  const activeTab: Tab = (!isWaliKelasScope && pathEndsWithClasses) ? 'classes' : 'students';
 
   const handleTabChange = (tab: Tab) => {
     navigate(tab === 'classes' ? '/dashboard/students/classes' : '/dashboard/students');
@@ -124,16 +126,22 @@ export const DashboardStudents = () => {
     setLoading(true);
     try {
       const [s, c, t] = await Promise.all([
-        apiClient<any[]>('/students'),
-        apiClient<any[]>('/classes'),
-        apiClient<any[]>('/employees?type=Guru').catch(() => []),
+        apiClient<any[]>(isWaliKelasScope ? '/students?homeroomOnly=1' : '/students'),
+        apiClient<any[]>(isWaliKelasScope ? '/classes?homeroomOnly=1' : '/classes'),
+        isWaliKelasScope ? Promise.resolve([]) : apiClient<any[]>('/employees?type=Guru').catch(() => []),
       ]);
-      setStudents(s); setClassesList(c); setTeachers(t);
+      const scopedStudents = isWaliKelasScope
+        ? (Array.isArray(s) ? s.filter((row: any) => row.classId && ownedClassIdSet.has(row.classId)) : [])
+        : (Array.isArray(s) ? s : []);
+      const scopedClasses = isWaliKelasScope
+        ? (Array.isArray(c) ? c.filter((cls: any) => ownedClassIdSet.has(cls.id)) : [])
+        : (Array.isArray(c) ? c : []);
+      setStudents(scopedStudents); setClassesList(scopedClasses); setTeachers(t);
     } catch (err) { console.error(err); }
     finally { setLoading(false); }
   };
 
-  useEffect(() => { fetchAll(); }, []);
+  useEffect(() => { fetchAll(); }, [user?.role, ownedClassIdSet]);
 
   // Filtered & paginated students
   const filtered = useMemo(() => {
@@ -260,6 +268,15 @@ export const DashboardStudents = () => {
     return classesList.map(c => c.name).sort((a, b) => a.localeCompare(b));
   }, [classesList]);
 
+  useEffect(() => {
+    if (!isWaliKelasScope) return;
+    if (uniqueClassesForFilter.length === 1 && filterClass !== uniqueClassesForFilter[0]) {
+      setFilterClass(uniqueClassesForFilter[0]);
+    } else if (uniqueClassesForFilter.length > 1 && filterClass && !uniqueClassesForFilter.includes(filterClass)) {
+      setFilterClass('');
+    }
+  }, [isWaliKelasScope, uniqueClassesForFilter, filterClass]);
+
   if (loading) return (
     <div className="flex items-center justify-center h-64">
       <Loader2 className="animate-spin text-primary" size={32} />
@@ -284,29 +301,33 @@ export const DashboardStudents = () => {
         </div>
         {activeTab === 'students' && (
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="tonal"
-              size="sm"
-              className="flex items-center gap-1.5"
-              onClick={() => setPullNISOpen(true)}
-            >
-              <RefreshCw size={15} /> Pull dari NIS
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="flex items-center gap-1.5"
-              onClick={() => setImportExcelOpen(true)}
-            >
-              <FileSpreadsheet size={15} /> Import Excel
-            </Button>
-            <Button
-              size="sm"
-              className="hidden md:inline-flex items-center gap-1.5"
-              onClick={() => { setEditStudent(null); setAddStudentOpen(true); }}
-            >
-              <UserPlus size={15} /> Tambah Siswa
-            </Button>
+            {!isWaliKelasScope && (
+              <>
+                <Button
+                  variant="tonal"
+                  size="sm"
+                  className="flex items-center gap-1.5"
+                  onClick={() => setPullNISOpen(true)}
+                >
+                  <RefreshCw size={15} /> Pull dari NIS
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="flex items-center gap-1.5"
+                  onClick={() => setImportExcelOpen(true)}
+                >
+                  <FileSpreadsheet size={15} /> Import Excel
+                </Button>
+                <Button
+                  size="sm"
+                  className="hidden md:inline-flex items-center gap-1.5"
+                  onClick={() => { setEditStudent(null); setAddStudentOpen(true); }}
+                >
+                  <UserPlus size={15} /> Tambah Siswa
+                </Button>
+              </>
+            )}
             <Button
               variant="outline"
               size="sm"
@@ -396,7 +417,9 @@ export const DashboardStudents = () => {
                   value={filterClass}
                   onChange={e => setFilterClass(e.target.value)}
                 >
-                  <option value="">Semua Kelas</option>
+                  {!(isWaliKelasScope && uniqueClassesForFilter.length <= 1) && (
+                    <option value="">{isWaliKelasScope ? 'Semua Kelas Binaan' : 'Semua Kelas'}</option>
+                  )}
                   {uniqueClassesForFilter.map(name => (
                     <option key={name} value={name}>{name}</option>
                   ))}
@@ -447,7 +470,7 @@ export const DashboardStudents = () => {
           <ResponsiveDataView
             data={paginated}
             keyExtractor={(s) => s.id}
-            selectable
+            selectable={!isWaliKelasScope}
             selectedKeys={selectedStudentIds}
             onToggleSelect={(key) => {
               const id = String(key);
@@ -476,11 +499,17 @@ export const DashboardStudents = () => {
                 <p className="text-sm font-medium text-[#0F1F18] dark:text-[#EDF4F0]">
                   {searchQuery || filterClass ? 'Tidak ada siswa yang sesuai filter.' : 'Belum ada data siswa.'}
                 </p>
-                {(searchQuery || filterClass || filterStatus !== 'Aktif') && (
+                {(searchQuery || (!isWaliKelasScope && filterClass) || filterStatus !== 'Aktif') && (
                   <Button
                     variant="tonal"
                     size="sm"
-                    onClick={() => { setSearchQuery(''); setFilterClass(''); setFilterStatus(''); }}
+                    onClick={() => {
+                      setSearchQuery('');
+                      if (!(isWaliKelasScope && uniqueClassesForFilter.length <= 1)) {
+                        setFilterClass('');
+                      }
+                      setFilterStatus('');
+                    }}
                   >
                     Reset Filter
                   </Button>
@@ -567,15 +596,17 @@ export const DashboardStudents = () => {
                     >
                       <Printer size={15} />
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => { setStatusStudent(s); setUpdateStatusOpen(true); }}
-                      className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-[#F2F6F4] dark:hover:bg-[#182921] text-[#4A6156] hover:text-amber-600 transition-colors"
-                      title="Ubah Status"
-                      aria-label="Ubah Status Siswa"
-                    >
-                      <UserCog size={15} />
-                    </button>
+                    {!isWaliKelasScope && (
+                      <button
+                        type="button"
+                        onClick={() => { setStatusStudent(s); setUpdateStatusOpen(true); }}
+                        className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-[#F2F6F4] dark:hover:bg-[#182921] text-[#4A6156] hover:text-amber-600 transition-colors"
+                        title="Ubah Status"
+                        aria-label="Ubah Status Siswa"
+                      >
+                        <UserCog size={15} />
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => handleEdit(s)}
@@ -585,20 +616,22 @@ export const DashboardStudents = () => {
                     >
                       <Edit2 size={15} />
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(s.id, s.fullName)}
-                      disabled={!isAdmin}
-                      className={`h-9 w-9 inline-flex items-center justify-center rounded-lg transition-colors ${
-                        isAdmin
-                          ? 'hover:bg-red-50 dark:hover:bg-red-950/30 text-[#4A6156] hover:text-red-600'
-                          : 'text-gray-300 dark:text-gray-600 cursor-not-allowed opacity-50'
-                      }`}
-                      title={isAdmin ? 'Hapus' : 'Akses Ditolak'}
-                      aria-label="Hapus Siswa"
-                    >
-                      <Trash2 size={15} />
-                    </button>
+                    {!isWaliKelasScope && (
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(s.id, s.fullName)}
+                        disabled={!isAdmin}
+                        className={`h-9 w-9 inline-flex items-center justify-center rounded-lg transition-colors ${
+                          isAdmin
+                            ? 'hover:bg-red-50 dark:hover:bg-red-950/30 text-[#4A6156] hover:text-red-600'
+                            : 'text-gray-300 dark:text-gray-600 cursor-not-allowed opacity-50'
+                        }`}
+                        title={isAdmin ? 'Hapus' : 'Akses Ditolak'}
+                        aria-label="Hapus Siswa"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    )}
                   </div>
                 ),
               },
@@ -637,7 +670,7 @@ export const DashboardStudents = () => {
             )}
           />
         </>
-      ) : (
+      ) : !isWaliKelasScope ? (
         <ClassMajorView
           classes={classesList}
           teachers={teachers}
@@ -651,10 +684,10 @@ export const DashboardStudents = () => {
             handleTabChange('students');
           }}
         />
-      )}
+      ) : null}
 
       {/* Contextual Mobile FAB (+ Siswa) */}
-      {activeTab === 'students' && selectedStudentIds.length === 0 && (
+      {!isWaliKelasScope && activeTab === 'students' && selectedStudentIds.length === 0 && (
         <button
           type="button"
           onClick={() => { setEditStudent(null); setAddStudentOpen(true); }}
@@ -715,20 +748,24 @@ export const DashboardStudents = () => {
                 {
                   id: 'edit',
                   label: 'Edit Data Siswa',
-                  description: 'Perbarui biodata atau penempatan kelas',
+                  description: isWaliKelasScope ? 'Perbarui biodata siswa kelas binaan' : 'Perbarui biodata atau penempatan kelas',
                   icon: <Edit2 size={18} />,
                   onClick: () => handleEdit(actionStudent),
                 },
-                {
-                  id: 'status',
-                  label: 'Ubah Status Siswa',
-                  description: 'Aktif, Lulus, Pindah, atau Mutasi',
-                  icon: <UserCog size={18} />,
-                  onClick: () => {
-                    setStatusStudent(actionStudent);
-                    setUpdateStatusOpen(true);
-                  },
-                },
+                ...(!isWaliKelasScope
+                  ? [
+                      {
+                        id: 'status',
+                        label: 'Ubah Status Siswa',
+                        description: 'Aktif, Lulus, Pindah, atau Mutasi',
+                        icon: <UserCog size={18} />,
+                        onClick: () => {
+                          setStatusStudent(actionStudent);
+                          setUpdateStatusOpen(true);
+                        },
+                      },
+                    ]
+                  : []),
                 {
                   id: 'buku-induk',
                   label: 'Cetak Buku Induk (PDF)',
@@ -736,15 +773,19 @@ export const DashboardStudents = () => {
                   icon: <Printer size={18} />,
                   onClick: () => handlePrintBukuInduk(actionStudent),
                 },
-                {
-                  id: 'delete',
-                  label: 'Hapus Siswa',
-                  description: isAdmin ? 'Hapus permanen data siswa ini' : 'Khusus Administrator',
-                  icon: <Trash2 size={18} />,
-                  variant: 'danger',
-                  disabled: !isAdmin,
-                  onClick: () => handleDelete(actionStudent.id, actionStudent.fullName),
-                },
+                ...(!isWaliKelasScope
+                  ? [
+                      {
+                        id: 'delete',
+                        label: 'Hapus Siswa',
+                        description: isAdmin ? 'Hapus permanen data siswa ini' : 'Khusus Administrator',
+                        icon: <Trash2 size={18} />,
+                        variant: 'danger' as const,
+                        disabled: !isAdmin,
+                        onClick: () => handleDelete(actionStudent.id, actionStudent.fullName),
+                      },
+                    ]
+                  : []),
               ]
             : []
         }
@@ -764,7 +805,7 @@ export const DashboardStudents = () => {
       />
 
       {/* Floating Bulk Action Bar */}
-      {selectedStudentIds.length > 0 && activeTab === 'students' && (
+      {!isWaliKelasScope && selectedStudentIds.length > 0 && activeTab === 'students' && (
         <div className="fixed bottom-[84px] md:bottom-6 left-1/2 -translate-x-1/2 bg-white dark:bg-[#121D18] shadow-xl border border-[#DCE5E0] dark:border-[#273B31] px-4 py-2.5 rounded-2xl md:rounded-full flex items-center gap-3 z-50 animate-in slide-in-from-bottom max-w-[calc(100vw-2rem)]">
           <div className="bg-[#D1FAE5] dark:bg-[#182921] text-[#059669] dark:text-[#34D399] font-bold w-9 h-9 rounded-full flex items-center justify-center text-sm tabular-nums shrink-0">
             {selectedStudentIds.length}

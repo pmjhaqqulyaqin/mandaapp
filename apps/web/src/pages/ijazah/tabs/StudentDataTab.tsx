@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useAuth } from '../../../contexts/AuthContext';
 import { apiClient } from '../../../lib/api';
 import { toast } from 'sonner';
 import { Users, Loader2, Search, Filter } from 'lucide-react';
@@ -20,6 +21,8 @@ interface ClassOption {
 }
 
 export const StudentDataTab = () => {
+  const { user } = useAuth();
+  const isWaliKelasScope = user?.role === 'wali_kelas';
   const [students, setStudents] = useState<StudentRow[]>([]);
   const [classes, setClasses] = useState<ClassOption[]>([]);
   const [selectedClassId, setSelectedClassId] = useState<string>('global');
@@ -30,7 +33,7 @@ export const StudentDataTab = () => {
 
   useEffect(() => {
     fetchClasses();
-  }, []);
+  }, [user?.role]);
 
   useEffect(() => {
     fetchStudents();
@@ -40,6 +43,11 @@ export const StudentDataTab = () => {
     try {
       const res = await apiClient<ClassOption[]>('/ijazah/classes');
       setClasses(res);
+      if (isWaliKelasScope && res.length > 0) {
+        setSelectedClassId((prev) =>
+          prev !== 'global' && res.some((c) => c.id === prev) ? prev : res[0].id
+        );
+      }
     } catch (err) {
       toast.error('Gagal mengambil daftar rombel');
     }
@@ -93,24 +101,26 @@ export const StudentDataTab = () => {
       {/* Class Summary Cards */}
       {!loading && classSummary.length > 0 && (
         <div className="flex flex-wrap gap-3">
-          <button
-            onClick={() => setSelectedClassId('global')}
-            className={`px-4 py-2.5 rounded-xl text-xs font-semibold border transition-all flex items-center gap-2 ${
-              selectedClassId === 'global'
-                ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-500/25'
-                : 'bg-white dark:bg-[#111] border-gray-200 dark:border-[#333] text-gray-600 dark:text-gray-400 hover:border-emerald-300'
-            }`}
-          >
-            <Users size={14} />
-            Semua Rombel
-            <span className={`ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
-              selectedClassId === 'global'
-                ? 'bg-white/20 text-white'
-                : 'bg-gray-100 dark:bg-[#222] text-gray-500'
-            }`}>
-              {students.length}
-            </span>
-          </button>
+          {!(isWaliKelasScope && classes.length <= 1) && (
+            <button
+              onClick={() => setSelectedClassId('global')}
+              className={`px-4 py-2.5 rounded-xl text-xs font-semibold border transition-all flex items-center gap-2 ${
+                selectedClassId === 'global'
+                  ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-500/25'
+                  : 'bg-white dark:bg-[#111] border-gray-200 dark:border-[#333] text-gray-600 dark:text-gray-400 hover:border-emerald-300'
+              }`}
+            >
+              <Users size={14} />
+              {isWaliKelasScope ? 'Semua Rombel Binaan' : 'Semua Rombel'}
+              <span className={`ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+                selectedClassId === 'global'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-gray-100 dark:bg-[#222] text-gray-500'
+              }`}>
+                {students.length}
+              </span>
+            </button>
+          )}
           {classSummary.map(cls => (
             <button
               key={cls.id}

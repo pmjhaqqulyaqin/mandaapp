@@ -1,12 +1,13 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { studentsService } from '../../lib/services/students';
 
-export const useStudents = () => {
+export const useStudents = (options?: { homeroomOnly?: boolean }) => {
+  const homeroomOnly = Boolean(options?.homeroomOnly);
   const queryClient = useQueryClient();
 
   const queryAll = useQuery({
-    queryKey: ['students'],
-    queryFn: studentsService.getAll,
+    queryKey: homeroomOnly ? ['students', 'homeroomOnly'] : ['students'],
+    queryFn: () => studentsService.getAll({ homeroomOnly }),
   });
 
   const queryRevisions = useQuery({

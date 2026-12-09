@@ -7,6 +7,7 @@ import { AuditLogger } from "../../utils/auditLogger";
 import { db } from "../../db";
 import { classes, employees, gwPenugasanGuruWali, studentProfiles } from "../../db/schema";
 import { and, eq } from "drizzle-orm";
+import { resolveWaliHomeroomScope } from "../../utils/homeroomScope";
 
 async function checkStudentScopeAccess(req: Request, studentId: string): Promise<{ allowed: boolean; reason?: string }> {
   const role = req.authUser?.role || "";
@@ -63,10 +64,18 @@ export class StudentController {
       const classFilter = req.query.class as string;
       const classIdFilter = req.query.classId as string;
       const statusFilter = req.query.status as string;
+      const homeroomOnly = req.query.homeroomOnly === "1" || req.query.homeroomOnly === "true";
       // PERF-04: Optional pagination — backward compatible (no params = return all)
       const page = req.query.page ? parseInt(req.query.page as string) : undefined;
       const limit = req.query.limit ? parseInt(req.query.limit as string) : undefined;
-      const students = await StudentService.getAllStudents(classFilter, classIdFilter, statusFilter, page, limit);
+      let allowedClassIds: string[] | undefined = undefined;
+      if (homeroomOnly) {
+        const scope = await resolveWaliHomeroomScope(req);
+        if (scope.isWaliRole) {
+          allowedClassIds = scope.classIds;
+        }
+      }
+      const students = await StudentService.getAllStudents(classFilter, classIdFilter, statusFilter, page, limit, allowedClassIds);
       res.json(students);
     } catch (error) {
       res.status(500).json({ error: "Failed to fetch students" });
@@ -75,6 +84,9 @@ export class StudentController {
 
   static async bulkUpdate(req: Request, res: Response) {
     try {
+      if (req.authUser?.role === "wali_kelas") {
+        return res.status(403).json({ error: "Wali Kelas tidak berwenang melakukan pembaruan massal / mutasi siswa." });
+      }
       const { studentIds, classId, status } = req.body;
       if (!studentIds || !Array.isArray(studentIds) || studentIds.length === 0) {
         return res.status(400).json({ error: "studentIds array is required" });
@@ -93,6 +105,9 @@ export class StudentController {
 
   static async pullFromNIS(req: Request, res: Response) {
     try {
+      if (req.authUser?.role === "wali_kelas") {
+        return res.status(403).json({ error: "Wali Kelas tidak berwenang menarik data siswa dari NIS." });
+      }
       const { studentIds, classId } = req.body;
       if (!studentIds?.length || !classId) {
         return res.status(400).json({ error: "studentIds dan classId wajib diisi" });
@@ -181,6 +196,9 @@ export class StudentController {
 
   static async create(req: Request, res: Response) {
     try {
+      if (req.authUser?.role === "wali_kelas") {
+        return res.status(403).json({ error: "Wali Kelas tidak berwenang menambahkan data siswa baru." });
+      }
       // Sanitize empty strings that break postgres date columns
       if (req.body.birthDate === '') req.body.birthDate = null;
       if (req.body.classId === '') req.body.classId = null;
@@ -194,6 +212,9 @@ export class StudentController {
 
   static async uploadExcel(req: Request, res: Response) {
     try {
+      if (req.authUser?.role === "wali_kelas") {
+        return res.status(403).json({ error: "Wali Kelas tidak berwenang mengimpor Excel data siswa." });
+      }
       if (!req.file) {
         return res.status(400).json({ error: "No file uploaded" });
       }
@@ -323,6 +344,28 @@ export class StudentController {
       const scope = await checkStudentScopeAccess(req, req.params.id);
       if (!scope.allowed) {
         return res.status(403).json({ error: scope.reason || "Akses ditolak." });
+      }
+      if (req.authUser?.role === "wali_kelas") {
+        const waliScope = await resolveWaliHomeroomScope(req);
+        const [existingStu] = await db
+          .select({ classId: studentProfiles.classId, status: studentProfiles.status })
+          .from(studentProfiles)
+          .where(eq(studentProfiles.id, req.params.id))
+          .limit(1);
+        const incomingClassId = req.body?.student?.classId !== undefined ? req.body.student.classId : req.body?.classId;
+        if (incomingClassId !== undefined && incomingClassId !== existingStu?.classId) {
+          if (!incomingClassId || !waliScope.classIds.includes(incomingClassId)) {
+            return res.status(403).json({ error: "Wali Kelas tidak berwenang memindahkan siswa ke kelas lain." });
+          }
+        }
+        const incomingStatus = req.body?.student?.status !== undefined ? req.body.student.status : req.body?.status;
+        if (
+          incomingStatus !== undefined &&
+          existingStu?.status &&
+          String(incomingStatus).toLowerCase() !== String(existingStu.status).toLowerCase()
+        ) {
+          return res.status(403).json({ error: "Wali Kelas tidak berwenang mengubah status keaktifan/mutasi siswa." });
+        }
       }
       if (req.body.student || req.body.parents || req.body.education || req.body.physical || req.body.grades || req.body.attendance || req.body.extracurriculars || req.body.p5) {
         // Complete Data Update
@@ -495,6 +538,10 @@ export class StudentController {
   static async getClassMapels(req: Request, res: Response) {
     try {
       const { classId } = req.params;
+      const scope = await resolveWaliHomeroomScope(req);
+      if (scope.isWaliRole && !scope.classIds.includes(classId)) {
+        return res.status(403).json({ error: "Wali Kelas hanya boleh melihat daftar mapel kelas binaannya." });
+      }
       const data = await StudentService.getClassMapels(classId);
       res.json(data || { classId, mapels: [] });
     } catch (error) {
@@ -505,6 +552,10 @@ export class StudentController {
   static async updateClassMapels(req: Request, res: Response) {
     try {
       const { classId } = req.params;
+      const scope = await resolveWaliHomeroomScope(req);
+      if (scope.isWaliRole && !scope.classIds.includes(classId)) {
+        return res.status(403).json({ error: "Wali Kelas hanya boleh mengatur mapel kelas binaannya." });
+      }
       const { mapels } = req.body;
       if (!Array.isArray(mapels)) {
         return res.status(400).json({ error: "mapels must be an array" });
@@ -521,6 +572,10 @@ export class StudentController {
       const { sourceClassId, targetClassId } = req.body;
       if (!sourceClassId || !targetClassId) {
         return res.status(400).json({ error: "sourceClassId and targetClassId required" });
+      }
+      const scope = await resolveWaliHomeroomScope(req);
+      if (scope.isWaliRole && !scope.classIds.includes(targetClassId)) {
+        return res.status(403).json({ error: "Wali Kelas hanya boleh menyalin mapel ke kelas binaannya." });
       }
       const data = await StudentService.copyClassMapels(sourceClassId, targetClassId);
       res.json({ message: "Berhasil menyalin mapel kelas", data });

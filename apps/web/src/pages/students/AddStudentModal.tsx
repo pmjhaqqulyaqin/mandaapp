@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { toast } from 'sonner';
+import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '@mandaapp/ui/src/components/Button';
 import { Modal } from '@mandaapp/ui/src/components/Modal';
 import { Input } from '@mandaapp/ui/src/components/Input';
@@ -57,6 +58,8 @@ const SEMESTER_COLS = [
 type TabId = 'pribadi' | 'ortu' | 'pendidikan' | 'jasmani' | 'akademik' | 'nonakademik' | 'status_akhir';
 
 export const AddStudentModal: React.FC<Props> = ({ isOpen, onClose, classes, apiClient, onSuccess, editStudent }) => {
+  const { user } = useAuth();
+  const isWaliKelasScope = user?.role === 'wali_kelas';
   const [activeTab, setActiveTab] = useState<TabId>('pribadi');
   
   const [studentForm, setStudentForm] = useState(INITIAL_STUDENT);
@@ -583,7 +586,7 @@ export const AddStudentModal: React.FC<Props> = ({ isOpen, onClose, classes, api
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="md:col-span-2 space-y-1.5">
                 <label className="text-xs font-medium text-text-secondary">Kelas & Jurusan *</label>
-                <select required className="w-full h-10 rounded-lg border border-gray-200 dark:border-[#333] bg-white dark:bg-[#1a1a1a] px-3 text-sm outline-none focus:ring-2 focus:ring-primary/30"
+                <select required disabled={isWaliKelasScope} className="w-full h-10 rounded-lg border border-gray-200 dark:border-[#333] bg-white dark:bg-[#1a1a1a] px-3 text-sm outline-none focus:ring-2 focus:ring-primary/30 disabled:opacity-60 disabled:cursor-not-allowed"
                   value={studentForm.classId} onChange={e => {
                     const id = e.target.value;
                     const selectedClass = classOptions.find(c => c.id === id);
@@ -592,6 +595,9 @@ export const AddStudentModal: React.FC<Props> = ({ isOpen, onClose, classes, api
                   <option value="">Pilih Kelas & Jurusan...</option>
                   {classOptions.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
                 </select>
+                {isWaliKelasScope && (
+                  <p className="text-[11px] text-amber-600">Penempatan/perpindahan kelas hanya dapat dilakukan oleh Admin atau TU.</p>
+                )}
               </div>
             </div>
           </div>

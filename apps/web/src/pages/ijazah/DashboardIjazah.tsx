@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { useAuth } from '../../contexts/AuthContext';
 import { Breadcrumbs } from '@mandaapp/ui/src/components/Breadcrumbs';
 import { Settings, FileSpreadsheet, Download, BookOpen, Users } from 'lucide-react';
 import { ModuleHeaderChips } from '../../components/mobile/ModuleHeaderChips';
@@ -20,14 +21,25 @@ const TABS: { key: TabKey; label: string; icon: any; shortLabel: string }[] = [
 ];
 
 export const DashboardIjazah = () => {
+  const { user } = useAuth();
+  const isWaliKelasScope = user?.role === 'wali_kelas';
   const location = useLocation();
   const navigate = useNavigate();
 
+  const visibleTabs = isWaliKelasScope ? TABS.filter(t => t.key !== 'settings') : TABS;
+
   // Derive active tab from URL path segment (like DashboardSettings pattern)
   const tabSegment = location.pathname.split('/').filter(Boolean).pop();
-  const activeTab: TabKey = (['settings', 'global', 'rombel', 'export'].includes(tabSegment || ''))
+  const rawTab: TabKey = (['settings', 'global', 'rombel', 'export'].includes(tabSegment || ''))
     ? tabSegment as TabKey
     : 'students';
+  const activeTab: TabKey = (isWaliKelasScope && rawTab === 'settings') ? 'students' : rawTab;
+
+  useEffect(() => {
+    if (isWaliKelasScope && rawTab === 'settings') {
+      navigate('/dashboard/ijazah', { replace: true });
+    }
+  }, [isWaliKelasScope, rawTab, navigate]);
 
   const handleTabChange = (tab: TabKey) => {
     navigate(tab === 'students' ? '/dashboard/ijazah' : `/dashboard/ijazah/${tab}`);
@@ -40,7 +52,7 @@ export const DashboardIjazah = () => {
         <ModuleHeaderChips
           title="Pengolahan Ijazah"
           subtitle="Kalkulasi nilai akhir & ekspor ijazah Kelas XII"
-          tabs={TABS.map(t => ({ key: t.key, label: t.shortLabel, icon: <t.icon size={13} /> }))}
+          tabs={visibleTabs.map(t => ({ key: t.key, label: t.shortLabel, icon: <t.icon size={13} /> }))}
           activeKey={activeTab}
           onSelect={(k) => handleTabChange(k as TabKey)}
         />
@@ -70,7 +82,7 @@ export const DashboardIjazah = () => {
         {/* Tab Content Area */}
         <div className="p-4 sm:p-5 min-h-[500px]">
           {activeTab === 'students' && <StudentDataTab />}
-          {activeTab === 'settings' && <SettingsTab />}
+          {activeTab === 'settings' && !isWaliKelasScope && <SettingsTab />}
           {activeTab === 'global' && <InputGlobalTab />}
           {activeTab === 'rombel' && <InputRombelTab />}
           {activeTab === 'export' && <ExportTab />}

@@ -600,7 +600,7 @@ export class ParentPortalService {
    * Bulk-generate orang_tua accounts for students without existing parent links.
    */
   static async bulkGenerateAccounts(
-    options: { studentIds?: string[]; classId?: string; generateAllActive?: boolean },
+    options: { studentIds?: string[]; classId?: string; generateAllActive?: boolean; allowedClassIds?: string[] },
     actorUserId?: string
   ) {
     let targetStudents: Array<{
@@ -648,23 +648,30 @@ export class ParentPortalService {
           )
         );
     } else if (options.generateAllActive) {
-      targetStudents = await db
-        .select({
-          id: studentProfiles.id,
-          fullName: studentProfiles.fullName,
-          nis: studentProfiles.nis,
-          nisn: studentProfiles.nisn,
-          classId: studentProfiles.classId,
-          className: studentProfiles.className,
-          status: studentProfiles.status,
-        })
-        .from(studentProfiles)
-        .where(
-          or(
-            eq(sql`LOWER(COALESCE(${studentProfiles.status}, 'aktif'))`, "aktif"),
-            eq(sql`LOWER(COALESCE(${studentProfiles.status}, 'aktif'))`, "active")
-          )
+      if (options.allowedClassIds !== undefined && options.allowedClassIds.length === 0) {
+        targetStudents = [];
+      } else {
+        const activeCond = or(
+          eq(sql`LOWER(COALESCE(${studentProfiles.status}, 'aktif'))`, "aktif"),
+          eq(sql`LOWER(COALESCE(${studentProfiles.status}, 'aktif'))`, "active")
         );
+        targetStudents = await db
+          .select({
+            id: studentProfiles.id,
+            fullName: studentProfiles.fullName,
+            nis: studentProfiles.nis,
+            nisn: studentProfiles.nisn,
+            classId: studentProfiles.classId,
+            className: studentProfiles.className,
+            status: studentProfiles.status,
+          })
+          .from(studentProfiles)
+          .where(
+            options.allowedClassIds
+              ? and(inArray(studentProfiles.classId, options.allowedClassIds), activeCond)
+              : activeCond
+          );
+      }
     } else {
       throw new ParentPortalError(400, "Pilih siswa, kelas, atau generate semua siswa aktif.");
     }
@@ -833,13 +840,20 @@ export class ParentPortalService {
     search?: string;
     studentIds?: string[];
     onlyWithAccount?: boolean;
+    allowedClassIds?: string[];
   }) {
+    if (filters?.allowedClassIds !== undefined && filters.allowedClassIds.length === 0) {
+      return [];
+    }
     const conditions: any[] = [];
     if (filters?.studentIds && filters.studentIds.length > 0) {
       conditions.push(inArray(studentProfiles.id, filters.studentIds));
     }
     if (filters?.classId) {
       conditions.push(eq(studentProfiles.classId, filters.classId));
+    }
+    if (filters?.allowedClassIds && filters.allowedClassIds.length > 0) {
+      conditions.push(inArray(studentProfiles.classId, filters.allowedClassIds));
     }
     if (filters?.search && filters.search.trim()) {
       const q = `%${filters.search.trim()}%`;

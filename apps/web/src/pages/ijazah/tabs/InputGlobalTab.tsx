@@ -1,9 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { Download, Upload, Loader2, BookOpen, RefreshCw, Eye, EyeOff, Edit3, X, Save, AlertTriangle, ArrowRight } from 'lucide-react';
 import { toast } from 'sonner';
+import { useAuth } from '../../../contexts/AuthContext';
 import { apiClient, API_BASE_URL } from '../../../lib/api';
 
 export const InputGlobalTab = () => {
+  const { user } = useAuth();
+  const isWaliKelasScope = user?.role === 'wali_kelas';
   const [isDownloading, setIsDownloading] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [semester, setSemester] = useState('semester1');
@@ -155,6 +158,11 @@ export const InputGlobalTab = () => {
           <h3 className="text-sm font-bold text-emerald-800 dark:text-emerald-400">Input Nilai Semester 1 & 2</h3>
           <p className="text-xs text-emerald-600/80 dark:text-emerald-400/80 mt-1">
             Pada semester 1 dan 2, siswa belum dibagi ke dalam rombongan belajar / jurusan. Template akan diisi berdasarkan mapel yang sudah diset per semester. <b>Nilai bisa langsung diedit secara masal</b> menggunakan tombol Mode Edit.
+            {isWaliKelasScope && (
+              <span className="block mt-1 font-semibold text-emerald-700 dark:text-emerald-300">
+                Mode Wali Kelas: Template, unggahan Excel, dan tabel nilai dibatasi khusus untuk siswa kelas XII binaan Anda.
+              </span>
+            )}
           </p>
         </div>
       </div>

@@ -1,6 +1,6 @@
 import { Request, Response } from "express";
 import { db } from "../../db";
-import { eq, like, and, asc, sql } from "drizzle-orm";
+import { eq, like, and, asc, inArray, sql } from "drizzle-orm";
 import { 
   studentProfiles, 
   classes, 
@@ -12,17 +12,26 @@ import {
   academicYears
 } from "../../db/schema";
 import logger from "../../lib/logger";
+import { resolveWaliHomeroomScope } from "../../utils/homeroomScope";
 
 export class IjazahController {
   
   // Ambil daftar rombel (Kelas XII)
   static async getGrade12Classes(req: Request, res: Response) {
     try {
+      const scope = await resolveWaliHomeroomScope(req);
+      if (scope.isWaliRole && scope.classIds.length === 0) {
+        return res.json([]);
+      }
       // Asumsi: Rombel Kelas XII diawali dengan "XII"
       const classList = await db
         .select()
         .from(classes)
-        .where(like(classes.name, 'XII %'))
+        .where(
+          scope.isWaliRole
+            ? and(like(classes.name, 'XII %'), inArray(classes.id, scope.classIds))
+            : like(classes.name, 'XII %')
+        )
         .orderBy(asc(classes.name));
         
       res.json(classList);
@@ -36,12 +45,22 @@ export class IjazahController {
   static async getGrade12Students(req: Request, res: Response) {
     try {
       const { classId } = req.query;
+      const scope = await resolveWaliHomeroomScope(req);
+      if (scope.isWaliRole && scope.classIds.length === 0) {
+        return res.json([]);
+      }
       
       // Build dynamic conditions
-      const conditions = [like(classes.name, 'XII %')];
+      const conditions: any[] = [like(classes.name, 'XII %')];
+      if (scope.isWaliRole) {
+        conditions.push(inArray(studentProfiles.classId, scope.classIds));
+      }
       
       // Jika difilter berdasarkan rombel tertentu
       if (classId && typeof classId === 'string' && classId !== 'global') {
+        if (scope.isWaliRole && !scope.classIds.includes(classId)) {
+          return res.json([]);
+        }
         conditions.push(eq(studentProfiles.classId, classId));
       }
 
@@ -110,6 +129,9 @@ export class IjazahController {
 
   static async saveSettings(req: Request, res: Response) {
     try {
+      if (req.authUser?.role === "wali_kelas") {
+        return res.status(403).json({ error: "Wali Kelas tidak berwenang mengubah pengaturan bobot Ijazah." });
+      }
       const { reportWeight, examWeight } = req.body;
       
       if (typeof reportWeight !== 'number' || typeof examWeight !== 'number') {
@@ -164,6 +186,9 @@ export class IjazahController {
 
   static async saveSubject(req: Request, res: Response) {
     try {
+      if (req.authUser?.role === "wali_kelas") {
+        return res.status(403).json({ error: "Wali Kelas tidak berwenang mengelola master mata pelajaran." });
+      }
       const { id, name, shortName, group, orderNum } = req.body;
       if (!name || !group) return res.status(400).json({ error: "Nama mapel dan kelompok wajib diisi" });
       if (id) {
@@ -182,6 +207,9 @@ export class IjazahController {
   // Auto-save shortName (singkatan) inline
   static async updateSubjectShortName(req: Request, res: Response) {
     try {
+      if (req.authUser?.role === "wali_kelas") {
+        return res.status(403).json({ error: "Wali Kelas tidak berwenang mengelola master mata pelajaran." });
+      }
       const { id } = req.params;
       const { shortName } = req.body;
       if (!id) return res.status(400).json({ error: "ID wajib diisi" });
@@ -196,6 +224,9 @@ export class IjazahController {
 
   static async deleteSubject(req: Request, res: Response) {
     try {
+      if (req.authUser?.role === "wali_kelas") {
+        return res.status(403).json({ error: "Wali Kelas tidak berwenang menghapus mata pelajaran." });
+      }
       const { id } = req.params;
       await db.update(masterSubjects).set({ isActive: false, updatedAt: new Date() }).where(eq(masterSubjects.id, id));
       res.json({ success: true, message: "Mata pelajaran berhasil dihapus" });
@@ -206,6 +237,9 @@ export class IjazahController {
 
   static async uploadSubjects(req: Request, res: Response) {
     try {
+      if (req.authUser?.role === "wali_kelas") {
+        return res.status(403).json({ error: "Wali Kelas tidak berwenang mengimpor mata pelajaran." });
+      }
       if (!req.file) return res.status(400).json({ error: "File Excel tidak ditemukan" });
       const ExcelJS = require('exceljs');
       const workbook = new ExcelJS.Workbook();
@@ -275,6 +309,9 @@ export class IjazahController {
 
   static async saveMapping(req: Request, res: Response) {
     try {
+      if (req.authUser?.role === "wali_kelas") {
+        return res.status(403).json({ error: "Wali Kelas tidak berwenang mengubah distribusi mapel Ijazah." });
+      }
       const { subjectId, classIds, sem1, sem2, sem3, sem4, sem5, um } = req.body;
       if (!subjectId) return res.status(400).json({ error: "subjectId wajib diisi" });
 
@@ -304,6 +341,18 @@ export class IjazahController {
 
       if (!studentId || !subjectId || !semester) {
         return res.status(400).json({ error: "studentId, subjectId, dan semester wajib diisi" });
+      }
+
+      const scope = await resolveWaliHomeroomScope(req);
+      if (scope.isWaliRole) {
+        const [stu] = await db
+          .select({ classId: studentProfiles.classId })
+          .from(studentProfiles)
+          .where(eq(studentProfiles.id, studentId))
+          .limit(1);
+        if (!stu?.classId || !scope.classIds.includes(stu.classId)) {
+          return res.status(403).json({ error: "Wali Kelas hanya boleh mengisi nilai siswa kelas binaannya." });
+        }
       }
 
       const allowedSemesters = ['semester1', 'semester2', 'semester3', 'semester4', 'semester5', 'examScore'];
@@ -345,6 +394,15 @@ export class IjazahController {
   static async downloadTemplate(req: Request, res: Response) {
     try {
       const { type, classId, semester } = req.query; // type: 'sem12' | 'rombel', semester: 'semester1'...'examScore'
+      const scope = await resolveWaliHomeroomScope(req);
+      if (scope.isWaliRole) {
+        if (scope.classIds.length === 0) {
+          return res.status(403).json({ error: "Anda belum memiliki kelas XII binaan." });
+        }
+        if (type === 'rombel' && classId && typeof classId === 'string' && !scope.classIds.includes(classId)) {
+          return res.status(403).json({ error: "Wali Kelas hanya boleh mengunduh templat kelas binaannya." });
+        }
+      }
       const ExcelJS = require('exceljs');
       const workbook = new ExcelJS.Workbook();
       const worksheet = workbook.addWorksheet('Template Nilai');
@@ -402,7 +460,10 @@ export class IjazahController {
       worksheet.columns = columns;
 
       // 3. Fetch Students based on type
-      const conditions = [like(classes.name, 'XII %')];
+      const conditions: any[] = [like(classes.name, 'XII %')];
+      if (scope.isWaliRole) {
+        conditions.push(inArray(studentProfiles.classId, scope.classIds));
+      }
       if (type === 'rombel' && classId && typeof classId === 'string') {
         conditions.push(eq(studentProfiles.classId, classId));
       }
@@ -475,6 +536,10 @@ export class IjazahController {
 
   static async uploadGrades(req: Request, res: Response) {
     try {
+      const scope = await resolveWaliHomeroomScope(req);
+      if (scope.isWaliRole && scope.classIds.length === 0) {
+        return res.status(403).json({ error: "Anda belum memiliki kelas XII binaan untuk mengunggah nilai." });
+      }
       const { semester } = req.body; // 'semester1', 'semester2', 'examScore', dll (sesuai field db)
       
       if (!req.file) {
@@ -532,7 +597,12 @@ export class IjazahController {
       }
 
       // 2. Persiapkan data referensi siswa untuk mencari ID
-      const students = await db.select({ id: studentProfiles.id, nisn: studentProfiles.nisn }).from(studentProfiles);
+      const students = scope.isWaliRole
+        ? await db
+            .select({ id: studentProfiles.id, nisn: studentProfiles.nisn })
+            .from(studentProfiles)
+            .where(inArray(studentProfiles.classId, scope.classIds))
+        : await db.select({ id: studentProfiles.id, nisn: studentProfiles.nisn }).from(studentProfiles);
       
       let successCount = 0;
       let skippedCount = 0;
@@ -626,6 +696,10 @@ export class IjazahController {
   static async gradesPreview(req: Request, res: Response) {
     try {
       const { type, classId, semester } = req.query; // type: 'global' | 'rombel'
+      const scope = await resolveWaliHomeroomScope(req);
+      if (scope.isWaliRole && type === 'rombel' && classId && typeof classId === 'string' && !scope.classIds.includes(classId)) {
+        return res.status(403).json({ error: "Wali Kelas hanya boleh melihat pratinjau nilai kelas binaannya." });
+      }
 
       // 1. Get subjects and filter by mapping
       const activeSubjects = await db.select().from(masterSubjects).where(eq(masterSubjects.isActive, true)).orderBy(asc(masterSubjects.orderNum));
@@ -654,7 +728,12 @@ export class IjazahController {
       });
 
       // 2. Get students
-      const conditions = [like(classes.name, 'XII %')];
+      const conditions: any[] = [like(classes.name, 'XII %')];
+      if (scope.isWaliRole) {
+        conditions.push(
+          scope.classIds.length > 0 ? inArray(studentProfiles.classId, scope.classIds) : sql`1 = 0`
+        );
+      }
       if (type === 'rombel' && classId && typeof classId === 'string') {
         conditions.push(eq(studentProfiles.classId, classId));
       }
@@ -715,6 +794,10 @@ export class IjazahController {
       const { classId, subjectIds } = req.query; // subjectIds is a comma-separated string of subject names
       if (!classId || typeof classId !== 'string') {
         return res.status(400).json({ error: "classId required" });
+      }
+      const scope = await resolveWaliHomeroomScope(req);
+      if (scope.isWaliRole && !scope.classIds.includes(classId)) {
+        return res.status(403).json({ error: "Wali Kelas hanya boleh melihat pratinjau nilai kelas binaannya." });
       }
 
       // 1. Get Settings
@@ -882,6 +965,10 @@ export class IjazahController {
     try {
       const { classId, type, subjectIds } = req.query; // type: 'leger' | 'ijazah'
       if (!classId || typeof classId !== 'string') return res.status(400).json({ error: "classId required" });
+      const scope = await resolveWaliHomeroomScope(req);
+      if (scope.isWaliRole && !scope.classIds.includes(classId)) {
+        return res.status(403).json({ error: "Wali Kelas hanya boleh mengekspor data kelas binaannya." });
+      }
       
       const isLeger = type === 'leger';
 
@@ -1221,6 +1308,10 @@ export class IjazahController {
       if (!classId || typeof classId !== 'string') {
         return res.status(400).json({ error: "classId required" });
       }
+      const scope = await resolveWaliHomeroomScope(req);
+      if (scope.isWaliRole && !scope.classIds.includes(classId)) {
+        return res.status(403).json({ error: "Wali Kelas hanya boleh melihat progres nilai kelas binaannya." });
+      }
 
       // 1. Get student IDs for this class
       const students = await db
@@ -1294,6 +1385,10 @@ export class IjazahController {
       if (!classId || typeof classId !== 'string') {
         return res.status(400).json({ error: "classId required" });
       }
+      const scope = await resolveWaliHomeroomScope(req);
+      if (scope.isWaliRole && !scope.classIds.includes(classId)) {
+        return res.status(403).json({ error: "Wali Kelas hanya boleh melihat pilihan ekspor kelas binaannya." });
+      }
 
       await IjazahController.ensureExportSelectionsTable();
 
@@ -1316,6 +1411,10 @@ export class IjazahController {
     try {
       const { classId, selections } = req.body;
       if (!classId) return res.status(400).json({ error: "classId required" });
+      const scope = await resolveWaliHomeroomScope(req);
+      if (scope.isWaliRole && !scope.classIds.includes(classId)) {
+        return res.status(403).json({ error: "Wali Kelas hanya boleh menyimpan pilihan ekspor kelas binaannya." });
+      }
       if (!Array.isArray(selections)) return res.status(400).json({ error: "selections must be an array" });
 
       await IjazahController.ensureExportSelectionsTable();

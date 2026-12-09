@@ -1,10 +1,19 @@
 import { Request, Response } from "express";
 import { ClassService } from "./service";
+import { resolveWaliHomeroomScope } from "../../utils/homeroomScope";
 
 export class ClassController {
   static async getAll(req: Request, res: Response) {
     try {
       const allClasses = await ClassService.getAllClasses();
+      const homeroomOnly = req.query.homeroomOnly === "1" || req.query.homeroomOnly === "true";
+      if (homeroomOnly) {
+        const scope = await resolveWaliHomeroomScope(req);
+        if (scope.isWaliRole) {
+          const ownedSet = new Set(scope.classIds);
+          return res.json(allClasses.filter((c: any) => ownedSet.has(c.id)));
+        }
+      }
       res.json(allClasses);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
@@ -25,6 +34,9 @@ export class ClassController {
 
   static async create(req: Request, res: Response) {
     try {
+      if (req.authUser?.role === "wali_kelas") {
+        return res.status(403).json({ error: "Wali Kelas tidak berwenang menambah kelas." });
+      }
       const { name, homeroomTeacherId } = req.body;
       const classData = await ClassService.createClass({ name, homeroomTeacherId });
       res.status(201).json(classData);
@@ -37,6 +49,9 @@ export class ClassController {
 
   static async update(req: Request, res: Response) {
     try {
+      if (req.authUser?.role === "wali_kelas") {
+        return res.status(403).json({ error: "Wali Kelas tidak berwenang mengubah kelas/rombel." });
+      }
       const classData = await ClassService.updateClass(req.params.id, req.body);
       if (!classData) return res.status(404).json({ error: "Class not found" });
       res.json(classData);
@@ -49,6 +64,9 @@ export class ClassController {
 
   static async delete(req: Request, res: Response) {
     try {
+      if (req.authUser?.role === "wali_kelas") {
+        return res.status(403).json({ error: "Wali Kelas tidak berwenang menghapus kelas." });
+      }
       const classData = await ClassService.deleteClass(req.params.id);
       if (!classData) return res.status(404).json({ error: "Class not found" });
       res.json({ message: "Class deleted successfully", classData });
@@ -70,6 +88,9 @@ export class ClassController {
 
   static async bulkSetSlotAvailability(req: Request, res: Response) {
     try {
+      if (req.authUser?.role === "wali_kelas") {
+        return res.status(403).json({ error: "Wali Kelas tidak berwenang mengubah slot waktu kelas." });
+      }
       const { slots } = req.body;
       const result = await ClassService.bulkSetSlotAvailability(req.params.id, slots || []);
       res.json(result);
@@ -80,6 +101,9 @@ export class ClassController {
 
   static async setAllAvailable(req: Request, res: Response) {
     try {
+      if (req.authUser?.role === "wali_kelas") {
+        return res.status(403).json({ error: "Wali Kelas tidak berwenang mengubah slot waktu kelas." });
+      }
       const result = await ClassService.setAllAvailable(req.params.id);
       res.json(result);
     } catch (error: any) {

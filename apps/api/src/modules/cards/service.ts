@@ -1,28 +1,53 @@
 import { db } from "../../db";
 import { cardPrintHistory } from "../../db/schema";
-import { desc, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
+
+export interface CardHistoryScopeFilter {
+  printedBy?: string;
+  classNames?: string[];
+}
+
+function buildCardHistoryScopeCondition(scope?: CardHistoryScopeFilter) {
+  if (!scope) return undefined;
+  const parts = [];
+  if (scope.printedBy) parts.push(eq(cardPrintHistory.printedBy, scope.printedBy));
+  if (scope.classNames && scope.classNames.length > 0) {
+    parts.push(inArray(cardPrintHistory.classFilter, scope.classNames));
+  }
+  if (parts.length === 0) return sql`false`;
+  return parts.length === 1 ? parts[0] : or(...parts);
+}
 
 export class CardPrintHistoryService {
-  static async getHistory(limit = 50) {
-    return db
+  static async getHistory(limit = 50, scope?: CardHistoryScopeFilter) {
+    const scopeCond = buildCardHistoryScopeCondition(scope);
+    const query = db
       .select()
       .from(cardPrintHistory)
       .orderBy(desc(cardPrintHistory.printedAt))
       .limit(limit);
+    return scopeCond ? db.select().from(cardPrintHistory).where(scopeCond).orderBy(desc(cardPrintHistory.printedAt)).limit(limit) : query;
   }
 
-  static async getStats() {
+  static async getStats(scope?: CardHistoryScopeFilter) {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
+    const scopeCond = buildCardHistoryScopeCondition(scope);
 
-    const [totalResult] = await db
-      .select({ count: sql<number>`count(*)::int`, totalCards: sql<number>`coalesce(sum(${cardPrintHistory.studentCount}), 0)::int` })
-      .from(cardPrintHistory);
+    const [totalResult] = scopeCond
+      ? await db
+          .select({ count: sql<number>`count(*)::int`, totalCards: sql<number>`coalesce(sum(${cardPrintHistory.studentCount}), 0)::int` })
+          .from(cardPrintHistory)
+          .where(scopeCond)
+      : await db
+          .select({ count: sql<number>`count(*)::int`, totalCards: sql<number>`coalesce(sum(${cardPrintHistory.studentCount}), 0)::int` })
+          .from(cardPrintHistory);
 
+    const todayCond = sql`${cardPrintHistory.printedAt} >= ${today.toISOString()}`;
     const [todayResult] = await db
       .select({ count: sql<number>`count(*)::int`, totalCards: sql<number>`coalesce(sum(${cardPrintHistory.studentCount}), 0)::int` })
       .from(cardPrintHistory)
-      .where(sql`${cardPrintHistory.printedAt} >= ${today.toISOString()}`);
+      .where(scopeCond ? and(scopeCond, todayCond) : todayCond);
 
     return {
       totalPrints: totalResult?.count || 0,

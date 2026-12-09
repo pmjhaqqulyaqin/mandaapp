@@ -75,6 +75,7 @@ export interface SubMenuItem {
   exact?: boolean;
   icon: React.ReactNode;
   roles?: string[];
+  excludeRoles?: string[];
 }
 
 export interface MenuItemConfig {
@@ -98,8 +99,8 @@ const STUDENT_CARD_SUB_ITEMS: SubMenuItem[] = [
   { key: 'preview', label: 'Preview Kartu', href: '/dashboard/student-card', exact: true, icon: <Eye size={16} /> },
   { key: 'edit', label: 'Edit Identitas', href: '/dashboard/student-card/edit', icon: <Pencil size={16} /> },
   { key: 'settings', label: 'Pengaturan Layout', href: '/dashboard/student-card/settings', icon: <SettingsIcon size={16} />, roles: ['admin'] },
-  { key: 'batch', label: 'Cetak Batch', href: '/dashboard/student-card/batch', icon: <Printer size={16} />, roles: ['admin', 'guru'] },
-  { key: 'history', label: 'Riwayat Cetak', href: '/dashboard/student-card/history', icon: <History size={16} />, roles: ['admin', 'guru'] },
+  { key: 'batch', label: 'Cetak Batch', href: '/dashboard/student-card/batch', icon: <Printer size={16} />, roles: ['admin', 'guru', 'wali_kelas'] },
+  { key: 'history', label: 'Riwayat Cetak', href: '/dashboard/student-card/history', icon: <History size={16} />, roles: ['admin', 'guru', 'wali_kelas'] },
   { key: 'templates', label: 'Template Kartu', href: '/dashboard/student-card/templates', icon: <Palette size={16} />, roles: ['admin'] },
 ];
 
@@ -140,7 +141,10 @@ const GURU_WALI_SUB_ITEMS: SubMenuItem[] = [
 
 export function getVisibleSubItems(item: MenuItemConfig, userRole?: string): SubMenuItem[] {
   if (!item.subItems || item.subItems.length === 0) return [];
-  return item.subItems.filter((sub) => !sub.roles || (userRole ? sub.roles.includes(userRole) : false));
+  return item.subItems.filter((sub) => {
+    if (sub.excludeRoles && userRole && sub.excludeRoles.includes(userRole)) return false;
+    return !sub.roles || (userRole ? sub.roles.includes(userRole) : false);
+  });
 }
 
 // All menu items definition with their route paths, descriptions and icons
@@ -424,7 +428,7 @@ export const ALL_MENU_ITEMS: MenuItemConfig[] = [
     group: 'main',
     subItems: [
       { key: 'students', label: 'Data Siswa XII', href: '/dashboard/ijazah', exact: true, icon: <Users size={16} /> },
-      { key: 'settings', label: 'Pengaturan & Mapel', href: '/dashboard/ijazah/settings', icon: <SettingsIcon size={16} /> },
+      { key: 'settings', label: 'Pengaturan & Mapel', href: '/dashboard/ijazah/settings', icon: <SettingsIcon size={16} />, excludeRoles: ['wali_kelas'] },
       { key: 'global', label: 'Semester 1-2', href: '/dashboard/ijazah/global', icon: <BookOpen size={16} /> },
       { key: 'rombel', label: 'Per Rombel', href: '/dashboard/ijazah/rombel', icon: <FileSpreadsheet size={16} /> },
       { key: 'export', label: 'Ekspor Leger', href: '/dashboard/ijazah/export', icon: <FileText size={16} /> },

@@ -1,9 +1,12 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Download, FileSpreadsheet, Loader2, RefreshCw, ChevronDown, Save, Eye } from 'lucide-react';
 import { toast } from 'sonner';
+import { useAuth } from '../../../contexts/AuthContext';
 import { apiClient, API_BASE_URL } from '../../../lib/api';
 
 export const ExportTab = () => {
+  const { user } = useAuth();
+  const isWaliKelasScope = user?.role === 'wali_kelas';
   const [classes, setClasses] = useState<any[]>([]);
   const [selectedClassId, setSelectedClassId] = useState<string>('');
   
@@ -33,7 +36,7 @@ export const ExportTab = () => {
   useEffect(() => {
     fetchClasses();
     fetchMasterData();
-  }, []);
+  }, [user?.role]);
 
   const fetchMasterData = async () => {
     try {
@@ -239,7 +242,7 @@ export const ExportTab = () => {
             className="px-3 py-1.5 text-sm border border-violet-200 dark:border-violet-800/50 rounded-lg bg-white dark:bg-[#1a1a1a] outline-none min-w-[200px]"
           >
             {classes.length === 0 && <option value="">Memuat...</option>}
-            <option value="">-- Pilih Rombel --</option>
+            {!(isWaliKelasScope && classes.length <= 1) && <option value="">-- Pilih Rombel --</option>}
             {classes.map(c => (
               <option key={c.id} value={c.id}>{c.name}</option>
             ))}

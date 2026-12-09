@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { cardPrintService } from '../lib/services/cardPrint';
@@ -32,7 +32,9 @@ import { ModuleHeaderChips } from '../components/mobile/ModuleHeaderChips';
 
 export const DashboardStudentCard = () => {
   const { user } = useAuth();
-  const { queryAll: studentsQuery, updateMutation: updateStudent } = useStudents();
+  const isWaliKelasScope = user?.role === 'wali_kelas';
+  const ownedClassIdSet = useMemo(() => new Set(user?.homeroomClassIds || []), [user?.homeroomClassIds]);
+  const { queryAll: studentsQuery, updateMutation: updateStudent } = useStudents({ homeroomOnly: isWaliKelasScope });
   const { querySettings: cardSettingsQuery, updateSettingsMutation } = useCards();
   const { get: getSiteSetting, isLoading: isSiteSettingsLoading } = useSiteSettings();
 
@@ -48,7 +50,11 @@ export const DashboardStudentCard = () => {
   const SERVER_BASE_URL = API_BASE_URL.replace(/\/api$/, '');
   const getFullUrl = (url?: string) => url?.startsWith('/') ? `${SERVER_BASE_URL}${url}` : (url || '');
 
-  const studentList: StudentProfile[] = Array.isArray(studentsQuery.data) ? studentsQuery.data : [];
+  const rawStudentList: StudentProfile[] = Array.isArray(studentsQuery.data) ? studentsQuery.data : [];
+  const studentList: StudentProfile[] = useMemo(() => {
+    if (!isWaliKelasScope) return rawStudentList;
+    return rawStudentList.filter((s) => s.classId && ownedClassIdSet.has(s.classId));
+  }, [rawStudentList, isWaliKelasScope, ownedClassIdSet]);
   const cardSettingsLoaded = cardSettingsQuery.data && Object.keys(cardSettingsQuery.data).length > 0;
   const cardSettings = cardSettingsLoaded ? cardSettingsQuery.data : defaultCardSettings;
   const isLoadingData = studentsQuery.isLoading || cardSettingsQuery.isLoading || isSiteSettingsLoading;
@@ -62,8 +68,8 @@ export const DashboardStudentCard = () => {
     : 'preview';
 
   // Print History queries (must be after activeTab is defined)
-  const printHistoryQuery = useQuery({ queryKey: ['card-print-history'], queryFn: () => cardPrintService.getHistory(100), enabled: activeTab === 'history' });
-  const printStatsQuery = useQuery({ queryKey: ['card-print-stats'], queryFn: () => cardPrintService.getStats(), enabled: activeTab === 'history' });
+  const printHistoryQuery = useQuery({ queryKey: ['card-print-history', user?.role], queryFn: () => cardPrintService.getHistory(100), enabled: activeTab === 'history' });
+  const printStatsQuery = useQuery({ queryKey: ['card-print-stats', user?.role], queryFn: () => cardPrintService.getStats(), enabled: activeTab === 'history' });
 
   // Card settings state — don't use API data for initial values; the useEffect below syncs them once API loads
   const [selectedTemplate, setSelectedTemplate] = useState<CardTemplateName>('classic-blue');
@@ -115,8 +121,14 @@ export const DashboardStudentCard = () => {
   const [classesList, setClassesList] = useState<any[]>([]);
 
   useEffect(() => {
-    apiClient<any[]>('/classes').then(setClassesList).catch(() => {});
-  }, [user]);
+    const endpoint = isWaliKelasScope ? '/classes?homeroomOnly=1' : '/classes';
+    apiClient<any[]>(endpoint)
+      .then((rows) => {
+        const list = Array.isArray(rows) ? rows : [];
+        setClassesList(isWaliKelasScope ? list.filter((c) => ownedClassIdSet.has(c.id)) : list);
+      })
+      .catch(() => {});
+  }, [user, isWaliKelasScope, ownedClassIdSet]);
 
   const getStudentDisplayClass = (student: StudentProfile) => {
     if (student.classId) {
@@ -152,7 +164,7 @@ export const DashboardStudentCard = () => {
 
 
   useEffect(() => {
-    if (studentList.length > 0 && !selectedStudent) {
+    if (studentList.length > 0 && (!selectedStudent || !studentList.some((s) => s.id === selectedStudent.id))) {
       setSelectedStudent(studentList[0]);
     } else if (studentList.length === 0 && !isLoadingData) {
       setSelectedStudent(null);
@@ -213,6 +225,14 @@ export const DashboardStudentCard = () => {
   const isTeacher = isStaff && !isAdmin;
 
   const uniqueClasses = Array.from(new Set(studentList.map((s: StudentProfile) => getStudentDisplayClass(s)))).sort();
+  useEffect(() => {
+    if (!isWaliKelasScope) return;
+    if (uniqueClasses.length === 1 && selectedClass !== uniqueClasses[0]) {
+      setSelectedClass(uniqueClasses[0]);
+    } else if (uniqueClasses.length > 1 && selectedClass !== 'all' && !uniqueClasses.includes(selectedClass)) {
+      setSelectedClass('all');
+    }
+  }, [isWaliKelasScope, uniqueClasses, selectedClass]);
   const filteredStudents = selectedClass === 'all' ? studentList : studentList.filter((s: StudentProfile) => getStudentDisplayClass(s) === selectedClass);
   const studentsToPrint = filteredStudents.filter(s => !unselectedIds.has(s.id));
 
@@ -640,7 +660,9 @@ export const DashboardStudentCard = () => {
                         onChange={(e) => setSelectedClass(e.target.value)}
                         className="px-3 py-2 text-sm rounded-lg border border-border-light dark:border-border-dark bg-white dark:bg-[#111] text-text-primary dark:text-text-darkPrimary"
                       >
-                        <option value="all">Semua Kelas</option>
+                        {!(isWaliKelasScope && uniqueClasses.length <= 1) && (
+                          <option value="all">{isWaliKelasScope ? 'Semua Kelas Binaan' : 'Semua Kelas'}</option>
+                        )}
                         {uniqueClasses.map((c) => (
                           <option key={c as string} value={c as string}>{c as string}</option>
                         ))}
@@ -786,7 +808,9 @@ export const DashboardStudentCard = () => {
                          onChange={(e) => setSelectedClass(e.target.value)}
                          className="px-3 py-2 text-sm rounded-lg border border-border-light dark:border-border-dark bg-white dark:bg-[#111] text-text-primary dark:text-text-darkPrimary"
                        >
-                         <option value="all">Semua Kelas</option>
+                         {!(isWaliKelasScope && uniqueClasses.length <= 1) && (
+                           <option value="all">{isWaliKelasScope ? 'Semua Kelas Binaan' : 'Semua Kelas'}</option>
+                         )}
                          {uniqueClasses.map((c) => (
                            <option key={c as string} value={c as string}>{c as string}</option>
                          ))}
@@ -913,7 +937,9 @@ export const DashboardStudentCard = () => {
                       onChange={(e) => setSelectedClass(e.target.value)}
                       className="px-3 py-2 text-sm rounded-lg border border-border-light dark:border-border-dark bg-white dark:bg-[#111] text-text-primary dark:text-text-darkPrimary"
                     >
-                      <option value="all">Semua Kelas</option>
+                      {!(isWaliKelasScope && uniqueClasses.length <= 1) && (
+                        <option value="all">{isWaliKelasScope ? 'Semua Kelas Binaan' : 'Semua Kelas'}</option>
+                      )}
                       {uniqueClasses.map((c) => (
                         <option key={c as string} value={c as string}>{c as string}</option>
                       ))}

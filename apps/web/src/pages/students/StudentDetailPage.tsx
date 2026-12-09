@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 import { useParams, useNavigate } from 'react-router-dom';
+import { useAuth } from '../../contexts/AuthContext';
 import { apiClient, API_BASE_URL } from '../../lib/api';
 import { Input } from '@mandaapp/ui/src/components/Input';
 import { Button } from '@mandaapp/ui/src/components/Button';
@@ -195,7 +196,7 @@ const TabJasmani = ({ physical, isEditing, formPhys, setFormPhys }: { physical: 
 };
 
 // ── TAB: Identitas ──
-const TabIdentitas = ({ s, isEditing, formData, onChange, classesList }: { s: any, isEditing: boolean, formData: any, onChange: (field: string, val: any) => void, classesList: any[] }) => (
+const TabIdentitas = ({ s, isEditing, formData, onChange, classesList, isWaliKelasScope }: { s: any, isEditing: boolean, formData: any, onChange: (field: string, val: any) => void, classesList: any[], isWaliKelasScope?: boolean }) => (
   <div className="grid gap-4">
     <Section title="Data Pribadi" icon={User}>
       <div className="grid md:grid-cols-2 gap-x-8">
@@ -218,7 +219,7 @@ const TabIdentitas = ({ s, isEditing, formData, onChange, classesList }: { s: an
             editInput={<Input value={formData.nik} onChange={e => onChange('nik', e.target.value)} />} />
           <InfoRow label="No. KK" value={s.noKk} isEditing={isEditing} 
             editInput={<Input value={formData.noKk} onChange={e => onChange('noKk', e.target.value)} />} />
-          <InfoRow label="Kelas Saat Ini" value={s.className} isEditing={isEditing} 
+          <InfoRow label="Kelas Saat Ini" value={s.className} isEditing={isEditing && !isWaliKelasScope} 
             editInput={
               <select className="flex h-10 w-full rounded-md border border-gray-200 bg-transparent px-3 py-2 text-sm" value={formData.classId} onChange={e => onChange('classId', e.target.value)}>
                 <option value="">Pilih Kelas</option>
@@ -574,24 +575,27 @@ const TabEkskulP5 = ({ extracurriculars, p5, isEditing, formEkskul, setFormEksku
 );
 
 // ── TAB: Status Akhir ──
-const TabStatus = ({ finalStatus, student, isEditing, formData, onChange }: { finalStatus: any[], student: any, isEditing: boolean, formData: any, onChange: (f: string, v: any) => void }) => {
+const TabStatus = ({ finalStatus, student, isEditing, formData, onChange, isWaliKelasScope }: { finalStatus: any[], student: any, isEditing: boolean, formData: any, onChange: (f: string, v: any) => void, isWaliKelasScope?: boolean }) => {
   const fs = finalStatus && finalStatus.length > 0 ? finalStatus[0] : null;
   const statusLower = (student.status || 'aktif').toLowerCase();
 
-  if (!isEditing && !fs && (statusLower === 'aktif' || statusLower === 'active')) {
+  if ((!isEditing || isWaliKelasScope) && !fs && (statusLower === 'aktif' || statusLower === 'active')) {
     return (
       <Section title="Status Akhir Siswa" icon={Flag}>
         <div className="flex items-center justify-center py-8">
           <div className="text-center">
             <div className="w-12 h-12 rounded-full bg-emerald-100 flex items-center justify-center mx-auto mb-3"><CheckCircle2 size={24} className="text-emerald-500" /></div>
             <p className="text-sm font-bold text-emerald-600">Siswa Masih Aktif</p>
+            {isEditing && isWaliKelasScope && (
+              <p className="text-xs text-gray-500 mt-1">Status kelulusan/mutasi hanya dikelola oleh Admin atau TU.</p>
+            )}
           </div>
         </div>
       </Section>
     );
   }
 
-  if (isEditing) {
+  if (isEditing && !isWaliKelasScope) {
     return (
       <Section title="Status Akhir Siswa" icon={Flag}>
         <div className="grid gap-3">
@@ -648,6 +652,8 @@ const TabStatus = ({ finalStatus, student, isEditing, formData, onChange }: { fi
 export default function StudentDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const isWaliKelasScope = user?.role === 'wali_kelas';
   const [data, setData] = useState<any>(null);
   const [classesList, setClassesList] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -679,7 +685,7 @@ export default function StudentDetailPage() {
       setLoading(true);
       const [result, classesRes] = await Promise.all([
         apiClient<any>(`/students/${id}?complete=true`),
-        apiClient<any>('/classes').catch(() => [])
+        apiClient<any>(isWaliKelasScope ? '/classes?homeroomOnly=1' : '/classes').catch(() => [])
       ]);
       setData(result);
       setClassesList(classesRes);
@@ -706,7 +712,7 @@ export default function StudentDetailPage() {
     }
   };
 
-  useEffect(() => { fetchData(); }, [id]);
+  useEffect(() => { fetchData(); }, [id, user?.role]);
 
   // Warn user about unsaved changes when leaving page in edit mode
   useEffect(() => {
@@ -1148,14 +1154,14 @@ export default function StudentDetailPage() {
           </div>
 
           <div className="animate-in fade-in duration-200">
-            {activeTab === 'identitas' && <TabIdentitas s={isEditing ? studentForm : data} isEditing={isEditing} formData={studentForm} onChange={(f,v) => setStudentForm({...studentForm, [f]: v})} classesList={classesList} />}
+            {activeTab === 'identitas' && <TabIdentitas s={isEditing ? studentForm : data} isEditing={isEditing} formData={studentForm} onChange={(f,v) => setStudentForm({...studentForm, [f]: v})} classesList={classesList} isWaliKelasScope={isWaliKelasScope} />}
             {activeTab === 'orang-tua' && <TabOrangTua parents={data.parents} isEditing={isEditing} formParents={parentsForm} setFormParents={setParentsForm} />}
             {activeTab === 'pendidikan' && <TabPendidikan education={data.education} isEditing={isEditing} formEdu={educationForm} setFormEdu={setEducationForm} />}
             {activeTab === 'jasmani' && <TabJasmani physical={data.physical} isEditing={isEditing} formPhys={physicalForm} setFormPhys={setPhysicalForm} />}
             {activeTab === 'nilai' && <TabNilai grades={data.grades} isEditing={isEditing} matrix={gradesMatrix} setMatrix={setGradesMatrix} subjects={subjects} setSubjects={setSubjects} />}
             {activeTab === 'kehadiran' && <TabKehadiran attendance={data.attendance} isEditing={isEditing} formAtt={attendanceData} setFormAtt={setAttendanceData} />}
             {activeTab === 'ekskul-p5' && <TabEkskulP5 extracurriculars={data.extracurriculars} p5={data.p5} isEditing={isEditing} formEkskul={extracurriculars} setFormEkskul={setExtracurriculars} formP5={p5Data} setFormP5={setP5Data} />}
-            {activeTab === 'status' && <TabStatus finalStatus={data.finalStatus} student={data} isEditing={isEditing} formData={finalStatusForm} onChange={(f,v) => setFinalStatusForm({...finalStatusForm, [f]: v})} />}
+            {activeTab === 'status' && <TabStatus finalStatus={data.finalStatus} student={data} isEditing={isEditing} formData={finalStatusForm} onChange={(f,v) => setFinalStatusForm({...finalStatusForm, [f]: v})} isWaliKelasScope={isWaliKelasScope} />}
           </div>
         </div>
       </div>

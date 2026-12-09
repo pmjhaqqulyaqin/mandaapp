@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { CardSettingsService } from "./settingsService";
 import { CardPrintHistoryService } from "./service";
+import { resolveWaliHomeroomScope } from "../../utils/homeroomScope";
 
 // Whitelist of columns that exist in the card_settings table.
 // Any other field sent by the frontend will be stripped to prevent Drizzle errors.
@@ -34,6 +35,9 @@ export class CardSettingsController {
 
   static async update(req: Request, res: Response) {
     try {
+      if (req.authUser?.role === "wali_kelas") {
+        return res.status(403).json({ error: "Wali Kelas tidak berwenang mengubah pengaturan/templat kartu pelajar." });
+      }
       const sanitized = sanitizeCardSettings(req.body);
       const current = await CardSettingsService.getSettings();
 
@@ -63,7 +67,13 @@ export class CardPrintHistoryController {
   static async getHistory(req: Request, res: Response) {
     try {
       const limit = parseInt(req.query.limit as string) || 50;
-      const history = await CardPrintHistoryService.getHistory(limit);
+      const scope = await resolveWaliHomeroomScope(req);
+      const history = await CardPrintHistoryService.getHistory(
+        limit,
+        scope.isWaliRole
+          ? { printedBy: req.authUser?.id, classNames: scope.classNames }
+          : undefined
+      );
       res.json(history);
     } catch (error: any) {
       res.status(500).json({ error: "Failed to fetch print history", details: error?.message });
@@ -72,7 +82,12 @@ export class CardPrintHistoryController {
 
   static async getStats(req: Request, res: Response) {
     try {
-      const stats = await CardPrintHistoryService.getStats();
+      const scope = await resolveWaliHomeroomScope(req);
+      const stats = await CardPrintHistoryService.getStats(
+        scope.isWaliRole
+          ? { printedBy: req.authUser?.id, classNames: scope.classNames }
+          : undefined
+      );
       res.json(stats);
     } catch (error: any) {
       res.status(500).json({ error: "Failed to fetch print stats", details: error?.message });
@@ -81,13 +96,23 @@ export class CardPrintHistoryController {
 
   static async logPrint(req: Request, res: Response) {
     try {
-      const userId = (req as any).user?.id;
+      const userId = req.authUser?.id;
+      const scope = await resolveWaliHomeroomScope(req);
       const { printType, studentCount, classFilter, orientation, templateUsed, studentNames } = req.body;
+      let effectiveClassFilter = classFilter;
+      if (scope.isWaliRole) {
+        if (effectiveClassFilter && !scope.classNames.includes(effectiveClassFilter)) {
+          return res.status(403).json({ error: "Wali Kelas hanya boleh mencetak kartu untuk kelas binaannya." });
+        }
+        if (!effectiveClassFilter && scope.classNames.length === 1) {
+          effectiveClassFilter = scope.classNames[0];
+        }
+      }
       
       const record = await CardPrintHistoryService.logPrint({
         printType: printType || 'single',
         studentCount: studentCount || 1,
-        classFilter,
+        classFilter: effectiveClassFilter,
         orientation,
         templateUsed,
         studentNames,

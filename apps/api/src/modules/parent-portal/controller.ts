@@ -3,8 +3,9 @@ import { ParentPortalError, ParentPortalService } from "./service";
 import { KomiteError, KomiteService } from "../komite/service";
 import { parentPaymentSchema } from "../komite/validation";
 import { db } from "../../db";
-import { komiteKuitansi, komiteTransaksi } from "../../db/schema";
-import { and, eq } from "drizzle-orm";
+import { komiteKuitansi, komiteTransaksi, parentLinks, studentProfiles } from "../../db/schema";
+import { and, eq, inArray } from "drizzle-orm";
+import { resolveWaliHomeroomScope } from "../../utils/homeroomScope";
 
 function handleControllerError(res: Response, error: any, fallbackMsg: string) {
   if (error instanceof ParentPortalError) {
@@ -177,6 +178,17 @@ export class ParentPortalController {
   /** Admin: get parent links for student */
   static async getLinksForStudent(req: Request, res: Response) {
     try {
+      const scope = await resolveWaliHomeroomScope(req);
+      if (scope.isWaliRole) {
+        const [stu] = await db
+          .select({ classId: studentProfiles.classId })
+          .from(studentProfiles)
+          .where(eq(studentProfiles.id, req.params.studentId))
+          .limit(1);
+        if (!stu?.classId || !scope.classIds.includes(stu.classId)) {
+          return res.status(403).json({ error: "Wali Kelas hanya boleh melihat data orang tua kelas binaannya." });
+        }
+      }
       const links = await ParentPortalService.getLinksForStudent(req.params.studentId);
       return res.json(links);
     } catch (error: any) {
@@ -211,6 +223,19 @@ export class ParentPortalController {
       const classId = req.query.classId as string | undefined;
       const search = req.query.search as string | undefined;
       const onlyWithAccount = req.query.onlyWithAccount === "true";
+      const scope = await resolveWaliHomeroomScope(req);
+      if (scope.isWaliRole) {
+        if (classId && !scope.classIds.includes(classId)) {
+          return res.json([]);
+        }
+        const rows = await ParentPortalService.getParentAccounts({
+          classId,
+          search,
+          onlyWithAccount,
+          allowedClassIds: scope.classIds,
+        });
+        return res.json(rows);
+      }
       const rows = await ParentPortalService.getParentAccounts({ classId, search, onlyWithAccount });
       return res.json(rows);
     } catch (error: any) {
@@ -225,7 +250,11 @@ export class ParentPortalController {
       if (!Array.isArray(studentIds) || studentIds.length === 0) {
         return res.json([]);
       }
-      const rows = await ParentPortalService.getParentAccounts({ studentIds });
+      const scope = await resolveWaliHomeroomScope(req);
+      const rows = await ParentPortalService.getParentAccounts({
+        studentIds,
+        allowedClassIds: scope.isWaliRole ? scope.classIds : undefined,
+      });
       return res.json(rows);
     } catch (error: any) {
       return handleControllerError(res, error, "Gagal memuat akun orang tua.");
@@ -236,8 +265,32 @@ export class ParentPortalController {
   static async generateAccounts(req: Request, res: Response) {
     try {
       const { studentIds, classId, generateAllActive } = req.body || {};
+      const scope = await resolveWaliHomeroomScope(req);
+      if (scope.isWaliRole) {
+        if (scope.classIds.length === 0) {
+          return res.status(403).json({ error: "Anda belum memiliki kelas binaan untuk mengelola akun orang tua." });
+        }
+        if (classId && !scope.classIds.includes(classId)) {
+          return res.status(403).json({ error: "Wali Kelas hanya boleh membuat akun untuk kelas binaannya." });
+        }
+        if (Array.isArray(studentIds) && studentIds.length > 0) {
+          const stus = await db
+            .select({ id: studentProfiles.id, classId: studentProfiles.classId })
+            .from(studentProfiles)
+            .where(inArray(studentProfiles.id, studentIds));
+          const unauthorized = stus.some((s) => !s.classId || !scope.classIds.includes(s.classId));
+          if (unauthorized) {
+            return res.status(403).json({ error: "Terdapat siswa di luar kelas binaan Anda." });
+          }
+        }
+      }
       const result = await ParentPortalService.bulkGenerateAccounts(
-        { studentIds, classId, generateAllActive },
+        {
+          studentIds,
+          classId,
+          generateAllActive,
+          allowedClassIds: scope.isWaliRole ? scope.classIds : undefined,
+        },
         req.authUser?.id
       );
       return res.json({
@@ -253,6 +306,29 @@ export class ParentPortalController {
   static async resetPassword(req: Request, res: Response) {
     try {
       const { linkId, studentId, customPassword } = req.body || {};
+      const scope = await resolveWaliHomeroomScope(req);
+      if (scope.isWaliRole) {
+        let targetClassId: string | null = null;
+        if (studentId) {
+          const [stu] = await db
+            .select({ classId: studentProfiles.classId })
+            .from(studentProfiles)
+            .where(eq(studentProfiles.id, studentId))
+            .limit(1);
+          targetClassId = stu?.classId || null;
+        } else if (linkId) {
+          const [row] = await db
+            .select({ classId: studentProfiles.classId })
+            .from(parentLinks)
+            .innerJoin(studentProfiles, eq(parentLinks.studentId, studentProfiles.id))
+            .where(eq(parentLinks.id, linkId))
+            .limit(1);
+          targetClassId = row?.classId || null;
+        }
+        if (!targetClassId || !scope.classIds.includes(targetClassId)) {
+          return res.status(403).json({ error: "Wali Kelas hanya boleh mereset password akun orang tua kelas binaannya." });
+        }
+      }
       const result = await ParentPortalService.resetParentPassword(
         { linkId, studentId, customPassword },
         req.authUser?.id
@@ -269,6 +345,18 @@ export class ParentPortalController {
   /** Admin: delete parent portal link (+ synthetic user if orphan) */
   static async deleteAccount(req: Request, res: Response) {
     try {
+      const scope = await resolveWaliHomeroomScope(req);
+      if (scope.isWaliRole) {
+        const [row] = await db
+          .select({ classId: studentProfiles.classId })
+          .from(parentLinks)
+          .innerJoin(studentProfiles, eq(parentLinks.studentId, studentProfiles.id))
+          .where(eq(parentLinks.id, req.params.linkId))
+          .limit(1);
+        if (row && (!row.classId || !scope.classIds.includes(row.classId))) {
+          return res.status(403).json({ error: "Wali Kelas hanya boleh menghapus akun orang tua kelas binaannya." });
+        }
+      }
       await ParentPortalService.deleteParentAccount(req.params.linkId, req.authUser?.id);
       return res.json({ message: "Akun portal orang tua berhasil dihapus." });
     } catch (error: any) {

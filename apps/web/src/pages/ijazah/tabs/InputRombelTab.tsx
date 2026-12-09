@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { Download, Upload, Loader2, FileSpreadsheet, Eye, EyeOff, RefreshCw, Edit3, X, Save, AlertTriangle, ArrowRight } from 'lucide-react';
 import { toast } from 'sonner';
+import { useAuth } from '../../../contexts/AuthContext';
 import { apiClient, API_BASE_URL } from '../../../lib/api';
 
 export const InputRombelTab = () => {
+  const { user } = useAuth();
   const [classes, setClasses] = useState<any[]>([]);
   const [selectedClassId, setSelectedClassId] = useState<string>('');
   const [semester, setSemester] = useState('semester3');
@@ -27,7 +29,7 @@ export const InputRombelTab = () => {
   const [showReviewModal, setShowReviewModal] = useState(false);
   const [isSavingBulk, setIsSavingBulk] = useState(false);
 
-  useEffect(() => { fetchClasses(); }, []);
+  useEffect(() => { fetchClasses(); }, [user?.role]);
 
   const fetchClasses = async () => {
     try {

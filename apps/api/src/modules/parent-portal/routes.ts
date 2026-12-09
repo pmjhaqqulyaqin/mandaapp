@@ -34,6 +34,7 @@ const requireAccountManager = requireAuth([
   "kepala_tu",
   "pegawai_tu",
   "operator",
+  "wali_kelas",
 ]);
 
 // ─── Public Login Endpoint ───────────────────────────────────

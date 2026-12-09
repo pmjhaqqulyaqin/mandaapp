@@ -152,7 +152,7 @@ export function ClassMapelModal({ isOpen, onClose, classes }: ClassMapelModalPro
         {/* Content */}
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
           
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className={`grid grid-cols-1 ${classes.length > 1 ? 'md:grid-cols-2' : ''} gap-6`}>
             {/* Class Selection */}
             <div className="space-y-2">
               <label className="text-sm font-medium text-slate-700 dark:text-slate-300">Pilih Kelas</label>
@@ -168,29 +168,31 @@ export function ClassMapelModal({ isOpen, onClose, classes }: ClassMapelModalPro
             </div>
 
             {/* Copy From */}
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-slate-700 dark:text-slate-300">Copy Dari Kelas</label>
-              <div className="flex gap-2">
-                <select
-                  value={copyFromClassId}
-                  onChange={(e) => setCopyFromClassId(e.target.value)}
-                  className="flex-1 px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:text-white"
-                >
-                  <option value="">Pilih...</option>
-                  {classes.map((c) => (
-                    <option key={c.id} value={c.id} disabled={c.id === selectedClassId}>{c.name}</option>
-                  ))}
-                </select>
-                <Button 
-                  onClick={handleCopy} 
-                  disabled={!copyFromClassId || isCopying || isLoading}
-                  variant="outline"
-                  className="shrink-0"
-                >
-                  <Copy size={16} className="mr-2" /> Copy
-                </Button>
+            {classes.length > 1 && (
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-slate-700 dark:text-slate-300">Copy Dari Kelas</label>
+                <div className="flex gap-2">
+                  <select
+                    value={copyFromClassId}
+                    onChange={(e) => setCopyFromClassId(e.target.value)}
+                    className="flex-1 px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:text-white"
+                  >
+                    <option value="">Pilih...</option>
+                    {classes.map((c) => (
+                      <option key={c.id} value={c.id} disabled={c.id === selectedClassId}>{c.name}</option>
+                    ))}
+                  </select>
+                  <Button 
+                    onClick={handleCopy} 
+                    disabled={!copyFromClassId || isCopying || isLoading}
+                    variant="outline"
+                    className="shrink-0"
+                  >
+                    <Copy size={16} className="mr-2" /> Copy
+                  </Button>
+                </div>
               </div>
-            </div>
+            )}
           </div>
 
           <div className="border-t border-slate-100 dark:border-slate-800 pt-6">

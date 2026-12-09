@@ -25,6 +25,7 @@ import { mapEmployeeTypeToBaseRole, slugifyRoleName } from "./roleConstants";
 
 import { resolveKbkAccess } from "../kesiswaan-bk/permissions";
 import { resolveGuruWaliAccess } from "../guru-wali/permissions";
+import { isGrade12ClassName } from "../../utils/homeroomScope";
 
 // All available menu keys
 const ALL_MENU_KEYS = [
@@ -461,15 +462,17 @@ async function buildUserRoleContext(userId: string) {
   ]);
 
   const emp = empRows[0] || null;
+  let homeroomClassIds: string[] = [];
   let homeroomClassNames: string[] = [];
   let tugasTambahan: string[] = [];
   let switchableSlugs: string[] = dbUser.role ? [dbUser.role] : [];
 
   if (emp) {
     const classRows = await db
-      .select({ name: classes.name })
+      .select({ id: classes.id, name: classes.name })
       .from(classes)
       .where(eq(classes.homeroomTeacherId, emp.id));
+    homeroomClassIds = classRows.map((c) => c.id);
     homeroomClassNames = classRows.map((c) => c.name);
     tugasTambahan = parseTugasTambahanArray(emp.tugasTambahan);
 
@@ -504,6 +507,7 @@ async function buildUserRoleContext(userId: string) {
     isLinkedEmployee: Boolean(emp),
     employeeId: emp?.id || null,
     employeeType: emp?.type || null,
+    homeroomClassIds,
     homeroomClassNames,
     tugasTambahan: tugasTambahan.map(formatRoleMeta),
     switchableRoles: switchableSlugs.filter((s) => s !== "student").map(formatRoleMeta),
@@ -1490,6 +1494,27 @@ export async function getMyMenuPermissionsHandler(req: Request, res: Response) {
         const gwAccess = await resolveGuruWaliAccess(req.authUser.id, role);
         if (gwAccess.userRole === "guru_wali" || gwAccess.canManagePenugasan || gwAccess.isGuruBk) {
           addMenu("guru-wali");
+        }
+        // Khusus role aktif wali_kelas: sembunyikan menu Pengolahan Ijazah jika bukan wali kelas XII
+        if (role === "wali_kelas") {
+          const ijazahIdx = allowedMenus.indexOf("ijazah");
+          if (ijazahIdx >= 0) {
+            const [empRow] = await db
+              .select({ id: employees.id })
+              .from(employees)
+              .where(eq(employees.userId, req.authUser.id))
+              .limit(1);
+            const homeroomRows = empRow
+              ? await db
+                  .select({ name: classes.name })
+                  .from(classes)
+                  .where(eq(classes.homeroomTeacherId, empRow.id))
+              : [];
+            const hasGrade12Homeroom = homeroomRows.some((c) => isGrade12ClassName(c.name));
+            if (!hasGrade12Homeroom) {
+              allowedMenus.splice(ijazahIdx, 1);
+            }
+          }
         }
       }
     } catch { /* table might not be migrated yet in early boot */ }

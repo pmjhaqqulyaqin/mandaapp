@@ -59,10 +59,22 @@ export const KomiteModulePage: React.FC = () => {
       ]);
       setAccess(accRes.access);
       setSnpCategories(accRes.snpCategories || []);
-      setClasses(Array.isArray(clsRes) ? clsRes : []);
-      const stuList = Array.isArray(stuRes) ? stuRes : (stuRes as any)?.data || [];
-      setStudents(stuList);
-      if (stuList.length > 0) setSelectedStudentId((prev) => prev || stuList[0].id);
+      const ownedSet = new Set(accRes.access?.ownedClassIds || []);
+      const rawClasses = Array.isArray(clsRes) ? clsRes : [];
+      const rawStudents = Array.isArray(stuRes) ? stuRes : (stuRes as any)?.data || [];
+      const isScopedWali = !accRes.access?.hasGlobalScope;
+      const scopedClasses = isScopedWali
+        ? rawClasses.filter((c: any) => ownedSet.has(c.id))
+        : rawClasses;
+      const scopedStudents = isScopedWali
+        ? rawStudents.filter((s: any) => s.classId && ownedSet.has(s.classId))
+        : rawStudents;
+      setClasses(scopedClasses);
+      setStudents(scopedStudents);
+      setSelectedStudentId((prev) => {
+        if (prev && scopedStudents.some((s: any) => s.id === prev)) return prev;
+        return scopedStudents[0]?.id || '';
+      });
       setAcademicYears(Array.isArray(ayRes) ? ayRes : []);
 
       if (accRes.access?.canViewDashboard) {

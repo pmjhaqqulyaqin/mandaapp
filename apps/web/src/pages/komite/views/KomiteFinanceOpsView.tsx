@@ -54,8 +54,14 @@ export const KomiteFinanceOpsView: React.FC<Props> = ({
   const [showKasModal, setShowKasModal] = useState<'pemasukan' | 'pengeluaran' | null>(null);
   const [kasForm, setKasForm] = useState({ akunKas: 'kas_bendahara_tunai', snpKode: 'SNP-5', nominal: '', keterangan: '', lampiranUrl: '' });
   const [reports, setReports] = useState<any>(null);
-  const [lapTab, setLapTab] = useState<'BKU' | 'WALI' | 'SNP'>('BKU');
+  const [lapTab, setLapTab] = useState<'BKU' | 'WALI' | 'SNP'>(access.hasGlobalScope ? 'BKU' : 'WALI');
   const [lapAyFilter, setLapAyFilter] = useState('');
+
+  useEffect(() => {
+    if (!access.hasGlobalScope && lapTab !== 'WALI') {
+      setLapTab('WALI');
+    }
+  }, [access.hasGlobalScope, lapTab]);
   const [lapStartDate, setLapStartDate] = useState('');
   const [lapEndDate, setLapEndDate] = useState('');
 
@@ -212,7 +218,9 @@ export const KomiteFinanceOpsView: React.FC<Props> = ({
               <option value="dikoreksi">Dikoreksi</option>
             </select>
             <select value={txClass} onChange={(e) => setTxClass(e.target.value)} className="min-h-[40px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-white dark:bg-[#0F1914] text-xs">
-              <option value="ALL">Semua Kelas</option>
+              {(access.hasGlobalScope || classes.length > 1) && (
+                <option value="ALL">{access.hasGlobalScope ? 'Semua Kelas' : 'Semua Kelas Binaan'}</option>
+              )}
               {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </div>
@@ -668,11 +676,15 @@ export const KomiteFinanceOpsView: React.FC<Props> = ({
       <div className="space-y-4">
         <div className="flex flex-wrap justify-between items-center gap-3 print:hidden">
           <div>
-            <h2 className="text-lg font-extrabold">Laporan Keuangan &amp; BKU</h2>
-            <p className="text-xs text-gray-500">Format standar BKU Kemenag/Komite dengan kode 8 SNP &amp; rekonsiliasi wali kelas.</p>
+            <h2 className="text-lg font-extrabold">{access.hasGlobalScope ? 'Laporan Keuangan & BKU' : 'Rekap Setoran Wali Kelas'}</h2>
+            <p className="text-xs text-gray-500">
+              {access.hasGlobalScope
+                ? 'Format standar BKU Kemenag/Komite dengan kode 8 SNP & rekonsiliasi wali kelas.'
+                : 'Ringkasan penerimaan dan penyetoran dana komite pada kelas binaan Anda.'}
+            </p>
           </div>
           <div className="flex gap-2">
-            <button onClick={() => window.print()} className="min-h-[40px] px-3.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5"><Printer size={14} /> Cetak BKU</button>
+            <button onClick={() => window.print()} className="min-h-[40px] px-3.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5"><Printer size={14} /> {access.hasGlobalScope ? 'Cetak BKU' : 'Cetak Rekap'}</button>
             {access.canExport && (
               <button type="button" onClick={handleDownloadBkuExcel} className="min-h-[40px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5">
                 <Download size={14} /> Download Excel BKU
@@ -690,13 +702,15 @@ export const KomiteFinanceOpsView: React.FC<Props> = ({
           <input type="date" value={lapEndDate} onChange={(e) => setLapEndDate(e.target.value)} className="min-h-[40px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-white dark:bg-[#0F1914] text-xs" aria-label="Tanggal Akhir Laporan" />
         </div>
 
-        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-gray-100 dark:bg-[#182921] print:hidden">
-          {(['BKU', 'WALI', 'SNP'] as const).map((t) => (
-            <button key={t} onClick={() => setLapTab(t)} className={`min-h-[40px] rounded-xl text-xs font-bold ${lapTab === t ? 'bg-white text-emerald-700 shadow-sm' : 'text-gray-600'}`}>
-              {t === 'BKU' ? 'Buku Kas Umum' : t === 'WALI' ? 'Rekap Wali Kelas' : 'Pengeluaran 8 SNP'}
-            </button>
-          ))}
-        </div>
+        {access.hasGlobalScope && (
+          <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-gray-100 dark:bg-[#182921] print:hidden">
+            {(['BKU', 'WALI', 'SNP'] as const).map((t) => (
+              <button key={t} onClick={() => setLapTab(t)} className={`min-h-[40px] rounded-xl text-xs font-bold ${lapTab === t ? 'bg-white text-emerald-700 shadow-sm' : 'text-gray-600'}`}>
+                {t === 'BKU' ? 'Buku Kas Umum' : t === 'WALI' ? 'Rekap Wali Kelas' : 'Pengeluaran 8 SNP'}
+              </button>
+            ))}
+          </div>
+        )}
 
         <div className="rounded-2xl p-4 bg-white dark:bg-[#121D18] border border-gray-200 dark:border-[#273B31] overflow-x-auto">
           {lapTab === 'BKU' && (

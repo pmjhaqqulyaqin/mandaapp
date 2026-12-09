@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { toast } from 'sonner';
 import * as XLSX from 'xlsx';
+import { useAuth } from '../../contexts/AuthContext';
 import {
   X,
   KeyRound,
@@ -65,6 +66,8 @@ export const ParentAccountsModal = ({
   refreshSignal = 0,
   onOpenPrintQR,
 }: ParentAccountsModalProps) => {
+  const { user } = useAuth();
+  const isWaliKelasScope = user?.role === 'wali_kelas';
   const [rows, setRows] = useState<ParentAccountRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
@@ -107,10 +110,20 @@ export const ParentAccountsModal = ({
   };
 
   useEffect(() => {
+    if (!isOpen || !isWaliKelasScope) return;
+    if (sortedClasses.length === 1 && selectedClassId !== sortedClasses[0].id) {
+      setSelectedClassId(sortedClasses[0].id);
+    } else if (sortedClasses.length > 1 && selectedClassId && !sortedClasses.some((c) => c.id === selectedClassId)) {
+      setSelectedClassId('');
+    }
+  }, [isOpen, isWaliKelasScope, sortedClasses, selectedClassId]);
+
+  useEffect(() => {
     if (!isOpen) return;
+    if (isWaliKelasScope && sortedClasses.length === 1 && !selectedClassId) return;
     fetchAccounts();
     setSelectedIds([]);
-  }, [isOpen, selectedClassId, refreshSignal]);
+  }, [isOpen, selectedClassId, refreshSignal, isWaliKelasScope, sortedClasses.length]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -342,7 +355,11 @@ export const ParentAccountsModal = ({
               className="px-3.5 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold disabled:opacity-50 inline-flex items-center gap-1.5 transition-colors"
             >
               {busyAction ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
-              {selectedClassId ? 'Generate Kelas Ini' : 'Generate Semua Siswa Aktif'}
+              {selectedClassId
+                ? 'Generate Kelas Ini'
+                : isWaliKelasScope
+                  ? 'Generate Semua Kelas Binaan'
+                  : 'Generate Semua Siswa Aktif'}
             </button>
             <button
               type="button"
@@ -404,7 +421,9 @@ export const ParentAccountsModal = ({
               onChange={(e) => setSelectedClassId(e.target.value)}
               className="h-9 rounded-lg border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#0a0a0a] px-2.5 text-xs outline-none focus:ring-2 focus:ring-teal-500/30"
             >
-              <option value="">Semua Kelas</option>
+              {!(isWaliKelasScope && sortedClasses.length <= 1) && (
+                <option value="">{isWaliKelasScope ? 'Semua Kelas Binaan' : 'Semua Kelas'}</option>
+              )}
               {sortedClasses.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
@@ -725,7 +744,9 @@ export const ParentAccountsModal = ({
         }
         message={
           confirmAction?.kind === 'bulkAll'
-            ? 'Generate akun Portal Orang Tua untuk SEMUA siswa aktif yang belum memiliki akun? Siswa yang sudah punya akun akan dilewati.'
+            ? isWaliKelasScope
+              ? 'Generate akun Portal Orang Tua untuk seluruh siswa aktif kelas binaan yang belum memiliki akun? Siswa yang sudah punya akun akan dilewati.'
+              : 'Generate akun Portal Orang Tua untuk SEMUA siswa aktif yang belum memiliki akun? Siswa yang sudah punya akun akan dilewati.'
             : confirmAction?.kind === 'delete'
               ? `Hapus tautan akun Portal Orang Tua untuk "${confirmAction.row.fullName}" (NISN: ${confirmAction.row.nisn})?`
               : ''

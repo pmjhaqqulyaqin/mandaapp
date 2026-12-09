@@ -7,9 +7,22 @@ const NON_ACTIVE_MUTASI_STATUSES = ["keluar", "mutasi", "pindah", "lulus", "grad
 
 export class StudentService {
   // PERF-04: Optional pagination — if page/limit not provided, returns ALL (backward compatible)
-  static async getAllStudents(classFilter?: string, classIdFilter?: string, statusFilter?: string, page?: number, limit?: number) {
+  static async getAllStudents(classFilter?: string, classIdFilter?: string, statusFilter?: string, page?: number, limit?: number, allowedClassIds?: string[]) {
+    if (allowedClassIds !== undefined && allowedClassIds.length === 0) {
+      if (page && limit) {
+        const safePage = Math.max(1, page);
+        const safeLimit = Math.min(200, Math.max(1, limit));
+        return {
+          data: [],
+          pagination: { page: safePage, limit: safeLimit, total: 0, totalPages: 0 },
+        };
+      }
+      return [];
+    }
+
     const conditions = [];
     if (classIdFilter) conditions.push(eq(studentProfiles.classId, classIdFilter));
+    if (allowedClassIds !== undefined) conditions.push(inArray(studentProfiles.classId, allowedClassIds));
     if (classFilter) conditions.push(eq(studentProfiles.className, classFilter));
     if (statusFilter) conditions.push(eq(studentProfiles.status, statusFilter));
 

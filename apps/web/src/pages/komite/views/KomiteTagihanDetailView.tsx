@@ -504,7 +504,9 @@ export const KomiteTagihanDetailView: React.FC<Props> = ({
             />
           </div>
           <select value={classFilter} onChange={(e) => setClassFilter(e.target.value)} className="min-h-[40px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-white dark:bg-[#0F1914] text-xs">
-            <option value="ALL">Semua Kelas</option>
+            {(access.hasGlobalScope || classes.length > 1) && (
+              <option value="ALL">{access.hasGlobalScope ? 'Semua Kelas' : 'Semua Kelas Binaan'}</option>
+            )}
             {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
           <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="min-h-[40px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-white dark:bg-[#0F1914] text-xs">

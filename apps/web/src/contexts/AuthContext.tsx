@@ -26,6 +26,7 @@ export interface User {
   roleColor?: string;
   switchableRoles?: RoleMeta[];
   tugasTambahan?: RoleMeta[];
+  homeroomClassIds?: string[];
   homeroomClassNames?: string[];
   image?: string | null;
   banned?: boolean;
@@ -61,6 +62,7 @@ function parseUser(raw: any): User {
     roleColor: raw.roleColor,
     switchableRoles: Array.isArray(raw.switchableRoles) ? raw.switchableRoles : undefined,
     tugasTambahan: Array.isArray(raw.tugasTambahan) ? raw.tugasTambahan : undefined,
+    homeroomClassIds: Array.isArray(raw.homeroomClassIds) ? raw.homeroomClassIds : undefined,
     homeroomClassNames: Array.isArray(raw.homeroomClassNames) ? raw.homeroomClassNames : undefined,
     image: raw.image,
     banned: raw.banned || false,
@@ -78,6 +80,7 @@ async function fetchLiveRoleContext(): Promise<{
   roleColor?: string;
   switchableRoles?: RoleMeta[];
   tugasTambahan?: RoleMeta[];
+  homeroomClassIds?: string[];
   homeroomClassNames?: string[];
 } | null> {
   try {
@@ -253,6 +256,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 roleColor: liveCtx.roleColor,
                 switchableRoles: liveCtx.switchableRoles,
                 tugasTambahan: liveCtx.tugasTambahan,
+                homeroomClassIds: liveCtx.homeroomClassIds,
                 homeroomClassNames: liveCtx.homeroomClassNames,
               };
             }
@@ -294,6 +298,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               roleColor: liveCtx.roleColor,
               switchableRoles: liveCtx.switchableRoles,
               tugasTambahan: liveCtx.tugasTambahan,
+              homeroomClassIds: liveCtx.homeroomClassIds,
               homeroomClassNames: liveCtx.homeroomClassNames,
             };
           }
@@ -378,6 +383,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             roleColor: liveCtx.roleColor,
             switchableRoles: liveCtx.switchableRoles,
             tugasTambahan: liveCtx.tugasTambahan,
+            homeroomClassIds: liveCtx.homeroomClassIds,
             homeroomClassNames: liveCtx.homeroomClassNames,
           };
         }
@@ -495,6 +501,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             roleColor: liveCtx.roleColor,
             switchableRoles: liveCtx.switchableRoles,
             tugasTambahan: liveCtx.tugasTambahan,
+            homeroomClassIds: liveCtx.homeroomClassIds,
             homeroomClassNames: liveCtx.homeroomClassNames,
           };
         }
@@ -511,6 +518,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             roleColor: liveCtx.roleColor,
             switchableRoles: liveCtx.switchableRoles,
             tugasTambahan: liveCtx.tugasTambahan,
+            homeroomClassIds: liveCtx.homeroomClassIds,
             homeroomClassNames: liveCtx.homeroomClassNames,
           };
           persistUser(updated);
@@ -556,6 +564,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         roleColor: payload.roleColor,
         switchableRoles: payload.switchableRoles,
         tugasTambahan: payload.tugasTambahan,
+        homeroomClassIds: payload.homeroomClassIds,
         homeroomClassNames: payload.homeroomClassNames,
       };
       persistUser(updated);
