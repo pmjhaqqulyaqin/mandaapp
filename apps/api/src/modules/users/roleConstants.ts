@@ -97,6 +97,18 @@ export const SYSTEM_ROLE_SEEDS: SystemRoleSeed[] = [
     sortOrder: 7,
   },
   {
+    slug: "guru_bk",
+    name: "Guru BK",
+    description: "Guru Bimbingan dan Konseling (konseling privat, asesmen & pendampingan)",
+    color: "teal",
+    isSystem: true,
+    isStaffRole: true,
+    isAssignableAsTugasTambahan: true,
+    isExclusive: false,
+    isAutoFromClass: false,
+    sortOrder: 8,
+  },
+  {
     slug: "kepala_tu",
     name: "Kepala TU",
     description: "Kepala Tata Usaha dan administrasi sekolah",
@@ -106,7 +118,7 @@ export const SYSTEM_ROLE_SEEDS: SystemRoleSeed[] = [
     isAssignableAsTugasTambahan: true,
     isExclusive: false,
     isAutoFromClass: false,
-    sortOrder: 8,
+    sortOrder: 9,
   },
   {
     slug: "pegawai_tu",
@@ -118,7 +130,7 @@ export const SYSTEM_ROLE_SEEDS: SystemRoleSeed[] = [
     isAssignableAsTugasTambahan: true,
     isExclusive: false,
     isAutoFromClass: false,
-    sortOrder: 9,
+    sortOrder: 10,
   },
   {
     slug: "operator",
@@ -130,7 +142,7 @@ export const SYSTEM_ROLE_SEEDS: SystemRoleSeed[] = [
     isAssignableAsTugasTambahan: true,
     isExclusive: false,
     isAutoFromClass: false,
-    sortOrder: 10,
+    sortOrder: 11,
   },
   {
     slug: "orang_tua",
@@ -161,6 +173,9 @@ export function mapEmployeeTypeToBaseRole(empType?: string | null): string {
       return "kepala_madrasah";
     case "Tenaga Kependidikan":
       return "pegawai_tu";
+    case "Guru BK":
+    case "BK":
+      return "guru_bk";
     case "Guru":
     default:
       return "guru";

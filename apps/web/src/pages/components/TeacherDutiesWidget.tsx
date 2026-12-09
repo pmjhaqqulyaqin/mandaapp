@@ -201,7 +201,7 @@ const TeacherDutiesManagerModal: React.FC<{ onClose: () => void, academicYear: s
                 className="w-full px-3 py-2 bg-white dark:bg-[#1a1a1a] border border-gray-200 dark:border-gray-800 rounded-lg text-sm focus:ring-2 focus:ring-primary/20"
               >
                 <option value="">-- Pilih Guru --</option>
-                {employees?.filter(e => e.type === 'Guru' && e.status === 'active').map(e => (
+                {employees?.filter(e => (e.type === 'Guru' || e.type === 'Guru BK' || e.type === 'BK') && e.status === 'active').map(e => (
                   <option key={e.id} value={e.id}>{e.name}</option>
                 ))}
               </select>

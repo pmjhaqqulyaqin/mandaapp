@@ -40,6 +40,10 @@ const ROLE_QUICK_ACTION_PRIORITY: Record<string, string[]> = {
     'jurnal', 'attendance', 'rapor',
     'lkh-generator', 'exams', 'teacher-duties', 'student-card', 'calendar', 'news', 'downloads',
   ],
+  guru_bk: [
+    'bimbingan-konseling', 'kesiswaan-bk', 'jurnal', 'lkh-generator',
+    'attendance', 'students', 'teacher-duties', 'classes', 'calendar', 'downloads',
+  ],
   wali_kelas: [
     'jurnal', 'attendance', 'rapor',
     'lkh-generator', 'students', 'exams', 'ijazah', 'teacher-duties', 'student-card', 'calendar', 'news',
@@ -93,6 +97,10 @@ const COMPACT_MENU_LABELS: Record<string, string> = {
   'student-card': 'Kartu Pelajar',
   calendar: 'Kalender',
   nis: 'Data NIS',
+  'wali-kelas': 'Wali Kelas',
+  'guru-piket': 'Guru Piket',
+  'bimbingan-konseling': 'Bimbingan BK',
+  'kesiswaan-bk': 'Supervisi BK',
   ijazah: 'Ijazah',
   alumni: 'Alumni',
   mutasi: 'Mutasi',

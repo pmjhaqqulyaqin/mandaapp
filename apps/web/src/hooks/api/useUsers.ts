@@ -106,6 +106,7 @@ const DEFAULT_SLUG_COLORS: Record<string, string> = {
   wali_kelas: 'cyan',
   pembina_ekstra: 'teal',
   guru: 'emerald',
+  guru_bk: 'teal',
   kepala_tu: 'amber',
   pegawai_tu: 'orange',
   operator: 'sky',
@@ -201,7 +202,7 @@ export function useCreateUser() {
     try {
       const builtInRoles = new Set([
         'admin', 'kepala_madrasah', 'wakil_kepala', 'kepala_unit',
-        'wali_kelas', 'pembina_ekstra', 'guru', 'kepala_tu',
+        'wali_kelas', 'pembina_ekstra', 'guru', 'guru_bk', 'kepala_tu',
         'pegawai_tu', 'operator', 'orang_tua',
       ]);
       const initialRole = builtInRoles.has(params.role) ? params.role : 'guru';

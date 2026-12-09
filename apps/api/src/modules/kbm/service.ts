@@ -9,6 +9,7 @@ import {
 import { eq, and, sql, desc, asc, inArray, notInArray } from "drizzle-orm";
 
 const JTM_LIMIT = 40; // Default batas maksimal JTM per guru per semester
+const EDUCATOR_TYPES = ["Guru", "Guru BK", "BK"];
 
 export class KbmService {
 
@@ -188,7 +189,7 @@ export class KbmService {
       nip: employees.nip,
       grade: employees.grade,
       type: employees.type,
-    }).from(employees).where(eq(employees.type, 'Guru')).orderBy(employees.name);
+    }).from(employees).where(inArray(employees.type, EDUCATOR_TYPES)).orderBy(employees.name);
 
     // Get sum of jam mengajar per guru
     const jamRows = await db.select({
@@ -413,7 +414,7 @@ export class KbmService {
     const distribusi = await this.getDistribusi(academicYearId, semester);
     const classList = await db.select({ id: classes.id, name: classes.name }).from(classes).orderBy(classes.name);
     const guruList = await db.select({ id: employees.id, name: employees.name, nip: employees.nip })
-      .from(employees).where(eq(employees.type, 'Guru')).orderBy(employees.name);
+      .from(employees).where(inArray(employees.type, EDUCATOR_TYPES)).orderBy(employees.name);
     const subjectList = await db.select({ id: masterSubjects.id, kode: masterSubjects.kode, nama: masterSubjects.nama })
       .from(masterSubjects).where(eq(masterSubjects.isActive, true)).orderBy(masterSubjects.kode);
 
@@ -441,7 +442,7 @@ export class KbmService {
 
   static async getImportLookups() {
     const guruList = await db.select({ id: employees.id, name: employees.name, nip: employees.nip })
-      .from(employees).where(eq(employees.type, 'Guru'));
+      .from(employees).where(inArray(employees.type, EDUCATOR_TYPES));
     // Include ALL subjects (not just active) to prevent FK errors during import
     const subjectList = await db.select({ id: masterSubjects.id, kode: masterSubjects.kode, nama: masterSubjects.nama })
       .from(masterSubjects);
@@ -452,14 +453,14 @@ export class KbmService {
   static async getTemplateTugasData(academicYearId: string, semester: string) {
     const tugas = await this.getTugas(academicYearId, semester);
     const guruList = await db.select({ id: employees.id, name: employees.name, nip: employees.nip })
-      .from(employees).where(eq(employees.type, 'Guru')).orderBy(employees.name);
+      .from(employees).where(inArray(employees.type, EDUCATOR_TYPES)).orderBy(employees.name);
     const masterList = await db.select().from(tugasTambahanMaster).orderBy(tugasTambahanMaster.kategori, tugasTambahanMaster.namaTugas);
     return { tugas, guruList, masterList };
   }
 
   static async getImportTugasLookups() {
     const guruList = await db.select({ id: employees.id, name: employees.name, nip: employees.nip })
-      .from(employees).where(eq(employees.type, 'Guru'));
+      .from(employees).where(inArray(employees.type, EDUCATOR_TYPES));
     const masterList = await db.select({ id: tugasTambahanMaster.id, namaTugas: tugasTambahanMaster.namaTugas, kategori: tugasTambahanMaster.kategori, defaultSetaraJam: tugasTambahanMaster.defaultSetaraJam })
       .from(tugasTambahanMaster);
     return { guruList, masterList };
@@ -2085,7 +2086,7 @@ export class KbmService {
       name: employees.name,
       nip: employees.nip,
       kodeGuru: employees.kodeGuru,
-    }).from(employees).where(eq(employees.type, 'Guru')).orderBy(employees.name);
+    }).from(employees).where(inArray(employees.type, EDUCATOR_TYPES)).orderBy(employees.name);
   }
 
   static async updateGuruKode(guruId: string, kodeGuru: string) {
@@ -2108,7 +2109,7 @@ export class KbmService {
 
   static async autoAssignGuruKode() {
     const gurus = await db.select({ id: employees.id, name: employees.name })
-      .from(employees).where(eq(employees.type, 'Guru')).orderBy(employees.name);
+      .from(employees).where(inArray(employees.type, EDUCATOR_TYPES)).orderBy(employees.name);
     let count = 0;
     for (let i = 0; i < gurus.length; i++) {
       await db.update(employees)
@@ -2123,7 +2124,7 @@ export class KbmService {
 
   static async getDashboardStats(academicYearId: string, semester: string) {
     const [guruCount] = await db.select({ count: sql<number>`count(*)` })
-      .from(employees).where(eq(employees.type, 'Guru'));
+      .from(employees).where(inArray(employees.type, EDUCATOR_TYPES));
     const [kelasCount] = await db.select({ count: sql<number>`count(*)` })
       .from(classes);
     const [jamTotal] = await db.select({

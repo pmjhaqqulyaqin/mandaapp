@@ -92,8 +92,9 @@ export const PengaturanPengawasModal = ({ isOpen, onClose, ujian, allEmployees, 
   if (!isOpen) return null;
 
   const filteredEmployees = (allEmployees || []).filter(e => {
-    // Only show employees of type "Guru" (exclude Tenaga Kependidikan). Case insensitive.
-    if ((e.type || '').toLowerCase().trim() !== 'guru') return false;
+    // Show educator types (Guru and Guru BK; exclude Tenaga Kependidikan). Case insensitive.
+    const empTypeNorm = (e.type || '').toLowerCase().trim();
+    if (empTypeNorm !== 'guru' && empTypeNorm !== 'guru bk' && empTypeNorm !== 'bk') return false;
 
     // Exclude committee members (panitia + ketua panitia)
     const isCommittee = committeeIds.includes(e.id);

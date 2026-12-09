@@ -1,6 +1,6 @@
 import { db } from "../../db";
 import { classes, employees, user as userTable } from "../../db/schema";
-import { eq, sql, ilike, and, isNull, ne } from "drizzle-orm";
+import { eq, sql, ilike, and, isNull, ne, inArray } from "drizzle-orm";
 import {
   computeSwitchableRoles,
   getAllMasterRoles,
@@ -19,7 +19,9 @@ function normalizeNip(nip: string | null | undefined): string {
 export class EmployeeService {
   static async getAllEmployees(filters?: { type?: string }) {
     const rows = filters?.type
-      ? await db.select().from(employees).where(eq(employees.type, filters.type))
+      ? filters.type === "Guru"
+        ? await db.select().from(employees).where(inArray(employees.type, ["Guru", "Guru BK", "BK"]))
+        : await db.select().from(employees).where(eq(employees.type, filters.type))
       : await db.select().from(employees);
 
     const [allClasses, roleMap] = await Promise.all([

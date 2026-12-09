@@ -274,7 +274,7 @@ export class EmployeeController {
       for (let i = 2; i <= 200; i++) {
         // Jenis Pegawai Dropdown
         worksheet.getCell(`A${i}`).dataValidation = {
-          type: 'list', allowBlank: true, formulae: ['"Guru,Tenaga Kependidikan"']
+          type: 'list', allowBlank: true, formulae: ['"Guru,Guru BK,Tenaga Kependidikan,Kepala Madrasah"']
         };
         // Gender Dropdown
         worksheet.getCell(`G${i}`).dataValidation = {

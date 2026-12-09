@@ -251,6 +251,7 @@ export const DashboardLayout = () => {
       : user?.role === 'kepala_tu' ? 'Kepala TU'
       : user?.role === 'pegawai_tu' ? 'Pegawai TU'
       : user?.role === 'operator' ? 'Operator'
+      : user?.role === 'guru_bk' ? 'Guru BK'
       : user?.role === 'guru' ? 'Guru'
       : user?.role === 'orang_tua' ? 'Orang Tua / Wali'
       : 'Pengguna'

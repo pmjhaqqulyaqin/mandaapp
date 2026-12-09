@@ -82,6 +82,15 @@ export const guruRole = ac.newRole({
   schedule: ["create", "update"],
 });
 
+// ─── Role: Guru BK ───
+// Bimbingan & Konseling, asesmen siswa, absensi, pengawas, jadwal & jurnal
+export const guruBKRole = ac.newRole({
+  news: ["create", "update"],
+  gallery: ["create", "update"],
+  student: ["view", "update", "input"],
+  schedule: ["create", "update"],
+});
+
 // ─── Role: Kepala TU ───
 // Overview, internal management, students, employees, reports
 export const kepalaTURole = ac.newRole({

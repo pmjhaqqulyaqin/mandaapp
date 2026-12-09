@@ -84,6 +84,7 @@ export const DashboardEmployees = () => {
   const getBaseRoleFromType = (empType: string) => {
     if (empType === 'Kepala Madrasah') return 'kepala_madrasah';
     if (empType === 'Tenaga Kependidikan') return 'pegawai_tu';
+    if (empType === 'Guru BK' || empType === 'BK') return 'guru_bk';
     return 'guru';
   };
 
@@ -334,7 +335,7 @@ export const DashboardEmployees = () => {
             Data Pegawai
           </h1>
           <p className="text-sm text-[#4A6156] dark:text-[#9BB2A7] mt-1">
-            Kelola data Guru dan Tenaga Kependidikan sekolah.
+            Kelola data Guru, Guru BK, Kepala Madrasah, dan Tenaga Kependidikan sekolah.
           </p>
           {employees.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 mt-2.5">
@@ -519,11 +520,13 @@ export const DashboardEmployees = () => {
                 onChange={(e) => handleTypeChange(emp, e.target.value)}
                 className={`px-2.5 py-1.5 min-h-[34px] text-xs font-semibold rounded-full border-0 cursor-pointer outline-none focus:ring-2 focus:ring-[#059669]/30 ${
                   emp.type === 'Guru' ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400' :
+                  emp.type === 'Guru BK' || emp.type === 'BK' ? 'bg-teal-100 text-teal-700 dark:bg-teal-900/30 dark:text-teal-400' :
                   emp.type === 'Kepala Madrasah' ? 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400' :
                   'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
                 }`}
               >
                 <option value="Guru">Guru</option>
+                <option value="Guru BK">Guru BK</option>
                 <option value="Tenaga Kependidikan">Tenaga Kependidikan</option>
                 <option value="Kepala Madrasah">Kepala Madrasah</option>
               </select>
@@ -643,6 +646,7 @@ export const DashboardEmployees = () => {
               <span
                 className={`px-2.5 py-0.5 text-xs font-semibold rounded-full ${
                   emp.type === 'Guru' ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400' :
+                  emp.type === 'Guru BK' || emp.type === 'BK' ? 'bg-teal-100 text-teal-700 dark:bg-teal-900/30 dark:text-teal-400' :
                   emp.type === 'Kepala Madrasah' ? 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400' :
                   'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
                 }`}
@@ -803,6 +807,7 @@ export const DashboardEmployees = () => {
                 }}
               >
                 <option value="Guru">Guru</option>
+                <option value="Guru BK">Guru BK</option>
                 <option value="Tenaga Kependidikan">Tenaga Kependidikan</option>
                 <option value="Kepala Madrasah">Kepala Madrasah</option>
               </select>
