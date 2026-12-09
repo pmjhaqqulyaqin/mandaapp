@@ -23,10 +23,12 @@ import {
 } from "./roleSyncService";
 import { mapEmployeeTypeToBaseRole, slugifyRoleName } from "./roleConstants";
 
+import { resolveKbkAccess } from "../kesiswaan-bk/permissions";
+
 // All available menu keys
 const ALL_MENU_KEYS = [
   "overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "classes", "employees", "nis",
-  "gallery", "contacts", "pages", "menus", "settings", "users", "updates", "e-office", "ptsp", "exams", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads", "integrations", "rapor", "wa-settings", "komite"
+  "gallery", "contacts", "pages", "menus", "settings", "users", "updates", "e-office", "ptsp", "exams", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads", "integrations", "rapor", "wa-settings", "komite", "wali-kelas", "guru-piket", "bimbingan-konseling", "kesiswaan-bk"
 ];
 
 const DEFAULT_CUSTOM_ROLE_MENUS = [
@@ -38,7 +40,7 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
   kepala_madrasah: ["overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "classes", "employees", "gallery", "contacts", "e-office", "exams", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads", "komite"],
   wakil_kepala: ["overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "classes", "employees", "gallery", "contacts", "e-office", "exams", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads"],
   kepala_unit: ["overview", "news", "calendar", "teacher-duties", "student-card", "gallery", "contacts", "exams", "penilaian-pmb", "attendance", "jurnal", "lkh-generator", "downloads"],
-  wali_kelas: ["overview", "news", "calendar", "teacher-duties", "student-card", "students", "gallery", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "rapor", "downloads", "komite"],
+  wali_kelas: ["overview", "news", "calendar", "teacher-duties", "student-card", "students", "gallery", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "rapor", "downloads", "komite", "wali-kelas"],
   pembina_ekstra: ["overview", "news", "calendar", "teacher-duties", "student-card", "gallery", "penilaian-pmb", "attendance", "jurnal", "lkh-generator", "downloads"],
   guru: ["overview", "news", "calendar", "teacher-duties", "student-card", "exams", "penilaian-pmb", "attendance", "jurnal", "lkh-generator", "rapor", "downloads"],
   kepala_tu: ["overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "classes", "employees", "gallery", "contacts", "e-office", "exams", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads", "komite"],
@@ -1425,8 +1427,23 @@ export async function getMyMenuPermissionsHandler(req: Request, res: Response) {
         const idx = allowedMenus.indexOf("komite");
         if (idx >= 0) allowedMenus.splice(idx, 1);
       }
-      if (!allowedMenus.includes("kesiswaan-bk") && ["admin", "kepala_madrasah", "wakil_kepala", "wali_kelas", "guru"].includes(role)) {
-        allowedMenus.push("kesiswaan-bk");
+      if (req.authUser?.id) {
+        const kbkAccess = await resolveKbkAccess(req.authUser.id, role);
+        const addMenu = (k: string) => {
+          if (!allowedMenus.includes(k)) allowedMenus.push(k);
+        };
+        if (kbkAccess.isWaliKelas || kbkAccess.isAdmin || kbkAccess.isWakamadKesiswaan || kbkAccess.isKamad) {
+          addMenu("wali-kelas");
+        }
+        if (kbkAccess.canOperatePiket) {
+          addMenu("guru-piket");
+        }
+        if (kbkAccess.isGuruBk || kbkAccess.isPetugasPsikotes || kbkAccess.isPetugasPt || kbkAccess.isAdmin || kbkAccess.isKamad) {
+          addMenu("bimbingan-konseling");
+        }
+        if (kbkAccess.isWakamadKesiswaan || kbkAccess.isKamad || kbkAccess.isAdmin || kbkAccess.isPetugasKesiswaan || kbkAccess.isGuruBk) {
+          addMenu("kesiswaan-bk");
+        }
       }
     } catch { /* table might not be migrated yet in early boot */ }
 

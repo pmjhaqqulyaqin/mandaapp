@@ -258,6 +258,15 @@ export const AppPortalHomePage = () => {
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
+              <div className="flex justify-center lg:justify-start">
+                <Link
+                  to="/bk-curhat"
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-teal-800 hover:text-teal-950 hover:underline"
+                >
+                  <span>Layanan Sahabat BK (Pengajuan Konseling Siswa)</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
 
               {/* Google Play Card */}
               <div className="flex w-full max-w-md flex-col items-center gap-3 rounded-2xl border border-teal-100 bg-teal-50/60 p-4 sm:flex-row sm:justify-between sm:gap-4 mx-auto lg:mx-0">

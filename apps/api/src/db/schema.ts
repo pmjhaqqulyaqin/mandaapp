@@ -1803,15 +1803,18 @@ export const kbkPengaturan = pgTable("kbk_pengaturan", {
   ambangPoinSp2: integer("ambang_poin_sp2").notNull().default(50),
   ambangPoinSp3: integer("ambang_poin_sp3").notNull().default(80),
   jendelaRisikoHari: integer("jendela_risiko_hari").notNull().default(30),
+  koreksiBatasHari: integer("koreksi_batas_hari").notNull().default(3),
+  bukuTamuRetensiHari: integer("buku_tamu_retensi_hari").notNull().default(90),
+  eofficeJenisSuratId: uuid("eoffice_jenis_surat_id").references(() => jenisSurats.id, { onDelete: "set null" }),
   izinkanWaliLihatMinatPsikotes: boolean("izinkan_wali_lihat_minat_psikotes").notNull().default(true),
-  izinkanOrtuLihatMinatPsikotes: boolean("izinkan_ortu_lihat_minat_psikotes").notNull().default(true),
+  izinkanOrtuLihatMinatPsikotes: boolean("izinkan_ortu_lihat_minat_psikotes").notNull().default(false),
   ortuTampilKehadiran: boolean("ortu_tampil_kehadiran").notNull().default(true),
   ortuTampilPerizinan: boolean("ortu_tampil_perizinan").notNull().default(true),
   ortuTampilKedisiplinan: boolean("ortu_tampil_kedisiplinan").notNull().default(true),
   ortuTampilSp: boolean("ortu_tampil_sp").notNull().default(true),
   ortuTampilPt: boolean("ortu_tampil_pt").notNull().default(true),
   integrasiEofficeSp: boolean("integrasi_eoffice_sp").notNull().default(true),
-  kirimWaPerizinan: boolean("kirim_wa_perizinan").notNull().default(true),
+  kirimWaPerizinan: boolean("kirim_wa_perizinan").notNull().default(false),
   kirimWaSp: boolean("kirim_wa_sp").notNull().default(true),
   updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
   updatedAt: timestamp("updated_at").defaultNow(),
@@ -1821,7 +1824,7 @@ export const kbkPetugasAkses = pgTable("kbk_petugas_akses", {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: text("user_id").references(() => user.id, { onDelete: "cascade" }).notNull(),
   employeeId: uuid("employee_id").references(() => employees.id, { onDelete: "cascade" }),
-  peranKesiswaan: varchar("peran_kesiswaan", { length: 40 }).notNull(), // wakamad_kesiswaan | guru_bk | petugas_kesiswaan | petugas_psikotes | petugas_pt
+  peranKesiswaan: varchar("peran_kesiswaan", { length: 40 }).notNull(), // wakamad_kesiswaan | guru_bk | guru_piket | petugas_kesiswaan | petugas_psikotes | petugas_pt
   capsJson: jsonb("caps_json").default({}),
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at").defaultNow(),
@@ -1838,7 +1841,10 @@ export const kbkAbsensiKoreksi = pgTable("kbk_absensi_koreksi", {
   alasanKoreksi: text("alasan_koreksi").notNull(),
   lampiranUrl: text("lampiran_url"),
   dikoreksiOlehUserId: text("dikoreksi_oleh_user_id").references(() => user.id, { onDelete: "set null" }),
-  statusPersetujuan: varchar("status_persetujuan", { length: 30 }).notNull().default("disetujui"), // langsung berlaku
+  statusPersetujuan: varchar("status_persetujuan", { length: 30 }).notNull().default("disetujui"), // disetujui | menunggu_wakamad | ditolak
+  approvedByUserId: text("approved_by_user_id").references(() => user.id, { onDelete: "set null" }),
+  approvedAt: timestamp("approved_at"),
+  approvalNote: text("approval_note"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -1876,9 +1882,14 @@ export const kbkPiketLog = pgTable("kbk_piket_log", {
   jamCheckin: varchar("jam_checkin", { length: 10 }),
   jamCheckout: varchar("jam_checkout", { length: 10 }),
   ringkasanKejadian: text("ringkasan_kejadian").notNull(),
+  keamananCatatan: text("keamanan_catatan"),
+  kebersihanCatatan: text("kebersihan_catatan"),
+  insidenCatatan: text("insiden_catatan"),
   jumlahTerlambatDitangani: integer("jumlah_terlambat_ditangani").notNull().default(0),
   jumlahIzinDiproses: integer("jumlah_izin_diproses").notNull().default(0),
+  jumlahKelasKosongDitangani: integer("jumlah_kelas_kosong_ditangani").notNull().default(0),
   syncedToLkh: boolean("synced_to_lkh").notNull().default(false),
+  lkhEntryId: uuid("lkh_entry_id"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -1898,6 +1909,8 @@ export const kbkPerizinan = pgTable("kbk_perizinan", {
   penyetujuEmployeeId: uuid("penyetuju_employee_id").references(() => employees.id, { onDelete: "set null" }),
   pencatatUserId: text("pencatat_user_id").references(() => user.id, { onDelete: "set null" }),
   lampiranUrl: text("lampiran_url"),
+  qrToken: varchar("qr_token", { length: 64 }),
+  attachmentId: uuid("attachment_id"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -1905,9 +1918,10 @@ export const kbkPerizinan = pgTable("kbk_perizinan", {
 export const kbkPelanggaranKategori = pgTable("kbk_pelanggaran_kategori", {
   id: uuid("id").primaryKey().defaultRandom(),
   kode: varchar("kode", { length: 20 }).notNull().unique(),
+  tipe: varchar("tipe", { length: 20 }).notNull().default("pelanggaran"), // pelanggaran | apresiasi
   kategori: varchar("kategori", { length: 80 }).notNull(),
   namaPelanggaran: text("nama_pelanggaran").notNull(),
-  tingkat: varchar("tingkat", { length: 20 }).notNull().default("ringan"), // ringan | sedang | berat
+  tingkat: varchar("tingkat", { length: 20 }).notNull().default("ringan"), // ringan | sedang | berat | positif
   poinDefault: integer("poin_default").notNull().default(5),
   pedomanPembinaan: text("pedoman_pembinaan"),
   isActive: boolean("is_active").notNull().default(true),
@@ -1918,7 +1932,9 @@ export const kbkPelanggaranSiswa = pgTable("kbk_pelanggaran_siswa", {
   id: uuid("id").primaryKey().defaultRandom(),
   studentId: uuid("student_id").references(() => studentProfiles.id, { onDelete: "cascade" }).notNull(),
   classId: uuid("class_id").references(() => classes.id, { onDelete: "set null" }),
+  academicYearId: uuid("academic_year_id").references(() => academicYears.id, { onDelete: "set null" }),
   kategoriId: uuid("kategori_id").references(() => kbkPelanggaranKategori.id, { onDelete: "set null" }),
+  tipe: varchar("tipe", { length: 20 }).notNull().default("pelanggaran"), // pelanggaran | apresiasi
   tanggal: date("tanggal").notNull(),
   lokasi: varchar("lokasi", { length: 150 }),
   deskripsiKejadian: text("deskripsi_kejadian"),
@@ -1926,6 +1942,7 @@ export const kbkPelanggaranSiswa = pgTable("kbk_pelanggaran_siswa", {
   sanksiPembinaan: text("sanksi_pembinaan"),
   pelaporUserId: text("pelapor_user_id").references(() => user.id, { onDelete: "set null" }),
   statusPenanganan: varchar("status_penanganan", { length: 30 }).notNull().default("dicatat"), // dicatat | pembinaan_wali | dirujuk_bk | selesai
+  attachmentId: uuid("attachment_id"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -1933,9 +1950,11 @@ export const kbkSuratPeringatan = pgTable("kbk_surat_peringatan", {
   id: uuid("id").primaryKey().defaultRandom(),
   studentId: uuid("student_id").references(() => studentProfiles.id, { onDelete: "cascade" }).notNull(),
   classId: uuid("class_id").references(() => classes.id, { onDelete: "set null" }),
+  academicYearId: uuid("academic_year_id").references(() => academicYears.id, { onDelete: "set null" }),
   jenisSp: varchar("jenis_sp", { length: 30 }).notNull(), // SP1 | SP2 | SP3 | Pemanggilan_Ortu
   nomorSurat: varchar("nomor_surat", { length: 120 }).notNull(),
   eofficeSuratKeluarId: uuid("eoffice_surat_keluar_id").references(() => suratKeluars.id, { onDelete: "set null" }),
+  verifyToken: varchar("verify_token", { length: 64 }),
   tanggalTerbit: date("tanggal_terbit").notNull(),
   tanggalPemanggilan: varchar("tanggal_pemanggilan", { length: 80 }),
   lokasiPertemuan: varchar("lokasi_pertemuan", { length: 150 }),
@@ -1978,6 +1997,10 @@ export const kbkBkMasalahKasus = pgTable("kbk_bk_masalah_kasus", {
   prioritas: varchar("prioritas", { length: 20 }).notNull().default("sedang"), // rendah | sedang | tinggi
   status: varchar("status", { length: 30 }).notNull().default("terbuka"), // terbuka | dalam_konseling | pemantauan | selesai | alihtangan
   statusKoordinasiPublik: text("status_koordinasi_publik"),
+  pengirimUserId: text("pengirim_user_id").references(() => user.id, { onDelete: "set null" }),
+  modeSamaran: boolean("mode_samaran").notNull().default(false),
+  aliasNama: varchar("alias_nama", { length: 80 }),
+  jadwalTemu: varchar("jadwal_temu", { length: 100 }),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -2003,6 +2026,27 @@ export const kbkBkHomeVisit = pgTable("kbk_bk_home_visit", {
   alamatKunjungan: text("alamat_kunjungan"),
   laporanPrivat: text("laporan_privat").notNull(),
   rekomendasiUmum: text("rekomendasi_umum"),
+  konfirmasiOrtuStatus: varchar("konfirmasi_ortu_status", { length: 30 }).notNull().default("belum_konfirmasi"), // belum_konfirmasi | disetujui_ortu | minta_penyesuaian
+  konfirmasiOrtuCatatan: text("konfirmasi_ortu_catatan"),
+  konfirmasiOrtuAt: timestamp("konfirmasi_ortu_at"),
+  konfirmasiOrtuIp: varchar("konfirmasi_ortu_ip", { length: 64 }),
+  attachmentId: uuid("attachment_id"),
+  createdByUserId: text("created_by_user_id").references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const kbkBkKonferensiKasus = pgTable("kbk_bk_konferensi_kasus", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  kasusId: uuid("kasus_id").references(() => kbkBkMasalahKasus.id, { onDelete: "set null" }),
+  studentId: uuid("student_id").references(() => studentProfiles.id, { onDelete: "cascade" }).notNull(),
+  tanggalKonferensi: date("tanggal_konferensi").notNull(),
+  pesertaRingkas: varchar("peserta_ringkas", { length: 255 }).notNull(),
+  kesepakatanUmum: text("kesepakatan_umum").notNull(),
+  laporanPrivat: text("laporan_privat").notNull(),
+  konfirmasiOrtuStatus: varchar("konfirmasi_ortu_status", { length: 30 }).notNull().default("belum_konfirmasi"),
+  konfirmasiOrtuCatatan: text("konfirmasi_ortu_catatan"),
+  konfirmasiOrtuAt: timestamp("konfirmasi_ortu_at"),
+  konfirmasiOrtuIp: varchar("konfirmasi_ortu_ip", { length: 64 }),
   createdByUserId: text("created_by_user_id").references(() => user.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").defaultNow(),
 });
@@ -2060,7 +2104,90 @@ export const kbkAuditAksesSensitif = pgTable("kbk_audit_akses_sensitif", {
   aksi: varchar("aksi", { length: 40 }).notNull(),
   targetId: text("target_id"),
   studentId: uuid("student_id").references(() => studentProfiles.id, { onDelete: "set null" }),
+  ipAddress: varchar("ip_address", { length: 64 }),
   keterangan: text("keterangan"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Wali Kelas & Guru Piket Dedicated Domain Tables (Additive Restrukturisasi)
+export const wkPengurusKelas = pgTable("wk_pengurus_kelas", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  classId: uuid("class_id").references(() => classes.id, { onDelete: "cascade" }).notNull(),
+  studentId: uuid("student_id").references(() => studentProfiles.id, { onDelete: "cascade" }).notNull(),
+  academicYearId: uuid("academic_year_id").references(() => academicYears.id, { onDelete: "set null" }),
+  jabatan: varchar("jabatan", { length: 80 }).notNull(), // Ketua Kelas | Wakil Ketua | Sekretaris | Bendahara | Keamanan | Kebersihan | Rohis
+  periode: varchar("periode", { length: 60 }),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const wkPiketKebersihan = pgTable("wk_piket_kebersihan", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  classId: uuid("class_id").references(() => classes.id, { onDelete: "cascade" }).notNull(),
+  studentId: uuid("student_id").references(() => studentProfiles.id, { onDelete: "cascade" }).notNull(),
+  hariKe: integer("hari_ke").notNull(), // 1=Senin..6=Sabtu
+  areaTugas: varchar("area_tugas", { length: 120 }).notNull().default("Ruang Kelas"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const wkJurnalPembinaan = pgTable("wk_jurnal_pembinaan", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  studentId: uuid("student_id").references(() => studentProfiles.id, { onDelete: "cascade" }).notNull(),
+  classId: uuid("class_id").references(() => classes.id, { onDelete: "set null" }),
+  waliUserId: text("wali_user_id").references(() => user.id, { onDelete: "set null" }),
+  academicYearId: uuid("academic_year_id").references(() => academicYears.id, { onDelete: "set null" }),
+  tanggal: date("tanggal").notNull(),
+  kategori: varchar("kategori", { length: 60 }).notNull(), // Pembinaan | Sikap | Apresiasi | Teguran Lisan | Komunikasi Ortu
+  judul: varchar("judul", { length: 200 }).notNull(),
+  catatan: text("catatan").notNull(),
+  tindakLanjut: text("tindak_lanjut"),
+  rujukBk: boolean("rujuk_bk").notNull().default(false),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const gpKelasKosongLog = pgTable("gp_kelas_kosong_log", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tanggal: date("tanggal").notNull(),
+  jamKe: varchar("jam_ke", { length: 20 }).notNull(),
+  classId: uuid("class_id").references(() => classes.id, { onDelete: "cascade" }).notNull(),
+  teachingSubjectId: uuid("teaching_subject_id").references(() => teachingSubjects.id, { onDelete: "set null" }),
+  guruAsalId: uuid("guru_asal_id").references(() => employees.id, { onDelete: "set null" }),
+  statusGuru: varchar("status_guru", { length: 40 }).notNull().default("Belum Hadir"), // Belum Hadir | Izin | Sakit | Dinas
+  tindakan: varchar("tindakan", { length: 40 }).notNull().default("Tugas Mandiri"), // Guru Pengganti | Tugas Mandiri | Piket Awasi
+  penggantiEmployeeId: uuid("pengganti_employee_id").references(() => employees.id, { onDelete: "set null" }),
+  catatanTugas: text("catatan_tugas"),
+  pencatatUserId: text("pencatat_user_id").references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const gpBukuTamu = pgTable("gp_buku_tamu", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  namaTamu: varchar("nama_tamu", { length: 150 }).notNull(),
+  instansi: varchar("instansi", { length: 150 }),
+  noHp: varchar("no_hp", { length: 40 }),
+  kategoriTamu: varchar("kategori_tamu", { length: 40 }).notNull().default("Umum"), // Orang Tua | Dinas | Alumni | Umum
+  keperluan: text("keperluan").notNull(),
+  pihakDitujuEmployeeId: uuid("pihak_dituju_employee_id").references(() => employees.id, { onDelete: "set null" }),
+  pihakDitujuNama: varchar("pihak_dituju_nama", { length: 150 }),
+  waktuMasuk: timestamp("waktu_masuk").defaultNow().notNull(),
+  waktuKeluar: timestamp("waktu_keluar"),
+  status: varchar("status", { length: 30 }).notNull().default("sedang_berkunjung"), // sedang_berkunjung | keluar
+  pencatatUserId: text("pencatat_user_id").references(() => user.id, { onDelete: "set null" }),
+  retensiHapusPada: timestamp("retensi_hapus_pada").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const kbkPrivateAttachments = pgTable("kbk_private_attachments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  modul: varchar("modul", { length: 50 }).notNull(), // koreksi_absensi | perizinan | pelanggaran | home_visit | sesi_bk
+  ownerRecordId: uuid("owner_record_id"),
+  studentId: uuid("student_id").references(() => studentProfiles.id, { onDelete: "cascade" }),
+  classId: uuid("class_id").references(() => classes.id, { onDelete: "set null" }),
+  fileName: varchar("file_name", { length: 255 }).notNull(),
+  storedPath: text("stored_path").notNull(),
+  mimeType: varchar("mime_type", { length: 100 }).notNull(),
+  fileSize: integer("file_size").notNull().default(0),
+  uploadedByUserId: text("uploaded_by_user_id").references(() => user.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").defaultNow(),
 });
 

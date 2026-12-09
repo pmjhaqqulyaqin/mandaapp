@@ -59,6 +59,8 @@ import {
   HelpCircle,
   Wallet,
   UserCheck,
+  DoorOpen,
+  HeartHandshake,
 } from 'lucide-react';
 
 // ═══════════════════════════════════════════════════════════════
@@ -394,9 +396,33 @@ export const ALL_MENU_ITEMS: MenuItemConfig[] = [
     ],
   },
   {
+    key: 'wali-kelas',
+    label: 'Wali Kelas',
+    desc: 'Kelas binaan, EWS siswa, koreksi absensi H+3, pengurus & pembinaan',
+    href: '/dashboard/wali-kelas',
+    icon: <Users size={16} />,
+    group: 'main',
+  },
+  {
+    key: 'guru-piket',
+    label: 'Guru Piket',
+    desc: 'Operasional harian, QR keterlambatan, izin keluar, kelas kosong & buku tamu',
+    href: '/dashboard/guru-piket',
+    icon: <DoorOpen size={16} />,
+    group: 'main',
+  },
+  {
+    key: 'bimbingan-konseling',
+    label: 'Bimbingan Konseling',
+    desc: 'Inbox rujukan, sesi konseling privat, home visit, psikotes & penerimaan PT',
+    href: '/dashboard/bimbingan-konseling',
+    icon: <HeartHandshake size={16} />,
+    group: 'main',
+  },
+  {
     key: 'kesiswaan-bk',
-    label: 'Kesiswaan & BK',
-    desc: 'Kelas binaan, koreksi absensi, guru piket, perizinan, disiplin, SP, BK, psikotes & PT',
+    label: 'Supervisi Kesiswaan',
+    desc: 'Penetapan SP Kamad, koreksi >H+3, kamus poin, petugas & kebijakan privasi',
     href: '/dashboard/kesiswaan-bk',
     icon: <ShieldAlert size={16} />,
     group: 'main',
@@ -546,8 +572,11 @@ export const MENU_ICON_COLORS: Record<string, { bg: string; text: string }> = {
   'downloads':     { bg: 'bg-gradient-to-br from-sky-500 to-blue-600',         text: 'text-white' },
   'integrations':  { bg: 'bg-gradient-to-br from-purple-500 to-indigo-600',   text: 'text-white' },
   'wa-settings':   { bg: 'bg-gradient-to-br from-emerald-500 to-green-600',    text: 'text-white' },
-  'komite':        { bg: 'bg-gradient-to-br from-emerald-500 to-teal-700',     text: 'text-white' },
-  'kesiswaan-bk':  { bg: 'bg-gradient-to-br from-emerald-500 to-teal-700',     text: 'text-white' },
+  'komite':              { bg: 'bg-gradient-to-br from-emerald-500 to-teal-700',     text: 'text-white' },
+  'wali-kelas':          { bg: 'bg-gradient-to-br from-emerald-500 to-green-700',    text: 'text-white' },
+  'guru-piket':          { bg: 'bg-gradient-to-br from-amber-500 to-orange-600',     text: 'text-white' },
+  'bimbingan-konseling': { bg: 'bg-gradient-to-br from-teal-600 to-indigo-700',      text: 'text-white' },
+  'kesiswaan-bk':        { bg: 'bg-gradient-to-br from-slate-700 to-emerald-800',    text: 'text-white' },
 };
 
 // Map route segments to menu keys for route protection
@@ -577,6 +606,9 @@ export const ROUTE_TO_MENU_KEY: Record<string, string> = {
   'lkh-generator': 'lkh-generator',
   'kbm': 'kbm',
   'komite': 'komite',
+  'wali-kelas': 'wali-kelas',
+  'guru-piket': 'guru-piket',
+  'bimbingan-konseling': 'bimbingan-konseling',
   'kesiswaan-bk': 'kesiswaan-bk',
   'rapor': 'rapor',
   'alumni': 'alumni',
@@ -622,6 +654,9 @@ export const MENU_CATEGORY_MAP: Record<string, MenuCategory> = {
   'jurnal': 'app-dashboard',
   'lkh-generator': 'app-dashboard',
   'komite': 'app-dashboard',
+  'wali-kelas': 'app-dashboard',
+  'guru-piket': 'app-dashboard',
+  'bimbingan-konseling': 'app-dashboard',
   'kesiswaan-bk': 'app-dashboard',
   'kbm': 'data-master',
   'rapor': 'app-dashboard',
@@ -756,7 +791,7 @@ export const BOTTOM_NAV_3D_STYLES: Record<string, BottomNav3DStyle> = {
 
 // ── Mobile Menu Sections for Searchable Launcher ──
 export const MOBILE_MENU_SECTIONS = [
-  { title: 'App Master & Layanan', keys: ['overview', 'komite', 'kesiswaan-bk', 'lkh-generator', 'ptsp', 'e-office', 'teacher-duties'] },
+  { title: 'App Master & Layanan', keys: ['overview', 'wali-kelas', 'guru-piket', 'bimbingan-konseling', 'kesiswaan-bk', 'komite', 'lkh-generator', 'ptsp', 'e-office', 'teacher-duties'] },
   { title: 'Akademik & Presensi', keys: ['jurnal', 'attendance', 'kbm', 'rapor', 'exams', 'subjects'] },
   { title: 'Kesiswaan & Master Data', keys: ['students', 'classes', 'student-card', 'nis', 'employees', 'identity'] },
   { title: 'Mutasi, PMB & Alumni', keys: ['ppdb', 'penilaian-pmb', 'mutasi', 'ijazah', 'alumni'] },

@@ -1,67 +1,155 @@
-import { Router } from "express";
+import crypto from "crypto";
+import path from "path";
+import { NextFunction, Request, Response, Router } from "express";
 import multer from "multer";
 import { requireStaff } from "../auth/middleware";
+import { ensurePrivateUploadDir, PRIVATE_KBK_UPLOAD_DIR } from "./helpers";
+import { requireKbkCap, resolveKbkAccess } from "./permissions";
 import { KesiswaanBkController } from "./controller";
-import { requireKbkCap } from "./permissions";
 
-const excelUpload = multer({
+const uploadExcel = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024 },
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname || "").toLowerCase();
+    if ([".xlsx", ".xls", ".csv"].includes(ext)) cb(null, true);
+    else cb(new Error("Hanya file Excel (.xlsx/.xls) atau CSV yang diizinkan."));
+  },
 });
 
+const uploadPrivate = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => {
+      ensurePrivateUploadDir();
+      cb(null, PRIVATE_KBK_UPLOAD_DIR);
+    },
+    filename: (_req, file, cb) => {
+      const ext = path.extname(file.originalname || "").toLowerCase();
+      const safeExt = [".pdf", ".jpg", ".jpeg", ".png", ".webp"].includes(ext) ? ext : ".bin";
+      cb(null, `${Date.now()}-${crypto.randomBytes(10).toString("hex")}${safeExt}`);
+    },
+  }),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname || "").toLowerCase();
+    if ([".pdf", ".jpg", ".jpeg", ".png", ".webp"].includes(ext)) cb(null, true);
+    else cb(new Error("Format lampiran hanya mendukung PDF, JPG, JPEG, PNG, atau WebP."));
+  },
+});
+
+async function requireBkOrManager(req: Request, res: Response, next: NextFunction) {
+  try {
+    const access = await resolveKbkAccess(req.authUser!.id, req.authUser!.role, req.ip || null);
+    (req as any).kbkAccess = access;
+    if (!access.canViewBkSecret && !access.canManageSettings) {
+      return res.status(403).json({ error: "Akses ditolak: hanya Guru BK atau Pengelola Kesiswaan." });
+    }
+    next();
+  } catch (e: any) {
+    return res.status(500).json({ error: e.message });
+  }
+}
+
 const router = Router();
+router.use(requireStaff);
 
-router.get("/my-access", requireStaff, KesiswaanBkController.getMyAccess);
-router.get("/dashboard", requireStaff, requireKbkCap("canViewDashboard"), KesiswaanBkController.getDashboard);
+// 0. Akses, Ringkasan & Referensi Dropdown
+router.get("/access", KesiswaanBkController.getAccessProfile);
+router.get("/dashboard", KesiswaanBkController.getDashboard);
+router.get("/ref/employees", KesiswaanBkController.listRefEmployees);
+router.get("/ref/classes", KesiswaanBkController.listRefClasses);
+router.get("/ref/students", KesiswaanBkController.listRefStudents);
+router.get("/ref/signers", KesiswaanBkController.listRefSigners);
+router.get("/ref/eoffice-jenis-surat", KesiswaanBkController.listRefEofficeJenisSurat);
 
-// Settings & Petugas
-router.get("/settings", requireStaff, KesiswaanBkController.getSettings);
-router.put("/settings", requireStaff, requireKbkCap("canManageSettings"), KesiswaanBkController.updateSettings);
-router.get("/officers", requireStaff, requireKbkCap("canManageSettings"), KesiswaanBkController.listOfficers);
-router.post("/officers", requireStaff, requireKbkCap("canManageSettings"), KesiswaanBkController.upsertOfficer);
-router.delete("/officers/:id", requireStaff, requireKbkCap("canManageSettings"), KesiswaanBkController.deleteOfficer);
+// 1. Profil Siswa 360° & Private Attachments
+router.get("/student/:studentId/profile-360", KesiswaanBkController.getStudentProfile360);
+router.post("/attachments/private", uploadPrivate.single("file"), KesiswaanBkController.uploadPrivateAttachment);
+router.get("/attachments/private/:id", KesiswaanBkController.downloadPrivateAttachment);
 
-// Kelas Binaan & Absensi Non-Destruktif
-router.get("/kelas-binaan", requireStaff, requireKbkCap("canViewDashboard"), KesiswaanBkController.listKelasBinaan);
-router.get("/absensi", requireStaff, requireKbkCap("canViewDashboard"), KesiswaanBkController.listRiwayatAbsensi);
-router.post("/absensi/koreksi", requireStaff, requireKbkCap("canKoreksiAbsensi"), KesiswaanBkController.submitKoreksiAbsensi);
+// 2. Pengaturan, Delegasi Petugas & Audit
+router.get("/settings", KesiswaanBkController.getSettings);
+router.put("/settings", requireKbkCap("canManageSettings"), KesiswaanBkController.updateSettings);
+router.get("/officers", requireKbkCap("canManageSettings"), KesiswaanBkController.listOfficers);
+router.post("/officers", requireKbkCap("canManageSettings"), KesiswaanBkController.upsertOfficer);
+router.delete("/officers/:id", requireKbkCap("canManageSettings"), KesiswaanBkController.deleteOfficer);
+router.get("/audit", requireKbkCap("canViewAuditSensitif"), KesiswaanBkController.listAuditSensitif);
 
-// Jadwal Guru Piket
-router.get("/piket", requireStaff, requireKbkCap("canViewDashboard"), KesiswaanBkController.listPiketJadwal);
-router.post("/piket", requireStaff, requireKbkCap("canManagePiket"), KesiswaanBkController.createPiketJadwal);
-router.delete("/piket/:id", requireStaff, requireKbkCap("canManagePiket"), KesiswaanBkController.deletePiketJadwal);
+// 3. Modul Wali Kelas
+router.get("/wali/dashboard", KesiswaanBkController.getWaliDashboard);
+router.get("/kelas", KesiswaanBkController.listKelasBinaan);
+router.get("/absensi", KesiswaanBkController.listAbsensiRiwayat);
+router.post("/absensi/koreksi", requireKbkCap("canKoreksiAbsensi"), KesiswaanBkController.submitKoreksiAbsensi);
+router.get("/absensi/koreksi", KesiswaanBkController.listKoreksiPending);
+router.put("/absensi/koreksi/:id/approve", requireKbkCap("canApproveKoreksiAbsensi"), KesiswaanBkController.approveKoreksiAbsensi);
+router.get("/wali/pengurus/:classId", KesiswaanBkController.listPengurusKelas);
+router.post("/wali/pengurus", requireKbkCap("canKoreksiAbsensi"), KesiswaanBkController.addPengurusKelas);
+router.delete("/wali/pengurus/:id", requireKbkCap("canKoreksiAbsensi"), KesiswaanBkController.deletePengurusKelas);
+router.get("/wali/piket-kebersihan/:classId", KesiswaanBkController.listPiketKebersihan);
+router.post("/wali/piket-kebersihan", requireKbkCap("canKoreksiAbsensi"), KesiswaanBkController.addPiketKebersihan);
+router.delete("/wali/piket-kebersihan/:id", requireKbkCap("canKoreksiAbsensi"), KesiswaanBkController.deletePiketKebersihan);
+router.get("/wali/pembinaan", KesiswaanBkController.listJurnalPembinaan);
+router.post("/wali/pembinaan", requireKbkCap("canKoreksiAbsensi"), KesiswaanBkController.createJurnalPembinaan);
 
-// Perizinan Siswa
-router.get("/perizinan", requireStaff, requireKbkCap("canViewDashboard"), KesiswaanBkController.listPerizinan);
-router.post("/perizinan", requireStaff, requireKbkCap("canManagePerizinan"), KesiswaanBkController.createPerizinan);
-router.post("/perizinan/:id/kembali", requireStaff, requireKbkCap("canManagePerizinan"), KesiswaanBkController.markPermissionReturned);
+// 4. Modul Guru Piket
+router.get("/piket/dashboard", requireKbkCap("canOperatePiket"), KesiswaanBkController.getPiketDashboard);
+router.get("/piket/jadwal", KesiswaanBkController.listPiketJadwal);
+router.post("/piket/jadwal", requireKbkCap("canManagePiket"), KesiswaanBkController.createPiketJadwal);
+router.delete("/piket/jadwal/:id", requireKbkCap("canManagePiket"), KesiswaanBkController.deletePiketJadwal);
+router.post("/piket/quick-action", requireKbkCap("canOperatePiket"), KesiswaanBkController.quickFieldAction);
+router.get("/piket/logs", requireKbkCap("canOperatePiket"), KesiswaanBkController.listPiketLogs);
+router.post("/piket/logs", requireKbkCap("canOperatePiket"), KesiswaanBkController.saveAndSyncPiketLog);
+router.get("/piket/kelas-kosong", requireKbkCap("canOperatePiket"), KesiswaanBkController.getKelasKosongToday);
+router.post("/piket/kelas-kosong/assign", requireKbkCap("canOperatePiket"), KesiswaanBkController.assignKelasKosong);
+router.get("/piket/buku-tamu", requireKbkCap("canOperatePiket"), KesiswaanBkController.listBukuTamu);
+router.post("/piket/buku-tamu", requireKbkCap("canOperatePiket"), KesiswaanBkController.createBukuTamu);
+router.put("/piket/buku-tamu/:id/checkout", requireKbkCap("canOperatePiket"), KesiswaanBkController.checkoutBukuTamu);
 
-// Kedisiplinan & Kamus
-router.get("/kamus-pelanggaran", requireStaff, requireKbkCap("canViewDashboard"), KesiswaanBkController.listKamusPelanggaran);
-router.post("/kamus-pelanggaran", requireStaff, requireKbkCap("canManageSettings"), KesiswaanBkController.createKamusPelanggaran);
-router.get("/pelanggaran", requireStaff, requireKbkCap("canViewDashboard"), KesiswaanBkController.listPelanggaran);
-router.post("/pelanggaran", requireStaff, requireKbkCap("canManageDisiplin"), KesiswaanBkController.createPelanggaran);
+// 5. Perizinan Siswa
+router.get("/perizinan", KesiswaanBkController.listPerizinan);
+router.get("/perizinan/class/:classId", KesiswaanBkController.listActivePerizinanForClass);
+router.post("/perizinan", requireKbkCap("canManagePerizinan"), KesiswaanBkController.createPerizinan);
+router.put("/perizinan/:id/kembali", requireKbkCap("canManagePerizinan"), KesiswaanBkController.markPermissionReturned);
 
-// Surat Peringatan (SP)
-router.get("/sp", requireStaff, requireKbkCap("canViewDashboard"), KesiswaanBkController.listSp);
-router.post("/sp", requireStaff, requireKbkCap("canManageDisiplin"), KesiswaanBkController.createSp);
-router.post("/sp/:id/approve", requireStaff, requireKbkCap("canApproveSp"), KesiswaanBkController.approveSp);
+// 6. Disiplin (Pelanggaran + Apresiasi Per Tahun Ajaran) & Surat Peringatan
+router.get("/kamus-pelanggaran", KesiswaanBkController.listKamusPelanggaran);
+router.post("/kamus-pelanggaran", requireKbkCap("canManageSettings"), KesiswaanBkController.createKamusPelanggaran);
+router.get("/pelanggaran", KesiswaanBkController.listPelanggaran);
+router.post("/pelanggaran", requireKbkCap("canManageDisiplin"), KesiswaanBkController.createPelanggaran);
+router.put("/pelanggaran/:id/status", requireKbkCap("canManageDisiplin"), KesiswaanBkController.updatePelanggaranStatus);
+router.get("/sp", KesiswaanBkController.listSp);
+router.post("/sp", requireKbkCap("canManageDisiplin"), KesiswaanBkController.createSp);
+router.put("/sp/:id/approve", requireKbkCap("canApproveSp"), KesiswaanBkController.approveSp);
 
-// Bimbingan Konseling (Strict Confidentiality)
-router.get("/bk/kasus", requireStaff, requireKbkCap("canViewDashboard"), KesiswaanBkController.listBkCases);
-router.get("/bk/kasus/:id", requireStaff, requireKbkCap("canViewDashboard"), KesiswaanBkController.getBkCaseDetail);
-router.post("/bk/sesi", requireStaff, requireKbkCap("canViewBkSecret"), KesiswaanBkController.addBkSession);
-router.get("/bk/home-visit", requireStaff, requireKbkCap("canViewBkSecret"), KesiswaanBkController.listHomeVisits);
-router.post("/bk/home-visit", requireStaff, requireKbkCap("canViewBkSecret"), KesiswaanBkController.createHomeVisit);
+// 7. Bimbingan & Konseling (Strict Confidentiality)
+router.get("/bk/binaan", KesiswaanBkController.listBkBinaanKelas);
+router.post("/bk/binaan", requireBkOrManager, KesiswaanBkController.upsertBkBinaanKelas);
+router.delete("/bk/binaan/:id", requireBkOrManager, KesiswaanBkController.deleteBkBinaanKelas);
+router.get("/bk/topik", KesiswaanBkController.listBkTopik);
+router.post("/bk/topik", requireBkOrManager, KesiswaanBkController.createBkTopik);
+router.get("/bk/kasus", KesiswaanBkController.listBkCases);
+router.post("/bk/kasus", KesiswaanBkController.createBkCase);
+router.put("/bk/kasus/:id", requireKbkCap("canViewBkSecret"), KesiswaanBkController.updateBkCaseStatus);
+router.get("/bk/kasus/:id", KesiswaanBkController.getBkCaseDetail);
+router.post("/bk/kasus/:id/sesi", requireKbkCap("canViewBkSecret"), KesiswaanBkController.addBkSession);
+router.get("/bk/home-visit", requireKbkCap("canViewBkSecret"), KesiswaanBkController.listHomeVisits);
+router.post("/bk/home-visit", requireKbkCap("canViewBkSecret"), KesiswaanBkController.createHomeVisit);
+router.get("/bk/konferensi", requireKbkCap("canViewBkSecret"), KesiswaanBkController.listKonferensiKasus);
+router.post("/bk/konferensi", requireKbkCap("canViewBkSecret"), KesiswaanBkController.createKonferensiKasus);
 
-// Psikotes & Excel Import
-router.get("/psikotes", requireStaff, requireKbkCap("canViewPsikotesSummary"), KesiswaanBkController.listPsikotes);
-router.post("/import/preview", requireStaff, requireKbkCap("canImportExcel"), excelUpload.single("file"), KesiswaanBkController.previewImport);
-router.post("/import/commit", requireStaff, requireKbkCap("canImportExcel"), KesiswaanBkController.commitImport);
+// 8. Psikotes, Import Excel & Penerimaan PT
+router.get("/psikotes", requireKbkCap("canViewPsikotesSummary"), KesiswaanBkController.listPsikotes);
+router.post("/psikotes", requireKbkCap("canViewPsikotesRaw"), KesiswaanBkController.createPsikotesManual);
+router.post("/import/preview", requireKbkCap("canImportExcel"), uploadExcel.single("file"), KesiswaanBkController.previewImportExcel);
+router.post("/import/commit", requireKbkCap("canImportExcel"), KesiswaanBkController.commitImportExcel);
+router.get("/penerimaan-pt", KesiswaanBkController.listPenerimaanPt);
+router.post("/penerimaan-pt", requireKbkCap("canManagePt"), KesiswaanBkController.createPenerimaanPt);
+router.put("/penerimaan-pt/:id/final", requireKbkCap("canManagePt"), KesiswaanBkController.setPtFinalChoice);
 
-// Penerimaan PT
-router.get("/penerimaan-pt", requireStaff, requireKbkCap("canViewDashboard"), KesiswaanBkController.listPenerimaanPt);
-router.post("/penerimaan-pt", requireStaff, requireKbkCap("canManagePt"), KesiswaanBkController.createPenerimaanPt);
-router.post("/penerimaan-pt/:id/final", requireStaff, requireKbkCap("canManagePt"), KesiswaanBkController.setPtFinalChoice);
+// 9. Option B Public Student BK Endpoint (Verified NISN + DOB, Mounted at /api/bk-public)
+export const publicBkRoutes = Router();
+publicBkRoutes.post("/verify", KesiswaanBkController.verifyStudentPublicBk);
+publicBkRoutes.post("/submit", KesiswaanBkController.submitStudentPublicBkTicket);
 
 export const kesiswaanBkRoutes = router;
+export default router;

@@ -49,6 +49,7 @@ services:
         condition: service_healthy
     volumes:
       - ./apps/api/uploads:/app/uploads
+      - ./apps/api/private_uploads:/app/private_uploads
 
   web:
     build:

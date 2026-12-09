@@ -48,7 +48,7 @@ import { raporRoutes } from './modules/rapor/routes';
 import { lkhRoutes } from './modules/lkh/routes';
 import waRoutes from './modules/wa/routes';
 import komiteRoutes from './modules/komite/routes';
-import { kesiswaanBkRoutes } from './modules/kesiswaan-bk/routes';
+import { kesiswaanBkRoutes, publicBkRoutes } from './modules/kesiswaan-bk/routes';
 import { ensureKbkTables } from './modules/kesiswaan-bk/migrate';
 import { ensureRoleAndEmployeeSyncMigration } from './db/roleMigration';
 
@@ -111,6 +111,7 @@ const formLimiter = rateLimit({
 });
 app.use('/api/ppdb/daftar', formLimiter);
 app.use('/api/contacts', formLimiter);
+app.use('/api/bk-public', formLimiter);
 
 // Stricter rate limit for auth endpoints
 const authLimiter = rateLimit({
@@ -292,6 +293,7 @@ app.use("/api/rapor", raporRoutes);
 app.use("/api/lkh", lkhRoutes);
 app.use("/api/komite", komiteRoutes);
 app.use("/api/kesiswaan-bk", kesiswaanBkRoutes);
+app.use("/api/bk-public", publicBkRoutes);
 
 app.get('/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });

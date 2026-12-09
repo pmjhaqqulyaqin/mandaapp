@@ -1,27 +1,41 @@
 import { NextFunction, Request, Response } from "express";
 import { and, eq } from "drizzle-orm";
 import { db } from "../../db";
-import { classes, employees, kbkBkBinaanKelas, kbkPengaturan, kbkPetugasAkses } from "../../db/schema";
+import {
+  classes,
+  employees,
+  kbkBkBinaanKelas,
+  kbkPengaturan,
+  kbkPetugasAkses,
+  kbkPiketJadwal,
+} from "../../db/schema";
+import { witaDayOfWeek } from "./helpers";
 
 export interface KbkAccessProfile {
   userId: string;
   userRole: string;
   employeeId: string | null;
   employeeName: string | null;
+  clientIp: string | null;
   isAdmin: boolean;
   isKamad: boolean;
   isWakamadKesiswaan: boolean;
   isGuruBk: boolean;
+  isGuruPiket: boolean;
   isPetugasKesiswaan: boolean;
   isPetugasPsikotes: boolean;
   isPetugasPt: boolean;
   isWaliKelas: boolean;
   isGuru: boolean;
+  isScheduledPiketToday: boolean;
   ownedClassIds: string[];
   bkBinaanClassIds: string[];
+  peranList: string[];
   canViewDashboard: boolean;
   canKoreksiAbsensi: boolean;
+  canApproveKoreksiAbsensi: boolean;
   canManagePiket: boolean;
+  canOperatePiket: boolean;
   canManagePerizinan: boolean;
   canManageDisiplin: boolean;
   canApproveSp: boolean;
@@ -31,12 +45,17 @@ export interface KbkAccessProfile {
   canManagePt: boolean;
   canImportExcel: boolean;
   canManageSettings: boolean;
+  canViewAuditSensitif: boolean;
 }
 
-export async function resolveKbkAccess(userId: string, userRole: string): Promise<KbkAccessProfile> {
+export async function resolveKbkAccess(
+  userId: string,
+  userRole: string,
+  clientIp: string | null = null
+): Promise<KbkAccessProfile> {
   const [cfg] = await db.select().from(kbkPengaturan).limit(1);
   const [empRow] = await db
-    .select({ id: employees.id, name: employees.name })
+    .select({ id: employees.id, name: employees.name, tugasTambahan: employees.tugasTambahan })
     .from(employees)
     .where(eq(employees.userId, userId))
     .limit(1);
@@ -47,58 +66,94 @@ export async function resolveKbkAccess(userId: string, userRole: string): Promis
   const ownedClassIds = ownedClasses.map((c) => c.id);
 
   const bkClasses = empRow
-    ? await db.select({ classId: kbkBkBinaanKelas.classId }).from(kbkBkBinaanKelas).where(eq(kbkBkBinaanKelas.employeeId, empRow.id))
+    ? await db
+        .select({ classId: kbkBkBinaanKelas.classId })
+        .from(kbkBkBinaanKelas)
+        .where(eq(kbkBkBinaanKelas.employeeId, empRow.id))
     : [];
   const bkBinaanClassIds = bkClasses.map((c) => c.classId);
 
-  const [officer] = await db
+  const officerRows = await db
     .select()
     .from(kbkPetugasAkses)
-    .where(and(eq(kbkPetugasAkses.userId, userId), eq(kbkPetugasAkses.isActive, true)))
-    .limit(1);
+    .where(and(eq(kbkPetugasAkses.userId, userId), eq(kbkPetugasAkses.isActive, true)));
 
-  const peran = officer?.peranKesiswaan || null;
+  const peranList = officerRows.map((o) => o.peranKesiswaan);
+  const peranSet = new Set(peranList);
+
+  const todayDow = witaDayOfWeek();
+  const scheduledPiketRows =
+    empRow && todayDow >= 1 && todayDow <= 6
+      ? await db
+          .select({ id: kbkPiketJadwal.id })
+          .from(kbkPiketJadwal)
+          .where(
+            and(
+              eq(kbkPiketJadwal.employeeId, empRow.id),
+              eq(kbkPiketJadwal.hariKe, todayDow),
+              eq(kbkPiketJadwal.isActive, true)
+            )
+          )
+      : [];
+  const isScheduledPiketToday = scheduledPiketRows.length > 0;
+
   const isAdmin = userRole === "admin";
   const isKamad = userRole === "kepala_madrasah";
-  const isWakamadKesiswaan = peran === "wakamad_kesiswaan" || userRole === "wakil_kepala";
-  const isGuruBk = peran === "guru_bk";
-  const isPetugasKesiswaan = peran === "petugas_kesiswaan";
-  const isPetugasPsikotes = peran === "petugas_psikotes";
-  const isPetugasPt = peran === "petugas_pt";
+  const isWakamadKesiswaan = peranSet.has("wakamad_kesiswaan") || userRole === "wakil_kepala";
+  const isGuruBk = peranSet.has("guru_bk") || userRole === "guru_bk";
+  const isPetugasKesiswaan = peranSet.has("petugas_kesiswaan");
+  const isPetugasPsikotes = peranSet.has("petugas_psikotes");
+  const isPetugasPt = peranSet.has("petugas_pt");
   const isWaliKelas = userRole === "wali_kelas" || ownedClassIds.length > 0;
-  const isGuru = userRole === "guru" || Boolean(empRow);
+  const isGuru = userRole === "guru" || isWaliKelas || isGuruBk;
+  const isGuruPiket = peranSet.has("guru_piket") || isScheduledPiketToday || userRole === "guru_piket";
 
   const izinkanWaliMinat = cfg ? cfg.izinkanWaliLihatMinatPsikotes : true;
 
   return {
     userId,
     userRole,
-    employeeId: empRow?.id || officer?.employeeId || null,
+    employeeId: empRow?.id || officerRows[0]?.employeeId || null,
     employeeName: empRow?.name || null,
+    clientIp,
     isAdmin,
     isKamad,
     isWakamadKesiswaan,
     isGuruBk,
+    isGuruPiket,
     isPetugasKesiswaan,
     isPetugasPsikotes,
     isPetugasPt,
     isWaliKelas,
     isGuru,
+    isScheduledPiketToday,
     ownedClassIds,
     bkBinaanClassIds,
+    peranList,
     canViewDashboard: true,
     canKoreksiAbsensi: isWaliKelas || isWakamadKesiswaan || isAdmin,
+    // Decision #6: > H+3 requires Wakamad or Guru BK (plus Kamad/Admin) approval
+    canApproveKoreksiAbsensi: isWakamadKesiswaan || isGuruBk || isKamad || isAdmin,
     canManagePiket: isWakamadKesiswaan || isPetugasKesiswaan || isAdmin,
-    canManagePerizinan: isWakamadKesiswaan || isPetugasKesiswaan || isWaliKelas || isGuru || isAdmin,
-    canManageDisiplin: isWakamadKesiswaan || isPetugasKesiswaan || isWaliKelas || isGuruBk || isGuru || isAdmin,
-    canApproveSp: isWakamadKesiswaan || isKamad || isAdmin,
-    // STRICT CONFIDENTIALITY: Only Guru BK can read/write private counseling & home visit clinical notes
+    canOperatePiket: isGuruPiket || isWakamadKesiswaan || isPetugasKesiswaan || isAdmin,
+    canManagePerizinan: isWakamadKesiswaan || isPetugasKesiswaan || isGuruPiket || isWaliKelas || isGuru || isAdmin,
+    canManageDisiplin: isWakamadKesiswaan || isPetugasKesiswaan || isGuruPiket || isWaliKelas || isGuru || isAdmin,
+    // Decision #7: SP ditetapkan oleh Kepala Madrasah (Admin fallback for admin maintenance)
+    canApproveSp: isKamad || isAdmin,
+    // STRICT CONFIDENTIALITY: Only Guru BK can read/write private counseling & home visit notes
     canViewBkSecret: isGuruBk,
     canViewPsikotesRaw: isGuruBk || isPetugasPsikotes,
-    canViewPsikotesSummary: isGuruBk || isPetugasPsikotes || isWakamadKesiswaan || isPetugasPt || isKamad || isAdmin || (isWaliKelas && izinkanWaliMinat),
-    canManagePt: isPetugasPt || isWakamadKesiswaan || isPetugasKesiswaan || isGuruBk || isAdmin,
+    // Decision #10: Psikotes & Minat summary strictly for BK & Wali Kelas (+ Kamad/Admin/Petugas)
+    canViewPsikotesSummary:
+      isGuruBk ||
+      isPetugasPsikotes ||
+      isKamad ||
+      isAdmin ||
+      (isWaliKelas && izinkanWaliMinat),
+    canManagePt: isPetugasPt || isGuruBk || isWakamadKesiswaan || isPetugasKesiswaan || isAdmin,
     canImportExcel: isGuruBk || isPetugasPsikotes || isPetugasPt || isWakamadKesiswaan || isPetugasKesiswaan || isAdmin,
     canManageSettings: isWakamadKesiswaan || isKamad || isAdmin,
+    canViewAuditSensitif: isAdmin || isKamad,
   };
 }
 
@@ -108,7 +163,7 @@ export function requireKbkCap(cap: keyof KbkAccessProfile) {
       if (!req.authUser) {
         return res.status(401).json({ error: "Unauthorized" });
       }
-      const access = await resolveKbkAccess(req.authUser.id, req.authUser.role);
+      const access = await resolveKbkAccess(req.authUser.id, req.authUser.role, req.ip || null);
       (req as any).kbkAccess = access;
       if (!access[cap]) {
         return res.status(403).json({

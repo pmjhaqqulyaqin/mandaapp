@@ -15,6 +15,10 @@ docs/
 .env.production
 uploads/*
 !uploads/.gitkeep
+private_uploads/*
+!private_uploads/.gitkeep
+apps/api/private_uploads/*
+!apps/api/private_uploads/.gitkeep
 
 # Drizzle
 drizzle

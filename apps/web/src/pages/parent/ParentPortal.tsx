@@ -6,10 +6,11 @@ import { useAuth } from '../../contexts/AuthContext';
 import {
   CalendarDays, BookOpen, Clock, TrendingUp,
   UserPlus, Trash2, Bell, BellOff, ChevronLeft, ChevronRight,
-  Heart, Lock, LogOut, Eye, EyeOff, KeyRound, Loader2, X, Wallet
+  Heart, Lock, LogOut, Eye, EyeOff, KeyRound, Loader2, X, Wallet, ShieldAlert
 } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { KomiteParentFinanceTab } from './KomiteParentFinanceTab';
+import { KesiswaanParentTab } from './KesiswaanParentTab';
 
 const SERVER_BASE = API_BASE_URL.replace(/\/api$/, '');
 
@@ -38,7 +39,7 @@ export const ParentPortal = () => {
   const [schedule, setSchedule] = useState<any[]>([]);
   const [trend, setTrend] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [portalTab, setPortalTab] = useState<'akademik' | 'komite'>('akademik');
+  const [portalTab, setPortalTab] = useState<'akademik' | 'komite' | 'kesiswaan'>('akademik');
 
   // Pair child modal state
   const [showPairModal, setShowPairModal] = useState(false);
@@ -612,11 +613,27 @@ export const ParentPortal = () => {
             >
               <Wallet size={15} /> Keuangan Komite
             </button>
+            <button
+              type="button"
+              onClick={() => setPortalTab('kesiswaan')}
+              className={`min-h-[42px] rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-all ${
+                portalTab === 'kesiswaan'
+                  ? 'bg-white dark:bg-[#111] text-teal-700 dark:text-teal-400 shadow-sm'
+                  : 'text-gray-500 hover:text-gray-800'
+              }`}
+            >
+              <ShieldAlert size={15} /> Pembinaan &amp; BK
+            </button>
           </div>
         )}
 
         {portalTab === 'komite' && selectedChild ? (
           <KomiteParentFinanceTab
+            studentId={selectedChild.studentId}
+            studentName={studentDetail?.fullName || selectedChild.fullName}
+          />
+        ) : portalTab === 'kesiswaan' && selectedChild ? (
+          <KesiswaanParentTab
             studentId={selectedChild.studentId}
             studentName={studentDetail?.fullName || selectedChild.fullName}
           />

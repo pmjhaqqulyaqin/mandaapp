@@ -177,6 +177,10 @@ const DashboardJurnal = lazyWithRetry(() => import('./pages/jurnal/DashboardJurn
 const DashboardKBM = lazyWithRetry(() => import('./pages/kbm/DashboardKBM').then(m => ({ default: m.DashboardKBM })));
 const KomiteModulePage = lazyWithRetry(() => import('./pages/komite/KomiteModulePage').then(m => ({ default: m.KomiteModulePage })));
 const KesiswaanBkPage = lazyWithRetry(() => import('./pages/kesiswaan-bk/KesiswaanBkPage').then(m => ({ default: m.KesiswaanBkPage })));
+const WaliKelasPage = lazyWithRetry(() => import('./pages/kesiswaan-bk/WaliKelasPage').then(m => ({ default: m.WaliKelasPage })));
+const GuruPiketPage = lazyWithRetry(() => import('./pages/kesiswaan-bk/GuruPiketPage').then(m => ({ default: m.GuruPiketPage })));
+const BimbinganKonselingPage = lazyWithRetry(() => import('./pages/kesiswaan-bk/BimbinganKonselingPage').then(m => ({ default: m.BimbinganKonselingPage })));
+const PublicBkCurhatPage = lazyWithRetry(() => import('./pages/kesiswaan-bk/PublicBkCurhatPage').then(m => ({ default: m.PublicBkCurhatPage })));
 const ParentPortal = lazyWithRetry(() => import('./pages/parent/ParentPortal').then(m => ({ default: m.ParentPortal })));
 const ParentLoginPage = lazyWithRetry(() => import('./pages/parent/ParentLoginPage').then(m => ({ default: m.ParentLoginPage })));
 const BatchPrintPage = lazyWithRetry(() => import('./pages/BatchPrintPage').then(m => ({ default: m.BatchPrintPage })));
@@ -285,6 +289,7 @@ function App() {
             <Route path="/ppdb/daftar-ulang" element={<MaintenanceGuard><PPDBDaftarUlangPage /></MaintenanceGuard>} />
             <Route path="/ppdb/verifikasi" element={<PPDBVerifikasiPage />} />
             <Route path="/attendance/scan" element={<MaintenanceGuard><PublicScannerPage /></MaintenanceGuard>} />
+            <Route path="/bk-curhat" element={<MaintenanceGuard><PublicBkCurhatPage /></MaintenanceGuard>} />
             
             {/* Public Alumni Route */}
             <Route path="/alumni-public" element={<MaintenanceGuard><PublicAlumniDirectory /></MaintenanceGuard>} />
@@ -410,6 +415,9 @@ function App() {
               <Route path="jurnal" element={<DashboardJurnal />} />
               <Route path="kbm/*" element={<DashboardKBM />} />
               <Route path="komite/*" element={<KomiteModulePage />} />
+              <Route path="wali-kelas/*" element={<WaliKelasPage />} />
+              <Route path="guru-piket/*" element={<GuruPiketPage />} />
+              <Route path="bimbingan-konseling/*" element={<BimbinganKonselingPage />} />
               <Route path="kesiswaan-bk/*" element={<KesiswaanBkPage />} />
               <Route path="rapor/*" element={<DashboardRapor />} />
               <Route path="lkh-generator" element={<LkhModuleShell />}>

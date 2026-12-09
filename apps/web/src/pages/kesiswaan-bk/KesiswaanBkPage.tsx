@@ -1,656 +1,530 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { apiClient } from '../../lib/api';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
+import { apiClient } from '../../lib/api';
 import {
-  LayoutDashboard, Users, CalendarCheck2, FileText, ShieldAlert,
-  Mail, HeartHandshake, Brain, GraduationCap, Settings,
-  RefreshCw, Lock, Plus, CheckCircle2, Clock, Upload, X, Grid
+  ShieldCheck, Users, ShieldAlert, HeartHandshake, CheckCircle2, XCircle,
+  BookOpen, UserPlus, Trash2, Settings, Eye, FileText, ArrowRight,
 } from 'lucide-react';
+import { StudentProfile360Drawer } from './StudentProfile360Drawer';
 
-type TabId =
-  | 'dashboard'
-  | 'absensi'
-  | 'piket'
-  | 'perizinan'
-  | 'disiplin'
-  | 'sp'
-  | 'bk'
-  | 'psikotes'
-  | 'pt'
-  | 'pengaturan';
-
-interface TabMeta {
-  id: TabId;
-  label: string;
-  short: string;
-  icon: React.FC<{ size?: number; className?: string }>;
-  grad: string;
-}
-
-const TABS: TabMeta[] = [
-  { id: 'dashboard', label: 'Dashboard', short: 'Beranda', icon: LayoutDashboard, grad: 'from-emerald-500 to-teal-700' },
-  { id: 'absensi', label: 'Kelas & Koreksi Absensi', short: 'Absensi', icon: Users, grad: 'from-cyan-500 to-blue-700' },
-  { id: 'piket', label: 'Jadwal Guru Piket', short: 'Piket', icon: CalendarCheck2, grad: 'from-amber-500 to-orange-700' },
-  { id: 'perizinan', label: 'Perizinan Siswa', short: 'Perizinan', icon: FileText, grad: 'from-indigo-500 to-purple-700' },
-  { id: 'disiplin', label: 'Kedisiplinan & Kamus', short: 'Disiplin', icon: ShieldAlert, grad: 'from-rose-500 to-red-700' },
-  { id: 'sp', label: 'Surat Peringatan (SP)', short: 'Surat SP', icon: Mail, grad: 'from-red-500 to-rose-800' },
-  { id: 'bk', label: 'Bimbingan Konseling', short: 'BK Privat', icon: HeartHandshake, grad: 'from-violet-500 to-purple-800' },
-  { id: 'psikotes', label: 'Psikotes & Minat', short: 'Psikotes', icon: Brain, grad: 'from-pink-500 to-rose-700' },
-  { id: 'pt', label: 'Penerimaan PT (XII)', short: 'PT XII', icon: GraduationCap, grad: 'from-emerald-600 to-green-800' },
-  { id: 'pengaturan', label: 'Pengaturan Modul', short: 'Atur', icon: Settings, grad: 'from-slate-600 to-slate-800' },
-];
-
-function Icon3D({ tab, size = 38 }: { tab: TabMeta; size?: number }) {
-  const Icon = tab.icon;
-  return (
-    <span
-      style={{ width: size, height: size }}
-      className={`inline-flex items-center justify-center rounded-2xl bg-gradient-to-br ${tab.grad} text-white shadow-md shrink-0 relative overflow-hidden`}
-    >
-      <Icon size={Math.round(size * 0.52)} />
-    </span>
-  );
-}
+type SupervisiTab = 'ringkasan' | 'persetujuan' | 'kamus' | 'petugas' | 'pengaturan';
 
 export const KesiswaanBkPage: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<TabId>('dashboard');
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState<SupervisiTab>('ringkasan');
   const [access, setAccess] = useState<any>(null);
-  const [summary, setSummary] = useState<any>(null);
-
-  // Module data states
-  const [absensiList, setAbsensiList] = useState<any[]>([]);
-  const [piketList, setPiketList] = useState<any[]>([]);
-  const [izinList, setIzinList] = useState<any[]>([]);
-  const [kamusList, setKamusList] = useState<any[]>([]);
-  const [pelanggaranList, setPelanggaranList] = useState<any[]>([]);
+  const [dashboard, setDashboard] = useState<any>(null);
   const [spList, setSpList] = useState<any[]>([]);
-  const [bkCases, setBkCases] = useState<any[]>([]);
-  const [selectedCase, setSelectedCase] = useState<any>(null);
-  const [homeVisits, setHomeVisits] = useState<any[]>([]);
-  const [psikotesList, setPsikotesList] = useState<any[]>([]);
-  const [ptList, setPtList] = useState<any[]>([]);
+  const [koreksiList, setKoreksiList] = useState<any[]>([]);
+  const [kamusList, setKamusList] = useState<any[]>([]);
+  const [officersList, setOfficersList] = useState<any[]>([]);
+  const [employeesRef, setEmployeesRef] = useState<any[]>([]);
+  const [eofficeJenis, setEofficeJenis] = useState<any[]>([]);
   const [settings, setSettings] = useState<any>(null);
-  const [importPreview, setImportPreview] = useState<any>(null);
+  const [auditList, setAuditList] = useState<any[]>([]);
+  const [drawerStudentId, setDrawerStudentId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  const loadCore = useCallback(async () => {
+  const [kamusForm, setKamusForm] = useState({
+    kode: '',
+    tipe: 'pelanggaran' as 'pelanggaran' | 'apresiasi',
+    kategori: 'Kedisiplinan',
+    namaPelanggaran: '',
+    poinDefault: 10,
+    pedomanPembinaan: 'Pembinaan Wali Kelas',
+  });
+  const [officerForm, setOfficerForm] = useState({ employeeId: '', peranKesiswaan: 'guru_piket' });
+
+  const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [acc, dash] = await Promise.all([
-        apiClient<any>('/kesiswaan-bk/my-access'),
+      const [acc, dash, sp, kor, kamus, cfg, emps, jenis] = await Promise.all([
+        apiClient<any>('/kesiswaan-bk/access'),
         apiClient<any>('/kesiswaan-bk/dashboard'),
+        apiClient<any[]>('/kesiswaan-bk/sp'),
+        apiClient<any[]>('/kesiswaan-bk/absensi/koreksi'),
+        apiClient<any[]>('/kesiswaan-bk/kamus-pelanggaran'),
+        apiClient<any>('/kesiswaan-bk/settings'),
+        apiClient<any[]>('/kesiswaan-bk/ref/employees'),
+        apiClient<any[]>('/kesiswaan-bk/ref/eoffice-jenis-surat').catch(() => []),
       ]);
       setAccess(acc);
-      setSummary(dash);
+      setDashboard(dash);
+      setSpList(sp || []);
+      setKoreksiList(kor || []);
+      setKamusList(kamus || []);
+      setSettings(cfg);
+      setEmployeesRef(emps || []);
+      setEofficeJenis(jenis || []);
+
+      if (acc?.canManageSettings) {
+        const off = await apiClient<any[]>('/kesiswaan-bk/officers').catch(() => []);
+        setOfficersList(off || []);
+      }
+      if (acc?.canViewAuditSensitif) {
+        const aud = await apiClient<any[]>('/kesiswaan-bk/audit').catch(() => []);
+        setAuditList(aud || []);
+      }
     } catch (e: any) {
-      toast.error(e?.message || 'Gagal memuat modul Kesiswaan & BK');
+      toast.error(e.message || 'Gagal memuat Supervisi Kesiswaan.');
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadCore();
-  }, [loadCore]);
+    loadAll();
+  }, [loadAll]);
 
-  const loadTabData = useCallback(async (tab: TabId) => {
-    try {
-      if (tab === 'absensi') setAbsensiList(await apiClient<any[]>('/kesiswaan-bk/absensi'));
-      else if (tab === 'piket') setPiketList(await apiClient<any[]>('/kesiswaan-bk/piket'));
-      else if (tab === 'perizinan') setIzinList(await apiClient<any[]>('/kesiswaan-bk/perizinan'));
-      else if (tab === 'disiplin') {
-        const [k, p] = await Promise.all([
-          apiClient<any[]>('/kesiswaan-bk/kamus-pelanggaran'),
-          apiClient<any[]>('/kesiswaan-bk/pelanggaran'),
-        ]);
-        setKamusList(k);
-        setPelanggaranList(p);
-      } else if (tab === 'sp') setSpList(await apiClient<any[]>('/kesiswaan-bk/sp'));
-      else if (tab === 'bk') {
-        setBkCases(await apiClient<any[]>('/kesiswaan-bk/bk/kasus'));
-        if (access?.canViewBkSecret) {
-          setHomeVisits(await apiClient<any[]>('/kesiswaan-bk/bk/home-visit'));
-        }
-      } else if (tab === 'psikotes') setPsikotesList(await apiClient<any[]>('/kesiswaan-bk/psikotes'));
-      else if (tab === 'pt') setPtList(await apiClient<any[]>('/kesiswaan-bk/penerimaan-pt'));
-      else if (tab === 'pengaturan') setSettings(await apiClient<any>('/kesiswaan-bk/settings'));
-    } catch (e: any) {
-      toast.error(e?.message || `Gagal memuat data tab ${tab}`);
-    }
-  }, [access?.canViewBkSecret]);
-
-  useEffect(() => {
-    if (access) loadTabData(activeTab);
-  }, [activeTab, access, loadTabData]);
-
-  const handleOpenBkCase = async (id: string) => {
-    try {
-      const detail = await apiClient<any>(`/kesiswaan-bk/bk/kasus/${id}`);
-      setSelectedCase(detail);
-    } catch (e: any) {
-      toast.error(e?.message || 'Gagal membuka detail kasus BK');
-    }
-  };
-
-  const handleMarkReturn = async (id: string) => {
-    try {
-      await apiClient(`/kesiswaan-bk/perizinan/${id}/kembali`, { method: 'POST' });
-      toast.success('Siswa ditandai sudah kembali.');
-      loadTabData('perizinan');
-      loadCore();
-    } catch (e: any) {
-      toast.error(e?.message || 'Gagal memperbarui status kembali');
-    }
-  };
-
-  const handleApproveSp = async (id: string) => {
-    try {
-      await apiClient(`/kesiswaan-bk/sp/${id}/approve`, { method: 'POST' });
-      toast.success('Surat Peringatan disetujui & diterbitkan.');
-      loadTabData('sp');
-      loadCore();
-    } catch (e: any) {
-      toast.error(e?.message || 'Gagal menyetujui SP');
-    }
-  };
-
-  const handleSetPtFinal = async (id: string) => {
-    try {
-      await apiClient(`/kesiswaan-bk/penerimaan-pt/${id}/final`, { method: 'POST' });
-      toast.success('Pilihan PT final diperbarui.');
-      loadTabData('pt');
-    } catch (e: any) {
-      toast.error(e?.message || 'Gagal memperbarui pilihan final PT');
-    }
-  };
+  const pendingSp = spList.filter((s) => s.status === 'menunggu_ttd' || s.status === 'draft');
+  const pendingKoreksi = koreksiList.filter((k) => k.statusPersetujuan === 'menunggu_wakamad');
 
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!settings) return;
     try {
-      const updated = await apiClient('/kesiswaan-bk/settings', { method: 'PUT', data: settings });
+      const updated = await apiClient<any>('/kesiswaan-bk/settings', { method: 'PUT', data: settings });
       setSettings(updated);
-      toast.success('Pengaturan Kesiswaan & BK disimpan.');
+      toast.success('Kebijakan & aturan Kesiswaan MandaApp berhasil diperbarui.');
     } catch (err: any) {
-      toast.error(err?.message || 'Gagal menyimpan pengaturan');
+      toast.error(err.message);
     }
   };
 
-  const handleUploadExcel = async (file: File, kind: 'psikotes' | 'penerimaan_pt') => {
-    const fd = new FormData();
-    fd.append('file', file);
-    fd.append('kind', kind);
-    try {
-      const pv = await apiClient<any>('/kesiswaan-bk/import/preview', { method: 'POST', data: fd });
-      setImportPreview({ ...pv, fileName: file.name });
-      toast.success(`Pratinjau selesai: ${pv.validCount}/${pv.total} baris cocok NISN.`);
-    } catch (e: any) {
-      toast.error(e?.message || 'Gagal membaca file Excel');
-    }
-  };
-
-  const handleCommitImport = async () => {
-    if (!importPreview) return;
-    try {
-      const res = await apiClient<any>('/kesiswaan-bk/import/commit', {
-        method: 'POST',
-        data: { kind: importPreview.kind, fileName: importPreview.fileName, rows: importPreview.rows },
-      });
-      toast.success(`${res.importedCount} data valid berhasil diimpor!`);
-      setImportPreview(null);
-      loadTabData(activeTab);
-    } catch (e: any) {
-      toast.error(e?.message || 'Gagal menyimpan hasil impor');
-    }
-  };
-
-  if (loading) {
-    return (
-      <div className="min-h-[60vh] flex items-center justify-center">
-        <RefreshCw className="animate-spin text-emerald-600" size={28} />
-      </div>
-    );
+  if (loading && !access) {
+    return <div className="p-8 text-center text-sm text-gray-500">Memuat Supervisi Kesiswaan &amp; Pengaturan...</div>;
   }
 
   return (
-    <div className="min-h-screen bg-[#EEF4F1] dark:bg-[#0A0A0A] pb-24">
-      {/* Alternatif B: Emerald-Teal Gradient Hero Banner */}
-      <div className="bg-gradient-to-br from-[#064E3B] via-[#059669] to-[#0D9488] text-white px-4 pt-4 pb-8 rounded-b-3xl shadow-lg">
-        <div className="max-w-6xl mx-auto">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h1 className="text-lg sm:text-xl font-extrabold tracking-tight">Kesiswaan &amp; Bimbingan Konseling (BK)</h1>
-              <p className="text-xs text-emerald-100 mt-0.5">
-                {access?.employeeName || 'Pengguna'} • {access?.isGuruBk ? 'Guru BK (Akses Zona Privat)' : access?.isWakamadKesiswaan ? 'Wakamad Kesiswaan' : access?.isWaliKelas ? 'Wali Kelas' : 'Staf Madrasah'}
-              </p>
-            </div>
-            <button
-              onClick={() => { loadCore(); loadTabData(activeTab); }}
-              className="px-3 py-2 rounded-full bg-white/15 hover:bg-white/25 text-xs font-bold inline-flex items-center gap-1.5"
-            >
-              <RefreshCw size={14} /> Muat Ulang
-            </button>
+    <div className="space-y-4">
+      {/* Header Banner */}
+      <div className="p-5 rounded-2xl bg-gradient-to-br from-emerald-700 via-teal-800 to-slate-900 text-white shadow-lg flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 text-[11px] font-bold mb-1.5">
+            <ShieldCheck size={13} /> PUSAT SUPERVISI KESISWAAN &amp; TATA KELOLA 3 MODUL
           </div>
+          <h1 className="text-xl md:text-2xl font-extrabold tracking-tight">Supervisi Kesiswaan &amp; Pengaturan Kebijakan</h1>
+          <p className="text-xs md:text-sm text-teal-100 mt-0.5">
+            Penetapan SP oleh Kepala Madrasah, persetujuan koreksi &gt; H+3, delegasi petugas Piket/BK, kamus poin &amp; apresiasi per tahun ajaran.
+          </p>
+        </div>
 
-          {/* Pocket Summary Strip */}
-          {summary && (
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 mt-4">
-              <div className="bg-white/15 backdrop-blur rounded-2xl p-3 flex items-center justify-between border border-white/20">
-                <div>
-                  <span className="text-[11px] text-emerald-100 block">Siswa &amp; Koreksi</span>
-                  <strong className="text-base font-extrabold tabular-nums">{summary.totalSiswaDipantau} ({summary.koreksiHariIni} Koreksi)</strong>
-                </div>
-                <Icon3D tab={TABS[1]} size={34} />
-              </div>
-              <div className="bg-white/15 backdrop-blur rounded-2xl p-3 flex items-center justify-between border border-white/20">
-                <div>
-                  <span className="text-[11px] text-emerald-100 block">Izin Keluar Aktif</span>
-                  <strong className="text-base font-extrabold tabular-nums">{summary.izinKeluarAktif} ({summary.izinTerlambatKembali} Telat)</strong>
-                </div>
-                <Icon3D tab={TABS[3]} size={34} />
-              </div>
-              <div className="col-span-2 sm:col-span-1 bg-white/15 backdrop-blur rounded-2xl p-3 flex items-center justify-between border border-white/20">
-                <div>
-                  <span className="text-[11px] text-emerald-100 block">SP Aktif &amp; PT XII</span>
-                  <strong className="text-base font-extrabold tabular-nums">{summary.spAktif} SP • {summary.ptUnikDiterima} PT</strong>
-                </div>
-                <Icon3D tab={TABS[8]} size={34} />
-              </div>
-            </div>
-          )}
+        <div className="flex gap-2 shrink-0 flex-wrap">
+          <div className="px-3 py-2 rounded-xl bg-white/15 border border-white/20 text-center">
+            <div className="text-lg font-extrabold">{pendingSp.length}</div>
+            <div className="text-[10px] font-semibold">SP Menunggu Kamad</div>
+          </div>
+          <div className="px-3 py-2 rounded-xl bg-white/15 border border-white/20 text-center">
+            <div className="text-lg font-extrabold">{pendingKoreksi.length}</div>
+            <div className="text-[10px] font-semibold">Koreksi &gt;H+3</div>
+          </div>
         </div>
       </div>
 
-      {/* Quick 3D Launcher Rail */}
-      <div className="max-w-6xl mx-auto px-3 -mt-4">
-        <div className="bg-white dark:bg-[#121D18] rounded-2xl p-2.5 shadow-md border border-[#D5E3DC] dark:border-[#273B31] flex gap-1.5 overflow-x-auto no-scrollbar">
-          {TABS.map((t) => (
+      {/* Scrollable Tabs */}
+      <div className="flex gap-1.5 overflow-x-auto pb-1">
+        {[
+          { id: 'ringkasan', label: 'Dasbor & 3 Modul Utama', icon: Users },
+          { id: 'persetujuan', label: `Persetujuan (${pendingSp.length + pendingKoreksi.length})`, icon: CheckCircle2 },
+          { id: 'kamus', label: 'Kamus Pelanggaran & Apresiasi', icon: BookOpen },
+          { id: 'petugas', label: 'Delegasi Petugas Piket/BK', icon: UserPlus },
+          { id: 'pengaturan', label: 'Kebijakan & Audit Sensitif', icon: Settings },
+        ].map((item) => {
+          const Icon = item.icon;
+          return (
             <button
-              key={t.id}
-              onClick={() => setActiveTab(t.id)}
-              className={`flex flex-col items-center gap-1.5 min-w-[74px] px-2 py-2 rounded-xl text-[11px] font-bold transition-all shrink-0 ${
-                activeTab === t.id
-                  ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-800 dark:text-emerald-300 border border-emerald-300'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#182921]'
+              key={item.id}
+              type="button"
+              onClick={() => setTab(item.id as SupervisiTab)}
+              className={`px-3.5 py-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-all ${
+                tab === item.id
+                  ? 'bg-emerald-700 text-white shadow-sm'
+                  : 'bg-white dark:bg-[#111] border border-gray-200 dark:border-[#222] text-gray-600 dark:text-gray-300 hover:border-emerald-500'
               }`}
             >
-              <Icon3D tab={t} size={36} />
-              <span className="whitespace-nowrap">{t.short}</span>
+              <Icon size={15} /> {item.label}
             </button>
-          ))}
+          );
+        })}
+      </div>
+
+      {/* TAB 1: RINGKASAN & 3 MODULE LAUNCHER CARDS */}
+      {tab === 'ringkasan' && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-2.5">
+            {[
+              { label: 'Siswa Aktif', val: dashboard?.totalSiswaDipantau ?? 0 },
+              { label: 'Koreksi Hari Ini', val: dashboard?.koreksiHariIni ?? 0 },
+              { label: 'Izin Keluar Aktif', val: dashboard?.izinKeluarAktif ?? 0 },
+              { label: 'SP Aktif', val: dashboard?.spAktif ?? 0 },
+              { label: 'Kasus BK Aktif', val: dashboard?.kasusBkAktif ?? 0 },
+              { label: 'Lulus PT (Unik)', val: dashboard?.ptUnikDiterima ?? 0 },
+            ].map((k, idx) => (
+              <div key={idx} className="p-3.5 rounded-2xl bg-white dark:bg-[#111] border border-gray-100 dark:border-[#222]">
+                <p className="text-[11px] font-semibold text-gray-500">{k.label}</p>
+                <p className="text-2xl font-extrabold text-gray-900 dark:text-white mt-0.5">{k.val}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <Link
+              to="/dashboard/wali-kelas"
+              className="p-5 rounded-2xl bg-white dark:bg-[#111] border border-emerald-200/70 dark:border-emerald-800/40 hover:border-emerald-500 transition-all group space-y-2"
+            >
+              <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                <Users size={20} />
+              </div>
+              <h3 className="text-base font-extrabold text-gray-900 dark:text-white flex items-center justify-between">
+                Modul Wali Kelas <ArrowRight size={16} className="text-emerald-600 group-hover:translate-x-1 transition-transform" />
+              </h3>
+              <p className="text-xs text-gray-500">
+                Pemantauan EWS kelas, koreksi absensi &le; H+3, jurnal pembinaan &amp; rujukan BK, pengurus kelas, serta piket kebersihan.
+              </p>
+            </Link>
+
+            <Link
+              to="/dashboard/guru-piket"
+              className="p-5 rounded-2xl bg-white dark:bg-[#111] border border-amber-200/70 dark:border-amber-800/40 hover:border-amber-500 transition-all group space-y-2"
+            >
+              <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center">
+                <ShieldAlert size={20} />
+              </div>
+              <h3 className="text-base font-extrabold text-gray-900 dark:text-white flex items-center justify-between">
+                Modul Guru Piket <ArrowRight size={16} className="text-amber-600 group-hover:translate-x-1 transition-transform" />
+              </h3>
+              <p className="text-xs text-gray-500">
+                Scan QR gerbang mobile, izin keluar/kembali, penugasan kelas kosong langsung, buku tamu lobi 90 hari &amp; sinkron LKH.
+              </p>
+            </Link>
+
+            <Link
+              to="/dashboard/bimbingan-konseling"
+              className="p-5 rounded-2xl bg-white dark:bg-[#111] border border-teal-200/70 dark:border-teal-800/40 hover:border-teal-500 transition-all group space-y-2"
+            >
+              <div className="w-10 h-10 rounded-xl bg-teal-100 text-teal-700 flex items-center justify-center">
+                <HeartHandshake size={20} />
+              </div>
+              <h3 className="text-base font-extrabold text-gray-900 dark:text-white flex items-center justify-between">
+                Modul Bimbingan Konseling <ArrowRight size={16} className="text-teal-700 group-hover:translate-x-1 transition-transform" />
+              </h3>
+              <p className="text-xs text-gray-500">
+                Inbox rujukan Wali Kelas/Ortu/Siswa, sesi konseling terenkripsi AES-256-GCM, home visit, psikotes &amp; kelulusan PT.
+              </p>
+            </Link>
+          </div>
         </div>
-      </div>
+      )}
 
-      {/* Main Content */}
-      <div className="max-w-6xl mx-auto px-3 mt-4 space-y-4">
-        {activeTab === 'dashboard' && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="bg-white dark:bg-[#121D18] rounded-2xl p-4 border border-[#D5E3DC] dark:border-[#273B31] shadow-sm">
-              <h2 className="text-base font-extrabold mb-2">Akses Cepat Harian</h2>
-              <p className="text-xs text-slate-500 mb-3">Pilih modul kerja sesuai peran aktif Anda tanpa menumpuk seluruh data di satu layar.</p>
-              <div className="grid grid-cols-2 gap-2">
-                <button onClick={() => setActiveTab('absensi')} className="p-3 rounded-xl border border-slate-200 dark:border-[#273B31] text-left hover:border-emerald-500">
-                  <div className="text-xs font-extrabold">Koreksi Absensi</div>
-                  <div className="text-[11px] text-slate-500">Non-destruktif</div>
-                </button>
-                <button onClick={() => setActiveTab('perizinan')} className="p-3 rounded-xl border border-slate-200 dark:border-[#273B31] text-left hover:border-emerald-500">
-                  <div className="text-xs font-extrabold">Perizinan Siswa</div>
-                  <div className="text-[11px] text-slate-500">{summary?.izinKeluarAktif || 0} sedang keluar</div>
-                </button>
-                <button onClick={() => setActiveTab('disiplin')} className="p-3 rounded-xl border border-slate-200 dark:border-[#273B31] text-left hover:border-emerald-500">
-                  <div className="text-xs font-extrabold">Kedisiplinan</div>
-                  <div className="text-[11px] text-slate-500">Kamus &amp; Poin</div>
-                </button>
-                <button onClick={() => setActiveTab('bk')} className="p-3 rounded-xl border border-slate-200 dark:border-[#273B31] text-left hover:border-violet-500">
-                  <div className="text-xs font-extrabold text-violet-700 dark:text-violet-300">Zona Privat BK</div>
-                  <div className="text-[11px] text-slate-500">{summary?.kasusBkAktif || 0} kasus aktif</div>
-                </button>
-              </div>
-            </div>
-            <div className="bg-white dark:bg-[#121D18] rounded-2xl p-4 border border-[#D5E3DC] dark:border-[#273B31] shadow-sm">
-              <h2 className="text-base font-extrabold mb-2">Keamanan &amp; Integritas Data</h2>
-              <ul className="text-xs text-slate-600 dark:text-slate-300 space-y-2 list-disc pl-4">
-                <li><strong>Absensi Asli Guru Immutable:</strong> Koreksi wali kelas langsung berlaku sebagai status final harian tanpa menghapus catatan asli guru mapel/scan gerbang.</li>
-                <li><strong>Privasi BK &amp; Psikotes:</strong> Catatan konseling &amp; skor IQ mentah terkunci khusus Guru BK/Petugas Psikotes dan tercatat di audit log.</li>
-                <li><strong>E-Office &amp; LKH:</strong> Nomor SP ditarik dari E-Office, dan Jadwal Piket tersinkron ke LKH sebagai tugas tambahan.</li>
-              </ul>
-            </div>
-          </div>
-        )}
-
-        {activeTab === 'absensi' && (
-          <div className="bg-white dark:bg-[#121D18] rounded-2xl p-4 border border-[#D5E3DC] dark:border-[#273B31] shadow-sm">
-            <h2 className="text-base font-extrabold mb-3">Riwayat &amp; Koreksi Absensi Hari Ini</h2>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs min-w-[600px]">
-                <thead>
-                  <tr className="border-b border-slate-200 dark:border-[#273B31] text-slate-500">
-                    <th className="py-2 pr-3">Siswa</th>
-                    <th className="py-2 pr-3">Kelas</th>
-                    <th className="py-2 pr-3">Status Asli (Immutable)</th>
-                    <th className="py-2 pr-3">Status Final Harian</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {absensiList.map((a) => (
-                    <tr key={a.studentId} className="border-b border-slate-100 dark:border-[#1E2E26]">
-                      <td className="py-2.5 pr-3 font-bold">{a.fullName}</td>
-                      <td className="py-2.5 pr-3">{a.className}</td>
-                      <td className="py-2.5 pr-3"><span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800">{a.statusAsli}</span></td>
-                      <td className="py-2.5 pr-3"><span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">{a.statusFinal}</span></td>
-                    </tr>
-                  ))}
-                  {absensiList.length === 0 && <tr><td colSpan={4} className="py-6 text-center text-slate-400">Belum ada data absensi hari ini.</td></tr>}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {activeTab === 'piket' && (
-          <div className="bg-white dark:bg-[#121D18] rounded-2xl p-4 border border-[#D5E3DC] dark:border-[#273B31] shadow-sm">
-            <h2 className="text-base font-extrabold mb-1">Jadwal Guru Piket (Terintegrasi LKH)</h2>
-            <p className="text-xs text-slate-500 mb-3">Tab khusus piket harian yang tersinkronisasi ke tugas tambahan LKH guru.</p>
-            <div className="space-y-2">
-              {piketList.map((p) => (
-                <div key={p.id} className="p-3 rounded-xl border border-slate-200 dark:border-[#273B31] flex justify-between items-center">
-                  <div>
-                    <div className="text-sm font-bold">{p.teacherName || 'Guru Piket'}</div>
-                    <div className="text-xs text-slate-500">Hari ke-{p.hariKe} • {p.shiftNama} • Pos: {p.lokasiPos}</div>
-                  </div>
-                  <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">Sinkron LKH</span>
-                </div>
-              ))}
-              {piketList.length === 0 && <p className="text-xs text-slate-400 py-4 text-center">Belum ada jadwal guru piket aktif.</p>}
-            </div>
-          </div>
-        )}
-
-        {activeTab === 'perizinan' && (
-          <div className="bg-white dark:bg-[#121D18] rounded-2xl p-4 border border-[#D5E3DC] dark:border-[#273B31] shadow-sm">
-            <h2 className="text-base font-extrabold mb-3">Perizinan Siswa (Tidak Masuk / Keluar / Jam KBM)</h2>
-            <div className="space-y-2">
-              {izinList.map((p) => (
-                <div key={p.id} className="p-3 rounded-xl border border-slate-200 dark:border-[#273B31] flex flex-wrap justify-between items-center gap-2">
-                  <div>
-                    <div className="text-sm font-bold">{p.studentName} <span className="text-xs font-normal text-slate-500">({p.className})</span></div>
-                    <div className="text-xs text-slate-500">{p.jenisIzin} • {p.alasan}</div>
-                    {p.jamKeluarAktual && <div className="text-[11px] text-slate-400">Keluar: {p.jamKeluarAktual} • Est. Kembali: {p.estimasiKembali} {p.jamKembaliAktual ? `• Kembali: ${p.jamKembaliAktual}` : ''}</div>}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">{p.status}</span>
-                    {p.jenisIzin !== 'tidak_masuk' && p.status !== 'kembali' && (
-                      <button onClick={() => handleMarkReturn(p.id)} className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold">
-                        Tandai Kembali
+      {/* TAB 2: ANTREAN PERSETUJUAN (SP OLEH KAMAD + KOREKSI >H+3 OLEH WAKAMAD/BK) */}
+      {tab === 'persetujuan' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="p-4 rounded-2xl bg-white dark:bg-[#111] border border-gray-100 dark:border-[#222] space-y-3">
+            <h3 className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-1.5">
+              <FileText size={16} className="text-amber-600" /> Penetapan Surat Peringatan &amp; Pemanggilan Ortu (Kepala Madrasah)
+            </h3>
+            <div className="space-y-2 max-h-96 overflow-y-auto">
+              {spList.length === 0 ? (
+                <p className="text-xs text-gray-400 py-6 text-center">Belum ada pengajuan SP.</p>
+              ) : (
+                spList.map((s) => (
+                  <div key={s.id} className="p-3 rounded-xl border border-gray-100 dark:border-[#222] text-xs space-y-1.5">
+                    <div className="flex justify-between items-center">
+                      <button type="button" onClick={() => setDrawerStudentId(s.studentId)} className="font-bold text-gray-900 dark:text-white hover:underline inline-flex items-center gap-1">
+                        {s.studentName} ({s.className}) <Eye size={12} />
                       </button>
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                        s.status === 'terbit' || s.status === 'diterima_ortu' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'
+                      }`}>{s.status}</span>
+                    </div>
+                    <div className="font-mono text-[11px] text-gray-500">{s.jenisSp} • {s.nomorSurat}</div>
+                    <p className="text-gray-600 dark:text-gray-300">{s.ringkasanAlasan}</p>
+                    {(s.status === 'menunggu_ttd' || s.status === 'draft') && (
+                      access?.canApproveSp ? (
+                        <button
+                          type="button"
+                          onClick={() => apiClient(`/kesiswaan-bk/sp/${s.id}/approve`, { method: 'PUT' }).then(() => {
+                            toast.success('SP resmi ditetapkan Kepala Madrasah & notifikasi WA Orang Tua dikirim.');
+                            loadAll();
+                          })}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold hover:bg-emerald-700"
+                        >
+                          Tetapkan &amp; Terbitkan (+ Kirim WA Ortu)
+                        </button>
+                      ) : (
+                        <span className="text-[11px] text-amber-700 font-semibold">Menunggu penetapan Kepala Madrasah</span>
+                      )
                     )}
                   </div>
-                </div>
-              ))}
-              {izinList.length === 0 && <p className="text-xs text-slate-400 py-4 text-center">Belum ada catatan perizinan siswa.</p>}
+                ))
+              )}
             </div>
           </div>
-        )}
 
-        {activeTab === 'disiplin' && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="bg-white dark:bg-[#121D18] rounded-2xl p-4 border border-[#D5E3DC] dark:border-[#273B31] shadow-sm">
-              <h2 className="text-base font-extrabold mb-3">Riwayat Pelanggaran ({pelanggaranList.length})</h2>
-              <div className="space-y-2">
-                {pelanggaranList.map((v) => (
-                  <div key={v.id} className="p-3 rounded-xl border border-slate-200 dark:border-[#273B31] flex justify-between items-start gap-2">
-                    <div>
-                      <div className="text-sm font-bold">{v.studentName} ({v.className})</div>
-                      <div className="text-xs text-slate-500">{v.namaPelanggaran} • {v.tanggal}</div>
+          <div className="p-4 rounded-2xl bg-white dark:bg-[#111] border border-gray-100 dark:border-[#222] space-y-3">
+            <h3 className="text-sm font-bold text-gray-900 dark:text-white">Persetujuan Koreksi Absensi &gt; H+3 (Wakamad / BK)</h3>
+            <div className="space-y-2 max-h-96 overflow-y-auto">
+              {koreksiList.length === 0 ? (
+                <p className="text-xs text-gray-400 py-6 text-center">Belum ada antrean koreksi absensi.</p>
+              ) : (
+                koreksiList.map((k) => (
+                  <div key={k.id} className="p-3 rounded-xl border border-gray-100 dark:border-[#222] text-xs space-y-1.5">
+                    <div className="flex justify-between items-center">
+                      <span className="font-bold text-gray-900 dark:text-white">{k.studentName} ({k.className})</span>
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                        k.statusPersetujuan === 'disetujui' ? 'bg-emerald-100 text-emerald-700' :
+                        k.statusPersetujuan === 'ditolak' ? 'bg-rose-100 text-rose-700' :
+                        'bg-amber-100 text-amber-800'
+                      }`}>{k.statusPersetujuan}</span>
                     </div>
-                    <span className="text-xs font-extrabold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800">+{v.poinSnapshot} poin</span>
-                  </div>
-                ))}
-                {pelanggaranList.length === 0 && <p className="text-xs text-slate-400 py-4 text-center">Belum ada catatan pelanggaran.</p>}
-              </div>
-            </div>
-            <div className="bg-white dark:bg-[#121D18] rounded-2xl p-4 border border-[#D5E3DC] dark:border-[#273B31] shadow-sm">
-              <h2 className="text-base font-extrabold mb-3">Kamus Pelanggaran Madrasah</h2>
-              <div className="space-y-2">
-                {kamusList.map((k) => (
-                  <div key={k.id} className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#182921] flex justify-between items-center">
-                    <div>
-                      <div className="text-xs font-bold">{k.kode} — {k.kategori}</div>
-                      <div className="text-[11px] text-slate-500">{k.namaPelanggaran}</div>
-                    </div>
-                    <span className="text-xs font-extrabold text-rose-700">{k.poinDefault} poin</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {activeTab === 'sp' && (
-          <div className="bg-white dark:bg-[#121D18] rounded-2xl p-4 border border-[#D5E3DC] dark:border-[#273B31] shadow-sm">
-            <h2 className="text-base font-extrabold mb-3">Surat Peringatan (SP) &amp; Pemanggilan Orang Tua (E-Office)</h2>
-            <div className="space-y-2">
-              {spList.map((s) => (
-                <div key={s.id} className="p-3 rounded-xl border border-slate-200 dark:border-[#273B31] flex flex-wrap justify-between items-center gap-2">
-                  <div>
-                    <div className="text-sm font-bold">{s.studentName} ({s.className}) — <span className="text-rose-700">{s.jenisSp}</span></div>
-                    <div className="text-xs text-slate-500">{s.nomorSurat} • {s.ringkasanAlasan}</div>
-                    <div className="text-[11px] text-slate-400">Respons Ortu: {s.konfirmasiOrtuStatus}</div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">{s.status}</span>
-                    {access?.canApproveSp && s.status === 'menunggu_ttd' && (
-                      <button onClick={() => handleApproveSp(s.id)} className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold">
-                        Setujui &amp; Terbitkan
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
-              {spList.length === 0 && <p className="text-xs text-slate-400 py-4 text-center">Belum ada Surat Peringatan.</p>}
-            </div>
-          </div>
-        )}
-
-        {activeTab === 'bk' && (
-          <div className="space-y-4">
-            {!access?.canViewBkSecret && (
-              <div className="p-4 rounded-2xl border-2 border-dashed border-violet-300 bg-violet-50 dark:bg-violet-950/20 text-violet-900 dark:text-violet-200">
-                <div className="flex items-center gap-2 font-extrabold text-sm"><Lock size={16} /> Zona Privasi Bimbingan Konseling</div>
-                <p className="text-xs mt-1">Anda hanya dapat melihat status koordinasi umum. Catatan sesi konseling pribadi &amp; Home Visit terkunci khusus Guru BK.</p>
-              </div>
-            )}
-            <div className="bg-white dark:bg-[#121D18] rounded-2xl p-4 border border-[#D5E3DC] dark:border-[#273B31] shadow-sm">
-              <h2 className="text-base font-extrabold mb-3">Kasus &amp; Rujukan BK ({bkCases.length})</h2>
-              <div className="space-y-2">
-                {bkCases.map((c) => (
-                  <div key={c.id} className="p-3 rounded-xl border border-slate-200 dark:border-[#273B31] flex flex-wrap justify-between items-center gap-2">
-                    <div>
-                      <div className="text-sm font-bold">{c.studentName} ({c.className})</div>
-                      <div className="text-xs text-slate-500">{c.judulKasusUmum} • Rujukan: {c.sumberRujukan}</div>
-                      <div className="text-[11px] text-emerald-700 mt-0.5">{c.statusKoordinasiPublik}</div>
-                    </div>
-                    <button onClick={() => handleOpenBkCase(c.id)} className="px-3 py-1.5 rounded-lg bg-violet-600 text-white text-xs font-bold">
-                      {access?.canViewBkSecret ? 'Buka Sesi Privat' : 'Cek Status'}
-                    </button>
-                  </div>
-                ))}
-                {bkCases.length === 0 && <p className="text-xs text-slate-400 py-4 text-center">Belum ada kasus BK.</p>}
-              </div>
-            </div>
-            {selectedCase && (
-              <div className="bg-white dark:bg-[#121D18] rounded-2xl p-4 border border-violet-300 shadow-sm">
-                <h3 className="text-sm font-extrabold mb-2">Detail Kasus: {selectedCase.judulKasusUmum}</h3>
-                {selectedCase.masked ? (
-                  <p className="text-xs text-violet-700 font-semibold">Catatan sesi konseling disembunyikan (khusus Guru BK).</p>
-                ) : (
-                  <div className="space-y-2">
-                    {(selectedCase.sesiList || []).map((s: any) => (
-                      <div key={s.id} className="p-2.5 rounded-xl bg-violet-50 dark:bg-violet-950/30 text-xs">
-                        <div className="font-bold">{s.tanggalSesi} • {s.metode}</div>
-                        <p className="mt-1">{s.catatanPrivat}</p>
+                    <p>Tanggal: <strong>{k.tanggal}</strong> • {k.statusAsliSnapshot} → <strong className="text-emerald-700">{k.statusSesudah}</strong></p>
+                    <p className="text-gray-500">Alasan: {k.alasanKoreksi}</p>
+                    {k.statusPersetujuan === 'menunggu_wakamad' && access?.canApproveKoreksiAbsensi && (
+                      <div className="flex gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => apiClient(`/kesiswaan-bk/absensi/koreksi/${k.id}/approve`, { method: 'PUT', data: { approve: true } }).then(() => {
+                            toast.success('Koreksi absensi disetujui.');
+                            loadAll();
+                          })}
+                          className="px-3 py-1 rounded-lg bg-emerald-600 text-white font-bold inline-flex items-center gap-1"
+                        >
+                          <CheckCircle2 size={12} /> Setujui
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => apiClient(`/kesiswaan-bk/absensi/koreksi/${k.id}/approve`, { method: 'PUT', data: { approve: false } }).then(() => {
+                            toast.info('Koreksi absensi ditolak.');
+                            loadAll();
+                          })}
+                          className="px-3 py-1 rounded-lg bg-rose-600 text-white font-bold inline-flex items-center gap-1"
+                        >
+                          <XCircle size={12} /> Tolak
+                        </button>
                       </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-
-        {activeTab === 'psikotes' && (
-          <div className="bg-white dark:bg-[#121D18] rounded-2xl p-4 border border-[#D5E3DC] dark:border-[#273B31] shadow-sm space-y-4">
-            <div className="flex flex-wrap justify-between items-center gap-2">
-              <h2 className="text-base font-extrabold">Psikotes &amp; Minat Siswa</h2>
-              {access?.canImportExcel && (
-                <label className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5">
-                  <Upload size={14} /> Import Excel Psikotes
-                  <input type="file" accept=".xlsx,.xls" className="hidden" onChange={(e) => e.target.files?.[0] && handleUploadExcel(e.target.files[0], 'psikotes')} />
-                </label>
-              )}
-            </div>
-            {importPreview && importPreview.kind === 'psikotes' && (
-              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs space-y-2">
-                <div className="font-bold">Pratinjau {importPreview.fileName}: {importPreview.validCount}/{importPreview.total} baris cocok NISN</div>
-                <button onClick={handleCommitImport} className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold">Simpan Baris Valid</button>
-              </div>
-            )}
-            <div className="space-y-2">
-              {psikotesList.map((p) => (
-                <div key={p.id} className="p-3 rounded-xl border border-slate-200 dark:border-[#273B31] flex flex-wrap justify-between items-center gap-2">
-                  <div>
-                    <div className="text-sm font-bold">{p.studentName} ({p.className})</div>
-                    <div className="text-xs text-slate-500">Gaya Belajar: <b>{p.gayaBelajar}</b> • Rekomendasi: <b>{p.rekomendasiJurusan}</b></div>
-                  </div>
-                  <div className="text-xs font-bold">
-                    {p.maskedRaw ? <span className="px-2 py-0.5 rounded-full bg-violet-100 text-violet-800">IQ Terproteksi</span> : `IQ ${p.iqSkor || '-'} • ${p.riasecKode || '-'}`}
-                  </div>
-                </div>
-              ))}
-              {psikotesList.length === 0 && <p className="text-xs text-slate-400 py-4 text-center">Belum ada data hasil psikotes.</p>}
-            </div>
-          </div>
-        )}
-
-        {activeTab === 'pt' && (
-          <div className="bg-white dark:bg-[#121D18] rounded-2xl p-4 border border-[#D5E3DC] dark:border-[#273B31] shadow-sm space-y-4">
-            <div className="flex flex-wrap justify-between items-center gap-2">
-              <h2 className="text-base font-extrabold">Penerimaan Perguruan Tinggi (Kelas XII)</h2>
-              {access?.canImportExcel && (
-                <label className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5">
-                  <Upload size={14} /> Import Excel PT
-                  <input type="file" accept=".xlsx,.xls" className="hidden" onChange={(e) => e.target.files?.[0] && handleUploadExcel(e.target.files[0], 'penerimaan_pt')} />
-                </label>
-              )}
-            </div>
-            {importPreview && importPreview.kind === 'penerimaan_pt' && (
-              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs space-y-2">
-                <div className="font-bold">Pratinjau {importPreview.fileName}: {importPreview.validCount}/{importPreview.total} baris cocok NISN</div>
-                <button onClick={handleCommitImport} className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold">Simpan Baris Valid</button>
-              </div>
-            )}
-            <div className="space-y-2">
-              {ptList.map((pt) => (
-                <div key={pt.id} className="p-3 rounded-xl border border-slate-200 dark:border-[#273B31] flex flex-wrap justify-between items-center gap-2">
-                  <div>
-                    <div className="text-sm font-bold">{pt.studentName} ({pt.className}) — <span className="text-emerald-700">{pt.jalurMasuk}</span></div>
-                    <div className="text-xs text-slate-500">{pt.namaKampus} • {pt.programStudi}</div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {pt.isPilihanFinal ? (
-                      <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">Pilihan Final</span>
-                    ) : (
-                      <button onClick={() => handleSetPtFinal(pt.id)} className="px-2.5 py-1 rounded-lg border border-slate-300 text-xs font-bold">Jadikan Final</button>
                     )}
                   </div>
-                </div>
-              ))}
-              {ptList.length === 0 && <p className="text-xs text-slate-400 py-4 text-center">Belum ada data penerimaan PT kelas XII.</p>}
-            </div>
-          </div>
-        )}
-
-        {activeTab === 'pengaturan' && settings && (
-          <form onSubmit={handleSaveSettings} className="bg-white dark:bg-[#121D18] rounded-2xl p-4 border border-[#D5E3DC] dark:border-[#273B31] shadow-sm space-y-4">
-            <h2 className="text-base font-extrabold">Pengaturan Kesiswaan, Ambang Poin &amp; Portal Orang Tua</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="text-xs font-bold text-slate-500 block mb-1">Ambang Poin SP 1</label>
-                <input type="number" value={settings.ambangPoinSp1} onChange={(e) => setSettings({ ...settings, ambangPoinSp1: Number(e.target.value) })} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
-              </div>
-              <div>
-                <label className="text-xs font-bold text-slate-500 block mb-1">Ambang Poin SP 2</label>
-                <input type="number" value={settings.ambangPoinSp2} onChange={(e) => setSettings({ ...settings, ambangPoinSp2: Number(e.target.value) })} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
-              </div>
-              <div>
-                <label className="text-xs font-bold text-slate-500 block mb-1">Ambang Poin SP 3</label>
-                <input type="number" value={settings.ambangPoinSp3} onChange={(e) => setSettings({ ...settings, ambangPoinSp3: Number(e.target.value) })} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
-              </div>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-semibold">
-              <label className="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200">
-                <input type="checkbox" checked={settings.ortuTampilKehadiran} onChange={(e) => setSettings({ ...settings, ortuTampilKehadiran: e.target.checked })} /> Portal Ortu: Tampilkan Kehadiran Final
-              </label>
-              <label className="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200">
-                <input type="checkbox" checked={settings.ortuTampilPerizinan} onChange={(e) => setSettings({ ...settings, ortuTampilPerizinan: e.target.checked })} /> Portal Ortu: Tampilkan Perizinan
-              </label>
-              <label className="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200">
-                <input type="checkbox" checked={settings.ortuTampilKedisiplinan} onChange={(e) => setSettings({ ...settings, ortuTampilKedisiplinan: e.target.checked })} /> Portal Ortu: Tampilkan Poin Kedisiplinan
-              </label>
-              <label className="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200">
-                <input type="checkbox" checked={settings.ortuTampilSp} onChange={(e) => setSettings({ ...settings, ortuTampilSp: e.target.checked })} /> Portal Ortu: Tampilkan SP &amp; Pemanggilan
-              </label>
-              <label className="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200">
-                <input type="checkbox" checked={settings.ortuTampilPt} onChange={(e) => setSettings({ ...settings, ortuTampilPt: e.target.checked })} /> Portal Ortu: Tampilkan Penerimaan PT
-              </label>
-              <label className="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200">
-                <input type="checkbox" checked={settings.integrasiEofficeSp} onChange={(e) => setSettings({ ...settings, integrasiEofficeSp: e.target.checked })} /> Ambil Nomor SP dari E-Office
-              </label>
-            </div>
-            <button type="submit" className="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-bold">Simpan Pengaturan</button>
-          </form>
-        )}
-      </div>
-
-      {/* Mobile 3D Bottom Nav */}
-      <nav className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#121D18]/95 backdrop-blur border-t border-[#D5E3DC] dark:border-[#273B31] grid grid-cols-5 py-1.5 px-1 lg:hidden">
-        {TABS.slice(0, 4).map((t) => (
-          <button key={t.id} onClick={() => setActiveTab(t.id)} className={`flex flex-col items-center justify-center gap-0.5 py-1 text-[10.5px] font-bold ${activeTab === t.id ? 'text-emerald-700' : 'text-slate-500'}`}>
-            <Icon3D tab={t} size={28} />
-            <span>{t.short}</span>
-          </button>
-        ))}
-        <button onClick={() => setDrawerOpen(true)} className="flex flex-col items-center justify-center gap-0.5 py-1 text-[10.5px] font-bold text-slate-500">
-          <span className="w-7 h-7 rounded-xl bg-slate-100 flex items-center justify-center text-slate-700"><Grid size={16} /></span>
-          <span>Lainnya</span>
-        </button>
-      </nav>
-
-      {/* Mobile All-Menu Drawer */}
-      {drawerOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-end justify-center" onClick={() => setDrawerOpen(false)}>
-          <div className="w-full max-w-lg bg-white dark:bg-[#121D18] rounded-t-3xl p-4 max-h-[80vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-3">
-              <strong className="text-sm font-extrabold">Menu Kesiswaan &amp; BK</strong>
-              <button onClick={() => setDrawerOpen(false)} className="p-1.5 rounded-lg bg-slate-100"><X size={16} /></button>
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              {TABS.map((t) => (
-                <button
-                  key={t.id}
-                  onClick={() => { setActiveTab(t.id); setDrawerOpen(false); }}
-                  className={`flex flex-col items-center gap-1.5 p-2.5 rounded-2xl border text-center text-[11px] font-bold ${
-                    activeTab === t.id ? 'bg-emerald-50 border-emerald-400 text-emerald-800' : 'bg-slate-50 border-slate-200 text-slate-700'
-                  }`}
-                >
-                  <Icon3D tab={t} size={34} />
-                  <span>{t.short}</span>
-                </button>
-              ))}
+                ))
+              )}
             </div>
           </div>
         </div>
       )}
+
+      {/* TAB 3: KAMUS PELANGGARAN & APRESIASI KEBAIKAN */}
+      {tab === 'kamus' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
+          {access?.canManageSettings && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                apiClient('/kesiswaan-bk/kamus-pelanggaran', { method: 'POST', data: kamusForm }).then(() => {
+                  toast.success('Item kamus pelanggaran / apresiasi ditambahkan.');
+                  setKamusForm({ kode: '', tipe: 'pelanggaran', kategori: 'Kedisiplinan', namaPelanggaran: '', poinDefault: 10, pedomanPembinaan: '' });
+                  loadAll();
+                });
+              }}
+              className="lg:col-span-4 p-4 rounded-2xl bg-white dark:bg-[#111] border border-gray-100 dark:border-[#222] space-y-2.5 h-fit"
+            >
+              <h3 className="text-sm font-bold">Tambah Item Kamus Disiplin / Apresiasi</h3>
+              <div className="grid grid-cols-2 gap-2">
+                <input required placeholder="Kode (P01 / A01)..." value={kamusForm.kode} onChange={(e) => setKamusForm({ ...kamusForm, kode: e.target.value })} className="px-3 py-2 rounded-xl border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#181818]" />
+                <select value={kamusForm.tipe} onChange={(e) => setKamusForm({ ...kamusForm, tipe: e.target.value as any })} className="px-3 py-2 rounded-xl border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#181818]">
+                  <option value="pelanggaran">Pelanggaran (- Poin)</option>
+                  <option value="apresiasi">Apresiasi Kebaikan (+ Poin)</option>
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <input required placeholder="Kategori (Atribut, Prestasi...)" value={kamusForm.kategori} onChange={(e) => setKamusForm({ ...kamusForm, kategori: e.target.value })} className="px-3 py-2 rounded-xl border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#181818]" />
+                <input required type="number" min={1} max={100} value={kamusForm.poinDefault} onChange={(e) => setKamusForm({ ...kamusForm, poinDefault: Number(e.target.value) })} className="px-3 py-2 rounded-xl border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#181818]" />
+              </div>
+              <input required placeholder="Nama Pelanggaran atau Prestasi Kebaikan..." value={kamusForm.namaPelanggaran} onChange={(e) => setKamusForm({ ...kamusForm, namaPelanggaran: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#181818]" />
+              <input placeholder="Pedoman pembinaan / tindak lanjut..." value={kamusForm.pedomanPembinaan} onChange={(e) => setKamusForm({ ...kamusForm, pedomanPembinaan: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#181818]" />
+              <button type="submit" className="w-full py-2.5 rounded-xl bg-emerald-700 text-white font-bold">Simpan Item Kamus</button>
+            </form>
+          )}
+
+          <div className={`${access?.canManageSettings ? 'lg:col-span-8' : 'lg:col-span-12'} p-4 rounded-2xl bg-white dark:bg-[#111] border border-gray-100 dark:border-[#222] overflow-x-auto`}>
+            <h3 className="text-sm font-bold mb-2">Kamus Poin Pelanggaran &amp; Apresiasi Kebaikan</h3>
+            <table className="w-full text-left">
+              <thead>
+                <tr className="border-b border-gray-100 dark:border-[#222] text-gray-500">
+                  <th className="py-2 pr-3">Kode</th>
+                  <th className="py-2 pr-3">Jenis</th>
+                  <th className="py-2 pr-3">Uraian</th>
+                  <th className="py-2">Poin</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100 dark:divide-[#222]">
+                {kamusList.map((k) => (
+                  <tr key={k.id}>
+                    <td className="py-2 pr-3 font-mono font-bold">{k.kode}</td>
+                    <td className="py-2 pr-3">
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                        k.tipe === 'apresiasi' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'
+                      }`}>{k.tipe === 'apresiasi' ? 'Apresiasi' : 'Pelanggaran'}</span>
+                    </td>
+                    <td className="py-2 pr-3">
+                      <div className="font-bold text-gray-800 dark:text-gray-100">{k.namaPelanggaran}</div>
+                      <div className="text-[11px] text-gray-500">{k.kategori} • {k.pedomanPembinaan || '-'}</div>
+                    </td>
+                    <td className="py-2 font-extrabold">{k.tipe === 'apresiasi' ? `+${k.poinDefault}` : `-${k.poinDefault}`}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: DELEGASI PETUGAS */}
+      {tab === 'petugas' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+          {access?.canManageSettings && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!officerForm.employeeId) return;
+                apiClient('/kesiswaan-bk/officers', { method: 'POST', data: officerForm }).then(() => {
+                  toast.success('Delegasi petugas kesiswaan disimpan.');
+                  loadAll();
+                });
+              }}
+              className="p-4 rounded-2xl bg-white dark:bg-[#111] border border-gray-100 dark:border-[#222] space-y-3 h-fit"
+            >
+              <h3 className="text-sm font-bold">Tetapkan Petugas Kesiswaan, Guru Piket &amp; Konselor BK</h3>
+              <p className="text-gray-500">
+                Mendukung penunjukan banyak guru piket maupun beberapa konselor BK sekaligus. Pegawai yang ditunjuk otomatis memperoleh menu modul terkait.
+              </p>
+              <select required value={officerForm.employeeId} onChange={(e) => setOfficerForm({ ...officerForm, employeeId: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#181818]">
+                <option value="">Pilih Pegawai / Guru...</option>
+                {employeesRef.filter((e) => e.userId).map((e) => <option key={e.id} value={e.id}>{e.name} ({e.position || '-'})</option>)}
+              </select>
+              <select value={officerForm.peranKesiswaan} onChange={(e) => setOfficerForm({ ...officerForm, peranKesiswaan: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#181818]">
+                <option value="guru_piket">Koordinator / Petugas Guru Piket</option>
+                <option value="guru_bk">Guru Bimbingan &amp; Konseling (Akses Enkripsi Privat)</option>
+                <option value="wakamad_kesiswaan">Wakamad Kesiswaan</option>
+                <option value="petugas_kesiswaan">Staf Tata Kelola Kesiswaan</option>
+                <option value="petugas_psikotes">Petugas Impor Asesmen / Psikotes</option>
+                <option value="petugas_pt">Petugas Tracer Kelulusan PT (Kelas XII)</option>
+              </select>
+              <button type="submit" className="px-4 py-2.5 rounded-xl bg-emerald-700 text-white font-bold">Aktifkan Penugasan</button>
+            </form>
+          )}
+
+          <div className="p-4 rounded-2xl bg-white dark:bg-[#111] border border-gray-100 dark:border-[#222] space-y-2">
+            <h3 className="text-sm font-bold">Daftar Petugas Aktif ({officersList.length})</h3>
+            {officersList.map((o) => (
+              <div key={o.id} className="px-3 py-2.5 rounded-xl border border-gray-100 dark:border-[#222] flex justify-between items-center">
+                <div>
+                  <span className="font-bold text-gray-800 dark:text-gray-100">{o.employeeName}</span>
+                  <span className="ml-2 px-2 py-0.5 rounded bg-teal-100 text-teal-800 font-bold text-[10px]">{o.peranKesiswaan}</span>
+                </div>
+                {access?.canManageSettings && (
+                  <button type="button" onClick={() => apiClient(`/kesiswaan-bk/officers/${o.id}`, { method: 'DELETE' }).then(loadAll)} className="text-red-500">
+                    <Trash2 size={14} />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 5: KEBIJAKAN PRIVASI, E-OFFICE, WA & AUDIT */}
+      {tab === 'pengaturan' && settings && (
+        <div className="space-y-4 text-xs">
+          <form onSubmit={handleSaveSettings} className="p-4 rounded-2xl bg-white dark:bg-[#111] border border-gray-100 dark:border-[#222] space-y-4">
+            <h3 className="text-sm font-bold text-gray-900 dark:text-white">Konfigurasi Aturan Kesiswaan, E-Office SP &amp; Portal Orang Tua</h3>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold text-gray-500 mb-1">Ambang SP1 (TA)</label>
+                <input type="number" value={settings.ambangPoinSp1} onChange={(e) => setSettings({ ...settings, ambangPoinSp1: Number(e.target.value) })} className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#181818]" />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-gray-500 mb-1">Ambang SP2 (TA)</label>
+                <input type="number" value={settings.ambangPoinSp2} onChange={(e) => setSettings({ ...settings, ambangPoinSp2: Number(e.target.value) })} className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#181818]" />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-gray-500 mb-1">Ambang SP3 (TA)</label>
+                <input type="number" value={settings.ambangPoinSp3} onChange={(e) => setSettings({ ...settings, ambangPoinSp3: Number(e.target.value) })} className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#181818]" />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-gray-500 mb-1">Batas Koreksi Wali (Hari)</label>
+                <input type="number" value={settings.koreksiBatasHari ?? 3} onChange={(e) => setSettings({ ...settings, koreksiBatasHari: Number(e.target.value) })} className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#181818]" />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-gray-500 mb-1">Retensi Buku Tamu (Hari)</label>
+                <input type="number" value={settings.bukuTamuRetensiHari ?? 90} onChange={(e) => setSettings({ ...settings, bukuTamuRetensiHari: Number(e.target.value) })} className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#181818]" />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold text-gray-500 mb-1">Jenis Surat E-Office untuk Penomoran Resmi SP</label>
+                <select
+                  value={settings.eofficeJenisSuratId || ''}
+                  onChange={(e) => setSettings({ ...settings, eofficeJenisSuratId: e.target.value || null })}
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#181818]"
+                >
+                  <option value="">Otomatis deteksi kode SP / Surat Keluar E-Office...</option>
+                  {eofficeJenis.map((j) => <option key={j.id} value={j.id}>{j.kode} — {j.nama}</option>)}
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 pt-2 border-t border-gray-100 dark:border-[#222]">
+              {[
+                { key: 'izinkanWaliLihatMinatPsikotes', label: 'Wali Kelas boleh lihat Ringkasan Minat' },
+                { key: 'izinkanOrtuLihatMinatPsikotes', label: 'Orang Tua boleh lihat Minat/Psikotes' },
+                { key: 'integrasiEofficeSp', label: 'Tarik Nomor SP Otomatis dari E-Office' },
+                { key: 'kirimWaSp', label: 'Kirim Fonnte WA saat SP / Panggilan Terbit' },
+                { key: 'kirimWaPerizinan', label: 'Kirim WA Otomatis Izin Keluar' },
+                { key: 'ortuTampilKehadiran', label: 'Portal Ortu: Kehadiran Final' },
+                { key: 'ortuTampilPerizinan', label: 'Portal Ortu: Perizinan Siswa' },
+                { key: 'ortuTampilKedisiplinan', label: 'Portal Ortu: Poin Pelanggaran/Apresiasi' },
+                { key: 'ortuTampilSp', label: 'Portal Ortu: SP / Pemanggilan Ortu' },
+                { key: 'ortuTampilPt', label: 'Portal Ortu: Penerimaan PT XII' },
+              ].map((tgl) => (
+                <label key={tgl.key} className="flex items-center gap-2 p-2 rounded-xl bg-gray-50 dark:bg-[#181818] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(settings[tgl.key])}
+                    onChange={(e) => setSettings({ ...settings, [tgl.key]: e.target.checked })}
+                  />
+                  <span className="font-semibold text-gray-700 dark:text-gray-200">{tgl.label}</span>
+                </label>
+              ))}
+            </div>
+
+            {access?.canManageSettings && (
+              <button type="submit" className="px-5 py-2.5 rounded-xl bg-emerald-700 text-white font-bold hover:bg-emerald-800">
+                Simpan Pengaturan Kebijakan
+              </button>
+            )}
+          </form>
+
+          {access?.canViewAuditSensitif && (
+            <div className="p-4 rounded-2xl bg-white dark:bg-[#111] border border-gray-100 dark:border-[#222]">
+              <h3 className="text-sm font-bold mb-2">Log Audit Akses Data Sensitif (Khusus Kepala Madrasah &amp; Admin)</h3>
+              <div className="max-h-64 overflow-y-auto space-y-1.5">
+                {auditList.map((a) => (
+                  <div key={a.id} className="px-3 py-2 rounded-xl border border-gray-100 dark:border-[#222] flex justify-between gap-2">
+                    <div>
+                      <span className="font-bold text-gray-800 dark:text-gray-100">{a.userName || a.userId}</span>
+                      <span className="ml-1.5 px-1.5 py-0.5 rounded bg-gray-100 dark:bg-[#222] text-[10px]">{a.modul}.{a.aksi}</span>
+                      <span className="ml-2 text-gray-500">{a.keterangan}</span>
+                    </div>
+                    <span className="font-mono text-[10px] text-gray-400 shrink-0">{new Date(a.createdAt).toLocaleString('id-ID')}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      <StudentProfile360Drawer studentId={drawerStudentId} onClose={() => setDrawerStudentId(null)} />
     </div>
   );
 };

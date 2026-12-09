@@ -171,17 +171,41 @@ export const JurnalInputTab = ({ onBack, selectedSchedule }: Props) => {
     return () => clearInterval(timer);
   }, []);
   const classStudents = useClassStudents(form.classId, form.date);
+  const [officialPerms, setOfficialPerms] = useState<Record<string, any>>({});
+
+  // Fetch active Kesiswaan/Piket/Wali Kelas permissions for this class & date
+  useEffect(() => {
+    if (!form.classId || !form.date || !navigator.onLine) {
+      setOfficialPerms({});
+      return;
+    }
+    apiClient<any[]>(`/kesiswaan-bk/perizinan/class/${form.classId}?tanggal=${form.date}`)
+      .then((rows) => {
+        const map: Record<string, any> = {};
+        (rows || []).forEach((r) => { map[r.studentId] = r; });
+        setOfficialPerms(map);
+      })
+      .catch(() => {});
+  }, [form.classId, form.date]);
 
   // Init attendance from class students
   useEffect(() => {
     if (classStudents.data && form.classId) {
-      setAttendance(classStudents.data.map((s: any) => ({
-        studentId: s.id, name: s.fullName || s.nis || '-',
-        status: s.dailyStatus === 'Hadir' || s.dailyStatus === 'Terlambat' ? 'Hadir' : (s.dailyStatus || 'Hadir'),
-      })));
+      setAttendance(classStudents.data.map((s: any) => {
+        const official = officialPerms[s.id];
+        let initialStatus = s.dailyStatus === 'Hadir' || s.dailyStatus === 'Terlambat' ? 'Hadir' : (s.dailyStatus || 'Hadir');
+        if (official && initialStatus === 'Hadir') {
+          initialStatus = String(official.jenisIzin || '').toLowerCase().includes('sakit') ? 'Sakit' : 'Izin';
+        }
+        return {
+          studentId: s.id,
+          name: s.fullName || s.nis || '-',
+          status: initialStatus,
+        };
+      }));
       offlineCache.cacheClassStudents(form.classId, classStudents.data).catch(() => {});
     }
-  }, [classStudents.data, form.classId]);
+  }, [classStudents.data, form.classId, officialPerms]);
 
   useEffect(() => {
     if (scheduleItems.length > 0) {
@@ -573,6 +597,11 @@ export const JurnalInputTab = ({ onBack, selectedSchedule }: Props) => {
                   <div key={s.studentId} className="flex items-center gap-3 bg-white dark:bg-[#222] rounded-xl p-3 border border-gray-100 dark:border-gray-700">
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-semibold text-gray-800 dark:text-gray-200 break-words whitespace-normal">{s.name}</p>
+                      {officialPerms[s.studentId] && (
+                        <span className="inline-block mt-0.5 px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 text-[10px] font-bold">
+                          Izin Resmi: {officialPerms[s.studentId].jenisIzin} ({officialPerms[s.studentId].status})
+                        </span>
+                      )}
                     </div>
                     <div className="flex gap-1.5 shrink-0">
                       {['Hadir', 'Sakit', 'Izin', 'Alpa'].map(st => (
