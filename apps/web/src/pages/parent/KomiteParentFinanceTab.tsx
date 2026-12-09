@@ -35,14 +35,17 @@ export const KomiteParentFinanceTab: React.FC<Props> = ({ studentId, studentName
     try {
       const res = await apiClient<any>(`/parent-portal/student/${studentId}/komite`);
       setData(res);
-      if (res.rekening?.length && !rekeningId) setRekeningId(res.rekening[0].id);
-      if (res.qris?.length && !qrisId) setQrisId(res.qris[0].id);
+      if (res.rekening?.length) setRekeningId((prev) => prev || res.rekening[0].id);
+      if (res.qris?.length) setQrisId((prev) => prev || res.qris[0].id);
+      if (!res.qris?.length && res.rekening?.length) {
+        setMetode((m) => (m === 'qris' ? 'transfer' : m));
+      }
     } catch (e: any) {
       toast.error(e.message || 'Gagal memuat tagihan Komite anak');
     } finally {
       setLoading(false);
     }
-  }, [studentId, rekeningId, qrisId]);
+  }, [studentId]);
 
   useEffect(() => {
     setInputs({});
@@ -74,6 +77,14 @@ export const KomiteParentFinanceTab: React.FC<Props> = ({ studentId, studentName
 
     if (!allocations.length) {
       toast.error('Pilih atau isi minimal satu tagihan yang akan dibayar.');
+      return;
+    }
+    if (metode === 'qris' && !(data?.qris || []).length) {
+      toast.error('Kanal QRIS belum tersedia. Silakan pilih metode Transfer Bank atau Kontan.');
+      return;
+    }
+    if (metode === 'transfer' && !(data?.rekening || []).length) {
+      toast.error('Rekening bank tujuan belum tersedia. Hubungi admin / kasir Komite.');
       return;
     }
     if (metode !== 'kontan' && !buktiUrl) {
@@ -294,31 +305,43 @@ export const KomiteParentFinanceTab: React.FC<Props> = ({ studentId, studentName
             )}
           </div>
 
-          {metode === 'qris' && activeQris && (
-            <div className="p-3 rounded-xl bg-gray-50 dark:bg-white/[0.03] border text-center space-y-1.5 text-xs">
-              <div className="font-bold">{activeQris.merchantName}</div>
-              {activeQris.imageUrl ? (
-                <img src={resolveKomiteMediaUrl(activeQris.imageUrl) || ''} alt="QRIS Komite" className="w-40 h-40 mx-auto object-contain rounded-lg bg-white p-1 border" />
-              ) : (
-                <div className="w-24 h-24 mx-auto rounded-lg bg-white border flex items-center justify-center text-gray-400">
-                  <QrCode size={48} />
-                </div>
-              )}
-              {activeQris.nmid && <div className="text-[11px] font-mono text-gray-500">NMID: {activeQris.nmid}</div>}
-            </div>
+          {metode === 'qris' && (
+            activeQris ? (
+              <div className="p-3 rounded-xl bg-gray-50 dark:bg-white/[0.03] border text-center space-y-1.5 text-xs">
+                <div className="font-bold">{activeQris.merchantName}</div>
+                {activeQris.imageUrl ? (
+                  <img src={resolveKomiteMediaUrl(activeQris.imageUrl) || ''} alt="QRIS Komite" className="w-40 h-40 mx-auto object-contain rounded-lg bg-white p-1 border" />
+                ) : (
+                  <div className="w-24 h-24 mx-auto rounded-lg bg-white border flex items-center justify-center text-gray-400">
+                    <QrCode size={48} />
+                  </div>
+                )}
+                {activeQris.nmid && <div className="text-[11px] font-mono text-gray-500">NMID: {activeQris.nmid}</div>}
+              </div>
+            ) : (
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold">
+                Gambar QRIS belum diunggah oleh Admin Komite. Gunakan metode Transfer Rekening Bank atau Kontan.
+              </div>
+            )
           )}
 
           {metode === 'transfer' && (
             <div className="space-y-1.5 text-xs">
-              {activeRekening.map((r: any) => (
-                <label key={r.id} className="flex items-start gap-2 p-2.5 rounded-xl border cursor-pointer">
-                  <input type="radio" name="ortuRek" checked={rekeningId === r.id} onChange={() => setRekeningId(r.id)} className="mt-1 accent-emerald-600" />
-                  <div>
-                    <b>{r.namaBank}</b> &bull; <span className="font-mono font-bold">{r.nomorRekening}</span>
-                    <div className="text-[11px] text-gray-500">a.n. {r.atasNama}</div>
-                  </div>
-                </label>
-              ))}
+              {activeRekening.length === 0 ? (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 font-semibold">
+                  Rekening bank Komite belum tersedia.
+                </div>
+              ) : (
+                activeRekening.map((r: any) => (
+                  <label key={r.id} className="flex items-start gap-2 p-2.5 rounded-xl border cursor-pointer">
+                    <input type="radio" name="ortuRek" checked={rekeningId === r.id} onChange={() => setRekeningId(r.id)} className="mt-1 accent-emerald-600" />
+                    <div>
+                      <b>{r.namaBank}</b> &bull; <span className="font-mono font-bold">{r.nomorRekening}</span>
+                      <div className="text-[11px] text-gray-500">a.n. {r.atasNama}</div>
+                    </div>
+                  </label>
+                ))
+              )}
             </div>
           )}
 
@@ -379,8 +402,10 @@ export const KomiteParentFinanceTab: React.FC<Props> = ({ studentId, studentName
                     {t.kontanKodeBooking && t.statusPembayaran === 'janji_bayar_kontan' && (
                       <div className="text-[11px] text-sky-700 font-semibold">Kode Booking Kontan: {t.kontanKodeBooking} (Batas: {formatDateTime(t.kontanDeadlineAt)})</div>
                     )}
-                    {t.alasanPenolakan && t.statusPembayaran === 'ditolak' && (
-                      <div className="text-[11px] text-red-600 font-semibold">Ditolak: {t.alasanPenolakan}</div>
+                    {t.alasanPenolakan && (t.statusPembayaran === 'ditolak' || t.statusPembayaran === 'kedaluwarsa') && (
+                      <div className="text-[11px] text-red-600 font-semibold">
+                        {t.statusPembayaran === 'kedaluwarsa' ? 'Kedaluwarsa' : 'Ditolak'}: {t.alasanPenolakan}
+                      </div>
                     )}
                   </div>
                   <div className="flex items-center gap-2.5">

@@ -31,8 +31,9 @@ const komiteUpload = multer({
 
 const router = Router();
 
-// Profile akses user login saat ini (semua staf terautentikasi)
+// Profile akses user login saat ini & kanal pembayaran aktif
 router.get("/my-access", requireStaff, KomiteController.getMyAccess);
+router.get("/channels", requireStaff, requireKomiteCap("canViewDashboard"), KomiteController.getActiveChannels);
 
 // Dashboard
 router.get("/dashboard", requireStaff, requireKomiteCap("canViewDashboard"), KomiteController.getDashboard);
@@ -40,6 +41,8 @@ router.get("/dashboard", requireStaff, requireKomiteCap("canViewDashboard"), Kom
 // Tarif & Tagihan DSPT / SPP / Daftar Ulang
 router.get("/tarif", requireStaff, requireKomiteCap("canViewDashboard"), KomiteController.listTarif);
 router.post("/tarif", requireStaff, requireKomiteCap("canManageTagihan"), KomiteController.createTarif);
+router.put("/tarif/:id", requireStaff, requireKomiteCap("canManageTagihan"), KomiteController.updateTarif);
+router.delete("/tarif/:id", requireStaff, requireKomiteCap("canManageTagihan"), KomiteController.deleteTarif);
 router.get("/tagihan", requireStaff, requireKomiteCap("canViewDashboard"), KomiteController.listTagihan);
 router.post("/tagihan/generate", requireStaff, requireKomiteCap("canManageTagihan"), KomiteController.generateTagihan);
 router.put("/tagihan/:id", requireStaff, requireKomiteCap("canManageTagihan"), KomiteController.updateTagihan);
@@ -50,7 +53,7 @@ router.get("/students/:studentId", requireStaff, requireKomiteCap("canViewDashbo
 router.post("/kasir/pay", requireStaff, requireKomiteCap("canKasir"), KomiteController.recordKasirPayment);
 
 // Wali Kelas Pembayaran & Penyetoran
-router.get("/wali/workspace", requireStaff, requireKomiteCap("canWaliPay"), KomiteController.getWaliWorkspace);
+router.get("/wali/workspace", requireStaff, requireKomiteCap("canAccessWaliWorkspace"), KomiteController.getWaliWorkspace);
 router.post("/wali/pay", requireStaff, requireKomiteCap("canWaliPay"), KomiteController.recordWaliPayment);
 router.post("/wali/setoran", requireStaff, requireKomiteCap("canWaliSetor"), KomiteController.submitWaliSetoran);
 router.post("/wali/setoran/:id/confirm", requireStaff, requireKomiteCap("canConfirmSetoran"), KomiteController.confirmWaliSetoran);
@@ -58,6 +61,7 @@ router.post("/wali/setoran/:id/confirm", requireStaff, requireKomiteCap("canConf
 // Verifikasi Pembayaran Portal Orang Tua
 router.get("/online-verifications", requireStaff, requireKomiteCap("hasGlobalScope"), KomiteController.listOnlineVerifications);
 router.post("/online-verifications/:transaksiId", requireStaff, requireKomiteCap("canVerifyOnline"), KomiteController.verifyOnlinePayment);
+router.post("/online-verifications/:transaksiId/expire", requireStaff, requireKomiteCap("canVerifyOnline"), KomiteController.expireKontanPayment);
 
 // Daftar Transaksi, Koreksi & Kuitansi
 router.get("/transaksi", requireStaff, requireKomiteCap("canViewDashboard"), KomiteController.listTransactions);
@@ -66,6 +70,7 @@ router.get("/kuitansi/:transaksiId", requireStaff, requireKomiteCap("canViewDash
 
 // Arus Kas & Pengeluaran SNP
 router.get("/arus-kas", requireStaff, requireKomiteCap("hasGlobalScope"), KomiteController.listArusKas);
+router.get("/arus-kas/balances", requireStaff, requireKomiteCap("hasGlobalScope"), KomiteController.getArusKasBalances);
 router.post("/arus-kas", requireStaff, requireKomiteCap("canArusKas"), KomiteController.createArusKas);
 
 // Laporan & BKU

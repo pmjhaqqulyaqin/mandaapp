@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { toast } from 'sonner';
-import { Check, Download, ExternalLink, Pencil, Plus, Printer, RotateCcw, Trash2, Upload, X } from 'lucide-react';
+import { Check, Clock, Download, ExternalLink, Pencil, Plus, Printer, RotateCcw, Trash2, Upload, X } from 'lucide-react';
 import { apiClient, API_BASE_URL } from '../../../lib/api';
 import {
   formatDateTime,
@@ -32,23 +32,32 @@ export const KomiteFinanceOpsView: React.FC<Props> = ({
   onOpenReceipt,
   onRefreshParentShell,
 }) => {
-  // Transaksi filters
+  // Transaksi filters & modal koreksi
   const [txs, setTxs] = useState<any[]>([]);
   const [txQ, setTxQ] = useState('');
   const [txSumber, setTxSumber] = useState('ALL');
   const [txStatus, setTxStatus] = useState('ALL');
   const [txClass, setTxClass] = useState('ALL');
+  const [koreksiTx, setKoreksiTx] = useState<any | null>(null);
+  const [koreksiAlasan, setKoreksiAlasan] = useState('Salah nominal / salah siswa');
 
   // Verifikasi online
   const [onlineRows, setOnlineRows] = useState<any[]>([]);
+  const [verifFilter, setVerifFilter] = useState<'PENDING' | 'ALL'>('PENDING');
+  const [rejectOnlineRow, setRejectOnlineRow] = useState<any | null>(null);
+  const [rejectOnlineReason, setRejectOnlineReason] = useState('Nominal tidak sesuai / foto buram');
 
   // Arus kas & Laporan
   const [arusRows, setArusRows] = useState<any[]>([]);
+  const [arusBalances, setArusBalances] = useState<{ kas_bendahara_tunai: number; bank_komite: number; totalBendahara: number } | null>(null);
   const [arusKat, setArusKat] = useState('ALL');
   const [showKasModal, setShowKasModal] = useState<'pemasukan' | 'pengeluaran' | null>(null);
   const [kasForm, setKasForm] = useState({ akunKas: 'kas_bendahara_tunai', snpKode: 'SNP-5', nominal: '', keterangan: '', lampiranUrl: '' });
   const [reports, setReports] = useState<any>(null);
   const [lapTab, setLapTab] = useState<'BKU' | 'WALI' | 'SNP'>('BKU');
+  const [lapAyFilter, setLapAyFilter] = useState('');
+  const [lapStartDate, setLapStartDate] = useState('');
+  const [lapEndDate, setLapEndDate] = useState('');
 
   // Pengaturan & Petugas
   const [settingsData, setSettingsData] = useState<any>(null);
@@ -65,6 +74,7 @@ export const KomiteFinanceOpsView: React.FC<Props> = ({
     canConfirmSetoran: false,
     canArusKas: false,
     canKoreksi: false,
+    canLaporan: true,
     canPengaturan: false,
     isActive: true,
   });
@@ -87,9 +97,19 @@ export const KomiteFinanceOpsView: React.FC<Props> = ({
         setOnlineRows((await apiClient<any[]>('/komite/online-verifications')) || []);
       } else if (mode === 'arus_kas') {
         const qs = arusKat !== 'ALL' ? `?kategoriArus=${encodeURIComponent(arusKat)}` : '';
-        setArusRows((await apiClient<any[]>(`/komite/arus-kas${qs}`)) || []);
+        const [entries, bals] = await Promise.all([
+          apiClient<any[]>(`/komite/arus-kas${qs}`),
+          apiClient<any>('/komite/arus-kas/balances').catch(() => null),
+        ]);
+        setArusRows(entries || []);
+        setArusBalances(bals);
       } else if (mode === 'laporan') {
-        setReports(await apiClient('/komite/laporan'));
+        const lp = new URLSearchParams();
+        if (lapAyFilter) lp.set('academicYearId', lapAyFilter);
+        if (lapStartDate) lp.set('startDate', lapStartDate);
+        if (lapEndDate) lp.set('endDate', lapEndDate);
+        const lqs = lp.toString() ? `?${lp.toString()}` : '';
+        setReports(await apiClient(`/komite/laporan${lqs}`));
       } else if (mode === 'pengaturan') {
         const [st, usr] = await Promise.all([
           apiClient('/komite/pengaturan'),
@@ -111,7 +131,7 @@ export const KomiteFinanceOpsView: React.FC<Props> = ({
     } catch (e: any) {
       toast.error(e.message || 'Gagal memuat data');
     }
-  }, [mode, txSumber, txStatus, txClass, txQ, arusKat, access.canAssignPetugas]);
+  }, [mode, txSumber, txStatus, txClass, txQ, arusKat, lapAyFilter, lapStartDate, lapEndDate, access.canAssignPetugas]);
 
   useEffect(() => {
     loadData();
@@ -119,16 +139,22 @@ export const KomiteFinanceOpsView: React.FC<Props> = ({
 
   // --- VIEW: DAFTAR TRANSAKSI ---
   if (mode === 'transaksi') {
-    const handleKoreksi = async (tx: any) => {
-      const alasan = window.prompt(`Koreksi resmi transaksi ${tx.nomorTransaksi} (membuat jurnal pembalik audit-trail)?`, 'Salah nominal / salah siswa');
-      if (!alasan) return;
+    const handleConfirmKoreksi = async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!koreksiTx) return;
+      const alasan = koreksiAlasan.trim();
+      if (alasan.length < 3) {
+        toast.error('Alasan koreksi minimal 3 karakter.');
+        return;
+      }
       try {
-        await apiClient(`/komite/transaksi/${tx.id}/koreksi`, { method: 'POST', data: { alasanKoreksi: alasan } });
+        await apiClient(`/komite/transaksi/${koreksiTx.id}/koreksi`, { method: 'POST', data: { alasanKoreksi: alasan } });
         toast.success('Koreksi & jurnal pembalik tercatat.');
+        setKoreksiTx(null);
         loadData();
         onRefreshParentShell();
-      } catch (e: any) {
-        toast.error(e.message || 'Gagal memproses koreksi');
+      } catch (err: any) {
+        toast.error(err.message || 'Gagal memproses koreksi');
       }
     };
 
@@ -169,22 +195,23 @@ export const KomiteFinanceOpsView: React.FC<Props> = ({
 
         <div className="rounded-2xl p-4 bg-white dark:bg-[#121D18] border border-gray-200 dark:border-[#273B31] shadow-sm space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-            <input type="search" value={txQ} onChange={(e) => setTxQ(e.target.value)} placeholder="Cari No.Tx / Siswa / NIS..." className="min-h-[40px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] text-xs" />
-            <select value={txSumber} onChange={(e) => setTxSumber(e.target.value)} className="min-h-[40px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] text-xs">
+            <input type="search" value={txQ} onChange={(e) => setTxQ(e.target.value)} placeholder="Cari No.Tx / Siswa / NIS..." className="min-h-[40px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-white dark:bg-[#0F1914] text-xs" />
+            <select value={txSumber} onChange={(e) => setTxSumber(e.target.value)} className="min-h-[40px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-white dark:bg-[#0F1914] text-xs">
               <option value="ALL">Semua Sumber</option>
               <option value="wali_kelas">Wali Kelas</option>
               <option value="kasir">Kasir</option>
               <option value="portal_ortu">Portal Orang Tua</option>
             </select>
-            <select value={txStatus} onChange={(e) => setTxStatus(e.target.value)} className="min-h-[40px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] text-xs">
+            <select value={txStatus} onChange={(e) => setTxStatus(e.target.value)} className="min-h-[40px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-white dark:bg-[#0F1914] text-xs">
               <option value="ALL">Semua Status</option>
               <option value="sah">Sah / Terverifikasi</option>
               <option value="menunggu_verifikasi">Menunggu Verifikasi</option>
               <option value="janji_bayar_kontan">Janji Bayar Kontan</option>
+              <option value="kedaluwarsa">Kedaluwarsa</option>
               <option value="ditolak">Ditolak</option>
               <option value="dikoreksi">Dikoreksi</option>
             </select>
-            <select value={txClass} onChange={(e) => setTxClass(e.target.value)} className="min-h-[40px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] text-xs">
+            <select value={txClass} onChange={(e) => setTxClass(e.target.value)} className="min-h-[40px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-white dark:bg-[#0F1914] text-xs">
               <option value="ALL">Semua Kelas</option>
               {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
@@ -213,12 +240,15 @@ export const KomiteFinanceOpsView: React.FC<Props> = ({
                     <td className="py-2 px-3">{sourceLabel(t.sumberPenerimaan)} &bull; <span className="uppercase">{t.metodePembayaran}</span></td>
                     <td className="py-2 px-3">
                       <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${STATUS_BADGE_MAP[t.statusPembayaran]?.cls}`}>
-                        {STATUS_BADGE_MAP[t.statusPembayaran]?.label}
+                        {STATUS_BADGE_MAP[t.statusPembayaran]?.label || t.statusPembayaran}
                       </span>
                       {t.sumberPenerimaan === 'wali_kelas' && (
                         <span className={`ml-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${STATUS_BADGE_MAP[t.custodyStatus]?.cls}`}>
                           {STATUS_BADGE_MAP[t.custodyStatus]?.label}
                         </span>
+                      )}
+                      {t.alasanKoreksi && t.statusPembayaran === 'dikoreksi' && (
+                        <div className="text-[10px] text-gray-500 mt-0.5">Alasan: {t.alasanKoreksi}</div>
                       )}
                     </td>
                     <td className="py-2 px-3">
@@ -227,7 +257,10 @@ export const KomiteFinanceOpsView: React.FC<Props> = ({
                           <button onClick={() => onOpenReceipt(t.id)} className="text-emerald-700 font-bold hover:underline">Kuitansi</button>
                         )}
                         {access.canKoreksi && t.statusPembayaran === 'sah' && (
-                          <button onClick={() => handleKoreksi(t)} className="text-red-600 font-bold inline-flex items-center gap-0.5">
+                          <button
+                            onClick={() => { setKoreksiTx(t); setKoreksiAlasan('Salah nominal / salah siswa'); }}
+                            className="text-red-600 font-bold inline-flex items-center gap-0.5"
+                          >
                             <RotateCcw size={12} /> Koreksi
                           </button>
                         )}
@@ -239,21 +272,50 @@ export const KomiteFinanceOpsView: React.FC<Props> = ({
             </table>
           </div>
         </div>
+
+        {koreksiTx && (
+          <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3" onClick={() => setKoreksiTx(null)}>
+            <form onSubmit={handleConfirmKoreksi} onClick={(e) => e.stopPropagation()} className="w-full max-w-md bg-white dark:bg-[#121D18] rounded-2xl p-5 border border-gray-200 dark:border-[#273B31] space-y-3 text-xs">
+              <h3 className="font-extrabold text-base text-red-700">Koreksi Resmi Transaksi {koreksiTx.nomorTransaksi}</h3>
+              <p className="text-gray-500">
+                Membuat jurnal pembalik otomatis, membuka kembali tagihan an. <b>{koreksiTx.studentName}</b> senilai <b>{formatRp(koreksiTx.totalBayar)}</b>, dan menonaktifkan kuitansi.
+              </p>
+              <div>
+                <label className="font-bold block mb-1">Alasan Koreksi (Masuk Audit Log)</label>
+                <textarea
+                  rows={3}
+                  value={koreksiAlasan}
+                  onChange={(e) => setKoreksiAlasan(e.target.value)}
+                  className="w-full p-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-white dark:bg-[#0F1914]"
+                  required
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => setKoreksiTx(null)} className="min-h-[40px] px-4 rounded-xl border font-bold">Batal</button>
+                <button type="submit" className="min-h-[40px] px-4 rounded-xl bg-red-600 text-white font-bold">Proses Koreksi</button>
+              </div>
+            </form>
+          </div>
+        )}
       </div>
     );
   }
 
   // --- VIEW: VERIFIKASI PORTAL ORANG TUA ---
   if (mode === 'verifikasi') {
-    const handleVerify = async (txId: string, approve: boolean) => {
-      const alasan = approve ? null : window.prompt('Alasan penolakan bukti pembayaran (wajib diisi):', 'Nominal tidak sesuai / foto buram');
-      if (!approve && !alasan) return;
+    const handleVerify = async (txId: string, approve: boolean, reasonText?: string) => {
+      const alasan = approve ? null : (reasonText || '').trim();
+      if (!approve && !alasan) {
+        toast.error('Alasan penolakan wajib diisi.');
+        return;
+      }
       try {
         await apiClient(`/komite/online-verifications/${txId}`, {
           method: 'POST',
           data: { approve, alasanPenolakan: alasan },
         });
         toast.success(approve ? 'Pembayaran diverifikasi SAH & Kuitansi Portal Ortu terbuka.' : 'Bukti pembayaran ditolak.');
+        setRejectOnlineRow(null);
         loadData();
         onRefreshParentShell();
       } catch (e: any) {
@@ -261,36 +323,85 @@ export const KomiteFinanceOpsView: React.FC<Props> = ({
       }
     };
 
-    const pending = onlineRows.filter((r) => ['menunggu_verifikasi', 'janji_bayar_kontan'].includes(r.statusVerifikasi));
+    const handleExpireKontan = async (r: any) => {
+      try {
+        await apiClient(`/komite/online-verifications/${r.transaksiId}/expire`, {
+          method: 'POST',
+          data: { alasan: `Janji bayar Kontan (${r.kontanKodeBooking || '-'}) melewati batas waktu / dibatalkan petugas.` },
+        });
+        toast.success('Janji bayar Kontan ditandai Kedaluwarsa / dibatalkan.');
+        loadData();
+        onRefreshParentShell();
+      } catch (e: any) {
+        toast.error(e.message || 'Gagal membatalkan janji bayar Kontan');
+      }
+    };
+
+    const pendingOnly = onlineRows.filter((r) => ['menunggu_verifikasi', 'janji_bayar_kontan'].includes(r.statusVerifikasi));
+    const displayRows = verifFilter === 'PENDING' ? pendingOnly : onlineRows;
 
     return (
       <div className="space-y-4">
-        <div>
-          <h2 className="text-lg font-extrabold">Verifikasi Pembayaran Portal Orang Tua</h2>
-          <p className="text-xs text-gray-500">Bukti unggahan &amp; janji bayar kontan belum melunasi tagihan dan kuitansi terkunci sampai diverifikasi sah.</p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-extrabold">Verifikasi Pembayaran Portal Orang Tua</h2>
+            <p className="text-xs text-gray-500">Bukti unggahan &amp; janji bayar kontan belum melunasi tagihan dan kuitansi terkunci sampai diverifikasi sah.</p>
+          </div>
+          <div className="inline-flex rounded-xl bg-gray-100 dark:bg-[#182921] p-1 text-xs font-bold">
+            <button
+              type="button"
+              onClick={() => setVerifFilter('PENDING')}
+              className={`px-3 py-1.5 rounded-lg ${verifFilter === 'PENDING' ? 'bg-white dark:bg-[#121D18] text-emerald-700 shadow-sm' : 'text-gray-500'}`}
+            >
+              Antrean ({pendingOnly.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setVerifFilter('ALL')}
+              className={`px-3 py-1.5 rounded-lg ${verifFilter === 'ALL' ? 'bg-white dark:bg-[#121D18] text-emerald-700 shadow-sm' : 'text-gray-500'}`}
+            >
+              Semua / Arsip ({onlineRows.length})
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {pending.length === 0 ? (
-            <div className="md:col-span-2 p-6 rounded-2xl bg-emerald-50 text-emerald-800 text-xs font-semibold text-center">
-              Tidak ada antrean verifikasi pembayaran online saat ini.
+          {displayRows.length === 0 ? (
+            <div className="md:col-span-2 p-6 rounded-2xl bg-emerald-50 dark:bg-emerald-900/20 text-emerald-800 dark:text-emerald-200 text-xs font-semibold text-center">
+              Tidak ada data verifikasi pembayaran online pada filter ini.
             </div>
           ) : (
-            pending.map((r) => {
+            displayRows.map((r) => {
               const proofSrc = resolveKomiteMediaUrl(r.buktiUrl);
+              const isPendingItem = ['menunggu_verifikasi', 'janji_bayar_kontan'].includes(r.statusVerifikasi);
               return (
                 <div key={r.id} className="rounded-2xl p-4 bg-white dark:bg-[#121D18] border border-gray-200 dark:border-[#273B31] shadow-sm space-y-3">
                   <div className="flex justify-between items-start gap-2">
                     <div>
                       <strong className="text-sm">{r.studentName}</strong> <span className="text-xs text-gray-500">({r.className})</span>
-                      <div className="text-[11px] font-mono text-gray-500">{r.nomorTransaksi} &bull; {r.pilihanMetode.toUpperCase()}</div>
+                      <div className="text-[11px] font-mono text-gray-500">
+                        {r.nomorTransaksi} &bull; {r.pilihanMetode.toUpperCase()}
+                        {r.bankName ? ` (${r.bankName})` : r.qrisLabel ? ` (${r.qrisLabel})` : ''}
+                      </div>
                     </div>
-                    <div className="text-base font-extrabold text-emerald-700 tabular-nums">{formatRp(r.nominalDiajukan)}</div>
+                    <div className="text-right">
+                      <div className="text-base font-extrabold text-emerald-700 dark:text-emerald-400 tabular-nums">{formatRp(r.nominalDiajukan)}</div>
+                      <span className={`inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold ${STATUS_BADGE_MAP[r.statusVerifikasi]?.cls || 'bg-gray-100'}`}>
+                        {STATUS_BADGE_MAP[r.statusVerifikasi]?.label || r.statusVerifikasi}
+                      </span>
+                    </div>
                   </div>
 
                   {r.kontanKodeBooking && (
-                    <div className="text-xs p-2 rounded-lg bg-sky-50 text-sky-900">
-                      Kode Janji Bayar Kontan: <b>{r.kontanKodeBooking}</b> &bull; Batas: {formatDateTime(r.kontanDeadlineAt)}
+                    <div className={`text-xs p-2 rounded-lg flex flex-wrap items-center justify-between gap-2 ${r.isExpiredKontan ? 'bg-red-50 text-red-900 border border-red-200' : 'bg-sky-50 text-sky-900'}`}>
+                      <span>
+                        Kode Kontan: <b>{r.kontanKodeBooking}</b> &bull; Batas: {formatDateTime(r.kontanDeadlineAt)}
+                      </span>
+                      {r.isExpiredKontan && (
+                        <span className="px-2 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold inline-flex items-center gap-1">
+                          <Clock size={10} /> Kedaluwarsa
+                        </span>
+                      )}
                     </div>
                   )}
 
@@ -298,6 +409,12 @@ export const KomiteFinanceOpsView: React.FC<Props> = ({
                     <a href={proofSrc} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 hover:underline">
                       <ExternalLink size={13} /> Lihat Lampiran Bukti ({r.namaPengirim || 'Wali Murid'})
                     </a>
+                  )}
+
+                  {r.alasanPenolakan && !isPendingItem && (
+                    <div className="text-xs p-2 rounded-lg bg-red-50 text-red-700">
+                      Catatan: <b>{r.alasanPenolakan}</b>
+                    </div>
                   )}
 
                   <ul className="text-xs text-gray-600 dark:text-gray-300 space-y-0.5 bg-gray-50 dark:bg-white/[0.02] p-2.5 rounded-xl">
@@ -309,12 +426,17 @@ export const KomiteFinanceOpsView: React.FC<Props> = ({
                     ))}
                   </ul>
 
-                  {access.canVerifyOnline && (
-                    <div className="flex gap-2">
+                  {access.canVerifyOnline && isPendingItem && (
+                    <div className="flex flex-wrap gap-2">
                       <button onClick={() => handleVerify(r.transaksiId, true)} className="flex-1 min-h-[40px] rounded-xl bg-emerald-600 text-white text-xs font-bold inline-flex items-center justify-center gap-1">
                         <Check size={14} /> Verifikasi Sah
                       </button>
-                      <button onClick={() => handleVerify(r.transaksiId, false)} className="min-h-[40px] px-4 rounded-xl bg-red-100 text-red-700 text-xs font-bold inline-flex items-center justify-center gap-1">
+                      {r.statusVerifikasi === 'janji_bayar_kontan' ? (
+                        <button onClick={() => handleExpireKontan(r)} className="min-h-[40px] px-3 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-800 text-xs font-bold inline-flex items-center justify-center gap-1">
+                          <Clock size={14} /> Batalkan Kontan
+                        </button>
+                      ) : null}
+                      <button onClick={() => { setRejectOnlineRow(r); setRejectOnlineReason('Nominal tidak sesuai / foto buram'); }} className="min-h-[40px] px-4 rounded-xl bg-red-100 text-red-700 text-xs font-bold inline-flex items-center justify-center gap-1">
                         <X size={14} /> Tolak
                       </button>
                     </div>
@@ -324,6 +446,37 @@ export const KomiteFinanceOpsView: React.FC<Props> = ({
             })
           )}
         </div>
+
+        {rejectOnlineRow && (
+          <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3" onClick={() => setRejectOnlineRow(null)}>
+            <div className="w-full max-w-md bg-white dark:bg-[#121D18] rounded-2xl p-5 border border-gray-200 dark:border-[#273B31] space-y-3 text-xs" onClick={(e) => e.stopPropagation()}>
+              <h3 className="font-extrabold text-base text-red-700">Tolak Bukti {rejectOnlineRow.nomorTransaksi}</h3>
+              <p className="text-gray-500">
+                Pembayaran Portal Ortu an. <b>{rejectOnlineRow.studentName}</b> ({formatRp(rejectOnlineRow.nominalDiajukan)}) akan ditolak dan notifikasi WA dikirim ke wali murid.
+              </p>
+              <div>
+                <label className="font-bold block mb-1">Alasan Penolakan (Wajib)</label>
+                <textarea
+                  rows={3}
+                  value={rejectOnlineReason}
+                  onChange={(e) => setRejectOnlineReason(e.target.value)}
+                  className="w-full p-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-white dark:bg-[#0F1914]"
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => setRejectOnlineRow(null)} className="min-h-[40px] px-4 rounded-xl border font-bold">Batal</button>
+                <button
+                  type="button"
+                  disabled={!rejectOnlineReason.trim()}
+                  onClick={() => handleVerify(rejectOnlineRow.transaksiId, false, rejectOnlineReason)}
+                  className="min-h-[40px] px-4 rounded-xl bg-red-600 disabled:opacity-50 text-white font-bold"
+                >
+                  Konfirmasi Tolak
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -374,8 +527,25 @@ export const KomiteFinanceOpsView: React.FC<Props> = ({
           )}
         </div>
 
+        {arusBalances && (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="p-3.5 rounded-2xl bg-white dark:bg-[#121D18] border border-gray-200 dark:border-[#273B31]">
+              <span className="text-xs text-gray-500">Kas Tunai Bendahara Tersedia</span>
+              <div className="text-lg font-extrabold tabular-nums text-emerald-700">{formatRp(arusBalances.kas_bendahara_tunai)}</div>
+            </div>
+            <div className="p-3.5 rounded-2xl bg-white dark:bg-[#121D18] border border-gray-200 dark:border-[#273B31]">
+              <span className="text-xs text-gray-500">Saldo Rekening Bank Komite</span>
+              <div className="text-lg font-extrabold tabular-nums text-sky-700">{formatRp(arusBalances.bank_komite)}</div>
+            </div>
+            <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800/40">
+              <span className="text-xs text-emerald-800 dark:text-emerald-300">Total Kas Bendahara (Siap Belanja SNP)</span>
+              <div className="text-lg font-extrabold tabular-nums text-emerald-800 dark:text-emerald-200">{formatRp(arusBalances.totalBendahara)}</div>
+            </div>
+          </div>
+        )}
+
         <div className="rounded-2xl p-4 bg-white dark:bg-[#121D18] border border-gray-200 dark:border-[#273B31] shadow-sm space-y-3">
-          <select value={arusKat} onChange={(e) => setArusKat(e.target.value)} className="min-h-[40px] px-3 rounded-xl border text-xs">
+          <select value={arusKat} onChange={(e) => setArusKat(e.target.value)} className="min-h-[40px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-white dark:bg-[#0F1914] text-xs">
             <option value="ALL">Semua Kategori Arus Kas</option>
             <option value="DSPT">Penerimaan DSPT</option>
             <option value="SPP">Penerimaan SPP</option>
@@ -428,14 +598,14 @@ export const KomiteFinanceOpsView: React.FC<Props> = ({
               {showKasModal === 'pengeluaran' && (
                 <div>
                   <label className="text-xs font-bold block mb-1">Kategori 8 SNP</label>
-                  <select value={kasForm.snpKode} onChange={(e) => setKasForm({ ...kasForm, snpKode: e.target.value })} className="w-full min-h-[42px] px-3 rounded-xl border text-xs">
+                  <select value={kasForm.snpKode} onChange={(e) => setKasForm({ ...kasForm, snpKode: e.target.value })} className="w-full min-h-[42px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-white dark:bg-[#0F1914] text-xs">
                     {snpCategories.map((c) => <option key={c.kode} value={c.kode}>{c.kode} — {c.nama}</option>)}
                   </select>
                 </div>
               )}
               <div>
                 <label className="text-xs font-bold block mb-1">Akun Kas Bendahara</label>
-                <select value={kasForm.akunKas} onChange={(e) => setKasForm({ ...kasForm, akunKas: e.target.value })} className="w-full min-h-[42px] px-3 rounded-xl border text-xs">
+                <select value={kasForm.akunKas} onChange={(e) => setKasForm({ ...kasForm, akunKas: e.target.value })} className="w-full min-h-[42px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-white dark:bg-[#0F1914] text-xs">
                   <option value="kas_bendahara_tunai">Kas Tunai Bendahara</option>
                   <option value="bank_komite">Rekening Bank Komite</option>
                 </select>
@@ -461,7 +631,39 @@ export const KomiteFinanceOpsView: React.FC<Props> = ({
 
   // --- VIEW: LAPORAN & BKU ---
   if (mode === 'laporan') {
-    const bkuUrl = `${API_BASE_URL}/komite/laporan/export-bku`;
+    const handleDownloadBkuExcel = async () => {
+      try {
+        const lp = new URLSearchParams();
+        if (lapAyFilter) lp.set('academicYearId', lapAyFilter);
+        if (lapStartDate) lp.set('startDate', lapStartDate);
+        if (lapEndDate) lp.set('endDate', lapEndDate);
+        const lqs = lp.toString() ? `?${lp.toString()}` : '';
+        const resp = await fetch(`${API_BASE_URL}/komite/laporan/export-bku${lqs}`, {
+          credentials: 'include',
+        });
+        if (!resp.ok) {
+          let errMsg = 'Gagal mengunduh file Excel BKU';
+          try {
+            const errJson = await resp.json();
+            errMsg = errJson?.error || errJson?.message || errMsg;
+          } catch {}
+          throw new Error(errMsg);
+        }
+        const blob = await resp.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `BKU_Komite_MandaApp${lapStartDate ? `_${lapStartDate}` : ''}.xlsx`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        toast.success('File Excel BKU berhasil diunduh.');
+      } catch (e: any) {
+        toast.error(e.message || 'Gagal mengekspor Excel BKU');
+      }
+    };
+
     return (
       <div className="space-y-4">
         <div className="flex flex-wrap justify-between items-center gap-3 print:hidden">
@@ -472,11 +674,20 @@ export const KomiteFinanceOpsView: React.FC<Props> = ({
           <div className="flex gap-2">
             <button onClick={() => window.print()} className="min-h-[40px] px-3.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5"><Printer size={14} /> Cetak BKU</button>
             {access.canExport && (
-              <a href={bkuUrl} target="_blank" rel="noreferrer" className="min-h-[40px] px-3.5 rounded-xl bg-emerald-600 text-white text-xs font-bold inline-flex items-center gap-1.5">
+              <button type="button" onClick={handleDownloadBkuExcel} className="min-h-[40px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5">
                 <Download size={14} /> Download Excel BKU
-              </a>
+              </button>
             )}
           </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 print:hidden">
+          <select value={lapAyFilter} onChange={(e) => setLapAyFilter(e.target.value)} className="min-h-[40px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-white dark:bg-[#0F1914] text-xs font-semibold">
+            <option value="">Semua Tahun Pelajaran</option>
+            {academicYears.map((y) => <option key={y.id} value={y.id}>TP {y.tahunAjaran}</option>)}
+          </select>
+          <input type="date" value={lapStartDate} onChange={(e) => setLapStartDate(e.target.value)} className="min-h-[40px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-white dark:bg-[#0F1914] text-xs" aria-label="Tanggal Awal Laporan" />
+          <input type="date" value={lapEndDate} onChange={(e) => setLapEndDate(e.target.value)} className="min-h-[40px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-white dark:bg-[#0F1914] text-xs" aria-label="Tanggal Akhir Laporan" />
         </div>
 
         <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-gray-100 dark:bg-[#182921] print:hidden">
@@ -516,16 +727,17 @@ export const KomiteFinanceOpsView: React.FC<Props> = ({
           )}
 
           {lapTab === 'WALI' && (
-            <table className="w-full text-xs text-left min-w-[540px]">
-              <thead className="bg-gray-50 text-gray-500 uppercase">
-                <tr><th className="py-2 px-3">Wali Kelas</th><th className="py-2 px-3 text-right">Total Diterima</th><th className="py-2 px-3 text-right">Sudah Disetor</th><th className="py-2 px-3 text-right">Belum Disetor</th></tr>
+            <table className="w-full text-xs text-left min-w-[600px]">
+              <thead className="bg-gray-50 dark:bg-[#182921] text-gray-500 uppercase">
+                <tr><th className="py-2 px-3">Wali Kelas</th><th className="py-2 px-3 text-right">Total Diterima</th><th className="py-2 px-3 text-right">Sudah Disetor</th><th className="py-2 px-3 text-right">Menunggu Konfirmasi</th><th className="py-2 px-3 text-right">Belum Disetor</th></tr>
               </thead>
-              <tbody className="divide-y">
+              <tbody className="divide-y divide-gray-100 dark:divide-[#273B31]">
                 {(reports?.rekapWali || []).map((w: any) => (
                   <tr key={w.waliId}>
                     <td className="py-2 px-3 font-bold">{w.waliName}</td>
                     <td className="py-2 px-3 text-right tabular-nums">{formatRp(w.totalDiterima)}</td>
                     <td className="py-2 px-3 text-right tabular-nums text-emerald-600">{formatRp(w.sudahDisetor)}</td>
+                    <td className="py-2 px-3 text-right tabular-nums text-sky-600">{formatRp(w.menungguKonfirmasi)}</td>
                     <td className="py-2 px-3 text-right tabular-nums text-amber-700 font-bold">{formatRp(w.belumDisetor)}</td>
                   </tr>
                 ))}
@@ -589,6 +801,7 @@ export const KomiteFinanceOpsView: React.FC<Props> = ({
         canConfirmSetoran: false,
         canArusKas: false,
         canKoreksi: false,
+        canLaporan: true,
         canPengaturan: false,
         isActive: true,
       });
@@ -610,6 +823,7 @@ export const KomiteFinanceOpsView: React.FC<Props> = ({
       canConfirmSetoran: Boolean(p.canConfirmSetoran),
       canArusKas: Boolean(p.canArusKas),
       canKoreksi: Boolean(p.canKoreksi),
+      canLaporan: p.canLaporan !== false,
       canPengaturan: Boolean(p.canPengaturan),
       isActive: Boolean(p.isActive),
     });
@@ -872,7 +1086,11 @@ export const KomiteFinanceOpsView: React.FC<Props> = ({
               <div key={p.id} className="p-2.5 rounded-xl border dark:border-[#273B31] text-xs flex flex-wrap justify-between items-center gap-2">
                 <div className="min-w-0">
                   <b>{p.userName}</b> <span className="text-gray-500">({p.userRole})</span>
-                  <div className="text-[11px] text-emerald-700 font-semibold">{p.jabatanKomite} {p.canDiscount ? '• Diskon Resmi' : ''}</div>
+                  <div className="text-[11px] text-emerald-700 font-semibold">
+                    {p.jabatanKomite}
+                    {p.canConfirmSetoran ? ' • Konfirmasi Setoran' : ''}
+                    {p.canDiscount ? ' • Diskon Resmi' : ''}
+                  </div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${p.isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-100 text-gray-600'}`}>
@@ -942,15 +1160,49 @@ export const KomiteFinanceOpsView: React.FC<Props> = ({
                     canConfirmSetoran: isBend,
                     canArusKas: isBend,
                     canKoreksi: isBend,
+                    canLaporan: true,
                     canPengaturan: isBend,
                   }));
                 }}
-                className="w-full min-h-[40px] px-3 rounded-xl border dark:bg-[#0A0A0A] dark:border-[#273B31]"
+                className="w-full min-h-[40px] px-3 rounded-xl border bg-white dark:bg-[#0A0A0A] dark:border-[#273B31]"
               >
                 <option value="bendahara_komite">Bendahara Komite (Penuh + Diskon + Konfirmasi + SNP)</option>
                 <option value="kasir_komite">Kasir / Penerima (Kasir &amp; Verifikasi Online, Tanpa Diskon)</option>
                 <option value="pengawas_komite">Pengawas Komite (Monitoring Read-Only)</option>
               </select>
+
+              <div className="grid grid-cols-2 gap-1.5 p-2.5 rounded-xl bg-gray-50 dark:bg-white/[0.02] border border-gray-200 dark:border-[#273B31] text-[11px]">
+                {[
+                  { key: 'canConfirmSetoran' as const, label: 'Konfirmasi Setoran Wali' },
+                  { key: 'canVerifyOnline' as const, label: 'Verifikasi Portal Ortu' },
+                  { key: 'canKasir' as const, label: 'Kasir Daftar Ulang' },
+                  { key: 'canManageTagihan' as const, label: 'Kelola Tagihan & Tarif' },
+                  { key: 'canArusKas' as const, label: 'Catat Arus Kas & SNP' },
+                  { key: 'canKoreksi' as const, label: 'Koreksi Transaksi' },
+                  { key: 'canLaporan' as const, label: 'Laporan, BKU & Ekspor' },
+                  { key: 'canPengaturan' as const, label: 'Pengaturan Komite' },
+                ].map((item) => (
+                  <label key={item.key} className="flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(petugasForm[item.key])}
+                      onChange={(e) => setPetugasForm((f) => ({ ...f, [item.key]: e.target.checked }))}
+                    />
+                    <span>{item.label}</span>
+                  </label>
+                ))}
+                <label className="col-span-2 flex items-center gap-1.5 cursor-pointer pt-1 border-t border-gray-200 dark:border-[#273B31]">
+                  <input
+                    type="checkbox"
+                    disabled={petugasForm.jabatanKomite !== 'bendahara_komite'}
+                    checked={petugasForm.jabatanKomite === 'bendahara_komite' && Boolean(petugasForm.canDiscount)}
+                    onChange={(e) => setPetugasForm((f) => ({ ...f, canDiscount: e.target.checked }))}
+                  />
+                  <span className={petugasForm.jabatanKomite !== 'bendahara_komite' ? 'text-gray-400' : ''}>
+                    Berikan Diskon Tagihan (Khusus Bendahara / Kepala Madrasah)
+                  </span>
+                </label>
+              </div>
 
               {editingPetugasId && (
                 <label className="flex items-center gap-2 p-2 rounded-xl border cursor-pointer">

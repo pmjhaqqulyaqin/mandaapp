@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { toast } from 'sonner';
-import { Download, Plus, Search, UserCheck } from 'lucide-react';
+import { Download, Pencil, Plus, Search, Trash2, UserCheck } from 'lucide-react';
 import { apiClient } from '../../../lib/api';
 import { formatDateTime, formatRp, KomiteAccessProfile, sourceLabel, STATUS_BADGE_MAP } from '../types';
 
@@ -39,6 +39,8 @@ export const KomiteTagihanDetailView: React.FC<Props> = ({
 
   // Modal buat tagihan / tarif
   const [showGenModal, setShowGenModal] = useState(false);
+  const [stuGenSearch, setStuGenSearch] = useState('');
+  const [detailStuSearch, setDetailStuSearch] = useState('');
   const [genForm, setGenForm] = useState({
     academicYearId: academicYears.find((y) => y.isActive)?.id || academicYears[0]?.id || '',
     kategori: 'DSPT' as 'DSPT' | 'SPP' | 'DAFTAR_ULANG',
@@ -49,9 +51,18 @@ export const KomiteTagihanDetailView: React.FC<Props> = ({
     nominalAwal: 1200000,
     classId: '',
     studentId: '',
+    tarifId: '',
     angkatanKode: '2026',
     simpanSebagaiTarif: true,
   });
+
+  // Modals Edit Tagihan, Mutasi, & Edit Tarif
+  const [editingBill, setEditingBill] = useState<any | null>(null);
+  const [editBillForm, setEditBillForm] = useState({ labelTagihan: '', nominalAwal: 0, nominalDiskon: 0 });
+  const [mutasiBill, setMutasiBill] = useState<any | null>(null);
+  const [mutasiReason, setMutasiReason] = useState('Mutasi keluar / lulus');
+  const [editingTarif, setEditingTarif] = useState<any | null>(null);
+  const [editTarifForm, setEditTarifForm] = useState({ namaTarif: '', nominalDefault: 0, angkatanKode: '' });
 
   // Student Detail state
   const [stuDetail, setStuDetail] = useState<any>(null);
@@ -101,17 +112,23 @@ export const KomiteTagihanDetailView: React.FC<Props> = ({
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      if (genForm.simpanSebagaiTarif && genForm.academicYearId) {
-        await apiClient('/komite/tarif', {
-          method: 'POST',
-          data: {
-            kategori: genForm.kategori,
-            namaTarif: genForm.labelTagihan,
-            academicYearId: genForm.academicYearId,
-            angkatanKode: genForm.kategori === 'DSPT' ? genForm.angkatanKode : null,
-            nominalDefault: Number(genForm.nominalAwal),
-          },
-        }).catch(() => {});
+      let createdTarifId: string | null = genForm.tarifId || null;
+      if (genForm.simpanSebagaiTarif && genForm.academicYearId && !createdTarifId) {
+        try {
+          const tRes = await apiClient<any>('/komite/tarif', {
+            method: 'POST',
+            data: {
+              kategori: genForm.kategori,
+              namaTarif: genForm.labelTagihan,
+              academicYearId: genForm.academicYearId,
+              angkatanKode: genForm.kategori === 'DSPT' ? genForm.angkatanKode : null,
+              nominalDefault: Number(genForm.nominalAwal),
+            },
+          });
+          if (tRes?.id) createdTarifId = tRes.id;
+        } catch (tErr: any) {
+          toast.warning(`Tagihan tetap dibuat, namun gagal menyimpan acuan tarif: ${tErr.message || 'error'}`);
+        }
       }
       const res = await apiClient<any>('/komite/tagihan/generate', {
         method: 'POST',
@@ -119,8 +136,9 @@ export const KomiteTagihanDetailView: React.FC<Props> = ({
           ...genForm,
           nominalAwal: Number(genForm.nominalAwal),
           periodeUrut: Number(genForm.periodeUrut),
-          classId: genForm.classId || null,
+          classId: genForm.studentId ? null : (genForm.classId || null),
           studentId: genForm.studentId || null,
+          tarifId: createdTarifId,
         },
       });
       toast.success(`Berhasil membuat ${res.createdCount} item tagihan baru.`);
@@ -131,20 +149,88 @@ export const KomiteTagihanDetailView: React.FC<Props> = ({
     }
   };
 
-  const handleDeactivateMutasi = async (bill: any) => {
-    const reason = window.prompt(`Nonaktifkan sisa tagihan "${bill.labelTagihan}" karena mutasi/lulus?`, 'Mutasi keluar / lulus');
-    if (reason === null) return;
+  const handleSaveEditBill = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingBill) return;
     try {
-      await apiClient(`/komite/tagihan/${bill.id}`, {
+      await apiClient(`/komite/tagihan/${editingBill.id}`, {
         method: 'PUT',
-        data: { status: 'nonaktif_mutasi', nonaktifAlasan: reason },
+        data: {
+          labelTagihan: editBillForm.labelTagihan,
+          nominalAwal: Number(editBillForm.nominalAwal),
+          nominalDiskon: Number(editBillForm.nominalDiskon),
+        },
+      });
+      toast.success('Perubahan tagihan siswa disimpan.');
+      setEditingBill(null);
+      if (mode === 'tagihan') loadTagihan();
+      else loadStudentDetail();
+    } catch (err: any) {
+      toast.error(err.message || 'Gagal mengubah tagihan');
+    }
+  };
+
+  const handleConfirmMutasi = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!mutasiBill) return;
+    try {
+      await apiClient(`/komite/tagihan/${mutasiBill.id}`, {
+        method: 'PUT',
+        data: { status: 'nonaktif_mutasi', nonaktifAlasan: mutasiReason.trim() || 'Mutasi keluar / lulus' },
       });
       toast.success('Tagihan dinonaktifkan.');
+      setMutasiBill(null);
       if (mode === 'tagihan') loadTagihan();
       else loadStudentDetail();
     } catch (err: any) {
       toast.error(err.message || 'Gagal menonaktifkan tagihan');
     }
+  };
+
+  const handleSaveEditTarif = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingTarif) return;
+    try {
+      await apiClient(`/komite/tarif/${editingTarif.id}`, {
+        method: 'PUT',
+        data: {
+          namaTarif: editTarifForm.namaTarif,
+          nominalDefault: Number(editTarifForm.nominalDefault),
+          angkatanKode: editTarifForm.angkatanKode || null,
+        },
+      });
+      toast.success('Acuan tarif master diperbarui.');
+      setEditingTarif(null);
+      loadTagihan();
+    } catch (err: any) {
+      toast.error(err.message || 'Gagal memperbarui tarif');
+    }
+  };
+
+  const handleDeleteTarif = async (tf: any) => {
+    if (!window.confirm(`Hapus acuan tarif master "${tf.namaTarif}"? Tagihan siswa yang sudah terbit tetap aman.`)) return;
+    try {
+      await apiClient(`/komite/tarif/${tf.id}`, { method: 'DELETE' });
+      toast.success('Tarif master dihapus.');
+      loadTagihan();
+    } catch (err: any) {
+      toast.error(err.message || 'Gagal menghapus tarif');
+    }
+  };
+
+  const openModalFromTarif = (tf: any) => {
+    setGenForm((f) => ({
+      ...f,
+      academicYearId: tf.academicYearId || f.academicYearId,
+      kategori: tf.kategori,
+      jenisSub: tf.kategori === 'SPP' ? 'SPP_BERJALAN' : tf.kategori,
+      labelTagihan: tf.namaTarif,
+      nominalAwal: tf.nominalDefault,
+      angkatanKode: tf.angkatanKode || f.angkatanKode,
+      tarifId: tf.id,
+      simpanSebagaiTarif: false,
+    }));
+    setShowGenModal(true);
   };
 
   const handleExportExcel = () => {
@@ -171,6 +257,16 @@ export const KomiteTagihanDetailView: React.FC<Props> = ({
     const dsptBills = (stuDetail?.bills || []).filter((b: any) => b.kategori === 'DSPT');
     const sppBills = (stuDetail?.bills || []).filter((b: any) => b.kategori === 'SPP');
     const duBills = (stuDetail?.bills || []).filter((b: any) => b.kategori === 'DAFTAR_ULANG');
+    const dq = detailStuSearch.trim().toLowerCase();
+    const filteredDetailStudents = dq
+      ? students.filter(
+          (st) =>
+            (st.fullName || '').toLowerCase().includes(dq) ||
+            (st.nis || '').toLowerCase().includes(dq) ||
+            (st.nisn || '').toLowerCase().includes(dq) ||
+            (st.className || '').toLowerCase().includes(dq)
+        )
+      : students;
 
     return (
       <div className="space-y-4">
@@ -179,17 +275,29 @@ export const KomiteTagihanDetailView: React.FC<Props> = ({
             <h2 className="text-lg font-extrabold text-gray-900 dark:text-white">Detail Siswa &amp; Tagihan Komite</h2>
             <p className="text-xs text-gray-500">Terhubung ke `student_profiles` &amp; `classes` MandaApp tanpa duplikasi data.</p>
           </div>
-          <select
-            value={selectedStudentId || students[0]?.id || ''}
-            onChange={(e) => onSelectStudent(e.target.value)}
-            className="min-h-[44px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-white dark:bg-[#121D18] text-sm font-semibold max-w-full"
-          >
-            {students.map((st) => (
-              <option key={st.id} value={st.id}>
-                {st.fullName} ({st.className || '-'} &bull; NIS {st.nis || st.nisn})
-              </option>
-            ))}
-          </select>
+          <div className="flex flex-wrap items-center gap-2 max-w-full">
+            <div className="relative">
+              <Search size={14} className="absolute left-3 top-3 text-gray-400" />
+              <input
+                type="search"
+                value={detailStuSearch}
+                onChange={(e) => setDetailStuSearch(e.target.value)}
+                placeholder="Cari siswa / NIS..."
+                className="min-h-[40px] pl-8 pr-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-white dark:bg-[#0F1914] text-xs"
+              />
+            </div>
+            <select
+              value={selectedStudentId || filteredDetailStudents[0]?.id || ''}
+              onChange={(e) => onSelectStudent(e.target.value)}
+              className="min-h-[40px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-white dark:bg-[#0F1914] text-sm font-semibold max-w-full"
+            >
+              {filteredDetailStudents.map((st) => (
+                <option key={st.id} value={st.id}>
+                  {st.fullName} ({st.className || '-'} &bull; NIS {st.nis || st.nisn})
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
         {loading || !stuDetail ? (
@@ -329,7 +437,10 @@ export const KomiteTagihanDetailView: React.FC<Props> = ({
         <div className="flex flex-wrap gap-2">
           {access.canManageTagihan && (
             <button
-              onClick={() => setShowGenModal(true)}
+              onClick={() => {
+                setGenForm((f) => ({ ...f, tarifId: '', simpanSebagaiTarif: true }));
+                setShowGenModal(true);
+              }}
               className="min-h-[42px] px-3.5 rounded-xl bg-emerald-600 text-white text-xs font-bold inline-flex items-center gap-1.5"
             >
               <Plus size={15} /> Buat Tagihan / Tarif
@@ -392,18 +503,18 @@ export const KomiteTagihanDetailView: React.FC<Props> = ({
               className="w-full min-h-[40px] pl-9 pr-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-transparent text-xs"
             />
           </div>
-          <select value={classFilter} onChange={(e) => setClassFilter(e.target.value)} className="min-h-[40px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-transparent text-xs">
+          <select value={classFilter} onChange={(e) => setClassFilter(e.target.value)} className="min-h-[40px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-white dark:bg-[#0F1914] text-xs">
             <option value="ALL">Semua Kelas</option>
             {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
-          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="min-h-[40px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-transparent text-xs">
+          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="min-h-[40px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-white dark:bg-[#0F1914] text-xs">
             <option value="ALL">Semua Status</option>
             <option value="belum_lunas">Belum Lunas</option>
             <option value="sebagian">Sebagian</option>
             <option value="lunas">Lunas</option>
             <option value="nonaktif_mutasi">Nonaktif (Mutasi)</option>
           </select>
-          <select value={ayFilter} onChange={(e) => setAyFilter(e.target.value)} className="min-h-[40px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-transparent text-xs">
+          <select value={ayFilter} onChange={(e) => setAyFilter(e.target.value)} className="min-h-[40px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-white dark:bg-[#0F1914] text-xs">
             <option value="">Semua Th. Pelajaran</option>
             {academicYears.map((y) => <option key={y.id} value={y.id}>TP {y.tahunAjaran}</option>)}
           </select>
@@ -454,10 +565,30 @@ export const KomiteTagihanDetailView: React.FC<Props> = ({
                           >
                             <UserCheck size={13} /> Detail
                           </button>
-                          {access.canManageTagihan && b.status !== 'nonaktif_mutasi' && b.sisaTagihan > 0 && (
-                            <button onClick={() => handleDeactivateMutasi(b)} className="text-gray-500 hover:text-red-600 text-[11px]">
-                              Mutasi
-                            </button>
+                          {access.canManageTagihan && b.status !== 'nonaktif_mutasi' && (
+                            <>
+                              <button
+                                onClick={() => {
+                                  setEditingBill(b);
+                                  setEditBillForm({
+                                    labelTagihan: b.labelTagihan,
+                                    nominalAwal: b.nominalAwal,
+                                    nominalDiskon: b.nominalDiskon,
+                                  });
+                                }}
+                                className="text-sky-600 hover:underline text-[11px] font-bold inline-flex items-center gap-0.5"
+                              >
+                                <Pencil size={11} /> Edit
+                              </button>
+                              {b.sisaTagihan > 0 && (
+                                <button
+                                  onClick={() => { setMutasiBill(b); setMutasiReason('Mutasi keluar / lulus'); }}
+                                  className="text-gray-500 hover:text-red-600 text-[11px]"
+                                >
+                                  Mutasi
+                                </button>
+                              )}
+                            </>
                           )}
                         </div>
                       </td>
@@ -475,9 +606,45 @@ export const KomiteTagihanDetailView: React.FC<Props> = ({
           <strong className="text-xs uppercase tracking-wide text-gray-500 block mb-2">Acuan Tarif Master Tersimpan</strong>
           <div className="flex flex-wrap gap-2">
             {tarifList.map((tf) => (
-              <div key={tf.id} className="px-3 py-2 rounded-xl border border-gray-200 dark:border-[#273B31] text-xs bg-gray-50 dark:bg-white/[0.02]">
-                <span className="font-bold">[{tf.kategori}] {tf.namaTarif}</span> — <b className="text-emerald-700">{formatRp(tf.nominalDefault)}</b>
-                {tf.angkatanKode && <span className="ml-1 text-[10px] text-gray-500">(Angkatan {tf.angkatanKode})</span>}
+              <div key={tf.id} className="px-3 py-2 rounded-xl border border-gray-200 dark:border-[#273B31] text-xs bg-gray-50 dark:bg-white/[0.02] flex items-center gap-2">
+                <div>
+                  <span className="font-bold">[{tf.kategori}] {tf.namaTarif}</span> &mdash; <b className="text-emerald-700">{formatRp(tf.nominalDefault)}</b>
+                  {tf.angkatanKode && <span className="ml-1 text-[10px] text-gray-500">(Angkatan {tf.angkatanKode})</span>}
+                </div>
+                {access.canManageTagihan && (
+                  <div className="flex items-center gap-1 ml-1">
+                    <button
+                      type="button"
+                      onClick={() => openModalFromTarif(tf)}
+                      className="px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 font-bold text-[10px] hover:bg-emerald-200"
+                    >
+                      Pakai
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingTarif(tf);
+                        setEditTarifForm({
+                          namaTarif: tf.namaTarif,
+                          nominalDefault: tf.nominalDefault,
+                          angkatanKode: tf.angkatanKode || '',
+                        });
+                      }}
+                      className="p-1 rounded-lg border text-gray-600 hover:bg-white"
+                      title="Edit Tarif"
+                    >
+                      <Pencil size={11} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteTarif(tf)}
+                      className="p-1 rounded-lg border border-red-200 text-red-600 hover:bg-red-50"
+                      title="Hapus Tarif"
+                    >
+                      <Trash2 size={11} />
+                    </button>
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -501,7 +668,7 @@ export const KomiteTagihanDetailView: React.FC<Props> = ({
                       jenisSub: k === 'SPP' ? 'SPP_BERJALAN' : k,
                     }));
                   }}
-                  className="w-full min-h-[42px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31]"
+                  className="w-full min-h-[42px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-white dark:bg-[#0F1914]"
                 >
                   <option value="DSPT">DSPT (Tetap per Angkatan)</option>
                   <option value="SPP">SPP &amp; Tunggakan</option>
@@ -513,7 +680,7 @@ export const KomiteTagihanDetailView: React.FC<Props> = ({
                 <select
                   value={genForm.academicYearId}
                   onChange={(e) => setGenForm({ ...genForm, academicYearId: e.target.value })}
-                  className="w-full min-h-[42px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31]"
+                  className="w-full min-h-[42px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-white dark:bg-[#0F1914]"
                   required
                 >
                   {academicYears.map((y) => <option key={y.id} value={y.id}>{y.tahunAjaran}</option>)}
@@ -525,7 +692,7 @@ export const KomiteTagihanDetailView: React.FC<Props> = ({
                   value={genForm.periodeKode}
                   onChange={(e) => setGenForm({ ...genForm, periodeKode: e.target.value })}
                   placeholder="Misal: 2026-12 atau ANGKATAN-2026"
-                  className="w-full min-h-[42px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31]"
+                  className="w-full min-h-[42px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-white dark:bg-[#0F1914]"
                   required
                 />
               </div>
@@ -535,7 +702,7 @@ export const KomiteTagihanDetailView: React.FC<Props> = ({
                   type="number"
                   value={genForm.periodeUrut}
                   onChange={(e) => setGenForm({ ...genForm, periodeUrut: Number(e.target.value) })}
-                  className="w-full min-h-[42px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31]"
+                  className="w-full min-h-[42px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-white dark:bg-[#0F1914]"
                 />
               </div>
               <div className="sm:col-span-2">
@@ -543,7 +710,7 @@ export const KomiteTagihanDetailView: React.FC<Props> = ({
                 <input
                   value={genForm.labelTagihan}
                   onChange={(e) => setGenForm({ ...genForm, labelTagihan: e.target.value })}
-                  className="w-full min-h-[42px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31]"
+                  className="w-full min-h-[42px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-white dark:bg-[#0F1914]"
                   required
                 />
               </div>
@@ -554,7 +721,7 @@ export const KomiteTagihanDetailView: React.FC<Props> = ({
                   min={1}
                   value={genForm.nominalAwal}
                   onChange={(e) => setGenForm({ ...genForm, nominalAwal: Number(e.target.value) })}
-                  className="w-full min-h-[42px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31]"
+                  className="w-full min-h-[42px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-white dark:bg-[#0F1914]"
                   required
                 />
               </div>
@@ -562,17 +729,168 @@ export const KomiteTagihanDetailView: React.FC<Props> = ({
                 <label className="font-bold block mb-1">Target Kelas (Opsional)</label>
                 <select
                   value={genForm.classId}
+                  disabled={Boolean(genForm.studentId)}
                   onChange={(e) => setGenForm({ ...genForm, classId: e.target.value, studentId: '' })}
-                  className="w-full min-h-[42px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31]"
+                  className="w-full min-h-[42px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-white dark:bg-[#0F1914] disabled:opacity-50"
                 >
                   <option value="">Semua Siswa Aktif</option>
                   {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
               </div>
+              <div className="sm:col-span-2">
+                <label className="font-bold block mb-1">Atau Target Siswa Individu (Opsional)</label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                  <input
+                    type="search"
+                    value={stuGenSearch}
+                    onChange={(e) => setStuGenSearch(e.target.value)}
+                    placeholder="Filter nama / NIS siswa..."
+                    className="min-h-[40px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-white dark:bg-[#0F1914]"
+                  />
+                  <select
+                    value={genForm.studentId}
+                    onChange={(e) => setGenForm({ ...genForm, studentId: e.target.value, classId: '' })}
+                    className="min-h-[40px] px-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-white dark:bg-[#0F1914]"
+                  >
+                    <option value="">-- Massal (Sesuai Kelas di Atas) --</option>
+                    {students
+                      .filter((st) => {
+                        const q = stuGenSearch.trim().toLowerCase();
+                        return !q || (st.fullName || '').toLowerCase().includes(q) || (st.nis || '').includes(q);
+                      })
+                      .slice(0, 80)
+                      .map((st) => (
+                        <option key={st.id} value={st.id}>{st.fullName} ({st.className || '-'})</option>
+                      ))}
+                  </select>
+                </div>
+              </div>
+              <label className="sm:col-span-2 flex items-center gap-2 p-2 rounded-xl border border-gray-200 dark:border-[#273B31] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={genForm.simpanSebagaiTarif}
+                  onChange={(e) => setGenForm({ ...genForm, simpanSebagaiTarif: e.target.checked })}
+                />
+                <span>Simpan juga sebagai Acuan Tarif Master</span>
+              </label>
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={() => setShowGenModal(false)} className="min-h-[40px] px-4 rounded-xl border text-xs font-bold">Batal</button>
               <button type="submit" className="min-h-[40px] px-4 rounded-xl bg-emerald-600 text-white text-xs font-bold">Generate Tagihan</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {editingBill && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3" onClick={() => setEditingBill(null)}>
+          <form onSubmit={handleSaveEditBill} onClick={(e) => e.stopPropagation()} className="w-full max-w-md bg-white dark:bg-[#121D18] rounded-2xl p-5 border border-gray-200 dark:border-[#273B31] space-y-3 text-xs">
+            <h3 className="font-extrabold text-base">Edit Tagihan — {editingBill.studentName}</h3>
+            <div className="p-2.5 rounded-xl bg-gray-50 dark:bg-white/[0.02] border">
+              Sudah Terbayar: <b className="text-emerald-700">{formatRp(editingBill.nominalTerbayar)}</b> &bull; Netto Baru wajib &ge; Nominal Terbayar.
+            </div>
+            <div>
+              <label className="font-bold block mb-1">Label Tagihan</label>
+              <input
+                value={editBillForm.labelTagihan}
+                onChange={(e) => setEditBillForm({ ...editBillForm, labelTagihan: e.target.value })}
+                className="w-full min-h-[40px] px-3 rounded-xl border bg-white dark:bg-[#0F1914]"
+                required
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="font-bold block mb-1">Nominal Awal (Rp)</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={editBillForm.nominalAwal}
+                  onChange={(e) => setEditBillForm({ ...editBillForm, nominalAwal: Number(e.target.value) })}
+                  className="w-full min-h-[40px] px-3 rounded-xl border bg-white dark:bg-[#0F1914]"
+                  required
+                />
+              </div>
+              <div>
+                <label className="font-bold block mb-1">Diskon Tagihan (Rp)</label>
+                <input
+                  type="number"
+                  min={0}
+                  disabled={!access.canDiscount}
+                  value={editBillForm.nominalDiskon}
+                  onChange={(e) => setEditBillForm({ ...editBillForm, nominalDiskon: Number(e.target.value) })}
+                  className="w-full min-h-[40px] px-3 rounded-xl border bg-white dark:bg-[#0F1914] disabled:opacity-50"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setEditingBill(null)} className="min-h-[40px] px-4 rounded-xl border font-bold">Batal</button>
+              <button type="submit" className="min-h-[40px] px-4 rounded-xl bg-emerald-600 text-white font-bold">Simpan Perubahan</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {mutasiBill && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3" onClick={() => setMutasiBill(null)}>
+          <form onSubmit={handleConfirmMutasi} onClick={(e) => e.stopPropagation()} className="w-full max-w-md bg-white dark:bg-[#121D18] rounded-2xl p-5 border border-gray-200 dark:border-[#273B31] space-y-3 text-xs">
+            <h3 className="font-extrabold text-base text-red-700">Nonaktifkan Tagihan Mutasi / Lulus</h3>
+            <p className="text-gray-500">
+              Nonaktifkan sisa tagihan <b>{mutasiBill.labelTagihan}</b> an. <b>{mutasiBill.studentName}</b> ({formatRp(mutasiBill.sisaTagihan)})?
+            </p>
+            <div>
+              <label className="font-bold block mb-1">Alasan Penonaktifan</label>
+              <input
+                value={mutasiReason}
+                onChange={(e) => setMutasiReason(e.target.value)}
+                className="w-full min-h-[40px] px-3 rounded-xl border bg-white dark:bg-[#0F1914]"
+                required
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setMutasiBill(null)} className="min-h-[40px] px-4 rounded-xl border font-bold">Batal</button>
+              <button type="submit" className="min-h-[40px] px-4 rounded-xl bg-red-600 text-white font-bold">Nonaktifkan</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {editingTarif && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3" onClick={() => setEditingTarif(null)}>
+          <form onSubmit={handleSaveEditTarif} onClick={(e) => e.stopPropagation()} className="w-full max-w-md bg-white dark:bg-[#121D18] rounded-2xl p-5 border border-gray-200 dark:border-[#273B31] space-y-3 text-xs">
+            <h3 className="font-extrabold text-base">Edit Acuan Tarif Master</h3>
+            <div>
+              <label className="font-bold block mb-1">Nama Tarif</label>
+              <input
+                value={editTarifForm.namaTarif}
+                onChange={(e) => setEditTarifForm({ ...editTarifForm, namaTarif: e.target.value })}
+                className="w-full min-h-[40px] px-3 rounded-xl border bg-white dark:bg-[#0F1914]"
+                required
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="font-bold block mb-1">Nominal Default (Rp)</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={editTarifForm.nominalDefault}
+                  onChange={(e) => setEditTarifForm({ ...editTarifForm, nominalDefault: Number(e.target.value) })}
+                  className="w-full min-h-[40px] px-3 rounded-xl border bg-white dark:bg-[#0F1914]"
+                  required
+                />
+              </div>
+              <div>
+                <label className="font-bold block mb-1">Kode Angkatan (Opsional)</label>
+                <input
+                  value={editTarifForm.angkatanKode}
+                  onChange={(e) => setEditTarifForm({ ...editTarifForm, angkatanKode: e.target.value })}
+                  className="w-full min-h-[40px] px-3 rounded-xl border bg-white dark:bg-[#0F1914]"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setEditingTarif(null)} className="min-h-[40px] px-4 rounded-xl border font-bold">Batal</button>
+              <button type="submit" className="min-h-[40px] px-4 rounded-xl bg-emerald-600 text-white font-bold">Simpan Tarif</button>
             </div>
           </form>
         </div>

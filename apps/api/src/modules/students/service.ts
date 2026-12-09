@@ -3,7 +3,7 @@ import { studentProfiles, identityRevisions, parentProfiles, educationHistory, p
 import { eq, ilike, or, and, inArray, count } from "drizzle-orm";
 import { KomiteService } from "../komite/service";
 
-const NON_ACTIVE_MUTASI_STATUSES = ["keluar", "mutasi", "lulus", "graduated", "nonaktif"];
+const NON_ACTIVE_MUTASI_STATUSES = ["keluar", "mutasi", "pindah", "lulus", "graduated", "nonaktif", "tidak aktif"];
 
 export class StudentService {
   // PERF-04: Optional pagination — if page/limit not provided, returns ALL (backward compatible)
@@ -127,7 +127,8 @@ export class StudentService {
   }
 
   static async saveStudentCompleteData(id: string, payload: any) {
-    return db.transaction(async (tx) => {
+    let deactivationReason: string | null = null;
+    const updatedStudent = await db.transaction(async (tx) => {
       // 1. Update Student Profile (only known columns)
       const raw = payload.student || {};
       const allowedFields = [
@@ -154,6 +155,9 @@ export class StudentService {
       if (Object.keys(studentData).length > 1) { // > 1 because updatedAt is always present
         const results = await tx.update(studentProfiles).set(studentData).where(eq(studentProfiles.id, id)).returning();
         updatedStudent = results[0];
+        if (studentData.status && NON_ACTIVE_MUTASI_STATUSES.includes(String(studentData.status).toLowerCase())) {
+          deactivationReason = `Status siswa diubah ke ${studentData.status}`;
+        }
       }
 
       // 2. Overwrite Parents
@@ -271,6 +275,9 @@ export class StudentService {
           };
           const newStatus = newStatusMap[statusToInsert.statusType] || 'Tidak Aktif';
           await tx.update(studentProfiles).set({ status: newStatus }).where(eq(studentProfiles.id, id));
+          if (NON_ACTIVE_MUTASI_STATUSES.includes(String(newStatus).toLowerCase())) {
+            deactivationReason = `Status akhir siswa (${newStatus})`;
+          }
         } else {
           // If deleted, revert to active (optional logic)
           await tx.update(studentProfiles).set({ status: 'active' }).where(eq(studentProfiles.id, id));
@@ -279,6 +286,10 @@ export class StudentService {
 
       return updatedStudent;
     });
+    if (deactivationReason) {
+      await KomiteService.deactivateBillsOnStudentMutation(id, deactivationReason).catch(() => {});
+    }
+    return updatedStudent;
   }
 
   static async deleteStudent(id: string) {

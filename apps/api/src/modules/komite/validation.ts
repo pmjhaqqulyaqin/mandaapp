@@ -9,6 +9,10 @@ export const createTarifSchema = z.object({
   nominalDefault: z.coerce.number().int().min(0),
 });
 
+export const updateTarifSchema = createTarifSchema.partial().extend({
+  isActive: z.boolean().optional(),
+});
+
 export const generateTagihanSchema = z.object({
   academicYearId: z.string().uuid(),
   kategori: z.enum(["DSPT", "SPP", "DAFTAR_ULANG"]),
@@ -72,6 +76,10 @@ export const confirmSetoranSchema = z.object({
 export const verifyOnlineSchema = z.object({
   approve: z.boolean(),
   alasanPenolakan: z.string().max(500).optional().nullable(),
+});
+
+export const expireKontanSchema = z.object({
+  alasan: z.string().max(500).optional().nullable(),
 });
 
 export const koreksiTransaksiSchema = z.object({

@@ -31,6 +31,7 @@ export interface KomiteAccessProfile {
   canAssignPetugas: boolean;
   canWaliPay: boolean;
   canWaliSetor: boolean;
+  canAccessWaliWorkspace?: boolean;
   canExport: boolean;
 }
 
@@ -87,6 +88,7 @@ export const STATUS_BADGE_MAP: Record<string, { label: string; cls: string }> = 
   disetor_bendahara: { label: 'Sudah Disetor', cls: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300' },
   belum_lunas: { label: 'Belum Lunas', cls: 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300' },
   ditolak: { label: 'Ditolak', cls: 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300' },
+  kedaluwarsa: { label: 'Kedaluwarsa', cls: 'bg-gray-200 text-gray-700 dark:bg-gray-800 dark:text-gray-300' },
   dikoreksi: { label: 'Dikoreksi', cls: 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300' },
   nonaktif_mutasi: { label: 'Nonaktif (Mutasi)', cls: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400' },
   tidak_relevan: { label: 'Langsung Bendahara', cls: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400' },

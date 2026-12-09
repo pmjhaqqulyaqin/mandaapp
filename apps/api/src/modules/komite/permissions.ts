@@ -34,6 +34,7 @@ export interface KomiteAccessProfile {
   canAssignPetugas: boolean;
   canWaliPay: boolean;
   canWaliSetor: boolean;
+  canAccessWaliWorkspace: boolean;
   canExport: boolean;
 }
 
@@ -74,6 +75,10 @@ export async function resolveKomiteAccess(userId: string, userRole: string): Pro
   const canViewKasBendahara = Boolean(jabatan === "bendahara_komite" || isKamad || isWakamad);
   const canManageBankQris = isAdmin;
 
+  const canWaliPay = Boolean(isWaliKelas || jabatan === "bendahara_komite");
+  const canWaliSetor = Boolean(isWaliKelas || jabatan === "bendahara_komite");
+  const canConfirmSetoran = Boolean(officer?.canConfirmSetoran || jabatan === "bendahara_komite");
+
   return {
     userId,
     userRole,
@@ -96,15 +101,16 @@ export async function resolveKomiteAccess(userId: string, userRole: string): Pro
     canKasir: Boolean(officer?.canKasir || jabatan === "bendahara_komite" || jabatan === "kasir_komite"),
     canDiscount,
     canVerifyOnline: Boolean(officer?.canVerifyOnline || jabatan === "bendahara_komite" || jabatan === "kasir_komite"),
-    canConfirmSetoran: Boolean(officer?.canConfirmSetoran || jabatan === "bendahara_komite"),
+    canConfirmSetoran,
     canArusKas: Boolean(officer?.canArusKas || jabatan === "bendahara_komite"),
     canKoreksi: Boolean(officer?.canKoreksi || jabatan === "bendahara_komite"),
     canLaporan: Boolean(officer?.canLaporan || jabatan === "bendahara_komite" || isKamad || isWakamad || isWaliKelas),
     canPengaturan: Boolean(officer?.canPengaturan || jabatan === "bendahara_komite" || isAdmin || isKamad),
     canToggleModul: isAdmin,
     canAssignPetugas: isAdmin || jabatan === "bendahara_komite",
-    canWaliPay: Boolean(isWaliKelas || jabatan === "bendahara_komite"),
-    canWaliSetor: Boolean(isWaliKelas || jabatan === "bendahara_komite"),
+    canWaliPay,
+    canWaliSetor,
+    canAccessWaliWorkspace: Boolean(canWaliPay || canWaliSetor || canConfirmSetoran || hasGlobalScope),
     canExport: Boolean(jabatan === "bendahara_komite" || isKamad || officer?.canLaporan),
   };
 }
@@ -128,6 +134,7 @@ export type KomiteCapability = keyof Pick<
   | "canAssignPetugas"
   | "canWaliPay"
   | "canWaliSetor"
+  | "canAccessWaliWorkspace"
   | "canExport"
 >;
 

@@ -183,18 +183,41 @@ export const KomiteDashboardView: React.FC<Props> = ({
             </div>
           </div>
 
-          <div className="rounded-2xl p-4 bg-violet-50/70 dark:bg-violet-900/10 border border-violet-200 dark:border-violet-800/40 shadow-sm">
-            <div className="flex items-center gap-2.5 mb-2">
-              <KomiteIcon3D name="verifikasi" size={32} />
-              <span className="text-xs font-bold text-violet-800 dark:text-violet-300">Verifikasi Portal Ortu</span>
-            </div>
-            <div className="text-xl font-black tabular-nums text-violet-700 dark:text-violet-400">
-              {kas.pendingOnlineCount} Transaksi
-            </div>
-            <div className="text-[11px] text-violet-700/80 dark:text-violet-300/80 mt-1">
-              Nilai Pending: <b>{formatRp(kas.pendingOnlineNominal)}</b>
-            </div>
-          </div>
+          {access.hasGlobalScope || access.canVerifyOnline ? (
+            <button
+              type="button"
+              onClick={() => onNavigateTab('verifikasi')}
+              className="text-left rounded-2xl p-4 bg-violet-50/70 dark:bg-violet-900/10 border border-violet-200 dark:border-violet-800/40 shadow-sm hover:border-violet-400 transition-colors"
+            >
+              <div className="flex items-center gap-2.5 mb-2">
+                <KomiteIcon3D name="verifikasi" size={32} />
+                <span className="text-xs font-bold text-violet-800 dark:text-violet-300">Verifikasi Portal Ortu</span>
+              </div>
+              <div className="text-xl font-black tabular-nums text-violet-700 dark:text-violet-400">
+                {kas.pendingOnlineCount} Transaksi
+              </div>
+              <div className="text-[11px] text-violet-700/80 dark:text-violet-300/80 mt-1">
+                Nilai Pending: <b>{formatRp(kas.pendingOnlineNominal)}</b>
+              </div>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onNavigateTab('wali_setor')}
+              className="text-left rounded-2xl p-4 bg-sky-50/70 dark:bg-sky-900/10 border border-sky-200 dark:border-sky-800/40 shadow-sm hover:border-sky-400 transition-colors"
+            >
+              <div className="flex items-center gap-2.5 mb-2">
+                <KomiteIcon3D name="waliSetor" size={32} />
+                <span className="text-xs font-bold text-sky-800 dark:text-sky-300">Menunggu Konfirmasi Bendahara</span>
+              </div>
+              <div className="text-xl font-black tabular-nums text-sky-700 dark:text-sky-400">
+                {formatRp(kas.kasWaliMenungguKonfirmasi)}
+              </div>
+              <div className="text-[11px] text-sky-700/80 dark:text-sky-300/80 mt-1">
+                Klik untuk ajukan atau pantau setoran &rarr;
+              </div>
+            </button>
+          )}
         </div>
       </div>
 

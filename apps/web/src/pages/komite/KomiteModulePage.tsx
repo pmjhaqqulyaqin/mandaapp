@@ -25,7 +25,7 @@ const KOMITE_TABS: TabDef[] = [
   { id: 'kasir', label: 'Kasir Daftar Ulang', short: 'Kasir', icon: 'kasir', check: (a) => a.canKasir },
   { id: 'wali_form', label: 'Bayar Wali Kelas', short: 'Form Wali', icon: 'waliForm', check: (a) => a.canWaliPay },
   { id: 'wali_riwayat', label: 'Riwayat Wali Kelas', short: 'Riw. Wali', icon: 'waliRiwayat', check: (a) => a.canWaliPay },
-  { id: 'wali_setor', label: 'Penyetoran Wali', short: 'Setor Wali', icon: 'waliSetor', check: (a) => a.canWaliSetor || a.canConfirmSetoran },
+  { id: 'wali_setor', label: 'Penyetoran Wali', short: 'Setor Wali', icon: 'waliSetor', check: (a) => a.canWaliSetor || a.canConfirmSetoran || a.isKamad || a.isWakamad },
   { id: 'transaksi', label: 'Pembayaran Siswa', short: 'Transaksi', icon: 'transaksi', check: (a) => a.canViewDashboard },
   { id: 'verifikasi', label: 'Verifikasi Ortu', short: 'Verifikasi', icon: 'verifikasi', check: (a) => a.hasGlobalScope },
   { id: 'arus_kas', label: 'Arus Kas & SNP', short: 'Arus Kas', icon: 'arusKas', check: (a) => a.hasGlobalScope },
@@ -62,7 +62,7 @@ export const KomiteModulePage: React.FC = () => {
       setClasses(Array.isArray(clsRes) ? clsRes : []);
       const stuList = Array.isArray(stuRes) ? stuRes : (stuRes as any)?.data || [];
       setStudents(stuList);
-      if (!selectedStudentId && stuList.length > 0) setSelectedStudentId(stuList[0].id);
+      if (stuList.length > 0) setSelectedStudentId((prev) => prev || stuList[0].id);
       setAcademicYears(Array.isArray(ayRes) ? ayRes : []);
 
       if (accRes.access?.canViewDashboard) {
@@ -74,7 +74,7 @@ export const KomiteModulePage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [selectedStudentId]);
+  }, []);
 
   useEffect(() => {
     loadBootstrap();
@@ -211,6 +211,11 @@ export const KomiteModulePage: React.FC = () => {
                   <strong className="text-sm sm:text-base font-extrabold tabular-nums">
                     {formatRp(walletSummary?.kasWaliBelumDisetor)}
                   </strong>
+                  {(walletSummary?.kasWaliMenungguKonfirmasi || 0) > 0 && (
+                    <span className="text-[10px] text-amber-200 block">
+                      Menunggu Konfirmasi: {formatRp(walletSummary?.kasWaliMenungguKonfirmasi)}
+                    </span>
+                  )}
                 </div>
                 <KomiteIcon3D name="waliSetor" size={30} />
               </div>
@@ -293,8 +298,8 @@ export const KomiteModulePage: React.FC = () => {
         {visibleTabs.map((t) => {
           const isActive = activeTab === t.id;
           let count = 0;
-          if (t.id === 'verifikasi') count = walletSummary?.pendingOnlineCount || 0;
-          if (t.id === 'wali_setor') count = walletSummary?.pendingSetoranCount || 0;
+          if (t.id === 'verifikasi') count = access.canVerifyOnline ? (walletSummary?.pendingOnlineCount || 0) : 0;
+          if (t.id === 'wali_setor') count = access.canConfirmSetoran ? (walletSummary?.pendingSetoranCount || 0) : 0;
           return (
             <button
               key={t.id}

@@ -1457,7 +1457,15 @@ export async function getMyMenuPermissionsHandler(req: Request, res: Response) {
           .from(komitePetugasAkses)
           .where(and(eq(komitePetugasAkses.userId, userId), eq(komitePetugasAkses.isActive, true)))
           .limit(1);
-        if (petugas) allowedMenus.push("komite");
+        if (petugas) {
+          allowedMenus.push("komite");
+        } else {
+          const [emp] = await db.select({ id: employees.id }).from(employees).where(eq(employees.userId, userId)).limit(1);
+          if (emp) {
+            const [cls] = await db.select({ id: classes.id }).from(classes).where(eq(classes.homeroomTeacherId, emp.id)).limit(1);
+            if (cls) allowedMenus.push("komite");
+          }
+        }
       } else if (!komiteOn && role !== "admin") {
         const idx = allowedMenus.indexOf("komite");
         if (idx >= 0) allowedMenus.splice(idx, 1);

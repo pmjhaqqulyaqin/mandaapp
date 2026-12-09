@@ -186,7 +186,77 @@ async function buildReceiptPayload(
   return kwt;
 }
 
+async function insertPaymentArusKas(
+  txDb: any,
+  params: {
+    academicYearId: string;
+    akunKas: string;
+    detailRecords: Array<{ kategori: string; labelSnapshot: string; nominalDibayar: number }>;
+    referensiId: string;
+    keteranganPrefix: string;
+    userId: string;
+  }
+) {
+  const byCategory = new Map<string, { nominal: number; labels: string[] }>();
+  for (const d of params.detailRecords) {
+    const nom = Math.round(Number(d.nominalDibayar) || 0);
+    if (nom <= 0) continue;
+    const cur = byCategory.get(d.kategori) || { nominal: 0, labels: [] };
+    cur.nominal += nom;
+    cur.labels.push(d.labelSnapshot);
+    byCategory.set(d.kategori, cur);
+  }
+
+  for (const [kategori, grp] of byCategory.entries()) {
+    await txDb.insert(komiteArusKas).values({
+      nomorJurnal: makeCode("JRN"),
+      academicYearId: params.academicYearId,
+      jenisMutasi: "pemasukan",
+      akunKas: params.akunKas,
+      kategoriArus: kategori,
+      arah: "masuk",
+      nominal: grp.nominal,
+      isPendapatanRiil: true,
+      referensiType: "transaksi",
+      referensiId: params.referensiId,
+      keterangan: `${params.keteranganPrefix} — ${grp.labels.join(", ")}`,
+      dibuatOleh: params.userId,
+    });
+  }
+}
+
 export class KomiteService {
+  static async getActiveChannels() {
+    const [rekening, qris] = await Promise.all([
+      db.select().from(komiteRekening).where(eq(komiteRekening.isActive, true)).orderBy(asc(komiteRekening.urutan)),
+      db.select().from(komiteQris).where(eq(komiteQris.isActive, true)).orderBy(desc(komiteQris.createdAt)),
+    ]);
+    return { rekening, qris };
+  }
+
+  static async getAccountBalances(txDb: any = db) {
+    const rows = await txDb
+      .select({
+        akunKas: komiteArusKas.akunKas,
+        arah: komiteArusKas.arah,
+        nominal: komiteArusKas.nominal,
+      })
+      .from(komiteArusKas)
+      .where(inArray(komiteArusKas.akunKas, ["kas_bendahara_tunai", "bank_komite"]));
+
+    let kasTunai = 0;
+    let bankKomite = 0;
+    for (const r of rows) {
+      const delta = r.arah === "masuk" ? r.nominal : -r.nominal;
+      if (r.akunKas === "kas_bendahara_tunai") kasTunai += delta;
+      else if (r.akunKas === "bank_komite") bankKomite += delta;
+    }
+    return {
+      kas_bendahara_tunai: kasTunai,
+      bank_komite: bankKomite,
+      totalBendahara: kasTunai + bankKomite,
+    };
+  }
   // ─── Dashboard & Summary ──────────────────────────────────────────────
   static async getDashboardSummary(access: KomiteAccessProfile, filters: { academicYearId?: string; startDate?: string; endDate?: string }) {
     const scopedClassIds = access.hasGlobalScope ? null : access.ownedClassIds;
@@ -281,6 +351,11 @@ export class KomiteService {
         .filter((a) => a.jenisMutasi === "koreksi")
         .reduce((s, a) => s + a.nominal, 0);
 
+      const txFilterConds: any[] = [];
+      if (filters.academicYearId) txFilterConds.push(eq(komiteTransaksi.academicYearId, filters.academicYearId));
+      if (filters.startDate) txFilterConds.push(gte(komiteTransaksi.tanggalTransaksi, new Date(filters.startDate)));
+      if (filters.endDate) txFilterConds.push(lte(komiteTransaksi.tanggalTransaksi, new Date(filters.endDate + "T23:59:59")));
+
       const waliHeld = await db
         .select({
           totalBayar: komiteTransaksi.totalBayar,
@@ -291,14 +366,15 @@ export class KomiteService {
           and(
             eq(komiteTransaksi.statusPembayaran, "sah"),
             eq(komiteTransaksi.sumberPenerimaan, "wali_kelas"),
-            inArray(komiteTransaksi.custodyStatus, ["di_wali_kelas", "menunggu_setoran"])
+            inArray(komiteTransaksi.custodyStatus, ["di_wali_kelas", "menunggu_setoran"]),
+            ...txFilterConds
           )
         );
 
       const kasirTxs = await db
         .select({ totalBayar: komiteTransaksi.totalBayar })
         .from(komiteTransaksi)
-        .where(and(eq(komiteTransaksi.statusPembayaran, "sah"), eq(komiteTransaksi.sumberPenerimaan, "kasir")));
+        .where(and(eq(komiteTransaksi.statusPembayaran, "sah"), eq(komiteTransaksi.sumberPenerimaan, "kasir"), ...txFilterConds));
       const kasirTotalDiterima = kasirTxs.reduce((s, t) => s + t.totalBayar, 0);
 
       const kasWaliBelumDisetor = waliHeld
@@ -313,9 +389,13 @@ export class KomiteService {
       const kasBendahara = saldoKasTotal - kasWaliTotal;
 
       const setoranRows = await db.select().from(komiteSetoranWali);
-      const totalSetoranDikonfirmasi = setoranRows
-        .filter((s) => s.status === "diterima")
-        .reduce((s, r) => s + r.totalNominal, 0);
+      const filteredDiterimaSetoran = setoranRows.filter((s) => {
+        if (s.status !== "diterima") return false;
+        if (filters.startDate && new Date(s.tanggalSetor) < new Date(filters.startDate)) return false;
+        if (filters.endDate && new Date(s.tanggalSetor) > new Date(filters.endDate + "T23:59:59")) return false;
+        return true;
+      });
+      const totalSetoranDikonfirmasi = filteredDiterimaSetoran.reduce((s, r) => s + r.totalNominal, 0);
       const pendingSetoran = setoranRows.filter((s) => s.status === "menunggu_konfirmasi");
 
       const pendingOnline = await db
@@ -336,21 +416,25 @@ export class KomiteService {
         totalSetoranDikonfirmasi,
         pendingOnlineCount: pendingOnline.length,
         pendingOnlineNominal: pendingOnline.reduce((s, r) => s + r.nominal, 0),
-        pendingSetoranCount: pendingSetoran.length,
+        pendingSetoranCount: access.canConfirmSetoran ? pendingSetoran.length : 0,
+        pendingSetoranQueueCount: pendingSetoran.length,
         pendingSetoranNominal: pendingSetoran.reduce((s, r) => s + r.totalNominal, 0),
         kasirTotalDiterima,
       };
     } else if (access.employeeId) {
+      const waliConds: any[] = [
+        eq(komiteTransaksi.sumberPenerimaan, "wali_kelas"),
+        eq(komiteTransaksi.waliKelasId, access.employeeId),
+        eq(komiteTransaksi.statusPembayaran, "sah"),
+      ];
+      if (filters.academicYearId) waliConds.push(eq(komiteTransaksi.academicYearId, filters.academicYearId));
+      if (filters.startDate) waliConds.push(gte(komiteTransaksi.tanggalTransaksi, new Date(filters.startDate)));
+      if (filters.endDate) waliConds.push(lte(komiteTransaksi.tanggalTransaksi, new Date(filters.endDate + "T23:59:59")));
+
       const myTxs = await db
         .select()
         .from(komiteTransaksi)
-        .where(
-          and(
-            eq(komiteTransaksi.sumberPenerimaan, "wali_kelas"),
-            eq(komiteTransaksi.waliKelasId, access.employeeId),
-            eq(komiteTransaksi.statusPembayaran, "sah")
-          )
-        );
+        .where(and(...waliConds));
       kasSummary.totalPemasukan = myTxs.reduce((s, t) => s + t.totalBayar, 0);
       kasSummary.kasWaliBelumDisetor = myTxs
         .filter((t) => t.custodyStatus === "di_wali_kelas")
@@ -420,6 +504,22 @@ export class KomiteService {
   static async createTarif(data: any) {
     const [row] = await db.insert(komiteTarifMaster).values(data).returning();
     return row;
+  }
+
+  static async updateTarif(id: string, data: any) {
+    const [row] = await db
+      .update(komiteTarifMaster)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(komiteTarifMaster.id, id))
+      .returning();
+    if (!row) throw new KomiteError("Tarif master tidak ditemukan.", 404);
+    return row;
+  }
+
+  static async deleteTarif(id: string) {
+    const [row] = await db.delete(komiteTarifMaster).where(eq(komiteTarifMaster.id, id)).returning();
+    if (!row) throw new KomiteError("Tarif master tidak ditemukan.", 404);
+    return { success: true, id: row.id };
   }
 
   static async listTagihan(
@@ -834,19 +934,13 @@ export class KomiteService {
       const kwt = await buildReceiptPayload(txDb, txRow, stu, cls, settled.detailRecords, petugasName, access.signatureUrl);
 
       const akunKas = input.metodePembayaran === "tunai" ? "kas_bendahara_tunai" : "bank_komite";
-      await txDb.insert(komiteArusKas).values({
-        nomorJurnal: makeCode("JRN"),
+      await insertPaymentArusKas(txDb, {
         academicYearId: activeYear.id,
-        jenisMutasi: "pemasukan",
         akunKas,
-        kategoriArus: settled.detailRecords[0].kategori,
-        arah: "masuk",
-        nominal: settled.totalBayar,
-        isPendapatanRiil: true,
-        referensiType: "transaksi",
+        detailRecords: settled.detailRecords,
         referensiId: txRow.id,
-        keterangan: `Kasir (${input.metodePembayaran.toUpperCase()}): ${stu.fullName} — ${settled.detailRecords.map((x) => x.labelSnapshot).join(", ")}`,
-        dibuatOleh: access.userId,
+        keteranganPrefix: `Kasir (${input.metodePembayaran.toUpperCase()}): ${stu.fullName}`,
+        userId: access.userId,
       });
 
       return { transaction: txRow, kuitansi: kwt, studentName: stu.fullName };
@@ -922,19 +1016,13 @@ export class KomiteService {
       const waliName = access.employeeName || "Wali Kelas";
       const kwt = await buildReceiptPayload(txDb, txRow, stu, cls, settled.detailRecords, waliName, access.signatureUrl);
 
-      await txDb.insert(komiteArusKas).values({
-        nomorJurnal: makeCode("JRN"),
+      await insertPaymentArusKas(txDb, {
         academicYearId: activeYear.id,
-        jenisMutasi: "pemasukan",
         akunKas: "kas_wali_kelas",
-        kategoriArus: settled.detailRecords[0].kategori,
-        arah: "masuk",
-        nominal: settled.totalBayar,
-        isPendapatanRiil: true, // Pendapatan riil diakui saat diterima dari siswa
-        referensiType: "transaksi",
+        detailRecords: settled.detailRecords,
         referensiId: txRow.id,
-        keterangan: `Wali Kelas (${cls?.name || "-"}): ${stu.fullName} — ${settled.detailRecords.map((x) => x.labelSnapshot).join(", ")}`,
-        dibuatOleh: access.userId,
+        keteranganPrefix: `Wali Kelas (${cls?.name || "-"}): ${stu.fullName}`,
+        userId: access.userId,
       });
 
       return { transaction: txRow, kuitansi: kwt, studentName: stu.fullName };
@@ -949,67 +1037,122 @@ export class KomiteService {
   }
 
   static async getWaliWorkspace(access: KomiteAccessProfile, filterWaliId?: string) {
-    const targetEmpId = access.hasGlobalScope && filterWaliId ? filterWaliId : access.employeeId;
-    if (!targetEmpId && !access.hasGlobalScope) {
-      return { transactions: [], setoran: [], summary: { totalDiterima: 0, belumDisetor: 0, menungguKonfirmasi: 0, sudahDisetor: 0 } };
+    const canSeeGlobalSetoran = Boolean(access.canConfirmSetoran || access.hasGlobalScope);
+    const computeTxSummary = (list: any[]) => {
+      const sah = list.filter((t) => t.statusPembayaran === "sah");
+      return {
+        totalDiterima: sah.reduce((s, t) => s + t.totalBayar, 0),
+        belumDisetor: sah.filter((t) => t.custodyStatus === "di_wali_kelas").reduce((s, t) => s + t.totalBayar, 0),
+        menungguKonfirmasi: sah.filter((t) => t.custodyStatus === "menunggu_setoran").reduce((s, t) => s + t.totalBayar, 0),
+        sudahDisetor: sah.filter((t) => t.custodyStatus === "disetor_bendahara").reduce((s, t) => s + t.totalBayar, 0),
+      };
+    };
+
+    const queryWaliTxs = async (empId?: string | null, allGlobal = false) => {
+      if (!empId && !allGlobal) return [];
+      const conds: any[] = [eq(komiteTransaksi.sumberPenerimaan, "wali_kelas")];
+      if (!allGlobal && empId) conds.push(eq(komiteTransaksi.waliKelasId, empId));
+      return db
+        .select({
+          id: komiteTransaksi.id,
+          nomorTransaksi: komiteTransaksi.nomorTransaksi,
+          tanggalTransaksi: komiteTransaksi.tanggalTransaksi,
+          studentId: komiteTransaksi.studentId,
+          studentName: studentProfiles.fullName,
+          nis: studentProfiles.nis,
+          className: studentProfiles.className,
+          waliKelasId: komiteTransaksi.waliKelasId,
+          waliKelasNama: employees.name,
+          totalBayar: komiteTransaksi.totalBayar,
+          statusPembayaran: komiteTransaksi.statusPembayaran,
+          custodyStatus: komiteTransaksi.custodyStatus,
+          kuitansiNomor: komiteKuitansi.nomorKuitansi,
+        })
+        .from(komiteTransaksi)
+        .leftJoin(studentProfiles, eq(komiteTransaksi.studentId, studentProfiles.id))
+        .leftJoin(employees, eq(komiteTransaksi.waliKelasId, employees.id))
+        .leftJoin(komiteKuitansi, eq(komiteTransaksi.id, komiteKuitansi.transaksiId))
+        .where(and(...conds))
+        .orderBy(desc(komiteTransaksi.tanggalTransaksi));
+    };
+
+    const isAllWaliFilter = canSeeGlobalSetoran && filterWaliId === "ALL";
+    const selectedEmpId = canSeeGlobalSetoran && filterWaliId && filterWaliId !== "ALL"
+      ? filterWaliId
+      : access.employeeId;
+
+    const myTransactions = await queryWaliTxs(access.employeeId, false);
+    const transactions = isAllWaliFilter
+      ? await queryWaliTxs(null, true)
+      : selectedEmpId === access.employeeId
+        ? myTransactions
+        : await queryWaliTxs(selectedEmpId, false);
+
+    // Antrean & Riwayat Setoran: Bendahara / petugas konfirmasi / pengawas global WAJIB melihat semua antrean!
+    let setoranRaw: any[] = [];
+    if (canSeeGlobalSetoran || access.employeeId) {
+      const setorConds: any[] = [];
+      if (!canSeeGlobalSetoran) {
+        setorConds.push(eq(komiteSetoranWali.waliKelasId, access.employeeId!));
+      } else if (filterWaliId && filterWaliId !== "ALL") {
+        setorConds.push(eq(komiteSetoranWali.waliKelasId, filterWaliId));
+      }
+
+      setoranRaw = await db
+        .select({
+          id: komiteSetoranWali.id,
+          kodeSetoran: komiteSetoranWali.kodeSetoran,
+          waliKelasId: komiteSetoranWali.waliKelasId,
+          waliKelasNama: employees.name,
+          tanggalSetor: komiteSetoranWali.tanggalSetor,
+          totalNominal: komiteSetoranWali.totalNominal,
+          metodeSetor: komiteSetoranWali.metodeSetor,
+          buktiSetorUrl: komiteSetoranWali.buktiSetorUrl,
+          status: komiteSetoranWali.status,
+          catatanWali: komiteSetoranWali.catatanWali,
+          catatanBendahara: komiteSetoranWali.catatanBendahara,
+          confirmedAt: komiteSetoranWali.confirmedAt,
+        })
+        .from(komiteSetoranWali)
+        .leftJoin(employees, eq(komiteSetoranWali.waliKelasId, employees.id))
+        .where(setorConds.length ? and(...setorConds) : undefined)
+        .orderBy(
+          sql`CASE WHEN ${komiteSetoranWali.status} = 'menunggu_konfirmasi' THEN 0 ELSE 1 END`,
+          desc(komiteSetoranWali.tanggalSetor)
+        );
     }
 
-    const txConds: any[] = [eq(komiteTransaksi.sumberPenerimaan, "wali_kelas")];
-    if (targetEmpId) txConds.push(eq(komiteTransaksi.waliKelasId, targetEmpId));
+    let setoran = setoranRaw;
+    if (setoranRaw.length > 0) {
+      const batchIds = setoranRaw.map((s) => s.id);
+      const itemRows = await db
+        .select({
+          setoranId: komiteSetoranWaliItem.setoranId,
+          transaksiId: komiteSetoranWaliItem.transaksiId,
+          nominal: komiteSetoranWaliItem.nominal,
+          nomorTransaksi: komiteTransaksi.nomorTransaksi,
+          tanggalTransaksi: komiteTransaksi.tanggalTransaksi,
+          studentName: studentProfiles.fullName,
+          className: studentProfiles.className,
+        })
+        .from(komiteSetoranWaliItem)
+        .leftJoin(komiteTransaksi, eq(komiteSetoranWaliItem.transaksiId, komiteTransaksi.id))
+        .leftJoin(studentProfiles, eq(komiteTransaksi.studentId, studentProfiles.id))
+        .where(inArray(komiteSetoranWaliItem.setoranId, batchIds));
 
-    const txs = await db
-      .select({
-        id: komiteTransaksi.id,
-        nomorTransaksi: komiteTransaksi.nomorTransaksi,
-        tanggalTransaksi: komiteTransaksi.tanggalTransaksi,
-        studentId: komiteTransaksi.studentId,
-        studentName: studentProfiles.fullName,
-        nis: studentProfiles.nis,
-        className: studentProfiles.className,
-        totalBayar: komiteTransaksi.totalBayar,
-        statusPembayaran: komiteTransaksi.statusPembayaran,
-        custodyStatus: komiteTransaksi.custodyStatus,
-        kuitansiNomor: komiteKuitansi.nomorKuitansi,
-      })
-      .from(komiteTransaksi)
-      .leftJoin(studentProfiles, eq(komiteTransaksi.studentId, studentProfiles.id))
-      .leftJoin(komiteKuitansi, eq(komiteTransaksi.id, komiteKuitansi.transaksiId))
-      .where(and(...txConds))
-      .orderBy(desc(komiteTransaksi.tanggalTransaksi));
+      setoran = setoranRaw.map((s) => ({
+        ...s,
+        items: itemRows.filter((it) => it.setoranId === s.id),
+      }));
+    }
 
-    const setorConds: any[] = [];
-    if (targetEmpId) setorConds.push(eq(komiteSetoranWali.waliKelasId, targetEmpId));
-
-    const setoran = await db
-      .select({
-        id: komiteSetoranWali.id,
-        kodeSetoran: komiteSetoranWali.kodeSetoran,
-        waliKelasId: komiteSetoranWali.waliKelasId,
-        waliKelasNama: employees.name,
-        tanggalSetor: komiteSetoranWali.tanggalSetor,
-        totalNominal: komiteSetoranWali.totalNominal,
-        metodeSetor: komiteSetoranWali.metodeSetor,
-        buktiSetorUrl: komiteSetoranWali.buktiSetorUrl,
-        status: komiteSetoranWali.status,
-        catatanWali: komiteSetoranWali.catatanWali,
-        catatanBendahara: komiteSetoranWali.catatanBendahara,
-        confirmedAt: komiteSetoranWali.confirmedAt,
-      })
-      .from(komiteSetoranWali)
-      .leftJoin(employees, eq(komiteSetoranWali.waliKelasId, employees.id))
-      .where(setorConds.length ? and(...setorConds) : undefined)
-      .orderBy(desc(komiteSetoranWali.tanggalSetor));
-
-    const sahTxs = txs.filter((t) => t.statusPembayaran === "sah");
     return {
-      transactions: txs,
+      transactions,
+      myTransactions,
       setoran,
-      summary: {
-        totalDiterima: sahTxs.reduce((s, t) => s + t.totalBayar, 0),
-        belumDisetor: sahTxs.filter((t) => t.custodyStatus === "di_wali_kelas").reduce((s, t) => s + t.totalBayar, 0),
-        menungguKonfirmasi: sahTxs.filter((t) => t.custodyStatus === "menunggu_setoran").reduce((s, t) => s + t.totalBayar, 0),
-        sudahDisetor: sahTxs.filter((t) => t.custodyStatus === "disetor_bendahara").reduce((s, t) => s + t.totalBayar, 0),
-      },
+      summary: computeTxSummary(transactions),
+      mySummary: computeTxSummary(myTransactions),
+      pendingQueueCount: setoran.filter((s) => s.status === "menunggu_konfirmasi").length,
     };
   }
 
@@ -1037,7 +1180,12 @@ export class KomiteService {
         }
       }
 
-      const waliId = txs[0].waliKelasId || access.employeeId;
+      const distinctWaliIds = Array.from(new Set(txs.map((t: any) => t.waliKelasId).filter(Boolean)));
+      if (distinctWaliIds.length > 1) {
+        throw new KomiteError("Satu batch setoran hanya boleh berisi transaksi milik satu Wali Kelas yang sama.", 400);
+      }
+
+      const waliId = distinctWaliIds[0] || access.employeeId;
       if (!waliId) throw new KomiteError("Wali kelas tidak valid untuk setoran ini.", 400);
       const totalNominal = txs.reduce((s: number, t: any) => s + t.totalBayar, 0);
 
@@ -1094,6 +1242,19 @@ export class KomiteService {
       const activeYear = await resolveActiveAcademicYear();
 
       if (approve) {
+        if (txIds.length) {
+          await lockRows(txDb, "komite_transaksi", txIds);
+          const linkedTxs = await txDb.select().from(komiteTransaksi).where(inArray(komiteTransaksi.id, txIds));
+          for (const lt of linkedTxs) {
+            if (lt.statusPembayaran !== "sah" || lt.custodyStatus !== "menunggu_setoran") {
+              throw new KomiteError(
+                `Transaksi ${lt.nomorTransaksi} pada batch ini sudah berubah status (${lt.statusPembayaran}/${lt.custodyStatus}). Tolak batch setoran terlebih dahulu.`,
+                400
+              );
+            }
+          }
+        }
+
         await txDb
           .update(komiteSetoranWali)
           .set({
@@ -1377,10 +1538,60 @@ export class KomiteService {
       .from(komiteTransaksiDetail)
       .where(inArray(komiteTransaksiDetail.transaksiId, txIds));
 
+    const nowMs = Date.now();
     return rows.map((r) => ({
       ...r,
+      isExpiredKontan:
+        r.pilihanMetode === "kontan" &&
+        r.statusVerifikasi === "janji_bayar_kontan" &&
+        Boolean(r.kontanDeadlineAt) &&
+        new Date(r.kontanDeadlineAt!).getTime() < nowMs,
       items: details.filter((d) => d.transaksiId === r.transaksiId),
     }));
+  }
+
+  static async expireKontanPayment(access: KomiteAccessProfile, transaksiId: string, alasan?: string | null) {
+    const reason = (alasan && alasan.trim()) || "Janji bayar Kontan melewati batas waktu (Kedaluwarsa).";
+
+    const res = await db.transaction(async (txDb) => {
+      await lockRows(txDb, "komite_transaksi", [transaksiId]);
+      const [txRow] = await txDb.select().from(komiteTransaksi).where(eq(komiteTransaksi.id, transaksiId)).limit(1);
+      if (!txRow) throw new KomiteError("Transaksi tidak ditemukan.", 404);
+      if (txRow.statusPembayaran !== "janji_bayar_kontan") {
+        throw new KomiteError("Hanya transaksi Janji Bayar Kontan yang dapat ditandai kedaluwarsa/dibatalkan.", 400);
+      }
+
+      await txDb
+        .update(komiteTransaksi)
+        .set({ statusPembayaran: "kedaluwarsa", updatedAt: new Date() })
+        .where(eq(komiteTransaksi.id, transaksiId));
+
+      await txDb
+        .update(komitePembayaranOnline)
+        .set({
+          statusVerifikasi: "kedaluwarsa",
+          verifiedByUserId: access.userId,
+          verifiedAt: new Date(),
+          alasanPenolakan: reason,
+          updatedAt: new Date(),
+        })
+        .where(eq(komitePembayaranOnline.transaksiId, transaksiId));
+
+      const [stu] = txRow.studentId
+        ? await txDb.select().from(studentProfiles).where(eq(studentProfiles.id, txRow.studentId)).limit(1)
+        : [null];
+
+      return { txRow, studentName: stu?.fullName || "-", alasan: reason };
+    });
+
+    if (res.txRow.studentId) {
+      notifyParentWaAsync(
+        res.txRow.studentId,
+        `Janji bayar Kontan an. ${res.studentName} (${res.txRow.nomorTransaksi}) dibatalkan karena melewati batas waktu (${res.alasan}). Silakan ajukan ulang di Portal Orang Tua bila ingin membayar.`
+      );
+    }
+
+    return { status: "kedaluwarsa", transaksiId, alasan: res.alasan };
   }
 
   static async verifyOnlinePayment(access: KomiteAccessProfile, transaksiId: string, approve: boolean, alasanPenolakan?: string | null) {
@@ -1474,19 +1685,13 @@ export class KomiteService {
       );
 
       const isKontan = txRow.metodePembayaran === "kontan";
-      await txDb.insert(komiteArusKas).values({
-        nomorJurnal: makeCode("JRN"),
+      await insertPaymentArusKas(txDb, {
         academicYearId: txRow.academicYearId,
-        jenisMutasi: "pemasukan",
         akunKas: isKontan ? "kas_bendahara_tunai" : "bank_komite",
-        kategoriArus: details[0]?.kategori || "DSPT",
-        arah: "masuk",
-        nominal: txRow.totalBayar,
-        isPendapatanRiil: true,
-        referensiType: "transaksi",
+        detailRecords: details,
         referensiId: txRow.id,
-        keterangan: `Verifikasi ${txRow.metodePembayaran.toUpperCase()} Portal Ortu: ${stu?.fullName || "-"} (${txRow.nomorTransaksi})`,
-        dibuatOleh: access.userId,
+        keteranganPrefix: `Verifikasi ${txRow.metodePembayaran.toUpperCase()} Portal Ortu (${txRow.nomorTransaksi}): ${stu?.fullName || "-"}`,
+        userId: access.userId,
       });
 
       return { approved: true, txRow, studentName: stu?.fullName || "-", kuitansi: kwt };
@@ -1570,6 +1775,18 @@ export class KomiteService {
       if (txRow.statusPembayaran !== "sah") {
         throw new KomiteError("Hanya transaksi berstatus SAH yang dapat dikoreksi.", 400);
       }
+      if (txRow.sumberPenerimaan === "wali_kelas" && txRow.custodyStatus === "menunggu_setoran") {
+        const [activeBatch] = await txDb
+          .select({ kodeSetoran: komiteSetoranWali.kodeSetoran })
+          .from(komiteSetoranWaliItem)
+          .innerJoin(komiteSetoranWali, eq(komiteSetoranWaliItem.setoranId, komiteSetoranWali.id))
+          .where(and(eq(komiteSetoranWaliItem.transaksiId, transaksiId), eq(komiteSetoranWaliItem.isActiveClaim, true)))
+          .limit(1);
+        throw new KomiteError(
+          `Transaksi sedang terkunci dalam antrean setoran Wali Kelas${activeBatch ? ` (${activeBatch.kodeSetoran})` : ""}. Tolak/batalkan batch setoran tersebut terlebih dahulu sebelum koreksi.`,
+          400
+        );
+      }
 
       const details = await txDb
         .select()
@@ -1601,12 +1818,22 @@ export class KomiteService {
         .set({ isActive: false })
         .where(eq(komiteKuitansi.transaksiId, transaksiId));
 
-      const akunKas =
+      let akunKas =
         txRow.sumberPenerimaan === "wali_kelas" && txRow.custodyStatus !== "disetor_bendahara"
           ? "kas_wali_kelas"
           : txRow.metodePembayaran === "tunai"
             ? "kas_bendahara_tunai"
             : "bank_komite";
+
+      if (txRow.sumberPenerimaan === "wali_kelas" && txRow.custodyStatus === "disetor_bendahara") {
+        const [batchInfo] = await txDb
+          .select({ metodeSetor: komiteSetoranWali.metodeSetor })
+          .from(komiteSetoranWaliItem)
+          .innerJoin(komiteSetoranWali, eq(komiteSetoranWaliItem.setoranId, komiteSetoranWali.id))
+          .where(and(eq(komiteSetoranWaliItem.transaksiId, transaksiId), eq(komiteSetoranWaliItem.isActiveClaim, true)))
+          .limit(1);
+        if (batchInfo?.metodeSetor === "transfer") akunKas = "bank_komite";
+      }
 
       await txDb.insert(komiteArusKas).values({
         nomorJurnal: makeCode("JRN"),
@@ -1689,26 +1916,42 @@ export class KomiteService {
     const activeYear = await resolveActiveAcademicYear(input.academicYearId);
     const isOut = input.jenisMutasi === "pengeluaran";
 
-    const [entry] = await db
-      .insert(komiteArusKas)
-      .values({
-        nomorJurnal: makeCode("JRN"),
-        academicYearId: activeYear.id,
-        jenisMutasi: input.jenisMutasi,
-        akunKas: input.akunKas,
-        kategoriArus: isOut ? "PENGELUARAN_SNP" : input.kategoriArus,
-        snpKode: isOut ? (input.snpKode || "SNP-6") : null,
-        arah: isOut ? "keluar" : "masuk",
-        nominal: input.nominal,
-        isPendapatanRiil: !isOut,
-        referensiType: isOut ? "pengeluaran" : "manual",
-        lampiranUrl: input.lampiranUrl || null,
-        keterangan: input.keterangan,
-        dibuatOleh: access.userId,
-      })
-      .returning();
+    return db.transaction(async (txDb) => {
+      if (isOut) {
+        await txDb.execute(sql`SELECT pg_advisory_xact_lock(90421)`);
+        const balances = await this.getAccountBalances(txDb);
+        const available =
+          input.akunKas === "bank_komite" ? balances.bank_komite : balances.kas_bendahara_tunai;
+        if (input.nominal > available) {
+          const akunLabel = input.akunKas === "bank_komite" ? "Rekening Bank Komite" : "Kas Tunai Bendahara";
+          throw new KomiteError(
+            `Saldo ${akunLabel} saat ini Rp${available.toLocaleString("id-ID")}, tidak mencukupi untuk pengeluaran Rp${input.nominal.toLocaleString("id-ID")}.`,
+            400
+          );
+        }
+      }
 
-    return entry;
+      const [entry] = await txDb
+        .insert(komiteArusKas)
+        .values({
+          nomorJurnal: makeCode("JRN"),
+          academicYearId: activeYear.id,
+          jenisMutasi: input.jenisMutasi,
+          akunKas: input.akunKas,
+          kategoriArus: isOut ? "PENGELUARAN_SNP" : input.kategoriArus,
+          snpKode: isOut ? (input.snpKode || "SNP-6") : null,
+          arah: isOut ? "keluar" : "masuk",
+          nominal: input.nominal,
+          isPendapatanRiil: !isOut,
+          referensiType: isOut ? "pengeluaran" : "manual",
+          lampiranUrl: input.lampiranUrl || null,
+          keterangan: input.keterangan,
+          dibuatOleh: access.userId,
+        })
+        .returning();
+
+      return entry;
+    });
   }
 
   // ─── Laporan, BKU & Ekspor Excel (Standar Kemenag / Komite) ───────────
@@ -1756,19 +1999,16 @@ export class KomiteService {
       };
     });
 
-    const waliRekapRows = await db
-      .select({
-        id: employees.id,
-        name: employees.name,
-      })
-      .from(employees)
-      .where(
-        access.hasGlobalScope
-          ? eq(employees.type, "Guru")
-          : access.employeeId
-            ? eq(employees.id, access.employeeId)
-            : sql`false`
-      );
+    const [allClasses, allEmployees] = await Promise.all([
+      db.select({ homeroomTeacherId: classes.homeroomTeacherId }).from(classes),
+      db.select({ id: employees.id, name: employees.name }).from(employees),
+    ]);
+    const homeroomIdSet = new Set(allClasses.map((c) => c.homeroomTeacherId).filter(Boolean));
+
+    const waliTxConds: any[] = [eq(komiteTransaksi.sumberPenerimaan, "wali_kelas"), eq(komiteTransaksi.statusPembayaran, "sah")];
+    if (filters.academicYearId) waliTxConds.push(eq(komiteTransaksi.academicYearId, filters.academicYearId));
+    if (filters.startDate) waliTxConds.push(gte(komiteTransaksi.tanggalTransaksi, new Date(filters.startDate)));
+    if (filters.endDate) waliTxConds.push(lte(komiteTransaksi.tanggalTransaksi, new Date(filters.endDate + "T23:59:59")));
 
     const allWaliTx = await db
       .select({
@@ -1778,7 +2018,14 @@ export class KomiteService {
         statusPembayaran: komiteTransaksi.statusPembayaran,
       })
       .from(komiteTransaksi)
-      .where(and(eq(komiteTransaksi.sumberPenerimaan, "wali_kelas"), eq(komiteTransaksi.statusPembayaran, "sah")));
+      .where(and(...waliTxConds));
+
+    const waliTxEmpSet = new Set(allWaliTx.map((t) => t.waliKelasId).filter(Boolean));
+    const waliRekapRows = access.hasGlobalScope
+      ? allEmployees.filter((e) => homeroomIdSet.has(e.id) || waliTxEmpSet.has(e.id))
+      : access.employeeId
+        ? allEmployees.filter((e) => e.id === access.employeeId)
+        : [];
 
     const rekapWali = waliRekapRows
       .map((w) => {
@@ -1794,7 +2041,9 @@ export class KomiteService {
       })
       .filter((w) => w.totalDiterima > 0 || w.waliId === access.employeeId);
 
-    return { bku, snpRekap, rekapWali, saldoAkhir: saldoBerjalan };
+    const accountBalances = access.hasGlobalScope ? await this.getAccountBalances() : null;
+
+    return { bku, snpRekap, rekapWali, saldoAkhir: saldoBerjalan, accountBalances };
   }
 
   static async buildBkuExcelBuffer(access: KomiteAccessProfile, filters: any): Promise<Buffer> {

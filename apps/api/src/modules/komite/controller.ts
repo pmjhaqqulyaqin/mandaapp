@@ -9,6 +9,7 @@ import {
   createQrisSchema,
   createRekeningSchema,
   createTarifSchema,
+  expireKontanSchema,
   generateTagihanSchema,
   kasirPaymentSchema,
   koreksiTransaksiSchema,
@@ -16,6 +17,7 @@ import {
   updatePetugasSchema,
   updateSettingsSchema,
   updateTagihanSchema,
+  updateTarifSchema,
   verifyOnlineSchema,
   waliPaymentSchema,
 } from "./validation";
@@ -40,6 +42,14 @@ export class KomiteController {
     try {
       const access = await resolveKomiteAccess(req.authUser!.id, req.authUser!.role);
       return res.json({ access, snpCategories: SNP_CATEGORIES });
+    } catch (err) {
+      return handleErr(res, err);
+    }
+  }
+
+  static async getActiveChannels(_req: Request, res: Response) {
+    try {
+      return res.json(await KomiteService.getActiveChannels());
     } catch (err) {
       return handleErr(res, err);
     }
@@ -72,6 +82,27 @@ export class KomiteController {
       const created = await KomiteService.createTarif(data);
       await AuditLogger.log(req, "KOMITE_TAGIHAN", "komite_tarif_master", created.id, data);
       return res.status(201).json(created);
+    } catch (err) {
+      return handleErr(res, err);
+    }
+  }
+
+  static async updateTarif(req: Request, res: Response) {
+    try {
+      const data = updateTarifSchema.parse(req.body);
+      const updated = await KomiteService.updateTarif(req.params.id, data);
+      await AuditLogger.log(req, "KOMITE_TAGIHAN", "komite_tarif_master", updated.id, data);
+      return res.json(updated);
+    } catch (err) {
+      return handleErr(res, err);
+    }
+  }
+
+  static async deleteTarif(req: Request, res: Response) {
+    try {
+      const deleted = await KomiteService.deleteTarif(req.params.id);
+      await AuditLogger.log(req, "KOMITE_TAGIHAN", "komite_tarif_master", req.params.id, { deleted: true });
+      return res.json(deleted);
     } catch (err) {
       return handleErr(res, err);
     }
@@ -218,6 +249,20 @@ export class KomiteController {
     }
   }
 
+  static async expireKontanPayment(req: Request, res: Response) {
+    try {
+      const input = expireKontanSchema.parse(req.body || {});
+      const result = await KomiteService.expireKontanPayment(acc(req), req.params.transaksiId, input.alasan);
+      await AuditLogger.log(req, "KOMITE_VERIFIKASI", "komite_transaksi", req.params.transaksiId, {
+        expiredKontan: true,
+        alasan: result.alasan,
+      });
+      return res.json(result);
+    } catch (err) {
+      return handleErr(res, err);
+    }
+  }
+
   static async listTransactions(req: Request, res: Response) {
     try {
       const rows = await KomiteService.listTransactions(acc(req), {
@@ -264,6 +309,14 @@ export class KomiteController {
           endDate: req.query.endDate as string | undefined,
         })
       );
+    } catch (err) {
+      return handleErr(res, err);
+    }
+  }
+
+  static async getArusKasBalances(_req: Request, res: Response) {
+    try {
+      return res.json(await KomiteService.getAccountBalances());
     } catch (err) {
       return handleErr(res, err);
     }
