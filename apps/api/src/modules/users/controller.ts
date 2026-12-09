@@ -24,6 +24,7 @@ import {
 import { mapEmployeeTypeToBaseRole, slugifyRoleName } from "./roleConstants";
 
 import { resolveKbkAccess } from "../kesiswaan-bk/permissions";
+import { resolveGuruWaliAccess } from "../guru-wali/permissions";
 
 // All available menu keys
 const ALL_MENU_KEYS = [
@@ -47,7 +48,7 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
   guru_wali: ["overview", "news", "calendar", "teacher-duties", "student-card", "attendance", "jurnal", "lkh-generator", "rapor", "downloads", "guru-wali"],
   kepala_tu: ["overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "classes", "employees", "gallery", "contacts", "e-office", "exams", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads", "komite"],
   pegawai_tu: ["overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "employees", "e-office", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads"],
-  operator: ["overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "employees", "gallery", "e-office", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads"],
+  operator: ["overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "employees", "gallery", "e-office", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads", "guru-wali"],
   orang_tua: ["overview", "calendar", "student-card"],
 };
 
@@ -1477,6 +1478,10 @@ export async function getMyMenuPermissionsHandler(req: Request, res: Response) {
         }
         if (kbkAccess.isWakamadKesiswaan || kbkAccess.isKamad || kbkAccess.isAdmin || kbkAccess.isPetugasKesiswaan || kbkAccess.isGuruBk) {
           addMenu("kesiswaan-bk");
+        }
+        const gwAccess = await resolveGuruWaliAccess(req.authUser.id, role);
+        if (gwAccess.userRole === "guru_wali" || gwAccess.canManagePenugasan || gwAccess.isGuruBk) {
+          addMenu("guru-wali");
         }
       }
     } catch { /* table might not be migrated yet in early boot */ }

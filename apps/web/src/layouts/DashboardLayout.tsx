@@ -182,6 +182,7 @@ export const DashboardLayout = () => {
     if (location.pathname.startsWith('/dashboard/nis')) return 'nis';
     if (location.pathname.startsWith('/dashboard/ijazah')) return 'ijazah';
     if (location.pathname.startsWith('/dashboard/rapor')) return 'rapor';
+    if (location.pathname.startsWith('/dashboard/guru-wali')) return 'guru-wali';
     return null;
   });
 
@@ -483,6 +484,8 @@ export const DashboardLayout = () => {
       setExpandedSubMenu('ijazah');
     } else if (location.pathname.startsWith('/dashboard/rapor')) {
       setExpandedSubMenu('rapor');
+    } else if (location.pathname.startsWith('/dashboard/guru-wali')) {
+      setExpandedSubMenu('guru-wali');
     } else {
       setExpandedSubMenu(null);
     }
@@ -820,76 +823,80 @@ export const DashboardLayout = () => {
                   <ChevronRight size={13} className={`transition-transform duration-200 shrink-0 ${isExpanded ? 'rotate-90' : ''}`} />
                 </button>
                 <div
-                  className={`overflow-hidden transition-all duration-300 ease-in-out ${
-                    isExpanded ? 'max-h-[600px] opacity-100 mt-1' : 'max-h-0 opacity-0'
+                  className={`grid transition-all duration-300 ease-in-out ${
+                    isExpanded ? 'grid-rows-[1fr] opacity-100 mt-1' : 'grid-rows-[0fr] opacity-0'
                   }`}
                 >
-                  <div className="pl-2.5 flex flex-col gap-0.5">
-                    {catItems.map(item => {
-                      const visibleSubs = getVisibleSubItems(item, user?.role);
-                      const hasSubItems = visibleSubs.length > 0;
-                      const isSubExpanded = expandedSubMenu === item.key;
-                      const isSubActive = location.pathname === item.href || location.pathname.startsWith(item.href + '/');
+                  <div className="overflow-hidden min-h-0">
+                    <div className="pl-2.5 flex flex-col gap-0.5">
+                      {catItems.map(item => {
+                        const visibleSubs = getVisibleSubItems(item, user?.role);
+                        const hasSubItems = visibleSubs.length > 0;
+                        const isSubExpanded = expandedSubMenu === item.key;
+                        const isSubActive = location.pathname === item.href || location.pathname.startsWith(item.href + '/');
 
-                      if (hasSubItems) {
-                        return (
-                          <div key={`${item.key}-${item.href}`}>
-                            <button
-                              onClick={() => {
-                                setExpandedSubMenu(isSubExpanded ? null : item.key);
-                                if (!isSubActive) navigate(item.href);
-                              }}
-                              className={`w-full sidebar-link px-3 py-2 rounded-xl text-[13px] font-semibold flex items-center gap-2.5 transition-colors ${
-                                isSubActive
-                                  ? 'sidebar-link-active bg-[#D1FAE5] text-[#065F46] dark:bg-emerald-950/70 dark:text-emerald-300'
-                                  : 'text-text-secondary dark:text-text-darkSecondary hover:bg-[#EAF4EF] dark:hover:bg-[#182921] hover:text-text-primary dark:hover:text-text-darkPrimary'
-                              }`}
-                            >
-                              {item.icon}
-                              <span className="flex-1 text-left truncate">{item.label}</span>
-                              <ChevronDown size={13} className={`transition-transform duration-200 shrink-0 ${isSubExpanded ? 'rotate-180' : ''}`} />
-                            </button>
-                            <div className={`overflow-hidden transition-all duration-300 ease-in-out ${
-                              isSubExpanded ? 'max-h-[400px] opacity-100 mt-0.5' : 'max-h-0 opacity-0'
-                            }`}>
-                              <div className="pl-3.5 flex flex-col gap-0.5">
-                                {visibleSubs.map(sub => (
-                                  <NavLink
-                                    key={sub.key}
-                                    to={sub.href}
-                                    end={sub.exact}
-                                    className={({ isActive }) => `px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-2 transition-colors ${
-                                      isActive
-                                        ? 'bg-[#D1FAE5] text-[#065F46] dark:bg-emerald-950/70 dark:text-emerald-300'
-                                        : 'text-text-secondary dark:text-text-darkSecondary hover:bg-[#EAF4EF]/60 dark:hover:bg-[#182921]/70 hover:text-text-primary dark:hover:text-text-darkPrimary'
-                                    }`}
-                                  >
-                                    {sub.icon}
-                                    {sub.label}
-                                  </NavLink>
-                                ))}
+                        if (hasSubItems) {
+                          return (
+                            <div key={`${item.key}-${item.href}`}>
+                              <button
+                                onClick={() => {
+                                  setExpandedSubMenu(isSubExpanded ? null : item.key);
+                                  if (!isSubActive) navigate(item.href);
+                                }}
+                                className={`w-full sidebar-link px-3 py-2 rounded-xl text-[13px] font-semibold flex items-center gap-2.5 transition-colors ${
+                                  isSubActive
+                                    ? 'sidebar-link-active bg-[#D1FAE5] text-[#065F46] dark:bg-emerald-950/70 dark:text-emerald-300'
+                                    : 'text-text-secondary dark:text-text-darkSecondary hover:bg-[#EAF4EF] dark:hover:bg-[#182921] hover:text-text-primary dark:hover:text-text-darkPrimary'
+                                }`}
+                              >
+                                {item.icon}
+                                <span className="flex-1 text-left truncate">{item.label}</span>
+                                <ChevronDown size={13} className={`transition-transform duration-200 shrink-0 ${isSubExpanded ? 'rotate-180' : ''}`} />
+                              </button>
+                              <div className={`grid transition-all duration-300 ease-in-out ${
+                                isSubExpanded ? 'grid-rows-[1fr] opacity-100 mt-0.5' : 'grid-rows-[0fr] opacity-0'
+                              }`}>
+                                <div className="overflow-hidden min-h-0">
+                                  <div className="pl-3.5 flex flex-col gap-0.5">
+                                    {visibleSubs.map(sub => (
+                                      <NavLink
+                                        key={sub.key}
+                                        to={sub.href}
+                                        end={sub.exact}
+                                        className={({ isActive }) => `px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-2 transition-colors ${
+                                          isActive
+                                            ? 'bg-[#D1FAE5] text-[#065F46] dark:bg-emerald-950/70 dark:text-emerald-300'
+                                            : 'text-text-secondary dark:text-text-darkSecondary hover:bg-[#EAF4EF]/60 dark:hover:bg-[#182921]/70 hover:text-text-primary dark:hover:text-text-darkPrimary'
+                                        }`}
+                                      >
+                                        {sub.icon}
+                                        {sub.label}
+                                      </NavLink>
+                                    ))}
+                                  </div>
+                                </div>
                               </div>
                             </div>
-                          </div>
-                        );
-                      }
+                          );
+                        }
 
-                      return (
-                        <NavLink
-                          key={`${item.key}-${item.href}`}
-                          to={item.href}
-                          end={item.exact}
-                          className={({ isActive }) => `sidebar-link px-3 py-2 rounded-xl text-[13px] font-semibold flex items-center gap-2.5 transition-colors ${
-                            isActive
-                              ? 'sidebar-link-active bg-[#D1FAE5] text-[#065F46] dark:bg-emerald-950/70 dark:text-emerald-300'
-                              : 'text-text-secondary dark:text-text-darkSecondary hover:bg-[#EAF4EF] dark:hover:bg-[#182921] hover:text-text-primary dark:hover:text-text-darkPrimary'
-                          }`}
-                        >
-                          {item.icon}
-                          <span className="truncate">{item.label}</span>
-                        </NavLink>
-                      );
-                    })}
+                        return (
+                          <NavLink
+                            key={`${item.key}-${item.href}`}
+                            to={item.href}
+                            end={item.exact}
+                            className={({ isActive }) => `sidebar-link px-3 py-2 rounded-xl text-[13px] font-semibold flex items-center gap-2.5 transition-colors ${
+                              isActive
+                                ? 'sidebar-link-active bg-[#D1FAE5] text-[#065F46] dark:bg-emerald-950/70 dark:text-emerald-300'
+                                : 'text-text-secondary dark:text-text-darkSecondary hover:bg-[#EAF4EF] dark:hover:bg-[#182921] hover:text-text-primary dark:hover:text-text-darkPrimary'
+                            }`}
+                          >
+                            {item.icon}
+                            <span className="truncate">{item.label}</span>
+                          </NavLink>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
               </div>

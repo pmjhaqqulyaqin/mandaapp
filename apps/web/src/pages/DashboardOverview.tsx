@@ -25,16 +25,16 @@ const MAX_MOBILE_EXTRA_SHORTCUTS = 8;
 
 const ROLE_QUICK_ACTION_PRIORITY: Record<string, string[]> = {
   admin: [
-    'attendance', 'jurnal', 'students',
+    'attendance', 'jurnal', 'students', 'guru-wali',
     'lkh-generator', 'e-office', 'ppdb', 'ptsp', 'rapor', 'exams', 'kbm', 'employees',
   ],
   kepala_madrasah: [
-    'attendance', 'jurnal', 'students',
+    'attendance', 'jurnal', 'guru-wali', 'students',
     'lkh-generator', 'e-office', 'exams', 'kbm', 'ppdb', 'employees', 'classes', 'calendar',
   ],
   wakil_kepala: [
-    'kbm', 'jurnal', 'attendance',
-    'lkh-generator', 'exams', 'students', 'teacher-duties', 'classes', 'e-office', 'ppdb', 'calendar',
+    'kbm', 'guru-wali', 'jurnal', 'attendance',
+    'lkh-generator', 'students', 'exams', 'teacher-duties', 'classes', 'e-office', 'ppdb', 'calendar',
   ],
   guru: [
     'jurnal', 'attendance', 'rapor',
@@ -61,7 +61,7 @@ const ROLE_QUICK_ACTION_PRIORITY: Record<string, string[]> = {
     'lkh-generator', 'ppdb', 'employees', 'ijazah', 'mutasi', 'alumni', 'kbm', 'calendar',
   ],
   operator: [
-    'students', 'e-office', 'attendance',
+    'students', 'e-office', 'guru-wali', 'attendance',
     'lkh-generator', 'employees', 'ppdb', 'ijazah', 'mutasi', 'alumni', 'kbm', 'calendar',
   ],
   kepala_unit: [
