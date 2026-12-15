@@ -1368,7 +1368,7 @@ export const raporConfig = pgTable("rapor_config", {
   academicYearId: uuid("academic_year_id").references(() => academicYears.id).notNull(),
   semester: varchar("semester", { length: 10 }).notNull(),         // 'ganjil' | 'genap'
   classId: uuid("class_id").references(() => classes.id),          // nullable = global default
-  subjectId: uuid("subject_id").references(() => kbmSubjects.id),  // nullable = global default
+  subjectId: uuid("subject_id").references(() => masterSubjects.id),  // nullable = global default
   bobotTp: integer("bobot_tp").notNull().default(60),              // Bobot rerata TP (%)
   bobotSas: integer("bobot_sas").notNull().default(40),            // Bobot SAS (%)
   kktp: integer("kktp").notNull().default(75),                     // Kriteria Ketercapaian TP
@@ -1384,10 +1384,12 @@ export const raporTp = pgTable("rapor_tp", {
   id: uuid("id").primaryKey().defaultRandom(),
   academicYearId: uuid("academic_year_id").references(() => academicYears.id).notNull(),
   semester: varchar("semester", { length: 10 }).notNull(),
-  subjectId: uuid("subject_id").references(() => kbmSubjects.id).notNull(),
+  subjectId: uuid("subject_id").references(() => masterSubjects.id).notNull(),
+  tingkat: varchar("tingkat", { length: 10 }).default("ALL"),
   nomorTp: integer("nomor_tp").notNull(),                         // 1, 2, 3, ... (dinamis)
   judul: varchar("judul", { length: 255 }).notNull(),             // "Fikih Muamalah Kontemporer"
   deskripsi: text("deskripsi"),
+  isArchived: boolean("is_archived").default(false),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -1402,7 +1404,7 @@ export const raporNilai = pgTable("rapor_nilai", {
   academicYearId: uuid("academic_year_id").references(() => academicYears.id).notNull(),
   semester: varchar("semester", { length: 10 }).notNull(),
   classId: uuid("class_id").references(() => classes.id).notNull(),
-  subjectId: uuid("subject_id").references(() => kbmSubjects.id).notNull(),
+  subjectId: uuid("subject_id").references(() => masterSubjects.id).notNull(),
   studentId: uuid("student_id").references(() => studentProfiles.id, { onDelete: "cascade" }).notNull(),
   guruId: uuid("guru_id").references(() => employees.id),
   // Nilai per TP (JSONB untuk fleksibilitas jumlah TP dinamis)
@@ -1414,6 +1416,8 @@ export const raporNilai = pgTable("rapor_nilai", {
   catatanFormatif: text("catatan_formatif"),            // Catatan asesmen formatif (non-rapor)
   deskripsiCapaian: text("deskripsi_capaian"),          // Narasi deskripsi rapor
   isLocked: boolean("is_locked").default(false),        // Setelah di-finalize
+  lockedAt: timestamp("locked_at"),
+  lockedBy: text("locked_by").references(() => user.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });

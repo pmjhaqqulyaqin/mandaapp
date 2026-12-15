@@ -1,4 +1,22 @@
 import { apiClient, API_BASE_URL } from '../api';
+import { downloadOrShareBlob } from '../mobileUtils';
+
+async function downloadBinaryReport(url: string, fallbackName: string) {
+  const response = await fetch(url, { credentials: 'include' });
+  if (!response.ok) {
+    let msg = 'Gagal mengunduh laporan';
+    try {
+      const errJson = await response.json();
+      if (errJson?.error) msg = errJson.error;
+    } catch {}
+    throw new Error(msg);
+  }
+  const blob = await response.blob();
+  const disposition = response.headers.get('Content-Disposition');
+  const fileName = disposition?.match(/filename="?([^"]+)"?/)?.[1] || fallbackName;
+  await downloadOrShareBlob(blob, fileName);
+  return fileName;
+}
 
 const BASE = '/jurnal';
 
@@ -67,34 +85,28 @@ export const jurnalService = {
   createMethod: (name: string) => apiClient<any>(`${BASE}/methods`, { method: 'POST', data: { name } }),
 
   // Reports (Download)
-  downloadDailyClassReport: async (classId: string, date: string) => {
-    const url = `${API_BASE_URL}${BASE}/report/daily-class?classId=${classId}&date=${date}`;
-    const response = await fetch(url, { credentials: 'include' });
-    if (!response.ok) throw new Error('Download gagal');
-    const blob = await response.blob();
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    const disposition = response.headers.get('Content-Disposition');
-    const fileName = disposition?.match(/filename="?([^"]+)"?/)?.[1] || `Jurnal_Kelas_${date}.xlsx`;
-    link.download = fileName;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(link.href);
+  downloadDailyClassReport: (classId: string, date: string) =>
+    downloadBinaryReport(
+      `${API_BASE_URL}${BASE}/report/daily-class?classId=${encodeURIComponent(classId)}&date=${encodeURIComponent(date)}`,
+      `Jurnal_Kelas_${date}.xlsx`
+    ),
+  downloadDailyClassReportPdf: (classId: string, date: string) =>
+    downloadBinaryReport(
+      `${API_BASE_URL}${BASE}/report/daily-class-pdf?classId=${encodeURIComponent(classId)}&date=${encodeURIComponent(date)}`,
+      `Jurnal_Kelas_${date}.pdf`
+    ),
+  downloadRecapPdf: (params: Record<string, string>) => {
+    const clean = Object.fromEntries(Object.entries(params).filter(([, v]) => v !== '' && v !== undefined));
+    return downloadBinaryReport(
+      `${API_BASE_URL}${BASE}/recap/export-pdf?${new URLSearchParams(clean).toString()}`,
+      `Laporan_Jurnal_Mengajar_${clean.dateFrom || 'rekap'}.pdf`
+    );
   },
-  downloadDailyClassReportPdf: async (classId: string, date: string) => {
-    const url = `${API_BASE_URL}${BASE}/report/daily-class-pdf?classId=${classId}&date=${date}`;
-    const response = await fetch(url, { credentials: 'include' });
-    if (!response.ok) throw new Error('Download gagal');
-    const blob = await response.blob();
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    const disposition = response.headers.get('Content-Disposition');
-    const fileName = disposition?.match(/filename="?([^"]+)"?/)?.[1] || `Jurnal_Kelas_${date}.pdf`;
-    link.download = fileName;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(link.href);
+  downloadRecapExcel: (params: Record<string, string>) => {
+    const clean = Object.fromEntries(Object.entries(params).filter(([, v]) => v !== '' && v !== undefined));
+    return downloadBinaryReport(
+      `${API_BASE_URL}${BASE}/recap/export-excel?${new URLSearchParams(clean).toString()}`,
+      `Laporan_Jurnal_Mengajar_${clean.dateFrom || 'rekap'}.xlsx`
+    );
   },
 };

@@ -24,5 +24,7 @@ router.post("/nilai/save", requireStaff, RaporController.saveNilai);
 router.post("/nilai/lock", requireStaff, RaporController.lockNilai);
 router.post("/nilai/generate-desc", requireStaff, RaporController.generateDescriptions);
 router.get("/nilai/export", requireStaff, RaporController.exportCsv);
+router.get("/nilai/export-excel", requireStaff, RaporController.exportExcel);
+router.get("/nilai/export-pdf", requireStaff, RaporController.exportPdf);
 
 export const raporRoutes = router;

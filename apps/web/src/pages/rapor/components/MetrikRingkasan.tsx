@@ -48,7 +48,7 @@ export const MetrikRingkasan = ({ subjectName, className, stats, kktp }: Props) 
         <MetricCard
           label="Total Peserta Didik"
           value={String(stats.total)}
-          suffix="Santri"
+          suffix="Siswa"
           icon={<Users size={16} className="text-blue-500" />}
           color="text-gray-800 dark:text-gray-200"
         />
@@ -63,7 +63,7 @@ export const MetrikRingkasan = ({ subjectName, className, stats, kktp }: Props) 
         <MetricCard
           label="Perlu Intervensi/Remidi"
           value={String(stats.remedialCount)}
-          suffix={`Santri (<${kktp})`}
+          suffix={`Siswa (<${kktp})`}
           icon={<AlertTriangle size={16} className="text-red-500" />}
           color="text-red-600 dark:text-red-400"
           suffixColor="text-red-500"

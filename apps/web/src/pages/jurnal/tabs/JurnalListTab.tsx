@@ -3,7 +3,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { useJurnalEntries, useJurnalById, useJurnalMutations } from '../../../hooks/api/useJurnal';
 import { apiClient, API_BASE_URL } from '../../../lib/api';
 import { toast } from 'sonner';
-import { ArrowLeft, Search, Trash2, CheckCircle2, XCircle, Users } from 'lucide-react';
+import { ArrowLeft, Search, Trash2, CheckCircle2, XCircle, Users, Pencil } from 'lucide-react';
 import { ConfirmSheet } from '../../../components/mobile/ConfirmSheet';
 import { Modal } from '@mandaapp/ui/src/components/Modal';
 import { Button } from '@mandaapp/ui/src/components/Button';
@@ -11,14 +11,17 @@ import { Input } from '@mandaapp/ui/src/components/Input';
 
 interface Props {
   onBack: () => void;
+  onEdit?: (entryId: string) => void;
 }
 
-export const JurnalListTab = ({ onBack }: Props) => {
+export const JurnalListTab = ({ onBack, onEdit }: Props) => {
   const { user } = useAuth();
   const role = user?.role || '';
   const [employeeId, setEmployeeId] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [filterPeriod, setFilterPeriod] = useState<'week' | 'month' | 'semester'>('week');
+  const [filterStatus, setFilterStatus] = useState<string>('all');
+  const [limit, setLimit] = useState<number>(30);
   const [detailId, setDetailId] = useState('');
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [rejectModalOpen, setRejectModalOpen] = useState(false);
@@ -49,8 +52,9 @@ export const JurnalListTab = ({ onBack }: Props) => {
     return { dateFrom: sixMonthsAgo.toLocaleDateString('sv-SE'), dateTo: today };
   };
 
-  const filters: Record<string, string> = {};
+  const filters: Record<string, string> = { limit: String(limit) };
   if (!canSeeAll && employeeId) filters.teacherId = employeeId;
+  if (filterStatus !== 'all') filters.status = filterStatus;
   const dateFilter = getDateFilter();
   if (dateFilter.dateFrom) filters.dateFrom = dateFilter.dateFrom;
   if (dateFilter.dateTo) filters.dateTo = dateFilter.dateTo;
@@ -108,11 +112,21 @@ export const JurnalListTab = ({ onBack }: Props) => {
         </div>
         <div className="flex gap-2 overflow-x-auto pb-1" style={{ scrollbarWidth: 'none' }}>
           {([['week', 'Minggu Ini'], ['month', 'Bulan Ini'], ['semester', 'Semester']] as const).map(([key, label]) => (
-            <button key={key} onClick={() => setFilterPeriod(key)}
+            <button key={key} onClick={() => { setFilterPeriod(key); setLimit(30); }}
               className={`px-3 py-1.5 text-xs rounded-full font-medium whitespace-nowrap transition-all active:scale-95 ${
                 filterPeriod === key
                   ? 'bg-emerald-600 text-white shadow-sm'
                   : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400'
+              }`}>{label}</button>
+          ))}
+        </div>
+        <div className="flex gap-1.5 overflow-x-auto pb-0.5" style={{ scrollbarWidth: 'none' }}>
+          {([['all', 'Semua Status'], ['submitted', 'Submitted'], ['approved', 'Disetujui'], ['draft', 'Draft'], ['rejected', 'Ditolak']] as const).map(([key, label]) => (
+            <button key={key} onClick={() => { setFilterStatus(key); setLimit(30); }}
+              className={`px-2.5 py-1 text-[11px] rounded-lg font-medium whitespace-nowrap transition-all ${
+                filterStatus === key
+                  ? 'bg-gray-800 dark:bg-white text-white dark:text-gray-900'
+                  : 'bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400'
               }`}>{label}</button>
           ))}
         </div>
@@ -148,6 +162,18 @@ export const JurnalListTab = ({ onBack }: Props) => {
             </div>
           </button>
         ))}
+
+        {(entries.data || []).length >= limit && (
+          <div className="pt-1 flex justify-center">
+            <button
+              type="button"
+              onClick={() => setLimit((prev) => prev + 30)}
+              className="px-4 py-2 text-xs font-semibold rounded-xl border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 active:scale-95"
+            >
+              Muat Lebih Banyak ({(entries.data || []).length} ditampilkan)
+            </button>
+          </div>
+        )}
 
         {!entries.isLoading && filteredEntries.length === 0 && (
           <div className="text-center py-12">
@@ -188,15 +214,33 @@ export const JurnalListTab = ({ onBack }: Props) => {
                   ))}</div>
                 </div>
               )}
-              {/* Delete for draft, Approve/Reject for leadership */}
+              {/* Edit / Delete for draft & rejected, Approve/Reject for leadership */}
+              {detail.data.status === 'rejected' && detail.data.rejectionNote && (
+                <div className="p-2.5 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-xs text-red-700 dark:text-red-300">
+                  <strong>Alasan Penolakan:</strong> {detail.data.rejectionNote}
+                </div>
+              )}
               <div className="flex gap-2 pt-2">
-                {detail.data.status === 'draft' && (
+                {onEdit && (detail.data.status === 'draft' || detail.data.status === 'rejected' || role === 'admin') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const id = detail.data.id;
+                      setDetailId('');
+                      onEdit(id);
+                    }}
+                    className="flex-1 min-h-[44px] py-2.5 bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-300 rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 active:scale-95 border border-emerald-200 dark:border-emerald-800"
+                  >
+                    <Pencil size={15} /> Edit Jurnal
+                  </button>
+                )}
+                {(detail.data.status === 'draft' || detail.data.status === 'rejected') && (
                   <button
                     type="button"
                     onClick={() => setConfirmDeleteOpen(true)}
                     className="flex-1 min-h-[44px] py-2.5 bg-red-50 dark:bg-red-900/20 text-red-600 rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 active:scale-95 border border-red-200 dark:border-red-800"
                   >
-                    <Trash2 size={15} /> Hapus Draft
+                    <Trash2 size={15} /> Hapus
                   </button>
                 )}
                 {canSeeAll && detail.data.status === 'submitted' && (

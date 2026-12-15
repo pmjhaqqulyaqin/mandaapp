@@ -1,13 +1,16 @@
 import { useState, useEffect, useCallback } from 'react';
 import { apiClient } from '../../../lib/api';
 import { toast } from 'sonner';
-import { Plus, Trash2, Save, Loader2, BookOpen, GripVertical } from 'lucide-react';
+import { Plus, Trash2, Save, Loader2, BookOpen, ChevronUp, ChevronDown } from 'lucide-react';
+import { ConfirmSheet } from '../../../components/mobile/ConfirmSheet';
 
 interface Props {
   academicYearId: string;
   semester: string;
   subjectId: string;
+  classId?: string;
   subjectList: any[];
+  classList?: any[];
 }
 
 interface TpItem {
@@ -17,19 +20,38 @@ interface TpItem {
   deskripsi: string;
 }
 
-export const TujuanPembelajaranTab = ({ academicYearId, semester, subjectId, subjectList }: Props) => {
+function extractTingkatFromName(className?: string): string {
+  const s = (className || '').trim().toUpperCase();
+  if (/^XII(\b|[-_\s])/.test(s) || /^12(\b|[-_\s])/.test(s)) return 'XII';
+  if (/^XI(\b|[-_\s])/.test(s) || /^11(\b|[-_\s])/.test(s)) return 'XI';
+  if (/^X(\b|[-_\s])/.test(s) || /^10(\b|[-_\s])/.test(s)) return 'X';
+  return 'ALL';
+}
+
+export const TujuanPembelajaranTab = ({ academicYearId, semester, subjectId, classId, subjectList, classList = [] }: Props) => {
+  const selectedClassName = classList.find(c => c.id === classId)?.name || '';
+  const [tingkat, setTingkat] = useState<string>(() => extractTingkatFromName(selectedClassName));
   const [items, setItems] = useState<TpItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [deleteTargetIndex, setDeleteTargetIndex] = useState<number | null>(null);
+
+  useEffect(() => {
+    const derived = extractTingkatFromName(selectedClassName);
+    if (selectedClassName && derived !== 'ALL') {
+      setTingkat(derived);
+    }
+  }, [selectedClassName]);
 
   const subjectName = subjectList.find(s => s.id === subjectId)?.nama || '';
 
   const loadData = useCallback(() => {
     if (!academicYearId || !subjectId) return;
     setLoading(true);
-    apiClient<any[]>(`/rapor/tp?academicYearId=${academicYearId}&semester=${semester}&subjectId=${subjectId}`)
+    const qs = new URLSearchParams({ academicYearId, semester, subjectId, tingkat });
+    apiClient<any[]>(`/rapor/tp?${qs.toString()}`)
       .then(data => {
-        setItems(data.map((d: any) => ({
+        setItems((data || []).map((d: any) => ({
           id: d.id,
           nomorTp: d.nomorTp,
           judul: d.judul,
@@ -38,7 +60,7 @@ export const TujuanPembelajaranTab = ({ academicYearId, semester, subjectId, sub
       })
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, [academicYearId, semester, subjectId]);
+  }, [academicYearId, semester, subjectId, tingkat]);
 
   useEffect(() => { loadData(); }, [loadData]);
 
@@ -47,18 +69,33 @@ export const TujuanPembelajaranTab = ({ academicYearId, semester, subjectId, sub
     setItems(prev => [...prev, { nomorTp: nextNo, judul: '', deskripsi: '' }]);
   };
 
-  const removeItem = async (index: number) => {
-    const item = items[index];
-    if (item.id) {
+  const moveItem = (index: number, dir: -1 | 1) => {
+    const target = index + dir;
+    if (target < 0 || target >= items.length) return;
+    setItems(prev => {
+      const next = [...prev];
+      const temp = next[index];
+      next[index] = next[target];
+      next[target] = temp;
+      return next;
+    });
+  };
+
+  const confirmRemoveItem = async () => {
+    if (deleteTargetIndex === null) return;
+    const item = items[deleteTargetIndex];
+    if (item?.id) {
       try {
-        await apiClient(`/rapor/tp/${item.id}`, { method: 'DELETE' });
-        toast.success('TP berhasil dihapus');
+        const res = await apiClient<any>(`/rapor/tp/${item.id}`, { method: 'DELETE' });
+        toast.success(res?.archived ? 'TP diarsipkan karena sudah memiliki nilai siswa' : 'TP berhasil dihapus');
       } catch (err: any) {
-        toast.error(err.message || 'Gagal menghapus');
+        toast.error(err.message || 'Gagal menghapus TP');
+        setDeleteTargetIndex(null);
         return;
       }
     }
-    setItems(prev => prev.filter((_, i) => i !== index));
+    setItems(prev => prev.filter((_, i) => i !== deleteTargetIndex));
+    setDeleteTargetIndex(null);
   };
 
   const updateItem = (index: number, field: keyof TpItem, value: any) => {
@@ -80,16 +117,16 @@ export const TujuanPembelajaranTab = ({ academicYearId, semester, subjectId, sub
       await apiClient('/rapor/tp', {
         method: 'POST',
         data: {
-          academicYearId, semester, subjectId,
+          academicYearId, semester, subjectId, tingkat,
           items: items.map((i, idx) => ({
             id: i.id,
-            nomorTp: idx + 1, // Re-number sequentially
+            nomorTp: idx + 1,
             judul: i.judul.trim(),
             deskripsi: i.deskripsi?.trim() || null,
           })),
         },
       });
-      toast.success('Tujuan Pembelajaran berhasil disimpan!');
+      toast.success(`Tujuan Pembelajaran tingkat ${tingkat === 'ALL' ? 'Semua' : tingkat} berhasil disimpan!`);
       loadData();
     } catch (err: any) {
       toast.error(err.message || 'Gagal menyimpan');
@@ -123,38 +160,69 @@ export const TujuanPembelajaranTab = ({ academicYearId, semester, subjectId, sub
 
   return (
     <div className="space-y-4 max-w-3xl">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-sm font-bold text-gray-800 dark:text-gray-200">
             Tujuan Pembelajaran: {subjectName || 'Pilih Mapel'}
           </h3>
           <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">
-            Jumlah TP bersifat dinamis — tambah atau kurangi sesuai kebutuhan mapel.
+            TP dapat dibedakan per tingkat kelas agar kelas X, XI, dan XII tidak saling menimpa.
           </p>
         </div>
-        <button
-          onClick={addItem}
-          className="flex items-center gap-1.5 px-3 py-2 text-[11px] font-medium rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition"
-        >
-          <Plus size={14} />
-          Tambah TP
-        </button>
+
+        <div className="flex items-center gap-2">
+          <select
+            value={tingkat}
+            onChange={(e) => setTingkat(e.target.value)}
+            className="px-2.5 py-2 text-xs font-semibold rounded-lg border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#1a1a1a] text-gray-700 dark:text-gray-200"
+          >
+            <option value="ALL">Umum (Semua Tingkat)</option>
+            <option value="X">Tingkat X (Fase E)</option>
+            <option value="XI">Tingkat XI (Fase F)</option>
+            <option value="XII">Tingkat XII (Fase F)</option>
+          </select>
+
+          <button
+            onClick={addItem}
+            className="flex items-center gap-1.5 px-3 py-2 text-[11px] font-medium rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition"
+          >
+            <Plus size={14} />
+            Tambah TP
+          </button>
+        </div>
       </div>
 
       {items.length === 0 ? (
         <div className="text-center py-12 text-gray-400 text-xs border-2 border-dashed border-gray-200 dark:border-[#333] rounded-xl">
-          Belum ada Tujuan Pembelajaran. Klik "Tambah TP" untuk menambahkan.
+          Belum ada Tujuan Pembelajaran untuk tingkat ini. Klik "Tambah TP" untuk menambahkan.
         </div>
       ) : (
         <div className="space-y-3">
           {items.map((item, idx) => (
-            <div key={idx} className="bg-white dark:bg-[#111] border border-gray-200 dark:border-[#222] rounded-xl p-4 shadow-sm">
-              <div className="flex items-start gap-3">
-                <div className="flex flex-col items-center gap-1 pt-1">
+            <div key={item.id || `new-${idx}`} className="bg-white dark:bg-[#111] border border-gray-200 dark:border-[#222] rounded-xl p-4 shadow-sm">
+              <div className="flex items-start gap-2.5 sm:gap-3">
+                <div className="flex flex-col items-center gap-1 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => moveItem(idx, -1)}
+                    disabled={idx === 0}
+                    className="p-0.5 rounded hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-400 disabled:opacity-30"
+                    title="Geser Naik"
+                  >
+                    <ChevronUp size={14} />
+                  </button>
                   <span className="w-7 h-7 rounded-full bg-emerald-600 text-white text-xs font-bold flex items-center justify-center">
                     {idx + 1}
                   </span>
-                  <GripVertical size={14} className="text-gray-300 cursor-grab" />
+                  <button
+                    type="button"
+                    onClick={() => moveItem(idx, 1)}
+                    disabled={idx === items.length - 1}
+                    className="p-0.5 rounded hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-400 disabled:opacity-30"
+                    title="Geser Turun"
+                  >
+                    <ChevronDown size={14} />
+                  </button>
                 </div>
                 <div className="flex-1 space-y-2">
                   <input
@@ -173,7 +241,7 @@ export const TujuanPembelajaranTab = ({ academicYearId, semester, subjectId, sub
                   />
                 </div>
                 <button
-                  onClick={() => removeItem(idx)}
+                  onClick={() => setDeleteTargetIndex(idx)}
                   className="p-2 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 text-gray-400 hover:text-red-500 transition"
                   title="Hapus TP"
                 >
@@ -197,6 +265,17 @@ export const TujuanPembelajaranTab = ({ academicYearId, semester, subjectId, sub
           </button>
         </div>
       )}
+
+      <ConfirmSheet
+        isOpen={deleteTargetIndex !== null}
+        onClose={() => setDeleteTargetIndex(null)}
+        onConfirm={confirmRemoveItem}
+        title="Hapus Tujuan Pembelajaran?"
+        message="Jika TP ini sudah memiliki nilai siswa, TP akan diarsipkan secara aman agar data nilai siswa tidak hilang. Lanjutkan?"
+        confirmLabel="Ya, Lanjutkan"
+        cancelLabel="Batal"
+        variant="danger"
+      />
     </div>
   );
 };

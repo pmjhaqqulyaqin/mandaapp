@@ -47,6 +47,7 @@ router.get("/entries/:id", JurnalController.getJurnalById);
 router.put("/entries/:id", JurnalController.updateJurnalEntry);
 router.delete("/entries/:id", JurnalController.deleteJurnalEntry);
 router.post("/entries/:id/submit", JurnalController.submitJurnal);
+router.put("/entries/:id/submit", JurnalController.submitJurnal);
 router.post("/entries/:id/approve", JurnalController.approveJurnal);
 router.post("/entries/:id/reject", JurnalController.rejectJurnal);
 
@@ -62,6 +63,8 @@ router.delete("/attachments/:id", JurnalController.deleteAttachment);
 // Monitoring & Recap
 router.get("/monitoring", JurnalController.getMonitoring);
 router.get("/recap", JurnalController.getRecap);
+router.get("/recap/export-pdf", JurnalController.exportRecapPdf);
+router.get("/recap/export-excel", JurnalController.exportRecapExcel);
 
 // Templates
 router.get("/templates", JurnalController.getTemplates);

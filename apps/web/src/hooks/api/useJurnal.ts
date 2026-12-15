@@ -47,7 +47,14 @@ export const useJurnalTemplates = (teacherId: string) =>
 
 export const useJurnalMutations = () => {
   const qc = useQueryClient();
-  const inv = () => { qc.invalidateQueries({ queryKey: ['jurnal'] }); };
+  const inv = () => {
+    qc.invalidateQueries({ queryKey: ['jurnal-entries'] });
+    qc.invalidateQueries({ queryKey: ['jurnal-entry'] });
+    qc.invalidateQueries({ queryKey: ['jurnal-recap'] });
+    qc.invalidateQueries({ queryKey: ['jurnal-monitoring'] });
+    qc.invalidateQueries({ queryKey: ['jurnal-schedule-today'] });
+    qc.invalidateQueries({ queryKey: ['jurnal-subjects'] });
+  };
 
   return {
     createEntry: useMutation({ mutationFn: jurnalService.createEntry, onSuccess: inv }),

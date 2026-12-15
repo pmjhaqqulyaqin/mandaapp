@@ -34,7 +34,7 @@ function emit(event: SyncEventType, data?: any) {
 const ENDPOINT_MAP: Record<SyncItemType, { url: string; method: string }> = {
   attendance_scan: { url: '/attendance/scan', method: 'POST' },
   jurnal_create: { url: '/jurnal/entries', method: 'POST' },
-  jurnal_submit: { url: '/jurnal/entries/{id}/submit', method: 'PUT' },
+  jurnal_submit: { url: '/jurnal/entries/{id}/submit', method: 'POST' },
   jurnal_attachment: { url: '/jurnal/attachments', method: 'POST' },
 };
 

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { X, Sparkles, Save, Award, BookOpen, Star } from 'lucide-react';
+import { X, Sparkles, Save, BookOpen, Star, Lock } from 'lucide-react';
 
 interface TpDef {
   id: string;
@@ -45,8 +45,9 @@ export const StudentDrawer = ({ student, tpList, config, onClose, onSave }: Prop
   const [catFormatif, setCatFormatif] = useState(student.catatanFormatif || '');
 
   const initials = student.fullName.split(' ').map(n => n[0]).slice(0, 2).join('');
-  const na = parseFloat(student.nilaiAkhir || '0');
-  const isTuntas = na >= config.kktp;
+  const hasNa = student.nilaiAkhir !== null && student.nilaiAkhir !== undefined && student.nilaiAkhir !== '';
+  const na = hasNa ? parseFloat(student.nilaiAkhir || '0') : NaN;
+  const isTuntas = hasNa && !isNaN(na) && na >= config.kktp;
 
   const predikatColor = (p: string | null) => {
     switch (p) {
@@ -54,6 +55,7 @@ export const StudentDrawer = ({ student, tpList, config, onClose, onSave }: Prop
       case 'Baik': return 'bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400';
       case 'Cukup': return 'bg-orange-50 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400';
       case 'Perlu Bimbingan': return 'bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-400';
+      case 'Belum Lengkap': return 'bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300';
       default: return 'bg-gray-50 text-gray-500';
     }
   };
@@ -131,8 +133,8 @@ export const StudentDrawer = ({ student, tpList, config, onClose, onSave }: Prop
             </div>
             <div className="text-right">
               <span className="text-[10px] font-medium text-gray-500 uppercase">Status KKTP</span>
-              <p className={`text-xs font-semibold mt-0.5 ${isTuntas ? 'text-emerald-600' : 'text-red-600'}`}>
-                {isTuntas ? 'Tuntas' : 'Belum Tuntas (Remidial)'}
+              <p className={`text-xs font-semibold mt-0.5 ${!hasNa ? 'text-amber-600' : isTuntas ? 'text-emerald-600' : 'text-red-600'}`}>
+                {!hasNa ? 'Belum Lengkap' : isTuntas ? 'Tuntas' : 'Belum Tuntas (Remidial)'}
               </p>
             </div>
           </div>
@@ -182,9 +184,10 @@ export const StudentDrawer = ({ student, tpList, config, onClose, onSave }: Prop
             <textarea
               value={catFormatif}
               onChange={e => setCatFormatif(e.target.value)}
+              disabled={student.isLocked}
               rows={3}
               placeholder="Catatan observasi guru: keaktifan diskusi, kesiapan tugas, adab belajar..."
-              className="w-full bg-gray-50 dark:bg-[#0d0d0d] rounded-lg p-2.5 text-xs text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-[#222] focus:bg-white dark:focus:bg-[#111] focus:outline-none focus:ring-1 focus:ring-emerald-500 resize-none"
+              className="w-full bg-gray-50 dark:bg-[#0d0d0d] rounded-lg p-2.5 text-xs text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-[#222] focus:bg-white dark:focus:bg-[#111] focus:outline-none focus:ring-1 focus:ring-emerald-500 resize-none disabled:opacity-60"
             />
           </div>
 
@@ -192,23 +195,28 @@ export const StudentDrawer = ({ student, tpList, config, onClose, onSave }: Prop
           <div className="bg-white dark:bg-[#111] p-4 rounded-xl border border-gray-200 dark:border-[#222] space-y-2.5">
             <div className="flex items-center justify-between">
               <label className="text-xs font-semibold text-gray-700 dark:text-gray-300">Naskah Deskripsi Capaian Rapor</label>
-              <button
-                onClick={regenerateNarasi}
-                className="text-[11px] text-amber-600 dark:text-amber-400 hover:underline flex items-center gap-1"
-              >
-                <Sparkles size={12} />
-                Regenerasi Otomatis
-              </button>
+              {!student.isLocked && (
+                <button
+                  onClick={regenerateNarasi}
+                  className="text-[11px] text-amber-600 dark:text-amber-400 hover:underline flex items-center gap-1"
+                >
+                  <Sparkles size={12} />
+                  Regenerasi Otomatis
+                </button>
+              )}
             </div>
             <textarea
               value={narasi}
               onChange={e => setNarasi(e.target.value)}
+              disabled={student.isLocked}
               rows={5}
               placeholder="Deskripsi naratif capaian kompetensi siswa..."
-              className="w-full bg-gray-50 dark:bg-[#0d0d0d] rounded-lg p-2.5 text-xs text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-[#222] focus:bg-white dark:focus:bg-[#111] focus:outline-none focus:ring-1 focus:ring-emerald-500 resize-none"
+              className="w-full bg-gray-50 dark:bg-[#0d0d0d] rounded-lg p-2.5 text-xs text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-[#222] focus:bg-white dark:focus:bg-[#111] focus:outline-none focus:ring-1 focus:ring-emerald-500 resize-none disabled:opacity-60"
             />
             <p className="text-[10px] text-gray-400">
-              Format baku: menarasikan capaian tertinggi (TP dikuasai optimal) dan ruang pembinaan (TP butuh penguatan).
+              {student.isLocked
+                ? 'Nilai sedang terkunci. Buka kunci nilai di toolbar jika ingin mengedit narasi.'
+                : 'Klik "Terapkan Perubahan" lalu klik "Simpan Nilai" pada halaman utama agar tersimpan ke server.'}
             </p>
           </div>
         </div>
@@ -219,15 +227,21 @@ export const StudentDrawer = ({ student, tpList, config, onClose, onSave }: Prop
             onClick={onClose}
             className="px-3 py-2 rounded-lg bg-gray-100 dark:bg-[#1a1a1a] hover:bg-gray-200 dark:hover:bg-[#222] text-xs font-medium text-gray-700 dark:text-gray-300 transition"
           >
-            Batal
+            {student.isLocked ? 'Tutup' : 'Batal'}
           </button>
-          <button
-            onClick={handleSave}
-            className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium flex items-center gap-1.5 shadow-sm transition"
-          >
-            <Save size={14} />
-            Terapkan Perubahan
-          </button>
+          {student.isLocked ? (
+            <span className="px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-300 text-xs font-semibold flex items-center gap-1.5">
+              <Lock size={13} /> Terkunci
+            </span>
+          ) : (
+            <button
+              onClick={handleSave}
+              className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium flex items-center gap-1.5 shadow-sm transition"
+            >
+              <Save size={14} />
+              Terapkan Perubahan
+            </button>
+          )}
         </div>
       </div>
     </>

@@ -67,21 +67,20 @@ export const DashboardRapor = () => {
       return;
     }
 
-    // Guru: wait for employeeId
-    if (!employeeId) return;
+    // Guru: wait for employeeId & academicYearId
+    if (!employeeId || !academicYearId) return;
 
     setLoadingAssignments(true);
-    apiClient<any>(`/rapor/my-assignments?employeeId=${employeeId}&semester=${semester}`)
+    apiClient<any>(`/rapor/my-assignments?employeeId=${employeeId}&semester=${semester}&academicYearId=${academicYearId}`)
       .then(data => {
         const asgn = data.assignments || [];
         const subjs = data.subjects || [];
         setAssignments(asgn);
         setMySubjects(subjs);
-        // Auto-select if only 1 subject
         if (subjs.length === 1) {
           setSubjectId(subjs[0].id);
         } else {
-          setSubjectId('');
+          setSubjectId(prev => (subjs.some((s: any) => s.id === prev) ? prev : ''));
         }
         setClassId('');
       })
@@ -89,7 +88,7 @@ export const DashboardRapor = () => {
         console.error('[Rapor] Failed to load assignments:', err);
       })
       .finally(() => setLoadingAssignments(false));
-  }, [employeeId, semester, isAdmin]);
+  }, [employeeId, semester, academicYearId, isAdmin]);
 
   // When subject changes → filter classes
   useEffect(() => {
@@ -123,10 +122,10 @@ export const DashboardRapor = () => {
   const classOptions = isAdmin ? allClasses : filteredClasses;
   const selectedSubjectName = subjectOptions.find(s => s.id === subjectId)?.nama || '';
 
-  const tabs: { key: TabKey; icon: React.ReactNode; label: string }[] = [
-    { key: 'input-nilai', icon: <FileSpreadsheet size={15} />, label: 'Input Nilai Sumatif' },
-    { key: 'tp', icon: <BookOpen size={15} />, label: 'Tujuan Pembelajaran (TP)' },
-    { key: 'config', icon: <Settings size={15} />, label: 'Konfigurasi Bobot' },
+  const tabs: { key: TabKey; icon: React.ReactNode; label: string; shortLabel: string }[] = [
+    { key: 'input-nilai', icon: <FileSpreadsheet size={15} />, label: 'Input Nilai Sumatif', shortLabel: 'Input Nilai' },
+    { key: 'tp', icon: <BookOpen size={15} />, label: 'Tujuan Pembelajaran (TP)', shortLabel: 'Tujuan (TP)' },
+    { key: 'config', icon: <Settings size={15} />, label: 'Konfigurasi Bobot', shortLabel: 'Bobot' },
   ];
 
   return (
@@ -147,7 +146,7 @@ export const DashboardRapor = () => {
         </div>
 
         {/* Selectors: TA → Semester → Mapel → Kelas */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
           {/* Tahun Ajaran */}
           <select
             value={academicYearId}
@@ -213,21 +212,24 @@ export const DashboardRapor = () => {
 
       {/* Tab Container */}
       <div className="bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl overflow-hidden shadow-sm">
-        <div className="flex items-center gap-1.5 px-3 pt-3 pb-1 overflow-x-auto hide-scrollbar">
-          {tabs.map(tab => (
-            <button
-              key={tab.key}
-              onClick={() => handleTabChange(tab.key)}
-              className={`min-h-[40px] flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-full whitespace-nowrap transition-colors ${
-                activeTab === tab.key
-                  ? 'bg-[#D1FAE5] dark:bg-emerald-950/60 text-[#065F46] dark:text-emerald-300'
-                  : 'text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-[#182921]'
-              }`}
-            >
-              {tab.icon}
-              {tab.label}
-            </button>
-          ))}
+        <div className="p-2 sm:px-3 sm:pt-3 sm:pb-1 border-b border-[#EDF2EF] dark:border-[#1E2E26] sm:border-b-0">
+          <div className="grid grid-cols-3 sm:inline-flex gap-1 p-1 bg-gray-100/80 dark:bg-[#0d1612] sm:bg-transparent sm:dark:bg-transparent rounded-xl w-full sm:w-auto">
+            {tabs.map(tab => (
+              <button
+                key={tab.key}
+                onClick={() => handleTabChange(tab.key)}
+                className={`min-h-[38px] flex items-center justify-center gap-1.5 px-2 sm:px-3.5 py-2 text-[11px] sm:text-xs font-semibold rounded-lg sm:rounded-full whitespace-nowrap transition-colors ${
+                  activeTab === tab.key
+                    ? 'bg-white sm:bg-[#D1FAE5] dark:bg-[#1f332a] sm:dark:bg-emerald-950/60 text-[#065F46] dark:text-emerald-300 shadow-xs sm:shadow-none'
+                    : 'text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-[#182921]'
+                }`}
+              >
+                {tab.icon}
+                <span className="sm:hidden">{tab.shortLabel}</span>
+                <span className="hidden sm:inline">{tab.label}</span>
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="p-3 md:p-4 min-h-[400px]">
@@ -239,6 +241,7 @@ export const DashboardRapor = () => {
               subjectId={subjectId}
               subjectList={subjectOptions}
               classList={classOptions}
+              onOpenConfig={() => handleTabChange('config')}
             />
           )}
           {activeTab === 'tp' && (
@@ -246,7 +249,9 @@ export const DashboardRapor = () => {
               academicYearId={academicYearId}
               semester={semester}
               subjectId={subjectId}
+              classId={classId}
               subjectList={subjectOptions}
+              classList={classOptions}
             />
           )}
           {activeTab === 'config' && (

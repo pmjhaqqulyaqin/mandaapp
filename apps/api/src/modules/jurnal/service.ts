@@ -3,11 +3,64 @@ import {
   teachingSubjects, jurnalEntries, jurnalStudentAttendance,
   jurnalAttachments, jurnalTemplates, employees, classes,
   studentProfiles, attendanceRecords, jurnalTimeSlots, teachingMethods, siteSettings, masterSubjects,
-  academicYears
+  academicYears, schoolEvents, lkhAgendas
 } from "../../db/schema";
-import { eq, and, desc, count, sql, inArray } from "drizzle-orm";
+import { eq, and, desc, count, sql, inArray, or, ilike, isNull } from "drizzle-orm";
+
+const DAY_LABELS_ID = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+const ISO_DAY_ORDER = [1, 2, 3, 4, 5, 6, 0]; // Senin .. Minggu
+
+function normalizeDateYmd(d: unknown): string {
+  if (!d) return "";
+  if (d instanceof Date) {
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const dd = String(d.getDate()).padStart(2, "0");
+    return `${yyyy}-${mm}-${dd}`;
+  }
+  return String(d).split("T")[0];
+}
+
+function parseYmdToLocalDate(ymd: string): Date | null {
+  const clean = normalizeDateYmd(ymd);
+  const parts = clean.split("-").map(Number);
+  if (parts.length !== 3 || parts.some(isNaN)) return null;
+  return new Date(parts[0], parts[1] - 1, parts[2]);
+}
+
+function formatLocalDateYmd(d: Date): string {
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+export interface JurnalRecapFilters {
+  dateFrom: string;
+  dateTo: string;
+  teacherId?: string;
+  classId?: string;
+  subjectId?: string;
+  status?: string;
+  academicYearId?: string;
+  semester?: string;
+}
 
 export class JurnalService {
+
+  static async getEmployeeByUserId(userId: string) {
+    const [emp] = await db.select({
+      id: employees.id,
+      name: employees.name,
+      nip: employees.nip,
+      type: employees.type,
+      userId: employees.userId,
+    })
+      .from(employees)
+      .where(eq(employees.userId, userId))
+      .limit(1);
+    return emp || null;
+  }
 
   // ─── Teaching Subjects ────────────────────────────────────────────────
 
@@ -179,6 +232,20 @@ export class JurnalService {
   }
 
   static async deleteTeachingSubject(id: string) {
+    // Jika masih direferensikan riwayat jurnal, arsipkan agar riwayat & rekap tidak putus
+    const [refEntry] = await db.select({ id: jurnalEntries.id })
+      .from(jurnalEntries)
+      .where(eq(jurnalEntries.teachingSubjectId, id))
+      .limit(1);
+
+    if (refEntry) {
+      const archived = await db.update(teachingSubjects)
+        .set({ isActive: false, updatedAt: new Date() })
+        .where(eq(teachingSubjects.id, id))
+        .returning();
+      return archived[0] || null;
+    }
+
     const results = await db.delete(teachingSubjects).where(eq(teachingSubjects.id, id)).returning();
     return results[0];
   }
@@ -196,59 +263,201 @@ export class JurnalService {
   // ─── Jurnal Entries ───────────────────────────────────────────────────
 
   static async createJurnalEntry(data: any) {
-    const results = await db.insert(jurnalEntries).values(data).returning();
-    return results[0];
+    const teachingSubjectId = data.teachingSubjectId || null;
+    const date = normalizeDateYmd(data.date);
+    let teacherId = data.teacherId;
+    let classId = data.classId;
+    let subjectId = data.subjectId || null;
+    let jamKe = data.jamKe || null;
+    let waktuMulai = data.waktuMulai || null;
+    let waktuSelesai = data.waktuSelesai || null;
+
+    // Lengkapi subjectId, classId, dan jam dari jadwal jika tidak dikirim lengkap
+    if (teachingSubjectId) {
+      const [ts] = await db.select().from(teachingSubjects).where(eq(teachingSubjects.id, teachingSubjectId)).limit(1);
+      if (ts) {
+        if (!subjectId && ts.subjectId) subjectId = ts.subjectId;
+        if (!classId) classId = ts.classId;
+        if (!teacherId) teacherId = ts.employeeId;
+        if (!jamKe && ts.jamKe) jamKe = ts.jamKe;
+        if (!waktuMulai && ts.waktuMulai) waktuMulai = ts.waktuMulai;
+        if (!waktuSelesai && ts.waktuSelesai) waktuSelesai = ts.waktuSelesai;
+      }
+    }
+
+    // Fallback: bila client legacy mengirim subjectName tanpa subjectId, lookup ke master_subjects
+    if (!subjectId && data.subjectName) {
+      const targetName = String(data.subjectName).trim();
+      if (targetName) {
+        const [subj] = await db.select({ id: masterSubjects.id })
+          .from(masterSubjects)
+          .where(sql`LOWER(TRIM(${masterSubjects.nama})) = LOWER(TRIM(${targetName}))`)
+          .limit(1);
+        if (subj) subjectId = subj.id;
+      }
+    }
+
+    // Guard anti-duplikasi untuk pasangan (teachingSubjectId, date)
+    if (teachingSubjectId && date) {
+      const [existing] = await db.select({ id: jurnalEntries.id, status: jurnalEntries.status })
+        .from(jurnalEntries)
+        .where(and(eq(jurnalEntries.teachingSubjectId, teachingSubjectId), eq(jurnalEntries.date, date)))
+        .limit(1);
+      if (existing) {
+        return { conflict: true, existingId: existing.id, existingStatus: existing.status };
+      }
+    }
+
+    const allowedStatus = data.status === "submitted" ? "submitted" : "draft";
+    const payload = {
+      teachingSubjectId,
+      teacherId,
+      classId,
+      subjectId,
+      date,
+      jamKe,
+      waktuMulai,
+      waktuSelesai,
+      linkRpp: data.linkRpp || null,
+      materiPembelajaran: data.materiPembelajaran || null,
+      metode: data.metode || null,
+      capaianPembelajaran: data.capaianPembelajaran || null,
+      kendalaDanSolusi: data.kendalaDanSolusi || null,
+      catatan: data.catatan || null,
+      evaluasi: data.evaluasi || null,
+      status: allowedStatus,
+    };
+
+    try {
+      const results = await db.insert(jurnalEntries).values(payload).returning();
+      return results[0];
+    } catch (err: any) {
+      if (err?.code === "23505" && teachingSubjectId && date) {
+        const [existing] = await db.select({ id: jurnalEntries.id, status: jurnalEntries.status })
+          .from(jurnalEntries)
+          .where(and(eq(jurnalEntries.teachingSubjectId, teachingSubjectId), eq(jurnalEntries.date, date)))
+          .limit(1);
+        if (existing) {
+          return { conflict: true, existingId: existing.id, existingStatus: existing.status };
+        }
+      }
+      throw err;
+    }
   }
 
   static async updateJurnalEntry(id: string, data: any) {
-    const results = await db.update(jurnalEntries).set({ ...data, updatedAt: new Date() }).where(eq(jurnalEntries.id, id)).returning();
+    const updatePayload: Record<string, any> = { updatedAt: new Date() };
+    const editableKeys = [
+      "jamKe", "waktuMulai", "waktuSelesai", "linkRpp",
+      "materiPembelajaran", "metode", "capaianPembelajaran",
+      "kendalaDanSolusi", "catatan", "evaluasi", "subjectId", "classId",
+    ] as const;
+
+    for (const key of editableKeys) {
+      if (key in data && data[key] !== undefined) {
+        updatePayload[key] = data[key] === "" ? null : data[key];
+      }
+    }
+
+    if (!updatePayload.subjectId && data.subjectName) {
+      const targetName = String(data.subjectName).trim();
+      if (targetName) {
+        const [subj] = await db.select({ id: masterSubjects.id })
+          .from(masterSubjects)
+          .where(sql`LOWER(TRIM(${masterSubjects.nama})) = LOWER(TRIM(${targetName}))`)
+          .limit(1);
+        if (subj) updatePayload.subjectId = subj.id;
+      }
+    }
+
+    if (data.status === "draft" || data.status === "submitted") {
+      updatePayload.status = data.status;
+      if (data.status === "submitted") {
+        updatePayload.rejectionNote = null;
+      }
+    }
+
+    const results = await db.update(jurnalEntries).set(updatePayload).where(eq(jurnalEntries.id, id)).returning();
     return results[0];
   }
 
-  static async deleteJurnalEntry(id: string) {
+  static async deleteJurnalEntry(id: string, isAdmin = false) {
     const entry = await db.select().from(jurnalEntries).where(eq(jurnalEntries.id, id)).limit(1);
     if (!entry.length) return null;
-    if (entry[0].status !== "draft") return { error: "Hanya jurnal draft yang bisa dihapus" };
+    if (!isAdmin && entry[0].status !== "draft" && entry[0].status !== "rejected") {
+      return { error: "Hanya jurnal draft atau ditolak yang bisa dihapus" };
+    }
     return (await db.delete(jurnalEntries).where(eq(jurnalEntries.id, id)).returning())[0];
   }
 
   static async submitJurnal(id: string) {
-    return (await db.update(jurnalEntries).set({ status: "submitted", updatedAt: new Date() }).where(eq(jurnalEntries.id, id)).returning())[0];
+    return (await db.update(jurnalEntries).set({ status: "submitted", rejectionNote: null, updatedAt: new Date() }).where(eq(jurnalEntries.id, id)).returning())[0];
   }
 
   static async approveJurnal(id: string, approvedById: string) {
-    return (await db.update(jurnalEntries).set({ status: "approved", approvedBy: approvedById, approvedAt: new Date(), updatedAt: new Date() }).where(eq(jurnalEntries.id, id)).returning())[0];
+    return (await db.update(jurnalEntries).set({ status: "approved", approvedBy: approvedById, approvedAt: new Date(), rejectionNote: null, updatedAt: new Date() }).where(eq(jurnalEntries.id, id)).returning())[0];
   }
 
   static async rejectJurnal(id: string, note: string) {
     return (await db.update(jurnalEntries).set({ status: "rejected", rejectionNote: note, updatedAt: new Date() }).where(eq(jurnalEntries.id, id)).returning())[0];
   }
 
-  static async getJurnalEntries(filters: { teacherId?: string; classId?: string; date?: string; dateFrom?: string; dateTo?: string; status?: string; limit?: number; offset?: number }) {
+  static async getJurnalEntries(filters: { teacherId?: string; classId?: string; subjectId?: string; date?: string; dateFrom?: string; dateTo?: string; status?: string; search?: string; limit?: number; offset?: number }) {
     const conditions: any[] = [];
     if (filters.teacherId) conditions.push(eq(jurnalEntries.teacherId, filters.teacherId));
     if (filters.classId) conditions.push(eq(jurnalEntries.classId, filters.classId));
+    if (filters.subjectId) {
+      conditions.push(sql`COALESCE(${jurnalEntries.subjectId}, ${teachingSubjects.subjectId}) = ${filters.subjectId}`);
+    }
     if (filters.date) conditions.push(eq(jurnalEntries.date, filters.date));
     if (filters.dateFrom) conditions.push(sql`${jurnalEntries.date} >= ${filters.dateFrom}`);
     if (filters.dateTo) conditions.push(sql`${jurnalEntries.date} <= ${filters.dateTo}`);
     if (filters.status) conditions.push(eq(jurnalEntries.status, filters.status));
+    if (filters.search) {
+      const q = `%${filters.search.trim()}%`;
+      conditions.push(
+        or(
+          ilike(jurnalEntries.materiPembelajaran, q),
+          ilike(employees.name, q),
+          ilike(classes.name, q),
+          ilike(masterSubjects.nama, q)
+        )
+      );
+    }
 
     return db.select({
-      id: jurnalEntries.id, teacherId: jurnalEntries.teacherId, teacherName: employees.name,
-      classId: jurnalEntries.classId, className: classes.name, 
-      subjectId: jurnalEntries.subjectId, subjectName: masterSubjects.nama,
-      date: jurnalEntries.date, jamKe: jurnalEntries.jamKe, linkRpp: jurnalEntries.linkRpp,
-      materiPembelajaran: jurnalEntries.materiPembelajaran, metode: jurnalEntries.metode,
-      catatan: jurnalEntries.catatan, evaluasi: jurnalEntries.evaluasi,
-      jumlahHadir: jurnalEntries.jumlahHadir, jumlahIzin: jurnalEntries.jumlahIzin,
-      jumlahSakit: jurnalEntries.jumlahSakit, jumlahAlpa: jurnalEntries.jumlahAlpa,
-      totalSiswa: jurnalEntries.totalSiswa, status: jurnalEntries.status,
+      id: jurnalEntries.id,
+      teachingSubjectId: jurnalEntries.teachingSubjectId,
+      teacherId: jurnalEntries.teacherId,
+      teacherName: employees.name,
+      classId: jurnalEntries.classId,
+      className: classes.name,
+      subjectId: sql<string>`COALESCE(${jurnalEntries.subjectId}, ${teachingSubjects.subjectId})`.as("subjectId"),
+      subjectName: sql<string>`COALESCE(${masterSubjects.nama}, ts_subj."nama")`.as("subjectName"),
+      date: jurnalEntries.date,
+      jamKe: jurnalEntries.jamKe,
+      linkRpp: jurnalEntries.linkRpp,
+      materiPembelajaran: jurnalEntries.materiPembelajaran,
+      metode: jurnalEntries.metode,
+      capaianPembelajaran: jurnalEntries.capaianPembelajaran,
+      kendalaDanSolusi: jurnalEntries.kendalaDanSolusi,
+      catatan: jurnalEntries.catatan,
+      evaluasi: jurnalEntries.evaluasi,
+      jumlahHadir: jurnalEntries.jumlahHadir,
+      jumlahIzin: jurnalEntries.jumlahIzin,
+      jumlahSakit: jurnalEntries.jumlahSakit,
+      jumlahAlpa: jurnalEntries.jumlahAlpa,
+      totalSiswa: jurnalEntries.totalSiswa,
+      status: jurnalEntries.status,
+      rejectionNote: jurnalEntries.rejectionNote,
       createdAt: jurnalEntries.createdAt,
     })
       .from(jurnalEntries)
       .leftJoin(employees, eq(jurnalEntries.teacherId, employees.id))
       .leftJoin(classes, eq(jurnalEntries.classId, classes.id))
       .leftJoin(masterSubjects, eq(jurnalEntries.subjectId, masterSubjects.id))
+      .leftJoin(teachingSubjects, eq(jurnalEntries.teachingSubjectId, teachingSubjects.id))
+      .leftJoin(sql`master_subjects as ts_subj`, sql`${teachingSubjects.subjectId} = ts_subj."id"`)
       .where(conditions.length ? and(...conditions) : undefined)
       .orderBy(desc(jurnalEntries.date), jurnalEntries.jamKe)
       .limit(filters.limit || 50).offset(filters.offset || 0);
@@ -422,19 +631,52 @@ export class JurnalService {
     return { date: targetDate, teachers, summary: { total: teachers.length, filled: filledCount, notFilled: teachers.length - filledCount } };
   }
 
-  // ─── Recap ────────────────────────────────────────────────────────────
+  // ─── Recap (Single Source of Truth untuk Statistik, Grafik, Tabel, PDF & Excel) ───
 
-  static async getJurnalRecap(filters: { dateFrom: string; dateTo: string; teacherId?: string; classId?: string }) {
-    const conditions: any[] = [sql`${jurnalEntries.date} >= ${filters.dateFrom}`, sql`${jurnalEntries.date} <= ${filters.dateTo}`];
+  static async getJurnalRecap(filters: JurnalRecapFilters) {
+    const dateFromStr = normalizeDateYmd(filters.dateFrom);
+    const dateToStr = normalizeDateYmd(filters.dateTo);
+    const parsedFrom = parseYmdToLocalDate(dateFromStr);
+    const parsedTo = parseYmdToLocalDate(dateToStr);
+    if (!parsedFrom || !parsedTo || parsedFrom > parsedTo) {
+      throw new Error("Rentang tanggal tidak valid");
+    }
+
+    const conditions: any[] = [
+      sql`${jurnalEntries.date} >= ${dateFromStr}`,
+      sql`${jurnalEntries.date} <= ${dateToStr}`,
+    ];
     if (filters.teacherId) conditions.push(eq(jurnalEntries.teacherId, filters.teacherId));
     if (filters.classId) conditions.push(eq(jurnalEntries.classId, filters.classId));
+    if (filters.subjectId) {
+      conditions.push(sql`COALESCE(${jurnalEntries.subjectId}, ${teachingSubjects.subjectId}) = ${filters.subjectId}`);
+    }
 
-    const results = await db.select({
-      teacherName: employees.name, className: classes.name,
-      subjectName: sql<string>`COALESCE(${masterSubjects.nama}, ts_subj."nama")`.as('subjectName'),
-      date: jurnalEntries.date, jamKe: jurnalEntries.jamKe, materiPembelajaran: jurnalEntries.materiPembelajaran,
-      metode: jurnalEntries.metode, catatan: jurnalEntries.catatan, evaluasi: jurnalEntries.evaluasi,
-      jumlahHadir: jurnalEntries.jumlahHadir, totalSiswa: jurnalEntries.totalSiswa, status: jurnalEntries.status,
+    const allScopeEntries = await db.select({
+      id: jurnalEntries.id,
+      teacherId: jurnalEntries.teacherId,
+      teacherName: employees.name,
+      teacherNip: employees.nip,
+      classId: jurnalEntries.classId,
+      className: classes.name,
+      subjectId: sql<string>`COALESCE(${jurnalEntries.subjectId}, ${teachingSubjects.subjectId})`.as("subjectId"),
+      subjectName: sql<string>`COALESCE(${masterSubjects.nama}, ts_subj."nama")`.as("subjectName"),
+      date: jurnalEntries.date,
+      jamKe: jurnalEntries.jamKe,
+      waktuMulai: jurnalEntries.waktuMulai,
+      waktuSelesai: jurnalEntries.waktuSelesai,
+      materiPembelajaran: jurnalEntries.materiPembelajaran,
+      capaianPembelajaran: jurnalEntries.capaianPembelajaran,
+      metode: jurnalEntries.metode,
+      catatan: jurnalEntries.catatan,
+      evaluasi: jurnalEntries.evaluasi,
+      jumlahHadir: jurnalEntries.jumlahHadir,
+      jumlahSakit: jurnalEntries.jumlahSakit,
+      jumlahIzin: jurnalEntries.jumlahIzin,
+      jumlahAlpa: jurnalEntries.jumlahAlpa,
+      totalSiswa: jurnalEntries.totalSiswa,
+      status: jurnalEntries.status,
+      rejectionNote: jurnalEntries.rejectionNote,
       teachingSubjectId: jurnalEntries.teachingSubjectId,
     }).from(jurnalEntries)
       .leftJoin(employees, eq(jurnalEntries.teacherId, employees.id))
@@ -442,80 +684,209 @@ export class JurnalService {
       .leftJoin(masterSubjects, eq(jurnalEntries.subjectId, masterSubjects.id))
       .leftJoin(teachingSubjects, eq(jurnalEntries.teachingSubjectId, teachingSubjects.id))
       .leftJoin(sql`master_subjects as ts_subj`, sql`${teachingSubjects.subjectId} = ts_subj."id"`)
-      .where(and(...conditions)).orderBy(jurnalEntries.date, jurnalEntries.jamKe);
+      .where(and(...conditions))
+      .orderBy(jurnalEntries.date, jurnalEntries.jamKe);
 
     const statusCounts = { draft: 0, submitted: 0, approved: 0, rejected: 0 };
-    for (const r of results) { if (r.status && r.status in statusCounts) statusCounts[r.status as keyof typeof statusCounts]++; }
+    for (const r of allScopeEntries) {
+      if (r.status && r.status in statusCounts) {
+        statusCounts[r.status as keyof typeof statusCounts]++;
+      }
+    }
 
-    // ── Count actual scheduled sessions from teaching_subjects for the date range ──
-    const [activeAY] = await db.select({ tahunAjaran: academicYears.tahunAjaran })
-      .from(academicYears)
-      .where(eq(academicYears.isActive, true))
+    const filteredEntries = filters.status && filters.status !== "all"
+      ? allScopeEntries.filter((r) => r.status === filters.status)
+      : allScopeEntries;
+
+    // ── Metadata Lembaga & Tahun Ajaran / Semester ──
+    const ayRow = filters.academicYearId
+      ? (await db.select().from(academicYears).where(eq(academicYears.id, filters.academicYearId)).limit(1))[0]
+      : (await db.select().from(academicYears).where(eq(academicYears.isActive, true)).limit(1))[0];
+
+    const [schoolSetting] = await db.select({ value: siteSettings.value })
+      .from(siteSettings)
+      .where(eq(siteSettings.key, "school_name"))
       .limit(1);
 
-    // Collect dates in the range
-    const dateFrom = new Date(filters.dateFrom + 'T00:00:00');
-    const dateTo = new Date(filters.dateTo + 'T00:00:00');
+    let filterTeacherName = "Semua Guru Madrasah";
+    let filterTeacherNip: string | null = null;
+    if (filters.teacherId) {
+      const [emp] = await db.select({ name: employees.name, nip: employees.nip, userId: employees.userId })
+        .from(employees).where(eq(employees.id, filters.teacherId)).limit(1);
+      if (emp) {
+        filterTeacherName = emp.name;
+        filterTeacherNip = emp.nip;
+      }
+    }
+
+    let filterClassName = "Semua Kelas";
+    if (filters.classId) {
+      const [cls] = await db.select({ name: classes.name }).from(classes).where(eq(classes.id, filters.classId)).limit(1);
+      if (cls) filterClassName = cls.name;
+    }
+
+    let filterSubjectName = "Semua Mata Pelajaran";
+    if (filters.subjectId) {
+      const [subj] = await db.select({ nama: masterSubjects.nama }).from(masterSubjects).where(eq(masterSubjects.id, filters.subjectId)).limit(1);
+      if (subj) filterSubjectName = subj.nama;
+    }
+
+    // ── Kumpulkan Hari Libur (school_events category='holiday' & lkh_agendas is_holiday jika ada) ──
+    const holidayDates = new Set<string>();
+    const schoolHolidayRows = await db.select({
+      eventDate: schoolEvents.eventDate,
+      endDate: schoolEvents.endDate,
+    })
+      .from(schoolEvents)
+      .where(
+        and(
+          eq(schoolEvents.category, "holiday"),
+          sql`${schoolEvents.eventDate} <= ${dateToStr}`,
+          sql`COALESCE(${schoolEvents.endDate}, ${schoolEvents.eventDate}) >= ${dateFromStr}`
+        )
+      );
+
+    for (const h of schoolHolidayRows) {
+      const hStart = parseYmdToLocalDate(normalizeDateYmd(h.eventDate));
+      const hEnd = parseYmdToLocalDate(normalizeDateYmd(h.endDate || h.eventDate));
+      if (!hStart || !hEnd) continue;
+      const startBound = hStart > parsedFrom ? hStart : parsedFrom;
+      const endBound = hEnd < parsedTo ? hEnd : parsedTo;
+      for (let dt = new Date(startBound); dt <= endBound; dt.setDate(dt.getDate() + 1)) {
+        holidayDates.add(formatLocalDateYmd(dt));
+      }
+    }
+
+    if (filters.teacherId) {
+      const [empUser] = await db.select({ userId: employees.userId }).from(employees).where(eq(employees.id, filters.teacherId)).limit(1);
+      if (empUser?.userId) {
+        const teacherHolidays = await db.select({
+          eventDate: lkhAgendas.eventDate,
+          endDate: lkhAgendas.endDate,
+        })
+          .from(lkhAgendas)
+          .where(
+            and(
+              eq(lkhAgendas.userId, empUser.userId),
+              eq(lkhAgendas.isHoliday, true),
+              isNull(lkhAgendas.deletedAt),
+              sql`${lkhAgendas.eventDate} <= ${dateToStr}`,
+              sql`COALESCE(${lkhAgendas.endDate}, ${lkhAgendas.eventDate}) >= ${dateFromStr}`
+            )
+          );
+        for (const h of teacherHolidays) {
+          const hStart = parseYmdToLocalDate(normalizeDateYmd(h.eventDate));
+          const hEnd = parseYmdToLocalDate(normalizeDateYmd(h.endDate || h.eventDate));
+          if (!hStart || !hEnd) continue;
+          const startBound = hStart > parsedFrom ? hStart : parsedFrom;
+          const endBound = hEnd < parsedTo ? hEnd : parsedTo;
+          for (let dt = new Date(startBound); dt <= endBound; dt.setDate(dt.getDate() + 1)) {
+            holidayDates.add(formatLocalDateYmd(dt));
+          }
+        }
+      }
+    }
+
     const dateList: { date: string; dayOfWeek: number }[] = [];
     const uniqueDaysSet = new Set<number>();
+    let excludedHolidayWorkdays = 0;
 
-    for (let d = new Date(dateFrom); d <= dateTo; d.setDate(d.getDate() + 1)) {
-      const jsDay = d.getDay(); // 0=Sunday
-      if (jsDay === 0) continue; // Skip Sundays
+    for (let d = new Date(parsedFrom); d <= parsedTo; d.setDate(d.getDate() + 1)) {
+      const jsDay = d.getDay(); // 0=Sunday, 1=Mon .. 6=Sat
+      const ymd = formatLocalDateYmd(d);
+      if (jsDay === 0) continue; // Minggu libur rutin
+      if (holidayDates.has(ymd)) {
+        excludedHolidayWorkdays++;
+        continue;
+      }
       uniqueDaysSet.add(jsDay);
-      
-      const yyyy = d.getFullYear();
-      const mm = String(d.getMonth() + 1).padStart(2, '0');
-      const dd = String(d.getDate()).padStart(2, '0');
-      dateList.push({ date: `${yyyy}-${mm}-${dd}`, dayOfWeek: jsDay });
+      dateList.push({ date: ymd, dayOfWeek: jsDay });
     }
 
     const uniqueDays = Array.from(uniqueDaysSet);
     let totalScheduledSessions = 0;
     const unfilledSessions: Array<{
-      teacherName: string | null; subjectName: string | null; className: string | null;
-      jamKe: string | null; date: string; teachingSubjectId: string;
+      teacherName: string | null;
+      subjectName: string | null;
+      className: string | null;
+      jamKe: string | null;
+      date: string;
+      teachingSubjectId: string;
+      pendingStatus?: "draft" | "rejected" | null;
     }> = [];
 
-    // ── Helper: merge consecutive same-subject same-class slots (same logic as getScheduleToday) ──
     const parseJamStart = (jamKe: string | null): number => {
       if (!jamKe) return 0;
-      const n = parseInt(jamKe.split('-')[0]);
+      const n = parseInt(jamKe.split("-")[0]);
       return isNaN(n) ? 0 : n;
     };
     const parseJamEnd = (jamKe: string | null): number => {
       if (!jamKe) return 0;
-      const parts = jamKe.split('-');
+      const parts = jamKe.split("-");
       const n = parseInt(parts[parts.length - 1]);
       return isNaN(n) ? parseJamStart(jamKe) : n;
     };
 
-    // ── Normalize date to "YYYY-MM-DD" string (handles both Date objects and strings) ──
-    const normalizeDate = (d: any): string => {
-      if (!d) return '';
-      if (d instanceof Date) {
-        const yyyy = d.getFullYear();
-        const mm = String(d.getMonth() + 1).padStart(2, '0');
-        const dd = String(d.getDate()).padStart(2, '0');
-        return `${yyyy}-${mm}-${dd}`;
+    // Siapkan agregat 7 hari (Senin .. Minggu)
+    const dayBucketMap = new Map<number, { dayOfWeek: number; label: string; scheduled: number; filled: number; draft: number; rejected: number; unfilled: number }>();
+    for (const dow of ISO_DAY_ORDER) {
+      dayBucketMap.set(dow, {
+        dayOfWeek: dow,
+        label: DAY_LABELS_ID[dow],
+        scheduled: 0,
+        filled: 0,
+        draft: 0,
+        rejected: 0,
+        unfilled: 0,
+      });
+    }
+
+    const dateDailyMap = new Map<string, { date: string; dayLabel: string; scheduled: number; filled: number; draft: number; unfilled: number; isHoliday: boolean }>();
+    for (let d = new Date(parsedFrom); d <= parsedTo; d.setDate(d.getDate() + 1)) {
+      const ymd = formatLocalDateYmd(d);
+      const jsDay = d.getDay();
+      dateDailyMap.set(ymd, {
+        date: ymd,
+        dayLabel: DAY_LABELS_ID[jsDay],
+        scheduled: 0,
+        filled: 0,
+        draft: 0,
+        unfilled: 0,
+        isHoliday: jsDay === 0 || holidayDates.has(ymd),
+      });
+    }
+
+    // Lookup berdasarkan kebijakan pengguna: "Jurnal Terisi" = submitted + approved
+    const submittedLookup = new Set<string>();
+    const pendingLookup = new Map<string, "draft" | "rejected">();
+    for (const r of allScopeEntries) {
+      const ymd = normalizeDateYmd(r.date);
+      if (r.teachingSubjectId) {
+        const key = `${ymd}|${r.teachingSubjectId}`;
+        if (r.status === "submitted" || r.status === "approved") {
+          submittedLookup.add(key);
+        } else if (r.status === "draft" || r.status === "rejected") {
+          pendingLookup.set(key, r.status);
+        }
       }
-      return String(d).split('T')[0]; // handles "2026-08-05T00:00:00.000Z" strings too
-    };
+    }
 
     if (uniqueDays.length > 0) {
       const tsConds: any[] = [
         eq(teachingSubjects.isActive, true),
         inArray(teachingSubjects.dayOfWeek, uniqueDays),
       ];
-      if (activeAY?.tahunAjaran) {
-        tsConds.push(eq(teachingSubjects.tahunAjaran, activeAY.tahunAjaran));
+      if (ayRow?.tahunAjaran) {
+        tsConds.push(eq(teachingSubjects.tahunAjaran, ayRow.tahunAjaran));
       }
-      if (filters.teacherId) {
-        tsConds.push(eq(teachingSubjects.employeeId, filters.teacherId));
+      if (filters.semester) {
+        tsConds.push(
+          sql`(${teachingSubjects.semester} IS NULL OR LOWER(${teachingSubjects.semester}) = LOWER(${filters.semester}))`
+        );
       }
-      if (filters.classId) {
-        tsConds.push(eq(teachingSubjects.classId, filters.classId));
-      }
+      if (filters.teacherId) tsConds.push(eq(teachingSubjects.employeeId, filters.teacherId));
+      if (filters.classId) tsConds.push(eq(teachingSubjects.classId, filters.classId));
+      if (filters.subjectId) tsConds.push(eq(teachingSubjects.subjectId, filters.subjectId));
 
       const scheduleRows = await db.select({
         id: teachingSubjects.id,
@@ -534,8 +905,6 @@ export class JurnalService {
         .leftJoin(masterSubjects, eq(teachingSubjects.subjectId, masterSubjects.id))
         .where(and(...tsConds));
 
-      // ── Merge consecutive same-subject same-class per dayOfWeek (same as getScheduleToday) ──
-      // Group by dayOfWeek first, then merge within each day
       const scheduleByDay: Record<number, typeof scheduleRows> = {};
       for (const row of scheduleRows) {
         const dow = row.dayOfWeek!;
@@ -543,7 +912,6 @@ export class JurnalService {
         scheduleByDay[dow].push(row);
       }
 
-      // Merge consecutive slots per day → produces merged sessions with allIds
       type MergedSession = typeof scheduleRows[0] & { allIds: string[] };
       const mergedByDay: Record<number, MergedSession[]> = {};
 
@@ -564,7 +932,6 @@ export class JurnalService {
             const lastEnd = parseJamEnd(last.jamKe);
             const lastStart = parseJamStart(last.jamKe);
 
-            // Merge if consecutive or overlapping
             if (itemStart <= lastEnd + 1) {
               const newStart = Math.min(itemStart, lastStart);
               const newEnd = Math.max(parseJamEnd(item.jamKe), lastEnd);
@@ -577,28 +944,41 @@ export class JurnalService {
             merged.push({ ...item, allIds: [item.id] });
           }
         }
-
         mergedByDay[Number(dow)] = merged;
       }
 
-      // ── Build filled lookup: for each date, which teachingSubjectIds have jurnal entries ──
-      // Map: "dateStr|teachingSubjectId" → true
-      const filledLookup = new Set<string>();
-      for (const r of results) {
-        if (r.teachingSubjectId) {
-          filledLookup.add(`${normalizeDate(r.date)}|${r.teachingSubjectId}`);
-        }
-      }
-
-      // ── For each date, count merged sessions and check if filled ──
       for (const { date: dateStr, dayOfWeek } of dateList) {
         const dayMerged = mergedByDay[dayOfWeek] || [];
         totalScheduledSessions += dayMerged.length;
+        const bucket = dayBucketMap.get(dayOfWeek);
+        const dailyStat = dateDailyMap.get(dateStr);
 
         for (const session of dayMerged) {
-          // A merged session is filled if ANY of its allIds has a jurnal entry on this date
-          const isFilled = session.allIds.some(id => filledLookup.has(`${dateStr}|${id}`));
-          if (!isFilled) {
+          if (bucket) bucket.scheduled++;
+          if (dailyStat) dailyStat.scheduled++;
+
+          const isSubmittedOrApproved = session.allIds.some((id) => submittedLookup.has(`${dateStr}|${id}`));
+          if (isSubmittedOrApproved) {
+            if (bucket) bucket.filled++;
+            if (dailyStat) dailyStat.filled++;
+          } else {
+            let pendingStatus: "draft" | "rejected" | null = null;
+            for (const id of session.allIds) {
+              const found = pendingLookup.get(`${dateStr}|${id}`);
+              if (found) {
+                pendingStatus = found;
+                break;
+              }
+            }
+            if (bucket) {
+              if (pendingStatus === "draft") bucket.draft++;
+              if (pendingStatus === "rejected") bucket.rejected++;
+              bucket.unfilled++;
+            }
+            if (dailyStat) {
+              if (pendingStatus === "draft" || pendingStatus === "rejected") dailyStat.draft++;
+              dailyStat.unfilled++;
+            }
             unfilledSessions.push({
               teacherName: session.teacherName,
               subjectName: session.subjectName,
@@ -606,22 +986,76 @@ export class JurnalService {
               jamKe: session.jamKe,
               date: dateStr,
               teachingSubjectId: session.id,
+              pendingStatus,
             });
           }
         }
       }
     }
 
-    const filledSessions = totalScheduledSessions - unfilledSessions.length;
+    // Hitung sesi tanpa jadwal (misal isi jurnal insidental/pengganti) ke dailyBreakdown bila belum tercatat
+    const filledBySchedule = totalScheduledSessions - unfilledSessions.length;
+    const submittedEntriesCount = statusCounts.submitted + statusCounts.approved;
+
+    // Rata-rata kehadiran dihitung dari jurnal terisi (submitted+approved) yang memiliki totalSiswa > 0
+    const attendancePool = allScopeEntries.filter(
+      (r) => (r.status === "submitted" || r.status === "approved") && Number(r.totalSiswa || 0) > 0
+    );
+    let totalHadir = 0;
+    let totalSakit = 0;
+    let totalIzin = 0;
+    let totalAlpa = 0;
+    let totalSiswaSum = 0;
+    for (const r of attendancePool) {
+      totalHadir += Number(r.jumlahHadir || 0);
+      totalSakit += Number(r.jumlahSakit || 0);
+      totalIzin += Number(r.jumlahIzin || 0);
+      totalAlpa += Number(r.jumlahAlpa || 0);
+      totalSiswaSum += Number(r.totalSiswa || 0);
+    }
+    const avgAttendancePct = totalSiswaSum > 0 ? Math.round((totalHadir / totalSiswaSum) * 1000) / 10 : null;
+
+    // Tentukan semester label jika belum dikirim eksplisit
+    const derivedMonth = Number(dateFromStr.split("-")[1] || "7");
+    const semesterLabel = filters.semester
+      ? (filters.semester.toLowerCase() === "genap" ? "Genap" : "Ganjil")
+      : (derivedMonth >= 7 ? "Ganjil" : "Genap");
 
     return {
-      entries: results,
+      entries: filteredEntries,
+      allEntriesCount: allScopeEntries.length,
       unfilledSessions,
+      dailyBreakdown: ISO_DAY_ORDER.map((dow) => dayBucketMap.get(dow)!),
+      dateBreakdown: Array.from(dateDailyMap.values()),
+      meta: {
+        schoolName: schoolSetting?.value || "MAN 2 Lombok Timur",
+        tahunAjaran: ayRow?.tahunAjaran || "-",
+        semester: semesterLabel,
+        dateFrom: dateFromStr,
+        dateTo: dateToStr,
+        teacherName: filterTeacherName,
+        teacherNip: filterTeacherNip,
+        className: filterClassName,
+        subjectName: filterSubjectName,
+        statusFilter: filters.status || "all",
+        excludedHolidaysCount: excludedHolidayWorkdays,
+        generatedAt: new Date().toISOString(),
+      },
       summary: {
-        totalEntries: results.length,
+        totalEntries: allScopeEntries.length,
+        filteredEntriesCount: filteredEntries.length,
         totalScheduledSessions,
-        filledSessions,
+        filledSessions: filledBySchedule,
+        submittedEntriesCount,
         unfilledCount: unfilledSessions.length,
+        avgAttendancePct,
+        attendanceTotals: {
+          hadir: totalHadir,
+          sakit: totalSakit,
+          izin: totalIzin,
+          alpa: totalAlpa,
+          totalSiswa: totalSiswaSum,
+        },
         ...statusCounts,
       },
     };

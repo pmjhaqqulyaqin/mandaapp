@@ -150,16 +150,25 @@ const JurnalDeadlineSettings = () => {
 const JurnalGuruView = ({ isAdmin }: { isAdmin: boolean }) => {
   const [view, setView] = useState<GuruView>('home');
   const [selectedSchedule, setSelectedSchedule] = useState<any>(null);
+  const [editEntryId, setEditEntryId] = useState<string | undefined>(undefined);
 
   const handleNavigate = (target: 'create' | 'history' | 'stats', schedule?: any) => {
+    setEditEntryId(undefined);
     if (schedule) setSelectedSchedule(schedule);
     else setSelectedSchedule(null);
     setView(target);
   };
 
-  const handleBack = () => {
-    setView('home');
+  const handleEditFromHistory = (entryId: string) => {
     setSelectedSchedule(null);
+    setEditEntryId(entryId);
+    setView('create');
+  };
+
+  const handleBack = () => {
+    setView(editEntryId ? 'history' : 'home');
+    setSelectedSchedule(null);
+    setEditEntryId(undefined);
   };
 
   const handleAdminSettings = () => {
@@ -179,16 +188,19 @@ const JurnalGuruView = ({ isAdmin }: { isAdmin: boolean }) => {
         <JurnalInputTab
           onBack={handleBack}
           selectedSchedule={selectedSchedule}
+          editEntryId={editEntryId}
         />
       )}
       {view === 'history' && (
         <JurnalListTab
-          onBack={handleBack}
+          onBack={() => setView('home')}
+          onEdit={handleEditFromHistory}
         />
       )}
       {view === 'stats' && (
         <JurnalRecapTab
-          onBack={handleBack}
+          onBack={() => setView('home')}
+          defaultScope="mine"
         />
       )}
       {view === 'settings' && (
@@ -262,7 +274,7 @@ const JurnalAdminView = () => {
 
         <div className="p-3 md:p-4 bg-white dark:bg-[#111] min-h-[400px]">
           {activeTab === 'monitoring' && <JurnalMonitoringTab />}
-          {activeTab === 'rekap' && <JurnalRecapTab onBack={() => {}} />}
+          {activeTab === 'rekap' && <JurnalRecapTab onBack={() => setActiveTab('monitoring')} defaultScope="all" />}
           {activeTab === 'settings' && <JurnalSettingsTab />}
           {activeTab === 'pengaturan' && <JurnalDeadlineSettings />}
         </div>
@@ -277,19 +289,45 @@ export const DashboardJurnal = () => {
   const role = user?.role || '';
   const isAdmin = role === 'admin';
   const isLeadership = ['kepala_madrasah', 'wakil_kepala'].includes(role);
+  const [desktopMode, setDesktopMode] = useState<'admin' | 'mine'>('admin');
 
-  // Admin/Leadership → tabbed view with monitoring, recap, settings
-  // Everyone else (guru, wali_kelas, etc.) → mobile-first dashboard
   if (isAdmin || isLeadership) {
     return (
       <>
-        {/* Mobile: show guru view for admin too (they can also teach) */}
+        {/* Mobile: show guru view for admin/leadership (they can also teach) */}
         <div className="md:hidden">
           <JurnalGuruView isAdmin={isAdmin} />
         </div>
-        {/* Desktop: show admin view */}
-        <div className="hidden md:block">
-          <JurnalAdminView />
+        {/* Desktop: switchable between Sekolah Monitoring & Jurnal Mengajar Pribadi */}
+        <div className="hidden md:block space-y-3">
+          <div className="flex justify-end">
+            <div className="inline-flex bg-gray-100 dark:bg-[#1a1a1a] p-1 rounded-xl border border-gray-200 dark:border-[#2a2a2a]">
+              <button
+                type="button"
+                onClick={() => setDesktopMode('admin')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                  desktopMode === 'admin'
+                    ? 'bg-white dark:bg-[#2a2a2a] text-emerald-600 dark:text-emerald-400 shadow-sm'
+                    : 'text-gray-500 dark:text-gray-400 hover:text-gray-700'
+                }`}
+              >
+                Monitoring &amp; Rekap Sekolah
+              </button>
+              <button
+                type="button"
+                onClick={() => setDesktopMode('mine')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                  desktopMode === 'mine'
+                    ? 'bg-white dark:bg-[#2a2a2a] text-emerald-600 dark:text-emerald-400 shadow-sm'
+                    : 'text-gray-500 dark:text-gray-400 hover:text-gray-700'
+                }`}
+              >
+                Jurnal Mengajar Saya
+              </button>
+            </div>
+          </div>
+
+          {desktopMode === 'admin' ? <JurnalAdminView /> : <JurnalGuruView isAdmin={isAdmin} />}
         </div>
       </>
     );

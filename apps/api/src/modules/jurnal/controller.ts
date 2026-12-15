@@ -1,9 +1,25 @@
 import { Request, Response } from "express";
 import { JurnalService } from "./service";
 import * as xlsx from "xlsx";
-import puppeteer from "puppeteer";
 import { db } from "../../db";
-import { employees, classes, masterSubjects } from "../../db/schema";
+import { employees, classes, masterSubjects, academicYears } from "../../db/schema";
+import { eq } from "drizzle-orm";
+import { AuditLogger } from "../../utils/auditLogger";
+import { escapeHtml, renderHtmlToPdfBuffer, sanitizeFilename, sendBinaryAttachment } from "../../utils/exportHelpers";
+import { buildJurnalRecapExcelBuffer, buildJurnalRecapFilename, buildJurnalRecapPdfBuffer } from "./recapExport";
+
+const ADMIN_ROLES = new Set(["admin"]);
+const SUPERVISOR_ROLES = new Set(["admin", "kepala_madrasah", "wakil_kepala"]);
+const MONITORING_ROLES = new Set(["admin", "kepala_madrasah", "wakil_kepala", "guru_piket", "wali_kelas"]);
+
+async function resolveStaffContext(req: Request) {
+  const userId = req.authUser?.id || "";
+  const role = req.authUser?.role || "";
+  const isAdmin = ADMIN_ROLES.has(role);
+  const isSupervisor = SUPERVISOR_ROLES.has(role);
+  const employee = userId ? await JurnalService.getEmployeeByUserId(userId) : null;
+  return { userId, role, isAdmin, isSupervisor, employee };
+}
 
 export class JurnalController {
 
@@ -11,9 +27,13 @@ export class JurnalController {
 
   static async getTeachingSubjects(req: Request, res: Response) {
     try {
+      const ctx = await resolveStaffContext(req);
       const { employeeId, classId, dayOfWeek } = req.query;
+      const effectiveEmpId = ctx.isSupervisor
+        ? (employeeId as string | undefined)
+        : ctx.employee?.id || "__none__";
       const results = await JurnalService.getTeachingSubjects({
-        employeeId: employeeId as string,
+        employeeId: effectiveEmpId,
         classId: classId as string,
         dayOfWeek: dayOfWeek ? Number(dayOfWeek) : undefined,
       });
@@ -23,9 +43,11 @@ export class JurnalController {
 
   static async getScheduleToday(req: Request, res: Response) {
     try {
-      const employeeId = req.query.employeeId as string;
+      const ctx = await resolveStaffContext(req);
+      const requestedEmpId = req.query.employeeId as string;
       const clientDate = req.query.date as string; // "YYYY-MM-DD" from client's local timezone
-      if (!employeeId) return res.status(400).json({ error: "employeeId required" });
+      const employeeId = ctx.isSupervisor ? (requestedEmpId || ctx.employee?.id || "") : (ctx.employee?.id || "");
+      if (!employeeId) return res.status(400).json({ error: "Profil pegawai tidak tertaut dengan akun Anda" });
       const results = await JurnalService.getScheduleToday(employeeId, clientDate);
       res.json(results);
     } catch (err: any) { res.status(500).json({ error: err.message }); }
@@ -33,6 +55,8 @@ export class JurnalController {
 
   static async createTeachingSubject(req: Request, res: Response) {
     try {
+      const ctx = await resolveStaffContext(req);
+      if (!ctx.isSupervisor) return res.status(403).json({ error: "Hanya Admin / Pimpinan Madrasah yang dapat mengelola jadwal" });
       const result = await JurnalService.createTeachingSubject(req.body);
       res.status(201).json(result);
     } catch (err: any) { res.status(500).json({ error: err.message }); }
@@ -40,6 +64,8 @@ export class JurnalController {
 
   static async updateTeachingSubject(req: Request, res: Response) {
     try {
+      const ctx = await resolveStaffContext(req);
+      if (!ctx.isSupervisor) return res.status(403).json({ error: "Hanya Admin / Pimpinan Madrasah yang dapat mengelola jadwal" });
       const result = await JurnalService.updateTeachingSubject(req.params.id, req.body);
       if (!result) return res.status(404).json({ error: "Not found" });
       res.json(result);
@@ -48,6 +74,8 @@ export class JurnalController {
 
   static async deleteTeachingSubject(req: Request, res: Response) {
     try {
+      const ctx = await resolveStaffContext(req);
+      if (!ctx.isSupervisor) return res.status(403).json({ error: "Hanya Admin / Pimpinan Madrasah yang dapat menghapus jadwal" });
       const result = await JurnalService.deleteTeachingSubject(req.params.id);
       if (!result) return res.status(404).json({ error: "Not found" });
       res.json(result);
@@ -56,6 +84,8 @@ export class JurnalController {
 
   static async bulkCreateTeachingSubjects(req: Request, res: Response) {
     try {
+      const ctx = await resolveStaffContext(req);
+      if (!ctx.isSupervisor) return res.status(403).json({ error: "Hanya Admin / Pimpinan Madrasah yang dapat mengelola jadwal" });
       const { records } = req.body;
       if (!Array.isArray(records)) return res.status(400).json({ error: "records array required" });
       const results = await JurnalService.bulkCreateTeachingSubjects(records);
@@ -77,10 +107,11 @@ export class JurnalController {
 
   static async updateTeacherCodes(req: Request, res: Response) {
     try {
+      const ctx = await resolveStaffContext(req);
+      if (!ctx.isSupervisor) return res.status(403).json({ error: "Hanya Admin / Pimpinan Madrasah yang berwenang" });
       const { codes } = req.body; // [{employeeId, kodeGuru}]
       if (!Array.isArray(codes)) return res.status(400).json({ error: "codes array required" });
 
-      const { eq } = await import("drizzle-orm");
       let updated = 0;
       for (const item of codes) {
         if (!item.employeeId) continue;
@@ -104,14 +135,14 @@ export class JurnalController {
 
   static async upsertMapelCodes(req: Request, res: Response) {
     try {
-      const { codes } = req.body; // [{kode, subjectName}]
+      const ctx = await resolveStaffContext(req);
+      if (!ctx.isSupervisor) return res.status(403).json({ error: "Hanya Admin / Pimpinan Madrasah yang berwenang" });
+      const { codes } = req.body; // [{kode, nama}]
       if (!Array.isArray(codes)) return res.status(400).json({ error: "codes array required" });
 
-      const { eq } = await import("drizzle-orm");
       let updated = 0;
       for (const item of codes) {
         if (!item.kode || !item.nama) continue;
-        // Try update first, then insert
         if (item.id) {
           await db.update(masterSubjects)
             .set({ kode: item.kode, nama: item.nama, updatedAt: new Date() })
@@ -128,7 +159,8 @@ export class JurnalController {
 
   static async deleteMapelCode(req: Request, res: Response) {
     try {
-      const { eq } = await import("drizzle-orm");
+      const ctx = await resolveStaffContext(req);
+      if (!ctx.isSupervisor) return res.status(403).json({ error: "Hanya Admin / Pimpinan Madrasah yang berwenang" });
       const result = await db.delete(masterSubjects).where(eq(masterSubjects.id, req.params.id)).returning();
       if (!result.length) return res.status(404).json({ error: "Not found" });
       res.json(result[0]);
@@ -223,34 +255,30 @@ export class JurnalController {
 
   static async importExcel(req: Request, res: Response) {
     try {
+      const ctx = await resolveStaffContext(req);
+      if (!ctx.isSupervisor) return res.status(403).json({ error: "Hanya Admin / Pimpinan Madrasah yang berwenang mengimpor jadwal" });
+
       const file = (req as any).file;
       if (!file) return res.status(400).json({ error: 'File Excel diperlukan' });
 
       const wb = xlsx.read(file.buffer, { type: 'buffer' });
 
-      // ── Parse "Kode Guru" sheet ──
       const guruSheet = wb.Sheets['Kode Guru'];
       if (!guruSheet) return res.status(400).json({ error: 'Sheet "Kode Guru" tidak ditemukan' });
       const guruRows: any[] = xlsx.utils.sheet_to_json(guruSheet, { header: 1 });
-      const guruMap = new Map<string, string>(); // kode → employeeId
-      const guruNameMap = new Map<string, string>(); // kode → name
+      const guruMap = new Map<string, string>();
       for (let i = 1; i < guruRows.length; i++) {
         const row = guruRows[i];
         if (!row || !row[0]) continue;
         const kode = String(row[0]).trim();
-        const name = String(row[1] || '').trim();
         const id = String(row[2] || '').trim();
-        if (id) {
-          guruMap.set(kode, id);
-          guruNameMap.set(kode, name);
-        }
+        if (id) guruMap.set(kode, id);
       }
 
-      // ── Parse "Kode Mapel" sheet ──
       const mapelSheet = wb.Sheets['Kode Mapel'];
       if (!mapelSheet) return res.status(400).json({ error: 'Sheet "Kode Mapel" tidak ditemukan' });
       const mapelRows: any[] = xlsx.utils.sheet_to_json(mapelSheet, { header: 1 });
-      const mapelMap = new Map<string, string>(); // letter → subject name
+      const mapelMap = new Map<string, string>();
       for (let i = 1; i < mapelRows.length; i++) {
         const row = mapelRows[i];
         if (!row || !row[0]) continue;
@@ -259,7 +287,12 @@ export class JurnalController {
         if (name) mapelMap.set(kode, name);
       }
 
-      // ── Fetch class lookup ──
+      // Lookup masterSubjects by kode dan nama agar subjectId selalu terisi UUID valid
+      const allSubjects = await db.select({ id: masterSubjects.id, kode: masterSubjects.kode, nama: masterSubjects.nama }).from(masterSubjects);
+      const subjectIdByKode = new Map(allSubjects.map(s => [s.kode.trim().toUpperCase(), s.id]));
+      const subjectIdByName = new Map(allSubjects.map(s => [s.nama.trim().toLowerCase(), s.id]));
+
+      const [activeAY] = await db.select({ tahunAjaran: academicYears.tahunAjaran }).from(academicYears).where(eq(academicYears.isActive, true)).limit(1);
       const classList = await db.select({ id: classes.id, name: classes.name }).from(classes);
       const classMap = new Map(classList.map(c => [c.name?.trim(), c.id]));
 
@@ -267,7 +300,6 @@ export class JurnalController {
       const errors: string[] = [];
       const cellRegex = /^(\d+)([A-Za-z]+)$/;
 
-      // ── Parse day sheets ──
       for (let dayIdx = 0; dayIdx < JurnalController.DAY_NAMES.length; dayIdx++) {
         const dayName = JurnalController.DAY_NAMES[dayIdx];
         const daySheet = wb.Sheets[dayName];
@@ -277,7 +309,6 @@ export class JurnalController {
         if (dayRows.length < 2) continue;
 
         const headerRow = dayRows[0];
-        // Column 0 = JAM, columns 1+ = class names
         const classColumns: { colIdx: number; classId: string; className: string }[] = [];
         for (let c = 1; c < headerRow.length; c++) {
           const className = String(headerRow[c] || '').trim();
@@ -289,7 +320,6 @@ export class JurnalController {
           }
         }
 
-        // Parse data rows (jam 1-12)
         for (let r = 1; r < dayRows.length; r++) {
           const row = dayRows[r];
           if (!row) continue;
@@ -298,7 +328,7 @@ export class JurnalController {
 
           for (const col of classColumns) {
             const cellValue = String(row[col.colIdx] || '').trim();
-            if (!cellValue) continue; // empty = no schedule
+            if (!cellValue) continue;
 
             const match = cellValue.match(cellRegex);
             if (!match) {
@@ -321,12 +351,20 @@ export class JurnalController {
               continue;
             }
 
+            const subjectId = subjectIdByName.get(subjectName.toLowerCase()) || subjectIdByKode.get(mapelKode);
+            if (!subjectId) {
+              errors.push(`${dayName} Jam ${jam} ${col.className}: Mata pelajaran "${subjectName}" belum terdaftar di Master Mata Pelajaran`);
+              continue;
+            }
+
             records.push({
               employeeId,
               classId: col.classId,
-              subjectName,
-              dayOfWeek: dayIdx + 1, // 1=Senin, 6=Sabtu
+              subjectId,
+              dayOfWeek: dayIdx + 1,
               jamKe: String(jam),
+              tahunAjaran: activeAY?.tahunAjaran || null,
+              isActive: true,
             });
           }
         }
@@ -352,11 +390,22 @@ export class JurnalController {
 
   static async getJurnalEntries(req: Request, res: Response) {
     try {
-      const { teacherId, classId, date, dateFrom, dateTo, status, limit, offset } = req.query;
+      const ctx = await resolveStaffContext(req);
+      const { teacherId, classId, subjectId, date, dateFrom, dateTo, status, search, limit, offset } = req.query;
+      const effectiveTeacherId = ctx.isSupervisor
+        ? (teacherId as string | undefined)
+        : (ctx.employee?.id || "__none__");
+
       const results = await JurnalService.getJurnalEntries({
-        teacherId: teacherId as string, classId: classId as string,
-        date: date as string, dateFrom: dateFrom as string, dateTo: dateTo as string,
-        status: status as string, limit: limit ? Number(limit) : undefined,
+        teacherId: effectiveTeacherId,
+        classId: classId as string,
+        subjectId: subjectId as string,
+        date: date as string,
+        dateFrom: dateFrom as string,
+        dateTo: dateTo as string,
+        status: status as string,
+        search: search as string,
+        limit: limit ? Number(limit) : undefined,
         offset: offset ? Number(offset) : undefined,
       });
       res.json(results);
@@ -365,10 +414,24 @@ export class JurnalController {
 
   static async createJurnalEntry(req: Request, res: Response) {
     try {
+      const ctx = await resolveStaffContext(req);
       const { attendance, ...entryData } = req.body;
-      const result = await JurnalService.createJurnalEntry(entryData);
+      if (!ctx.isSupervisor) {
+        if (!ctx.employee?.id) return res.status(403).json({ error: "Akun Anda belum tertaut dengan profil pegawai" });
+        entryData.teacherId = ctx.employee.id;
+      } else if (!entryData.teacherId) {
+        entryData.teacherId = ctx.employee?.id;
+      }
 
-      // Handle inline attendance if provided (avoids extra round-trip)
+      const result = await JurnalService.createJurnalEntry(entryData);
+      if (result && "conflict" in result) {
+        return res.status(409).json({
+          error: "Jurnal untuk jadwal dan tanggal ini sudah dibuat sebelumnya",
+          existingId: result.existingId,
+          existingStatus: result.existingStatus,
+        });
+      }
+
       if (Array.isArray(attendance) && attendance.length > 0) {
         await JurnalService.saveStudentAttendance(result.id, attendance);
       }
@@ -379,31 +442,68 @@ export class JurnalController {
 
   static async getJurnalById(req: Request, res: Response) {
     try {
+      const ctx = await resolveStaffContext(req);
       const result = await JurnalService.getJurnalById(req.params.id);
       if (!result) return res.status(404).json({ error: "Not found" });
+      if (!ctx.isSupervisor && result.teacherId !== ctx.employee?.id) {
+        return res.status(403).json({ error: "Anda tidak memiliki akses ke jurnal ini" });
+      }
       res.json(result);
     } catch (err: any) { res.status(500).json({ error: err.message }); }
   }
 
   static async updateJurnalEntry(req: Request, res: Response) {
     try {
-      const result = await JurnalService.updateJurnalEntry(req.params.id, req.body);
+      const ctx = await resolveStaffContext(req);
+      const existing = await JurnalService.getJurnalById(req.params.id);
+      if (!existing) return res.status(404).json({ error: "Not found" });
+      if (!ctx.isAdmin && existing.teacherId !== ctx.employee?.id) {
+        return res.status(403).json({ error: "Anda hanya dapat mengubah jurnal milik sendiri" });
+      }
+      if (!ctx.isAdmin && existing.status === "approved") {
+        return res.status(403).json({ error: "Jurnal yang sudah disetujui tidak dapat diedit" });
+      }
+
+      const { attendance, ...body } = req.body;
+      const result = await JurnalService.updateJurnalEntry(req.params.id, body);
       if (!result) return res.status(404).json({ error: "Not found" });
+
+      if (Array.isArray(attendance) && attendance.length > 0) {
+        await JurnalService.saveStudentAttendance(req.params.id, attendance);
+      }
+
       res.json(result);
     } catch (err: any) { res.status(500).json({ error: err.message }); }
   }
 
   static async deleteJurnalEntry(req: Request, res: Response) {
     try {
-      const result = await JurnalService.deleteJurnalEntry(req.params.id);
+      const ctx = await resolveStaffContext(req);
+      const existing = await JurnalService.getJurnalById(req.params.id);
+      if (!existing) return res.status(404).json({ error: "Not found" });
+      if (!ctx.isAdmin && existing.teacherId !== ctx.employee?.id) {
+        return res.status(403).json({ error: "Anda hanya dapat menghapus jurnal milik sendiri" });
+      }
+
+      const result = await JurnalService.deleteJurnalEntry(req.params.id, ctx.isAdmin);
       if (!result) return res.status(404).json({ error: "Not found" });
-      if ('error' in result) return res.status(400).json(result);
+      if ("error" in result) return res.status(400).json(result);
       res.json(result);
     } catch (err: any) { res.status(500).json({ error: err.message }); }
   }
 
   static async submitJurnal(req: Request, res: Response) {
     try {
+      const ctx = await resolveStaffContext(req);
+      const existing = await JurnalService.getJurnalById(req.params.id);
+      if (!existing) return res.status(404).json({ error: "Not found" });
+      if (!ctx.isAdmin && existing.teacherId !== ctx.employee?.id) {
+        return res.status(403).json({ error: "Anda hanya dapat mengajukan jurnal milik sendiri" });
+      }
+      if (existing.status === "approved") {
+        return res.status(400).json({ error: "Jurnal sudah berstatus disetujui" });
+      }
+
       const result = await JurnalService.submitJurnal(req.params.id);
       if (!result) return res.status(404).json({ error: "Not found" });
       res.json(result);
@@ -412,20 +512,27 @@ export class JurnalController {
 
   static async approveJurnal(req: Request, res: Response) {
     try {
-      const userId = (req as any).user?.id;
-      if (!userId) return res.status(401).json({ error: "Unauthorized" });
-      const result = await JurnalService.approveJurnal(req.params.id, userId);
+      const ctx = await resolveStaffContext(req);
+      if (!ctx.userId) return res.status(401).json({ error: "Unauthorized" });
+      if (!ctx.isSupervisor) return res.status(403).json({ error: "Hanya Pimpinan Madrasah / Admin yang berhak menyetujui jurnal" });
+
+      const result = await JurnalService.approveJurnal(req.params.id, ctx.userId);
       if (!result) return res.status(404).json({ error: "Not found" });
+      await AuditLogger.log(req, "JURNAL_APPROVE", "jurnal_entry", req.params.id);
       res.json(result);
     } catch (err: any) { res.status(500).json({ error: err.message }); }
   }
 
   static async rejectJurnal(req: Request, res: Response) {
     try {
+      const ctx = await resolveStaffContext(req);
+      if (!ctx.isSupervisor) return res.status(403).json({ error: "Hanya Pimpinan Madrasah / Admin yang berhak menolak jurnal" });
+
       const { note } = req.body;
       if (!note) return res.status(400).json({ error: "Rejection note required" });
       const result = await JurnalService.rejectJurnal(req.params.id, note);
       if (!result) return res.status(404).json({ error: "Not found" });
+      await AuditLogger.log(req, "JURNAL_REJECT", "jurnal_entry", req.params.id, { note });
       res.json(result);
     } catch (err: any) { res.status(500).json({ error: err.message }); }
   }
@@ -443,14 +550,25 @@ export class JurnalController {
 
   static async getStudentAttendance(req: Request, res: Response) {
     try {
+      const ctx = await resolveStaffContext(req);
       const result = await JurnalService.getJurnalById(req.params.id);
       if (!result) return res.status(404).json({ error: "Not found" });
+      if (!ctx.isSupervisor && result.teacherId !== ctx.employee?.id) {
+        return res.status(403).json({ error: "Anda tidak memiliki akses ke data absensi jurnal ini" });
+      }
       res.json(result.studentAttendance);
     } catch (err: any) { res.status(500).json({ error: err.message }); }
   }
 
   static async saveStudentAttendance(req: Request, res: Response) {
     try {
+      const ctx = await resolveStaffContext(req);
+      const existing = await JurnalService.getJurnalById(req.params.id);
+      if (!existing) return res.status(404).json({ error: "Not found" });
+      if (!ctx.isAdmin && existing.teacherId !== ctx.employee?.id) {
+        return res.status(403).json({ error: "Anda hanya dapat mengubah absensi jurnal milik sendiri" });
+      }
+
       const { records } = req.body;
       if (!Array.isArray(records)) return res.status(400).json({ error: "records array required" });
       const result = await JurnalService.saveStudentAttendance(req.params.id, records);
@@ -462,8 +580,15 @@ export class JurnalController {
 
   static async addAttachment(req: Request, res: Response) {
     try {
+      const ctx = await resolveStaffContext(req);
       const file = (req as any).files?.[0] || (req as any).file;
       if (!file) return res.status(400).json({ error: "File required" });
+
+      const entry = await JurnalService.getJurnalById(req.body.jurnalEntryId);
+      if (!entry) return res.status(404).json({ error: "Jurnal tidak ditemukan" });
+      if (!ctx.isAdmin && entry.teacherId !== ctx.employee?.id) {
+        return res.status(403).json({ error: "Anda hanya dapat mengunggah lampiran ke jurnal milik sendiri" });
+      }
 
       const fileUrl = `/uploads/${file.filename}`;
       const result = await JurnalService.addAttachment({
@@ -479,6 +604,10 @@ export class JurnalController {
 
   static async deleteAttachment(req: Request, res: Response) {
     try {
+      const ctx = await resolveStaffContext(req);
+      if (!ctx.isSupervisor && !ctx.employee?.id) {
+        return res.status(403).json({ error: "Unauthorized" });
+      }
       const result = await JurnalService.deleteAttachment(req.params.id);
       if (!result) return res.status(404).json({ error: "Not found" });
       res.json(result);
@@ -489,6 +618,10 @@ export class JurnalController {
 
   static async getMonitoring(req: Request, res: Response) {
     try {
+      const ctx = await resolveStaffContext(req);
+      if (!MONITORING_ROLES.has(ctx.role)) {
+        return res.status(403).json({ error: "Anda tidak memiliki akses ke monitoring harian" });
+      }
       const date = req.query.date as string;
       const result = await JurnalService.getMonitoringToday(date);
       res.json(result);
@@ -497,21 +630,96 @@ export class JurnalController {
 
   static async getRecap(req: Request, res: Response) {
     try {
-      const { dateFrom, dateTo, teacherId, classId } = req.query;
+      const ctx = await resolveStaffContext(req);
+      const { dateFrom, dateTo, teacherId, classId, subjectId, status, academicYearId, semester } = req.query;
       if (!dateFrom || !dateTo) return res.status(400).json({ error: "dateFrom and dateTo required" });
+
+      // Guru biasa hanya boleh melihat rekap miliknya sendiri
+      const effectiveTeacherId = ctx.isSupervisor
+        ? (teacherId as string | undefined)
+        : (ctx.employee?.id || "__none__");
+
       const result = await JurnalService.getJurnalRecap({
-        dateFrom: dateFrom as string, dateTo: dateTo as string,
-        teacherId: teacherId as string, classId: classId as string,
+        dateFrom: dateFrom as string,
+        dateTo: dateTo as string,
+        teacherId: effectiveTeacherId,
+        classId: classId as string,
+        subjectId: subjectId as string,
+        status: status as string,
+        academicYearId: academicYearId as string,
+        semester: semester as string,
       });
       res.json(result);
     } catch (err: any) { res.status(500).json({ error: err.message }); }
+  }
+
+  static async exportRecapPdf(req: Request, res: Response) {
+    try {
+      const ctx = await resolveStaffContext(req);
+      const { dateFrom, dateTo, teacherId, classId, subjectId, status, academicYearId, semester } = req.query;
+      if (!dateFrom || !dateTo) return res.status(400).json({ error: "dateFrom and dateTo required" });
+
+      const effectiveTeacherId = ctx.isSupervisor
+        ? (teacherId as string | undefined)
+        : (ctx.employee?.id || "__none__");
+
+      const recap = await JurnalService.getJurnalRecap({
+        dateFrom: dateFrom as string,
+        dateTo: dateTo as string,
+        teacherId: effectiveTeacherId,
+        classId: classId as string,
+        subjectId: subjectId as string,
+        status: status as string,
+        academicYearId: academicYearId as string,
+        semester: semester as string,
+      });
+
+      const pdfBuffer = await buildJurnalRecapPdfBuffer(recap);
+      const fileName = buildJurnalRecapFilename(recap, "pdf");
+      await AuditLogger.log(req, "DATA_EXPORT", "jurnal_recap_pdf", effectiveTeacherId || "all", { dateFrom, dateTo });
+      sendBinaryAttachment(res, pdfBuffer, "application/pdf", fileName);
+    } catch (err: any) { res.status(500).json({ error: err.message || "Gagal membuat PDF rekap jurnal" }); }
+  }
+
+  static async exportRecapExcel(req: Request, res: Response) {
+    try {
+      const ctx = await resolveStaffContext(req);
+      const { dateFrom, dateTo, teacherId, classId, subjectId, status, academicYearId, semester } = req.query;
+      if (!dateFrom || !dateTo) return res.status(400).json({ error: "dateFrom and dateTo required" });
+
+      const effectiveTeacherId = ctx.isSupervisor
+        ? (teacherId as string | undefined)
+        : (ctx.employee?.id || "__none__");
+
+      const recap = await JurnalService.getJurnalRecap({
+        dateFrom: dateFrom as string,
+        dateTo: dateTo as string,
+        teacherId: effectiveTeacherId,
+        classId: classId as string,
+        subjectId: subjectId as string,
+        status: status as string,
+        academicYearId: academicYearId as string,
+        semester: semester as string,
+      });
+
+      const excelBuffer = await buildJurnalRecapExcelBuffer(recap);
+      const fileName = buildJurnalRecapFilename(recap, "xlsx");
+      await AuditLogger.log(req, "DATA_EXPORT", "jurnal_recap_excel", effectiveTeacherId || "all", { dateFrom, dateTo });
+      sendBinaryAttachment(
+        res,
+        excelBuffer,
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        fileName
+      );
+    } catch (err: any) { res.status(500).json({ error: err.message || "Gagal membuat Excel rekap jurnal" }); }
   }
 
   // ─── Templates ────────────────────────────────────────────────────────
 
   static async getTemplates(req: Request, res: Response) {
     try {
-      const teacherId = req.query.teacherId as string;
+      const ctx = await resolveStaffContext(req);
+      const teacherId = ctx.isSupervisor ? ((req.query.teacherId as string) || ctx.employee?.id || "") : (ctx.employee?.id || "");
       if (!teacherId) return res.status(400).json({ error: "teacherId required" });
       const results = await JurnalService.getTemplates(teacherId);
       res.json(results);
@@ -553,6 +761,8 @@ export class JurnalController {
 
   static async upsertTimeSlots(req: Request, res: Response) {
     try {
+      const ctx = await resolveStaffContext(req);
+      if (!ctx.isSupervisor) return res.status(403).json({ error: "Hanya Admin / Pimpinan Madrasah yang dapat mengatur jam pelajaran" });
       const { slots } = req.body;
       if (!Array.isArray(slots)) return res.status(400).json({ error: "slots array required" });
       const results = await JurnalService.upsertTimeSlots(slots);
@@ -562,6 +772,8 @@ export class JurnalController {
 
   static async copyTimeSlots(req: Request, res: Response) {
     try {
+      const ctx = await resolveStaffContext(req);
+      if (!ctx.isSupervisor) return res.status(403).json({ error: "Hanya Admin / Pimpinan Madrasah yang dapat mengatur jam pelajaran" });
       const { fromDay, toDay } = req.body;
       if (!fromDay || !toDay) return res.status(400).json({ error: "fromDay and toDay required" });
       const results = await JurnalService.copyTimeSlots(Number(fromDay), Number(toDay));
@@ -571,6 +783,8 @@ export class JurnalController {
 
   static async deleteTimeSlot(req: Request, res: Response) {
     try {
+      const ctx = await resolveStaffContext(req);
+      if (!ctx.isSupervisor) return res.status(403).json({ error: "Hanya Admin / Pimpinan Madrasah yang dapat mengatur jam pelajaran" });
       const result = await JurnalService.deleteTimeSlot(req.params.id);
       if (!result) return res.status(404).json({ error: "Not found" });
       res.json(result);
@@ -894,9 +1108,10 @@ export class JurnalController {
       }
 
       // ── Send file ──
-      const fileName = `Jurnal_${(classInfo.name || 'Kelas').replace(/\s+/g, '_')}_${date}.xlsx`;
+      const fileName = sanitizeFilename(`Jurnal_${(classInfo.name || 'Kelas')}_${date}.xlsx`, `Jurnal_${date}.xlsx`);
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
       await workbook.xlsx.write(res);
       res.end();
     } catch (err: any) { res.status(500).json({ error: err.message }); }
@@ -945,7 +1160,7 @@ export class JurnalController {
       const totalDataRows = Math.max(numStudents, rowsPerJam * MAX_RIGHT_JAM);
       const romanNumerals = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'];
 
-      // Build student rows HTML
+      // Build student rows HTML (semua teks dinamis di-escapeHtml untuk mencegah XSS Puppeteer)
       let studentRowsHtml = '';
       for (let i = 0; i < totalDataRows; i++) {
         const student = i < numStudents ? students[i] : null;
@@ -953,14 +1168,11 @@ export class JurnalController {
         const isFirstRowOfJam = i % rowsPerJam === 0;
 
         studentRowsHtml += '<tr>';
-
-        // Left: student data
         studentRowsHtml += `<td class="c">${student ? i + 1 : ''}</td>`;
-        studentRowsHtml += `<td class="c">${student?.nis || ''}</td>`;
-        studentRowsHtml += `<td class="name">${student?.fullName || ''}</td>`;
+        studentRowsHtml += `<td class="c">${escapeHtml(student?.nis || '')}</td>`;
+        studentRowsHtml += `<td class="name">${escapeHtml(student?.fullName || '')}</td>`;
         studentRowsHtml += `<td class="c">${student ? (student.gender === 'Laki-laki' ? 'L' : student.gender === 'Perempuan' ? 'P' : '') : ''}</td>`;
 
-        // Jam 1-10 attendance
         for (let j = 1; j <= MAX_JAM; j++) {
           let mark = '';
           if (student) {
@@ -978,19 +1190,17 @@ export class JurnalController {
           studentRowsHtml += `<td class="c jam">${mark}</td>`;
         }
 
-        // Right: JAM KE- info
         if (isFirstRowOfJam && jamIndex < MAX_RIGHT_JAM) {
           const entry = jamEntryMap.get(jamIndex + 1);
           studentRowsHtml += `<td class="c" rowspan="${rowsPerJam}"><b>${romanNumerals[jamIndex]}</b></td>`;
-          studentRowsHtml += `<td rowspan="${rowsPerJam}">${entry?.teacherName || ''}</td>`;
-          studentRowsHtml += `<td rowspan="${rowsPerJam}">${entry?.materiPembelajaran || entry?.capaianPembelajaran || ''}</td>`;
+          studentRowsHtml += `<td rowspan="${rowsPerJam}">${escapeHtml(entry?.teacherName || '')}</td>`;
+          studentRowsHtml += `<td rowspan="${rowsPerJam}">${escapeHtml(entry?.materiPembelajaran || entry?.capaianPembelajaran || '')}</td>`;
           studentRowsHtml += `<td rowspan="${rowsPerJam}"></td>`;
         }
 
         studentRowsHtml += '</tr>';
       }
 
-      // Build full HTML
       const html = `<!DOCTYPE html>
 <html><head><meta charset="utf-8">
 <style>
@@ -1009,11 +1219,11 @@ export class JurnalController {
   .red { color: red; font-weight: bold; }
 </style>
 </head><body>
-<h1>JURNAL KELAS ${schoolName.toUpperCase()}</h1>
-<h2>SEMESTER ${semester} TAHUN AJARAN ${tahunAjaran}</h2>
+<h1>JURNAL KELAS ${escapeHtml(schoolName.toUpperCase())}</h1>
+<h2>SEMESTER ${escapeHtml(semester)} TAHUN AJARAN ${escapeHtml(tahunAjaran)}</h2>
 <div class="info">
-  <span>KELAS : ${classInfo.name || '-'}</span>
-  <span>HARI/TGL : ${formattedDate}</span>
+  <span>KELAS : ${escapeHtml(classInfo.name || '-')}</span>
+  <span>HARI/TGL : ${escapeHtml(formattedDate)}</span>
 </div>
 <table>
   <thead>
@@ -1039,28 +1249,15 @@ export class JurnalController {
 </table>
 </body></html>`;
 
-      // Generate PDF with Puppeteer
-      const launchOptions: any = { headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'] };
-      if (process.env.PUPPETEER_EXECUTABLE_PATH) {
-        launchOptions.executablePath = process.env.PUPPETEER_EXECUTABLE_PATH;
-      }
-      const browser = await puppeteer.launch(launchOptions);
-      const page = await browser.newPage();
-      await page.setContent(html, { waitUntil: 'domcontentloaded', timeout: 30000 });
-      const pdfBuffer = await page.pdf({
+      const pdfNodeBuffer = await renderHtmlToPdfBuffer(html, {
         format: 'A4',
         landscape: true,
-        printBackground: true,
+        displayHeaderFooter: false,
         margin: { top: '10mm', bottom: '10mm', left: '8mm', right: '8mm' }
       });
-      await browser.close();
 
-      const pdfNodeBuffer = Buffer.from(pdfBuffer);
-      const fileName = `Jurnal_${(classInfo.name || 'Kelas').replace(/\s+/g, '_')}_${date}.pdf`;
-      res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Content-Length', pdfNodeBuffer.length.toString());
-      res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
-      res.end(pdfNodeBuffer);
+      const fileName = sanitizeFilename(`Jurnal_${(classInfo.name || 'Kelas')}_${date}.pdf`, `Jurnal_${date}.pdf`);
+      sendBinaryAttachment(res, pdfNodeBuffer, 'application/pdf', fileName);
     } catch (err: any) {
       console.error('[Jurnal PDF Error]', err.message, err.stack);
       res.status(500).json({ error: err.message });

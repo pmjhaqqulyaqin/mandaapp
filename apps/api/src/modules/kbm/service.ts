@@ -1970,30 +1970,7 @@ export class KbmService {
       });
     }
 
-    // Nullify jurnal_entries references to KBM-generated teaching_subjects before deletion
-    // (jurnal_entries.teaching_subject_id FK has ON DELETE NO ACTION, but the column is nullable
-    //  and each jurnal entry keeps its own subject_name/teacher_id/class_id, so this is safe)
-    await db.execute(sql`
-      UPDATE jurnal_entries
-      SET teaching_subject_id = NULL
-      WHERE teaching_subject_id IN (
-        SELECT id FROM teaching_subjects
-        WHERE kbm_generated = true
-          AND semester = ${semester}
-          AND tahun_ajaran = ${tahunAjaran}
-      )
-    `);
-
-    // Delete only KBM-generated teaching_subjects for this semester
-    await db.execute(sql`
-      DELETE FROM teaching_subjects 
-      WHERE kbm_generated = true 
-        AND semester = ${semester}
-        AND tahun_ajaran = ${tahunAjaran}
-    `);
-
-    // Insert new teaching_subjects from jadwal — GROUP consecutive same-subject same-class slots
-    // Sort by day, guru, class, subject, jamKe to enable grouping
+    // Group consecutive slots: same guru + kelas + subject + day + consecutive jamKe
     const sorted = [...jadwal].sort((a, b) =>
       a.dayOfWeek - b.dayOfWeek ||
       (a.guruId || '').localeCompare(b.guruId || '') ||
@@ -2002,7 +1979,6 @@ export class KbmService {
       a.jamKe - b.jamKe
     );
 
-    // Group consecutive slots: same guru + kelas + subject + day + consecutive jamKe
     const groups: { guruId: string; kelasId: string; subjectId: string | null; subjectNama: string; dayOfWeek: number; jams: number[] }[] = [];
     for (const j of sorted) {
       const last = groups[groups.length - 1];
@@ -2027,14 +2003,13 @@ export class KbmService {
       }
     }
 
-    const inserts: any[] = [];
-    for (const g of groups) {
+    const desiredRows = groups.map((g) => {
       const firstJam = g.jams[0];
       const lastJam = g.jams[g.jams.length - 1];
       const jamKeStr = g.jams.length === 1 ? String(firstJam) : `${firstJam}-${lastJam}`;
       const tsStart = timeMap.get(`${g.dayOfWeek}-${firstJam}`);
       const tsEnd = timeMap.get(`${g.dayOfWeek}-${lastJam}`);
-      inserts.push({
+      return {
         employeeId: g.guruId,
         classId: g.kelasId,
         subjectId: g.subjectId,
@@ -2046,17 +2021,118 @@ export class KbmService {
         tahunAjaran,
         isActive: true,
         kbmGenerated: true,
-      });
-    }
+      };
+    });
 
-    // Bulk insert
-    if (inserts.length > 0) {
-      for (let i = 0; i < inserts.length; i += 100) {
-        await db.insert(teachingSubjects).values(inserts.slice(i, i + 100));
+    // Reconcile teaching_subjects safely inside a transaction so existing jurnal_entries NEVER lose teaching_subject_id
+    const stats = await db.transaction(async (tx) => {
+      const existingRows = await tx
+        .select()
+        .from(teachingSubjects)
+        .where(
+          and(
+            eq(teachingSubjects.kbmGenerated, true),
+            eq(teachingSubjects.semester, semester),
+            eq(teachingSubjects.tahunAjaran, tahunAjaran)
+          )
+        );
+
+      const usedRefResult = await tx.execute(sql`
+        SELECT DISTINCT teaching_subject_id FROM jurnal_entries WHERE teaching_subject_id IS NOT NULL
+      `);
+      const usedRefRows = (usedRefResult as any).rows || usedRefResult;
+      const referencedIds = new Set<string>(usedRefRows.map((r: any) => String(r.teaching_subject_id)));
+
+      const exactBuckets = new Map<string, typeof existingRows>();
+      const baseBuckets = new Map<string, typeof existingRows>();
+      const usedExistingIds = new Set<string>();
+
+      for (const row of existingRows) {
+        const exactKey = `${row.employeeId}|${row.classId}|${row.subjectId || ''}|${row.dayOfWeek}|${row.jamKe || ''}`;
+        const baseKey = `${row.employeeId}|${row.classId}|${row.subjectId || ''}|${row.dayOfWeek}`;
+        if (!exactBuckets.has(exactKey)) exactBuckets.set(exactKey, []);
+        exactBuckets.get(exactKey)!.push(row);
+        if (!baseBuckets.has(baseKey)) baseBuckets.set(baseKey, []);
+        baseBuckets.get(baseKey)!.push(row);
       }
-    }
 
-    return { synced: inserts.length, message: `${inserts.length} jadwal berhasil di-sync ke Jurnal Mengajar` };
+      const toInsert: any[] = [];
+      let updatedCount = 0;
+
+      // Pass 1: exact match preserves ID and reactivates if archived
+      const unmatchedDesired: typeof desiredRows = [];
+      for (const d of desiredRows) {
+        const exactKey = `${d.employeeId}|${d.classId}|${d.subjectId || ''}|${d.dayOfWeek}|${d.jamKe}`;
+        const candidates = exactBuckets.get(exactKey);
+        const match = candidates?.find((c) => !usedExistingIds.has(c.id));
+        if (match) {
+          usedExistingIds.add(match.id);
+          await tx
+            .update(teachingSubjects)
+            .set({
+              waktuMulai: d.waktuMulai,
+              waktuSelesai: d.waktuSelesai,
+              isActive: true,
+              updatedAt: new Date(),
+            })
+            .where(eq(teachingSubjects.id, match.id));
+          updatedCount++;
+        } else {
+          unmatchedDesired.push(d);
+        }
+      }
+
+      // Pass 2: base match (same teacher + class + subject + day) updates jamKe in place
+      for (const d of unmatchedDesired) {
+        const baseKey = `${d.employeeId}|${d.classId}|${d.subjectId || ''}|${d.dayOfWeek}`;
+        const candidates = baseBuckets.get(baseKey);
+        const match = candidates?.find((c) => !usedExistingIds.has(c.id));
+        if (match) {
+          usedExistingIds.add(match.id);
+          await tx
+            .update(teachingSubjects)
+            .set({
+              jamKe: d.jamKe,
+              waktuMulai: d.waktuMulai,
+              waktuSelesai: d.waktuSelesai,
+              isActive: true,
+              updatedAt: new Date(),
+            })
+            .where(eq(teachingSubjects.id, match.id));
+          updatedCount++;
+        } else {
+          toInsert.push(d);
+        }
+      }
+
+      // Archive obsolete rows that have jurnal_entries history; hard-delete unreferenced obsolete rows
+      const obsoleteRows = existingRows.filter((r) => !usedExistingIds.has(r.id));
+      const archiveIds = obsoleteRows.filter((r) => referencedIds.has(r.id)).map((r) => r.id);
+      const deleteIds = obsoleteRows.filter((r) => !referencedIds.has(r.id)).map((r) => r.id);
+
+      if (archiveIds.length > 0) {
+        await tx
+          .update(teachingSubjects)
+          .set({ isActive: false, updatedAt: new Date() })
+          .where(inArray(teachingSubjects.id, archiveIds));
+      }
+      if (deleteIds.length > 0) {
+        await tx
+          .delete(teachingSubjects)
+          .where(inArray(teachingSubjects.id, deleteIds));
+      }
+
+      for (let i = 0; i < toInsert.length; i += 100) {
+        await tx.insert(teachingSubjects).values(toInsert.slice(i, i + 100));
+      }
+
+      return { total: desiredRows.length, updatedCount, insertedCount: toInsert.length, archivedCount: archiveIds.length };
+    });
+
+    return {
+      synced: stats.total,
+      message: `${stats.total} jadwal berhasil di-sync ke Jurnal Mengajar (${stats.updatedCount} dipertahankan, ${stats.insertedCount} baru, ${stats.archivedCount} diarsipkan tanpa memutus riwayat jurnal)`
+    };
   }
 
   static async clearJadwal(academicYearId: string, semester: string) {

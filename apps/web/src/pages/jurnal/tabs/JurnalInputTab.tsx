@@ -98,14 +98,14 @@ const STATUS_BADGE: Record<ScheduleStatus, {
 };
 
 interface FormData {
-  teachingSubjectId: string; teacherId: string; classId: string; subjectName: string; className: string;
+  teachingSubjectId: string; teacherId: string; classId: string; subjectId: string; subjectName: string; className: string;
   date: string; jamKe: string; waktuMulai: string; waktuSelesai: string; linkRpp: string;
   materiPembelajaran: string; metode: string; capaianPembelajaran: string; kendalaDanSolusi: string;
   catatan: string; evaluasi: string; status: string;
 }
 
 const INITIAL: FormData = {
-  teachingSubjectId: '', teacherId: '', classId: '', subjectName: '', className: '',
+  teachingSubjectId: '', teacherId: '', classId: '', subjectId: '', subjectName: '', className: '',
   date: new Date().toLocaleDateString('sv-SE'), jamKe: '', waktuMulai: '', waktuSelesai: '', linkRpp: '',
   materiPembelajaran: '', metode: '', capaianPembelajaran: '', kendalaDanSolusi: '',
   catatan: '', evaluasi: '', status: 'draft',
@@ -114,9 +114,10 @@ const INITIAL: FormData = {
 interface Props {
   onBack: () => void;
   selectedSchedule?: any;
+  editEntryId?: string;
 }
 
-export const JurnalInputTab = ({ onBack, selectedSchedule }: Props) => {
+export const JurnalInputTab = ({ onBack, selectedSchedule, editEntryId }: Props) => {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [form, setForm] = useState<FormData>(INITIAL);
@@ -147,6 +148,7 @@ export const JurnalInputTab = ({ onBack, selectedSchedule }: Props) => {
         ...f,
         teachingSubjectId: selectedSchedule.id,
         classId: selectedSchedule.classId,
+        subjectId: selectedSchedule.subjectId || '',
         date: selectedSchedule.date || new Date().toLocaleDateString('sv-SE'),
         subjectName: selectedSchedule.subjectName,
         className: selectedSchedule.className || '',
@@ -156,6 +158,43 @@ export const JurnalInputTab = ({ onBack, selectedSchedule }: Props) => {
       }));
     }
   }, [selectedSchedule]);
+
+  // Pre-fill when editing existing draft / rejected entry
+  const [editAttMap, setEditAttMap] = useState<Record<string, string> | null>(null);
+  useEffect(() => {
+    if (!editEntryId) return;
+    apiClient<any>(`/jurnal/entries/${editEntryId}`).then((entry) => {
+      if (!entry) return;
+      setForm({
+        teachingSubjectId: entry.teachingSubjectId || '',
+        teacherId: entry.teacherId || '',
+        classId: entry.classId || '',
+        subjectId: entry.subjectId || '',
+        subjectName: entry.subjectName || '',
+        className: entry.className || '',
+        date: String(entry.date || new Date().toLocaleDateString('sv-SE')).split('T')[0],
+        jamKe: entry.jamKe || '',
+        waktuMulai: entry.waktuMulai || '',
+        waktuSelesai: entry.waktuSelesai || '',
+        linkRpp: entry.linkRpp || '',
+        materiPembelajaran: entry.materiPembelajaran || '',
+        metode: entry.metode || '',
+        capaianPembelajaran: entry.capaianPembelajaran || '',
+        kendalaDanSolusi: entry.kendalaDanSolusi || '',
+        catatan: entry.catatan || '',
+        evaluasi: entry.evaluasi || '',
+        status: entry.status || 'draft',
+      });
+      if (entry.metode) {
+        setSelectedMethods(String(entry.metode).split(',').map((s: string) => s.trim()).filter(Boolean));
+      }
+      if (Array.isArray(entry.studentAttendance) && entry.studentAttendance.length > 0) {
+        const m: Record<string, string> = {};
+        for (const a of entry.studentAttendance) m[a.studentId] = a.status;
+        setEditAttMap(m);
+      }
+    }).catch(() => toast.error('Gagal memuat detail jurnal untuk diedit'));
+  }, [editEntryId]);
 
   const schedule = useScheduleToday(employeeId);
   // Parse new response format: { schedule: [...], deadlineMode, deadlineTime } (backward compatible with plain array)
@@ -188,10 +227,17 @@ export const JurnalInputTab = ({ onBack, selectedSchedule }: Props) => {
       .catch(() => {});
   }, [form.classId, form.date]);
 
-  // Init attendance from class students
+  // Init attendance from class students (preserve existing attendance if editing)
   useEffect(() => {
     if (classStudents.data && form.classId) {
       setAttendance(classStudents.data.map((s: any) => {
+        if (editAttMap && editAttMap[s.id]) {
+          return {
+            studentId: s.id,
+            name: s.fullName || s.nis || '-',
+            status: editAttMap[s.id],
+          };
+        }
         const official = officialPerms[s.id];
         let initialStatus = s.dailyStatus === 'Hadir' || s.dailyStatus === 'Terlambat' ? 'Hadir' : (s.dailyStatus || 'Hadir');
         if (official && initialStatus === 'Hadir') {
@@ -205,7 +251,7 @@ export const JurnalInputTab = ({ onBack, selectedSchedule }: Props) => {
       }));
       offlineCache.cacheClassStudents(form.classId, classStudents.data).catch(() => {});
     }
-  }, [classStudents.data, form.classId, officialPerms]);
+  }, [classStudents.data, form.classId, officialPerms, editAttMap]);
 
   useEffect(() => {
     if (scheduleItems.length > 0) {
@@ -225,19 +271,19 @@ export const JurnalInputTab = ({ onBack, selectedSchedule }: Props) => {
 
   // Load draft
   useEffect(() => {
-    if (selectedSchedule) return; // Don't load draft if navigating from schedule
+    if (selectedSchedule || editEntryId) return; // Don't load draft if navigating from schedule or editing
     const draft = localStorage.getItem('jurnal_draft');
     if (draft) {
       try {
         const parsed = JSON.parse(draft);
-        if (parsed.date === new Date().toISOString().split('T')[0]) setForm(parsed);
+        if (parsed.date === new Date().toLocaleDateString('sv-SE')) setForm(parsed);
       } catch {}
     }
-  }, []);
+  }, [editEntryId]);
 
   const selectSchedule = (item: any) => {
     setForm(f => ({
-      ...f, teachingSubjectId: item.id, classId: item.classId,
+      ...f, teachingSubjectId: item.id, classId: item.classId, subjectId: item.subjectId || '',
       subjectName: item.subjectName, className: item.className || '',
       jamKe: item.jamKe || '', waktuMulai: item.waktuMulai || '', waktuSelesai: item.waktuSelesai || '',
     }));
@@ -326,18 +372,40 @@ export const JurnalInputTab = ({ onBack, selectedSchedule }: Props) => {
 
     const payload = {
       ...form,
+      subjectId: form.subjectId || undefined,
       status: andSubmit ? 'submitted' : 'draft',
       attendance: attendance.length > 0 ? attendance.map(a => ({ studentId: a.studentId, status: a.status })) : undefined,
     };
 
+    const invalidateJurnalCaches = async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['jurnal-schedule-today'] }),
+        queryClient.invalidateQueries({ queryKey: ['jurnal-entries'] }),
+        queryClient.invalidateQueries({ queryKey: ['jurnal-recap'] }),
+        queryClient.invalidateQueries({ queryKey: ['jurnal-monitoring'] }),
+        ...(editEntryId ? [queryClient.invalidateQueries({ queryKey: ['jurnal-entry', editEntryId] })] : []),
+      ]);
+    };
+
     try {
+      if (editEntryId) {
+        if (!navigator.onLine) {
+          toast.error('Pengeditan jurnal memerlukan koneksi internet.');
+          setSaving(false);
+          return;
+        }
+        await apiClient<any>(`/jurnal/entries/${editEntryId}`, { method: 'PUT', data: payload });
+        await invalidateJurnalCaches();
+        toast.success(andSubmit ? 'Jurnal berhasil diperbarui & dikirim!' : 'Perubahan draft tersimpan!');
+        onBack();
+        return;
+      }
+
       // ━━ OFFLINE-FIRST: If offline, go straight to smartSend ━━
       if (!navigator.onLine) {
         await smartSend('jurnal_create', payload, `Jurnal ${form.subjectName} - ${form.className}`);
         localStorage.removeItem('jurnal_draft');
-        // Invalidate schedule & entries cache so status updates on return
-        await queryClient.invalidateQueries({ queryKey: ['jurnal-schedule-today'] });
-        await queryClient.invalidateQueries({ queryKey: ['jurnal-entries'] });
+        await invalidateJurnalCaches();
         toast.success('📱 Jurnal tersimpan offline — akan dikirim saat online');
         onBack();
         return;
@@ -359,23 +427,19 @@ export const JurnalInputTab = ({ onBack, selectedSchedule }: Props) => {
       }
 
       localStorage.removeItem('jurnal_draft');
-      // Invalidate schedule & entries cache so JurnalHome shows updated status immediately
-      await queryClient.invalidateQueries({ queryKey: ['jurnal-schedule-today'] });
-      await queryClient.invalidateQueries({ queryKey: ['jurnal-entries'] });
+      await invalidateJurnalCaches();
       toast.success(andSubmit ? 'Jurnal berhasil disubmit!' : 'Draft tersimpan!');
       onBack();
     } catch (err: any) {
-      // Online but server failed → queue for later sync
       const msg = (err.message || '').toLowerCase();
-      const isNetErr = msg.includes('fetch') || msg.includes('network') || msg.includes('offline') || msg.includes('abort');
+      const isConflict = msg.includes('sudah dibuat') || err?.status === 409;
+      const isNetErr = !isConflict && (msg.includes('fetch') || msg.includes('network') || msg.includes('offline') || msg.includes('abort'));
 
-      if (isNetErr) {
+      if (isNetErr && !editEntryId) {
         try {
           await smartSend('jurnal_create', payload, `Jurnal ${form.subjectName} - ${form.className}`);
           localStorage.removeItem('jurnal_draft');
-          // Invalidate schedule & entries cache so status updates on return
-          await queryClient.invalidateQueries({ queryKey: ['jurnal-schedule-today'] });
-          await queryClient.invalidateQueries({ queryKey: ['jurnal-entries'] });
+          await invalidateJurnalCaches();
           toast.success('📱 Jurnal tersimpan offline — akan dikirim saat online');
           onBack();
         } catch {
@@ -414,7 +478,7 @@ export const JurnalInputTab = ({ onBack, selectedSchedule }: Props) => {
               className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 active:scale-95 transition-transform">
               <ArrowLeft size={22} className="text-emerald-700 dark:text-emerald-400" />
             </button>
-            <h1 className="text-xl font-bold text-gray-900 dark:text-white">Jurnal Baru</h1>
+            <h1 className="text-xl font-bold text-gray-900 dark:text-white">{editEntryId ? 'Edit Jurnal' : 'Jurnal Baru'}</h1>
           </div>
           <button onClick={() => handleSave(true)} disabled={saving || !form.classId}
             className="w-10 h-10 flex items-center justify-center rounded-full bg-emerald-600 text-white disabled:opacity-40 active:scale-95 transition-all">
