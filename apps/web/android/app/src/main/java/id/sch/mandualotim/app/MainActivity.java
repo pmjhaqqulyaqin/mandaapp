@@ -1,10 +1,15 @@
 package id.sch.mandualotim.app;
 
+import android.Manifest;
 import android.app.DownloadManager;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.net.ConnectivityManager;
@@ -45,6 +50,9 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.browser.customtabs.CustomTabColorSchemeParams;
 import androidx.browser.customtabs.CustomTabsClient;
 import androidx.browser.customtabs.CustomTabsIntent;
+import androidx.core.app.ActivityCompat;
+import androidx.core.app.NotificationCompat;
+import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -502,6 +510,7 @@ public class MainActivity extends BridgeActivity {
                     values.clear();
                     values.put(MediaStore.Downloads.IS_PENDING, 0);
                     resolver.update(uri, values, null, null);
+                    showDownloadCompletedNotification(safeName, uri, resolvedMime);
                     runOnUiThread(() -> Toast.makeText(this, "Tersimpan di Download: " + safeName, Toast.LENGTH_LONG).show());
                 }
             } else {
@@ -512,6 +521,7 @@ public class MainActivity extends BridgeActivity {
                         fos.write(fileBytes);
                     }
                     Uri contentUri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", outFile);
+                    showDownloadCompletedNotification(safeName, contentUri, resolvedMime);
                     Intent viewIntent = new Intent(Intent.ACTION_VIEW);
                     viewIntent.setDataAndType(contentUri, resolvedMime);
                     viewIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -527,6 +537,65 @@ public class MainActivity extends BridgeActivity {
             }
         } catch (Exception e) {
             runOnUiThread(() -> Toast.makeText(this, "Gagal menyimpan file", Toast.LENGTH_SHORT).show());
+        }
+    }
+
+    private void showDownloadCompletedNotification(String fileName, Uri fileUri, String mimeType) {
+        if (fileUri == null) {
+            return;
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                    != PackageManager.PERMISSION_GRANTED) {
+                    runOnUiThread(() -> ActivityCompat.requestPermissions(
+                        MainActivity.this,
+                        new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                        1001
+                    ));
+                    return;
+                }
+            }
+
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) {
+                return;
+            }
+
+            String channelId = "mandaapp_downloads";
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                NotificationChannel channel = new NotificationChannel(
+                    channelId,
+                    "Unduhan Dokumen",
+                    NotificationManager.IMPORTANCE_HIGH
+                );
+                channel.setDescription("Notifikasi file laporan dan dokumen yang berhasil diunduh");
+                nm.createNotificationChannel(channel);
+            }
+
+            String safeMime = (mimeType != null && !mimeType.isEmpty()) ? mimeType : "*/*";
+            Intent viewIntent = new Intent(Intent.ACTION_VIEW);
+            viewIntent.setDataAndType(fileUri, safeMime);
+            viewIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+
+            int notifId = (int) (System.currentTimeMillis() & 0x7FFFFFFF);
+            int piFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                piFlags |= PendingIntent.FLAG_IMMUTABLE;
+            }
+            PendingIntent pendingIntent = PendingIntent.getActivity(this, notifId, viewIntent, piFlags);
+
+            NotificationCompat.Builder builder = new NotificationCompat.Builder(this, channelId)
+                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentTitle(fileName)
+                .setContentText("Unduhan selesai • Ketuk untuk membuka file")
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .setContentIntent(pendingIntent);
+
+            nm.notify(notifId, builder.build());
+        } catch (Exception ignored) {
+            // Do not interrupt user download flow if notification permission/manager is unavailable
         }
     }
 

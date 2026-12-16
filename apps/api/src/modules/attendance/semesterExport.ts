@@ -29,15 +29,26 @@ export interface SemesterRecapPayload {
   students: SemesterStudentRow[];
 }
 
-function formatCellStats(c: StatusCounter): string {
-  return [
-    `H: ${c.H}`,
-    `T: ${c.T}`,
-    `S: ${c.S}`,
-    `I: ${c.I}`,
-    `A: ${c.A}`,
-    `B: ${c.B}`,
-  ].join("\n");
+const STATUS_KEYS: Array<keyof StatusCounter> = ["H", "T", "S", "I", "A", "B"];
+
+const STATUS_FONT_COLORS: Record<keyof StatusCounter, string> = {
+  H: "FF065F46",
+  T: "FFB45309",
+  S: "FF7E22CE",
+  I: "FF1D4ED8",
+  A: "FFDC2626",
+  B: "FFBE123C",
+};
+
+function colIndexToLetter(colNum: number): string {
+  let n = colNum;
+  let out = "";
+  while (n > 0) {
+    const rem = (n - 1) % 26;
+    out = String.fromCharCode(65 + rem) + out;
+    n = Math.floor((n - 1) / 26);
+  }
+  return out;
 }
 
 function sumCounters(a: StatusCounter, b: StatusCounter): StatusCounter {
@@ -91,16 +102,35 @@ const THIN_BORDER: Partial<ExcelJS.Borders> = {
   right: { style: "thin", color: { argb: "FFD1D5DB" } },
 };
 
-const HEADER_FILL: ExcelJS.Fill = {
+const HEADER_BORDER: Partial<ExcelJS.Borders> = {
+  top: { style: "thin", color: { argb: "FF022C22" } },
+  bottom: { style: "thin", color: { argb: "FF022C22" } },
+  left: { style: "thin", color: { argb: "FF022C22" } },
+  right: { style: "thin", color: { argb: "FF022C22" } },
+};
+
+const MONTH_HEADER_FILL: ExcelJS.Fill = {
   type: "pattern",
   pattern: "solid",
   fgColor: { argb: "FF065F46" },
 };
 
-const HEADER_TOTAL_FILL: ExcelJS.Fill = {
+const SUBHEADER_FILL: ExcelJS.Fill = {
+  type: "pattern",
+  pattern: "solid",
+  fgColor: { argb: "FF0B5D1E" },
+};
+
+const TOTAL_HEADER_FILL: ExcelJS.Fill = {
   type: "pattern",
   pattern: "solid",
   fgColor: { argb: "FF047857" },
+};
+
+const TOTAL_SUBHEADER_FILL: ExcelJS.Fill = {
+  type: "pattern",
+  pattern: "solid",
+  fgColor: { argb: "FF065F46" },
 };
 
 const TOTAL_CELL_FILL: ExcelJS.Fill = {
@@ -115,6 +145,21 @@ const ZEBRA_FILL: ExcelJS.Fill = {
   fgColor: { argb: "FFF8FAF9" },
 };
 
+function makeBlockBorder(
+  isBlockLeft: boolean,
+  isBlockRight: boolean,
+  isHeader = false
+): Partial<ExcelJS.Borders> {
+  const thinColor = isHeader ? "FF022C22" : "FFD1D5DB";
+  const sepColor = isHeader ? "FF022C22" : "FF6B7280";
+  return {
+    top: { style: "thin", color: { argb: thinColor } },
+    bottom: { style: "thin", color: { argb: thinColor } },
+    left: { style: isBlockLeft ? "medium" : "thin", color: { argb: isBlockLeft ? sepColor : thinColor } },
+    right: { style: isBlockRight ? "medium" : "thin", color: { argb: isBlockRight ? sepColor : thinColor } },
+  };
+}
+
 function populateClassSheet(
   ws: ExcelJS.Worksheet,
   classLabel: string,
@@ -122,34 +167,35 @@ function populateClassSheet(
   months: SemesterMonthDef[],
   students: SemesterStudentRow[]
 ) {
-  const totalCols = 4 + months.length; // No, NIS, Nama Siswa, ...6 months, TOTAL
+  const subsPerBlock = STATUS_KEYS.length; // 6: H, T, S, I, A, B
+  const totalBaseCol = 4 + months.length * subsPerBlock; // 40 (AN)
+  const totalCols = totalBaseCol + subsPerBlock - 1; // 45 (AS)
 
-  ws.views = [{ state: "frozen", xSplit: 3, ySplit: 7 }];
+  ws.views = [{ state: "frozen", xSplit: 3, ySplit: 8 }];
   ws.pageSetup = {
     paperSize: 9, // A4
     orientation: "landscape",
     fitToPage: true,
     fitToWidth: 1,
     fitToHeight: 0,
-    printTitlesRow: "7:7",
+    printTitlesRow: "7:8",
     margins: {
-      left: 0.35,
-      right: 0.35,
-      top: 0.45,
-      bottom: 0.45,
-      header: 0.25,
-      footer: 0.25,
+      left: 0.3,
+      right: 0.3,
+      top: 0.4,
+      bottom: 0.4,
+      header: 0.2,
+      footer: 0.2,
     },
   };
 
-  // Columns widths
-  ws.getColumn(1).width = 6; // No
-  ws.getColumn(2).width = 16; // NIS
-  ws.getColumn(3).width = 30; // Nama Siswa
-  for (let i = 0; i < months.length; i++) {
-    ws.getColumn(4 + i).width = 13.5;
+  // Column widths
+  ws.getColumn(1).width = 5; // No
+  ws.getColumn(2).width = 14; // NIS
+  ws.getColumn(3).width = 27; // Nama Siswa
+  for (let c = 4; c <= totalCols; c++) {
+    ws.getColumn(c).width = 4.2;
   }
-  ws.getColumn(totalCols).width = 15; // TOTAL
 
   // Row 1: Madrasah Name
   ws.mergeCells(1, 1, 1, totalCols);
@@ -196,32 +242,88 @@ function populateClassSheet(
   ws.getRow(5).height = 18;
 
   // Row 6: Spacer
-  ws.getRow(6).height = 8;
+  ws.getRow(6).height = 7;
 
-  // Row 7: Table Header
-  const headers = [
-    "No",
-    "NIS",
-    "Nama Siswa",
-    ...months.map((m) => `${m.label}\n${m.year}`),
-    "TOTAL\nSEMESTER",
-  ];
-  const headerRow = ws.getRow(7);
-  headerRow.height = 30;
-  headers.forEach((h, idx) => {
-    const cell = headerRow.getCell(idx + 1);
-    cell.value = h;
-    cell.font = { name: "Arial", size: 9.5, bold: true, color: { argb: "FFFFFFFF" } };
-    cell.fill = idx === headers.length - 1 ? HEADER_TOTAL_FILL : HEADER_FILL;
-    cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
-    cell.border = THIN_BORDER;
+  // Row 7 & Row 8: Multi-level Header
+  const headerRowTop = ws.getRow(7);
+  const headerRowSub = ws.getRow(8);
+  headerRowTop.height = 30;
+  headerRowSub.height = 20;
+
+  // Identity columns (No, NIS, Nama Siswa) merged vertically Row 7:8
+  const identityHeaders = ["No", "NIS", "Nama Siswa"];
+  identityHeaders.forEach((label, idx) => {
+    const col = idx + 1;
+    ws.mergeCells(7, col, 8, col);
+    const topCell = headerRowTop.getCell(col);
+    const subCell = headerRowSub.getCell(col);
+    topCell.value = label;
+    topCell.font = { name: "Arial", size: 9.5, bold: true, color: { argb: "FFFFFFFF" } };
+    topCell.fill = MONTH_HEADER_FILL;
+    topCell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+    topCell.border = HEADER_BORDER;
+    subCell.fill = MONTH_HEADER_FILL;
+    subCell.border = HEADER_BORDER;
   });
 
+  // Monthly header blocks (Row 7 = "Juli\n2026", Row 8 = H | T | S | I | A | B)
+  months.forEach((m, mIdx) => {
+    const startCol = 4 + mIdx * subsPerBlock;
+    const endCol = startCol + subsPerBlock - 1;
+    ws.mergeCells(7, startCol, 7, endCol);
+
+    const monthTitleCell = headerRowTop.getCell(startCol);
+    monthTitleCell.value = `${m.label}\n${m.year}`;
+
+    for (let sIdx = 0; sIdx < subsPerBlock; sIdx++) {
+      const col = startCol + sIdx;
+      const isLeft = sIdx === 0;
+      const isRight = sIdx === subsPerBlock - 1;
+
+      const topC = headerRowTop.getCell(col);
+      topC.font = { name: "Arial", size: 9.5, bold: true, color: { argb: "FFFFFFFF" } };
+      topC.fill = MONTH_HEADER_FILL;
+      topC.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+      topC.border = makeBlockBorder(isLeft, isRight, true);
+
+      const subC = headerRowSub.getCell(col);
+      subC.value = STATUS_KEYS[sIdx];
+      subC.font = { name: "Arial", size: 9, bold: true, color: { argb: "FFFFFFFF" } };
+      subC.fill = SUBHEADER_FILL;
+      subC.alignment = { horizontal: "center", vertical: "middle" };
+      subC.border = makeBlockBorder(isLeft, isRight, true);
+    }
+  });
+
+  // TOTAL SEMESTER header block (Row 7 = "TOTAL\nSEMESTER", Row 8 = H | T | S | I | A | B)
+  ws.mergeCells(7, totalBaseCol, 7, totalCols);
+  headerRowTop.getCell(totalBaseCol).value = "TOTAL\nSEMESTER";
+  for (let sIdx = 0; sIdx < subsPerBlock; sIdx++) {
+    const col = totalBaseCol + sIdx;
+    const isLeft = sIdx === 0;
+    const isRight = sIdx === subsPerBlock - 1;
+
+    const topC = headerRowTop.getCell(col);
+    topC.font = { name: "Arial", size: 9.5, bold: true, color: { argb: "FFFFFFFF" } };
+    topC.fill = TOTAL_HEADER_FILL;
+    topC.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+    topC.border = makeBlockBorder(isLeft, isRight, true);
+
+    const subC = headerRowSub.getCell(col);
+    subC.value = STATUS_KEYS[sIdx];
+    subC.font = { name: "Arial", size: 9, bold: true, color: { argb: "FFFFFFFF" } };
+    subC.fill = TOTAL_SUBHEADER_FILL;
+    subC.alignment = { horizontal: "center", vertical: "middle" };
+    subC.border = makeBlockBorder(isLeft, isRight, true);
+  }
+
+  const firstDataRow = 9;
+
   if (students.length === 0) {
-    const emptyRow = ws.getRow(8);
+    const emptyRow = ws.getRow(firstDataRow);
     emptyRow.height = 28;
-    ws.mergeCells(8, 1, 8, totalCols);
-    const cell = ws.getCell(8, 1);
+    ws.mergeCells(firstDataRow, 1, firstDataRow, totalCols);
+    const cell = ws.getCell(firstDataRow, 1);
     cell.value = "Tidak ada siswa terdaftar pada kelas dan periode semester ini.";
     cell.font = { name: "Arial", size: 10, italic: true, color: { argb: "FF6B7280" } };
     cell.alignment = { horizontal: "center", vertical: "middle" };
@@ -236,28 +338,28 @@ function populateClassSheet(
   let semesterGrandTotal = emptyCounter();
 
   students.forEach((stu, idx) => {
-    const rowNum = 8 + idx;
+    const rowNum = firstDataRow + idx;
     const row = ws.getRow(rowNum);
-    row.height = 86; // Cleanly fits 6 lines (H/T/S/I/A/B) without clipping
+    row.height = 21;
     const isEven = idx % 2 === 1;
 
     const noCell = row.getCell(1);
     noCell.value = idx + 1;
-    noCell.font = { name: "Arial", size: 9.5, color: { argb: "FF1F2937" } };
+    noCell.font = { name: "Arial", size: 9, color: { argb: "FF1F2937" } };
     noCell.alignment = { horizontal: "center", vertical: "middle" };
     noCell.border = THIN_BORDER;
     if (isEven) noCell.fill = ZEBRA_FILL;
 
     const nisCell = row.getCell(2);
     nisCell.value = String(stu.nis || "-");
-    nisCell.font = { name: "Arial", size: 9.5, color: { argb: "FF374151" } };
+    nisCell.font = { name: "Arial", size: 9, color: { argb: "FF374151" } };
     nisCell.alignment = { horizontal: "center", vertical: "middle" };
     nisCell.border = THIN_BORDER;
     if (isEven) nisCell.fill = ZEBRA_FILL;
 
     const nameCell = row.getCell(3);
     nameCell.value = stu.nama || "-";
-    nameCell.font = { name: "Arial", size: 9.5, bold: true, color: { argb: "FF111827" } };
+    nameCell.font = { name: "Arial", size: 9, bold: true, color: { argb: "FF111827" } };
     nameCell.alignment = { horizontal: "left", vertical: "middle", wrapText: true };
     nameCell.border = THIN_BORDER;
     if (isEven) nameCell.fill = ZEBRA_FILL;
@@ -265,53 +367,106 @@ function populateClassSheet(
     months.forEach((m, mIdx) => {
       const mStats = stu.monthly[m.key] || emptyCounter();
       monthGrandTotals[m.key] = sumCounters(monthGrandTotals[m.key], mStats);
+      const startCol = 4 + mIdx * subsPerBlock;
 
-      const mCell = row.getCell(4 + mIdx);
-      mCell.value = formatCellStats(mStats);
-      mCell.font = { name: "Consolas", size: 9, color: { argb: "FF1F2937" } };
-      mCell.alignment = { horizontal: "left", vertical: "middle", wrapText: true };
-      mCell.border = THIN_BORDER;
-      if (isEven) mCell.fill = ZEBRA_FILL;
+      STATUS_KEYS.forEach((key, sIdx) => {
+        const col = startCol + sIdx;
+        const val = mStats[key];
+        const cell = row.getCell(col);
+        // Blank when 0 per user preference
+        cell.value = val > 0 ? val : null;
+        cell.font = {
+          name: "Arial",
+          size: 9,
+          bold: key === "A" || key === "B" ? val > 0 : false,
+          color: { argb: STATUS_FONT_COLORS[key] },
+        };
+        cell.alignment = { horizontal: "center", vertical: "middle" };
+        cell.border = makeBlockBorder(sIdx === 0, sIdx === subsPerBlock - 1, false);
+        if (isEven) cell.fill = ZEBRA_FILL;
+      });
     });
 
     semesterGrandTotal = sumCounters(semesterGrandTotal, stu.total);
-    const totalCell = row.getCell(totalCols);
-    totalCell.value = formatCellStats(stu.total);
-    totalCell.font = { name: "Consolas", size: 9, bold: true, color: { argb: "FF065F46" } };
-    totalCell.fill = TOTAL_CELL_FILL;
-    totalCell.alignment = { horizontal: "left", vertical: "middle", wrapText: true };
-    totalCell.border = THIN_BORDER;
+    STATUS_KEYS.forEach((key, sIdx) => {
+      const col = totalBaseCol + sIdx;
+      const totVal = stu.total[key];
+      const monthCellRefs = months.map(
+        (_, mIdx) => `${colIndexToLetter(4 + mIdx * subsPerBlock + sIdx)}${rowNum}`
+      );
+      const cell = row.getCell(col);
+      // Dynamic SUM across months with cached result; custom numFmt blanks out 0
+      cell.value = {
+        formula: `SUM(${monthCellRefs.join(",")})`,
+        result: totVal,
+      };
+      cell.numFmt = "0;-0;;@";
+      cell.font = {
+        name: "Arial",
+        size: 9,
+        bold: true,
+        color: { argb: STATUS_FONT_COLORS[key] },
+      };
+      cell.fill = TOTAL_CELL_FILL;
+      cell.alignment = { horizontal: "center", vertical: "middle" };
+      cell.border = makeBlockBorder(sIdx === 0, sIdx === subsPerBlock - 1, false);
+    });
   });
 
   // Grand Total Row at Bottom
-  const totalRowNum = 8 + students.length;
+  const lastDataRow = firstDataRow + students.length - 1;
+  const totalRowNum = lastDataRow + 1;
   const totalRow = ws.getRow(totalRowNum);
-  totalRow.height = 88;
+  totalRow.height = 24;
+
   ws.mergeCells(totalRowNum, 1, totalRowNum, 3);
   const labelCell = totalRow.getCell(1);
   labelCell.value = `TOTAL KELAS (${students.length} Siswa)`;
-  labelCell.font = { name: "Arial", size: 9.5, bold: true, color: { argb: "FF065F46" } };
-  labelCell.fill = TOTAL_CELL_FILL;
-  labelCell.alignment = { horizontal: "center", vertical: "middle" };
-  totalRow.getCell(1).border = THIN_BORDER;
-  totalRow.getCell(2).border = THIN_BORDER;
-  totalRow.getCell(3).border = THIN_BORDER;
+  for (let col = 1; col <= 3; col++) {
+    const c = totalRow.getCell(col);
+    c.font = { name: "Arial", size: 9.5, bold: true, color: { argb: "FF065F46" } };
+    c.fill = TOTAL_CELL_FILL;
+    c.alignment = { horizontal: "center", vertical: "middle" };
+    c.border = THIN_BORDER;
+  }
 
   months.forEach((m, mIdx) => {
-    const cell = totalRow.getCell(4 + mIdx);
-    cell.value = formatCellStats(monthGrandTotals[m.key]);
-    cell.font = { name: "Consolas", size: 9, bold: true, color: { argb: "FF065F46" } };
-    cell.fill = TOTAL_CELL_FILL;
-    cell.alignment = { horizontal: "left", vertical: "middle", wrapText: true };
-    cell.border = THIN_BORDER;
+    const startCol = 4 + mIdx * subsPerBlock;
+    STATUS_KEYS.forEach((key, sIdx) => {
+      const col = startCol + sIdx;
+      const colLetter = colIndexToLetter(col);
+      const cell = totalRow.getCell(col);
+      cell.value = {
+        formula: `SUM(${colLetter}${firstDataRow}:${colLetter}${lastDataRow})`,
+        result: monthGrandTotals[m.key][key],
+      };
+      cell.numFmt = "0";
+      cell.font = {
+        name: "Arial",
+        size: 9,
+        bold: true,
+        color: { argb: STATUS_FONT_COLORS[key] },
+      };
+      cell.fill = TOTAL_CELL_FILL;
+      cell.alignment = { horizontal: "center", vertical: "middle" };
+      cell.border = makeBlockBorder(sIdx === 0, sIdx === subsPerBlock - 1, false);
+    });
   });
 
-  const grandCell = totalRow.getCell(totalCols);
-  grandCell.value = formatCellStats(semesterGrandTotal);
-  grandCell.font = { name: "Consolas", size: 9.5, bold: true, color: { argb: "FFFFFFFF" } };
-  grandCell.fill = HEADER_FILL;
-  grandCell.alignment = { horizontal: "left", vertical: "middle", wrapText: true };
-  grandCell.border = THIN_BORDER;
+  STATUS_KEYS.forEach((key, sIdx) => {
+    const col = totalBaseCol + sIdx;
+    const colLetter = colIndexToLetter(col);
+    const cell = totalRow.getCell(col);
+    cell.value = {
+      formula: `SUM(${colLetter}${firstDataRow}:${colLetter}${lastDataRow})`,
+      result: semesterGrandTotal[key],
+    };
+    cell.numFmt = "0";
+    cell.font = { name: "Arial", size: 9.5, bold: true, color: { argb: "FFFFFFFF" } };
+    cell.fill = MONTH_HEADER_FILL;
+    cell.alignment = { horizontal: "center", vertical: "middle" };
+    cell.border = makeBlockBorder(sIdx === 0, sIdx === subsPerBlock - 1, true);
+  });
 }
 
 function populateSummarySheet(
@@ -384,7 +539,7 @@ function populateSummarySheet(
     const cell = headerRow.getCell(idx + 1);
     cell.value = h;
     cell.font = { name: "Arial", size: 9.5, bold: true, color: { argb: "FFFFFFFF" } };
-    cell.fill = HEADER_FILL;
+    cell.fill = MONTH_HEADER_FILL;
     cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
     cell.border = THIN_BORDER;
   });

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
-import { apiClient } from '../../../lib/api';
-import { downloadOrShareBlob } from '../../../lib/mobileUtils';
+import { API_BASE_URL, apiClient } from '../../../lib/api';
+import { downloadBinaryFromApi, isMobileDownloadPreferred } from '../../../lib/mobileUtils';
 import { ActionSheet } from '../../../components/mobile/ActionSheet';
 import { SemesterExportModal } from '../components/SemesterExportModal';
 import {
@@ -17,7 +17,6 @@ import {
   Info,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import * as XLSX from 'xlsx';
 
 type RecapMode = 'monthly' | 'range';
 type QuickStatusFilter = 'all' | 'has_alpa' | 'has_bolos';
@@ -373,101 +372,46 @@ export const AttendanceRecapTab = () => {
     }
   };
 
-  // Build sheet data for legacy Rekap Lengkap Excel
-  const buildSheetData = (students: StudentRecapEntry[]) => {
-    const headers = [
-      'No',
-      'NIS',
-      'Nama Siswa',
-      ...dateColumns.map((d) => d.label.replace('\n', ' ')),
-      'H',
-      'T',
-      'S',
-      'I',
-      'A',
-      'B',
-    ];
-    const rows = students.map((stu, idx) => [
-      idx + 1,
-      stu.nis,
-      stu.nama,
-      ...dateColumns.map((d) => getStatusInitial(stu.dates[d.key])),
-      stu.stats.Hadir,
-      stu.stats.Terlambat,
-      stu.stats.Sakit,
-      stu.stats.Izin,
-      stu.stats.Alpa,
-      stu.stats.Bolos,
-    ]);
-    return [headers, ...rows];
-  };
+  const handleExport = async () => {
+    setShowExportMenu(false);
+    setMobileExportSheetOpen(false);
+    setIsExporting(true);
+    try {
+      const qs = new URLSearchParams({ mode });
+      if (mode === 'range') {
+        qs.set('startDate', startDate);
+        qs.set('endDate', endDate);
+      } else {
+        qs.set('month', String(selectedMonth));
+        qs.set('year', String(selectedYear));
+      }
+      if (selectedClass && selectedClass !== 'all') {
+        qs.set('classId', selectedClass);
+      } else {
+        qs.set('classId', 'all');
+      }
 
-  const handleExport = () => {
-    const wb = XLSX.utils.book_new();
-    const periodLabel = mode === 'monthly' ? `${selectedYear}_${selectedMonth}` : `${startDate}_${endDate}`;
+      const periodLabel = mode === 'monthly' ? `${selectedYear}_${selectedMonth}` : `${startDate}_${endDate}`;
+      const suffix =
+        selectedClass === 'all'
+          ? 'Semua_Kelas'
+          : classes.find((c) => c.id === selectedClass)?.name || 'Kelas';
+      const fallbackName = `Rekap_Presensi_${suffix}_${periodLabel}.xlsx`;
 
-    if (selectedClass === 'all') {
-      const classGroups = new Map<string, StudentRecapEntry[]>();
-      studentsList.forEach((stu) => {
-        const kelas = stu.kelas || 'Tanpa Kelas';
-        if (!classGroups.has(kelas)) classGroups.set(kelas, []);
-        classGroups.get(kelas)!.push(stu);
-      });
-
-      const sortedClasses = Array.from(classGroups.entries()).sort((a, b) =>
-        a[0].localeCompare(b[0], 'id')
+      const downloadedName = await downloadBinaryFromApi(
+        `${API_BASE_URL}/attendance/recap/export-excel?${qs.toString()}`,
+        fallbackName
       );
-
-      const summaryHeaders = ['No', 'Kelas', 'Jumlah Siswa', 'Hadir', 'Terlambat', 'Sakit', 'Izin', 'Alpa', 'Bolos'];
-      const summaryRows = sortedClasses.map(([kelas, students], idx) => {
-        const totals = students.reduce(
-          (acc, s) => ({
-            H: acc.H + s.stats.Hadir,
-            T: acc.T + s.stats.Terlambat,
-            S: acc.S + s.stats.Sakit,
-            I: acc.I + s.stats.Izin,
-            A: acc.A + s.stats.Alpa,
-            B: acc.B + s.stats.Bolos,
-          }),
-          { H: 0, T: 0, S: 0, I: 0, A: 0, B: 0 }
-        );
-        return [idx + 1, kelas, students.length, totals.H, totals.T, totals.S, totals.I, totals.A, totals.B];
-      });
-      const totalRow = [
-        '',
-        'TOTAL',
-        studentsList.length,
-        summaryRows.reduce((s, r) => s + (r[3] as number), 0),
-        summaryRows.reduce((s, r) => s + (r[4] as number), 0),
-        summaryRows.reduce((s, r) => s + (r[5] as number), 0),
-        summaryRows.reduce((s, r) => s + (r[6] as number), 0),
-        summaryRows.reduce((s, r) => s + (r[7] as number), 0),
-        summaryRows.reduce((s, r) => s + (r[8] as number), 0),
-      ];
-      const summaryWs = XLSX.utils.aoa_to_sheet([summaryHeaders, ...summaryRows, totalRow]);
-      XLSX.utils.book_append_sheet(wb, summaryWs, 'Ringkasan');
-
-      sortedClasses.forEach(([kelas, students]) => {
-        const sheetName = kelas.replace(/[\\/*?\[\]:]/g, '').slice(0, 31) || 'Kelas';
-        const ws = XLSX.utils.aoa_to_sheet(buildSheetData(students));
-        XLSX.utils.book_append_sheet(wb, ws, sheetName);
-      });
-    } else {
-      const className = classes.find((c) => c.id === selectedClass)?.name || 'Kelas';
-      const ws = XLSX.utils.aoa_to_sheet(buildSheetData(studentsList));
-      XLSX.utils.book_append_sheet(wb, ws, className.replace(/[\\/*?\[\]:]/g, '').slice(0, 31) || 'Kelas');
+      if (isMobileDownloadPreferred()) {
+        toast.success(`Mengunduh ${downloadedName} — cek panel notifikasi HP untuk membuka file.`);
+      } else {
+        toast.success(`Export berhasil: ${downloadedName}`);
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Gagal mengexport data rekap');
+    } finally {
+      setIsExporting(false);
     }
-
-    const suffix =
-      selectedClass === 'all'
-        ? 'Semua_Kelas'
-        : classes.find((c) => c.id === selectedClass)?.name || 'Kelas';
-    const filename = `Rekap_Presensi_${suffix}_${periodLabel}.xlsx`;
-    const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-    const blob = new Blob([wbout], {
-      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    });
-    downloadOrShareBlob(blob, filename);
   };
 
   const handleExportBelumAbsen = async () => {
@@ -475,107 +419,23 @@ export const AttendanceRecapTab = () => {
     setMobileExportSheetOpen(false);
     setIsExporting(true);
     try {
-      const exportData = await apiClient<{
-        date: string;
-        totalStudents: number;
-        totalHadir: number;
-        totalBelumAbsen: number;
-        classSummary: {
-          className: string;
-          totalStudents: number;
-          hadirCount: number;
-          belumAbsenCount: number;
-          absentStudents: { fullName: string; nis: string; className: string }[];
-        }[];
-      }>('/attendance/today/belum-export');
-
-      const { classSummary } = exportData;
-      const totalBelumAbsen = classSummary.reduce((sum, c) => sum + c.belumAbsenCount, 0);
-
-      if (totalBelumAbsen === 0) {
-        toast.info('Semua siswa sudah absen hari ini.');
-        return;
+      const fallbackName = `Belum_Absen_${todayWitaYmd()}.xlsx`;
+      const downloadedName = await downloadBinaryFromApi(
+        `${API_BASE_URL}/attendance/today/belum-export-xlsx`,
+        fallbackName
+      );
+      if (isMobileDownloadPreferred()) {
+        toast.success(`Mengunduh ${downloadedName} — cek panel notifikasi HP untuk membuka file.`);
+      } else {
+        toast.success(`Export berhasil: ${downloadedName}`);
       }
-
-      const todayDate = new Date();
-      const dateText = todayDate.toLocaleDateString('id-ID', {
-        timeZone: 'Asia/Makassar',
-        weekday: 'long',
-        day: 'numeric',
-        month: 'long',
-        year: 'numeric',
-      });
-
-      const wb = XLSX.utils.book_new();
-      const summaryHeaders = ['No', 'Kelas', 'Jumlah Siswa', 'Siswa Hadir', 'Siswa Tidak Hadir', 'Persentase Kehadiran'];
-      const summaryRows = classSummary.map((cls, idx) => {
-        const pct = cls.totalStudents > 0 ? `${((cls.hadirCount / cls.totalStudents) * 100).toFixed(1)}%` : '0%';
-        return [idx + 1, cls.className, cls.totalStudents, cls.hadirCount, cls.belumAbsenCount, pct];
-      });
-
-      const totalStudents = classSummary.reduce((s, c) => s + c.totalStudents, 0);
-      const totalHadir = classSummary.reduce((s, c) => s + c.hadirCount, 0);
-      const totalPct = totalStudents > 0 ? `${((totalHadir / totalStudents) * 100).toFixed(1)}%` : '0%';
-      const totalRow = ['', 'TOTAL', totalStudents, totalHadir, totalBelumAbsen, totalPct];
-
-      const summaryData = [
-        ['Laporan Siswa Belum Absen / Alpa'],
-        [`Tanggal: ${dateText}`],
-        [],
-        summaryHeaders,
-        ...summaryRows,
-        [],
-        totalRow,
-      ];
-      const summaryWs = XLSX.utils.aoa_to_sheet(summaryData);
-      summaryWs['!merges'] = [
-        { s: { r: 0, c: 0 }, e: { r: 0, c: 5 } },
-        { s: { r: 1, c: 0 }, e: { r: 1, c: 5 } },
-      ];
-      summaryWs['!cols'] = [
-        { wch: 5 },
-        { wch: 20 },
-        { wch: 14 },
-        { wch: 14 },
-        { wch: 18 },
-        { wch: 22 },
-      ];
-      XLSX.utils.book_append_sheet(wb, summaryWs, 'Ringkasan');
-
-      const classesWithAbsent = classSummary.filter((cls) => cls.belumAbsenCount > 0);
-      classesWithAbsent.forEach((cls) => {
-        const headers = ['No', 'NIS', 'Nama Siswa'];
-        const rows = cls.absentStudents.map((stu, idx) => [idx + 1, stu.nis, stu.fullName]);
-        const sheetData = [
-          [`Siswa Belum Absen — ${cls.className}`],
-          [`Tanggal: ${dateText}`],
-          [`Jumlah siswa: ${cls.totalStudents} | Hadir: ${cls.hadirCount} | Tidak hadir: ${cls.belumAbsenCount}`],
-          [],
-          headers,
-          ...rows,
-        ];
-        const ws = XLSX.utils.aoa_to_sheet(sheetData);
-        ws['!merges'] = [
-          { s: { r: 0, c: 0 }, e: { r: 0, c: 2 } },
-          { s: { r: 1, c: 0 }, e: { r: 1, c: 2 } },
-          { s: { r: 2, c: 0 }, e: { r: 2, c: 2 } },
-        ];
-        ws['!cols'] = [{ wch: 5 }, { wch: 14 }, { wch: 35 }];
-        const sheetName = cls.className.replace(/[\\/*?\[\]:]/g, '').slice(0, 31) || 'Kelas';
-        XLSX.utils.book_append_sheet(wb, ws, sheetName);
-      });
-
-      const dateLabel = todayWitaYmd();
-      const filename = `Belum_Absen_${dateLabel}.xlsx`;
-      const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-      const blob = new Blob([wbout], {
-        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      });
-      downloadOrShareBlob(blob, filename);
-      toast.success(`Export berhasil! ${totalBelumAbsen} siswa belum absen dari ${classesWithAbsent.length} kelas.`);
-    } catch (err) {
-      toast.error('Gagal mengexport data belum absen');
-      console.error(err);
+    } catch (err: any) {
+      const msg = err?.message || 'Gagal mengexport data belum absen';
+      if (msg.toLowerCase().includes('semua siswa sudah absen')) {
+        toast.info(msg);
+      } else {
+        toast.error(msg);
+      }
     } finally {
       setIsExporting(false);
     }
@@ -625,7 +485,7 @@ export const AttendanceRecapTab = () => {
     {
       id: 'rekap-semester',
       label: 'Rekapitulasi Kehadiran Satu Semester',
-      description: 'Rekap 6 bulan & total H, T, S, I, A, B (.xlsx siap cetak)',
+      description: 'Sub-kolom H, T, S, I, A, B per bulan (.xlsx siap cetak)',
       icon: <CalendarDays size={16} className="text-[#059669] dark:text-emerald-400" />,
       variant: 'primary' as const,
       onClick: () => setSemesterModalOpen(true),
@@ -889,7 +749,7 @@ export const AttendanceRecapTab = () => {
                       Rekapitulasi Satu Semester
                     </div>
                     <div className="text-[10px] text-gray-500 dark:text-gray-400">
-                      Rekap 6 bulan + kolom Total (.xlsx)
+                      Rekap 6 bulan H, T, S, I, A, B (.xlsx)
                     </div>
                   </div>
                 </button>

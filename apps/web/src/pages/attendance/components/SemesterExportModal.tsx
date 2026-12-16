@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { CalendarDays, Download, Loader2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { API_BASE_URL, apiClient } from '../../../lib/api';
-import { downloadBinaryFromApi } from '../../../lib/mobileUtils';
+import { downloadBinaryFromApi, isMobileDownloadPreferred } from '../../../lib/mobileUtils';
 
 interface AcademicYearOption {
   id: string;
@@ -110,7 +110,11 @@ export const SemesterExportModal = ({
         `${API_BASE_URL}/attendance/recap/semester-export?${qs.toString()}`,
         fallbackName
       );
-      toast.success(`Laporan semester diunduh: ${downloadedName}`);
+      if (isMobileDownloadPreferred()) {
+        toast.success(`Mengunduh ${downloadedName} — cek panel notifikasi HP untuk membuka file.`);
+      } else {
+        toast.success(`Laporan semester diunduh: ${downloadedName}`);
+      }
       onClose();
     } catch (err: any) {
       toast.error(err?.message || 'Gagal mengekspor rekapitulasi semester');
@@ -242,7 +246,7 @@ export const SemesterExportModal = ({
               Cakupan: {monthPreview}
             </div>
             <p className="leading-relaxed">
-              Setiap kolom bulan menampilkan akumulasi <strong className="text-[#0F1F18] dark:text-[#EDF4F0]">H, T, S, I, A, B</strong> secara terpisah termasuk Auto-Alpa pada hari efektif madrasah, dan kolom <strong className="text-[#0F1F18] dark:text-[#EDF4F0]">TOTAL</strong> menjumlahkan seluruh bulan dalam semester.
+              Setiap bulan menampilkan sub-kolom terpisah <strong className="text-[#0F1F18] dark:text-[#EDF4F0]">H, T, S, I, A, B</strong> (sel nol dikosongkan agar rapi) beserta blok <strong className="text-[#0F1F18] dark:text-[#EDF4F0]">TOTAL SEMESTER</strong>.
             </p>
           </div>
 

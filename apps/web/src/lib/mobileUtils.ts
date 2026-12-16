@@ -69,10 +69,84 @@ export const downloadFileFromUrl = async (url: string, filename: string) => {
 };
 
 /**
- * Fetch file biner terautentikasi dari API backend (dengan credentials/cookie)
- * lalu mengunduh atau membagikan Blob menggunakan downloadOrShareBlob.
+ * Deteksi apakah perangkat saat ini berada di aplikasi native Capacitor atau browser mobile/HP
+ * yang mendukung unduhan langsung via HTTPS DownloadManager (muncul di panel notifikasi HP).
+ */
+export const isMobileDownloadPreferred = (): boolean => {
+  if (Capacitor.isNativePlatform()) return true;
+  if (typeof navigator === 'undefined') return false;
+  return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
+    navigator.userAgent
+  );
+};
+
+/**
+ * Fetch file biner terautentikasi dari API backend (dengan credentials/cookie).
+ * - Di HP/APK: validasi ringan (?dryRun=1) lalu memicu URL HTTPS langsung agar masuk
+ *   DownloadManager sistem Android (muncul di panel notifikasi & bisa diklik buka).
+ * - Di Desktop: unduh Blob lalu simpan standar browser.
  */
 export const downloadBinaryFromApi = async (fullUrl: string, fallbackFilename: string): Promise<string> => {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    throw new Error('Ekspor laporan membutuhkan koneksi internet.');
+  }
+
+  if (isMobileDownloadPreferred()) {
+    const separator = fullUrl.includes('?') ? '&' : '?';
+    const dryUrl = `${fullUrl}${separator}dryRun=1`;
+    const checkRes = await fetch(dryUrl, { credentials: 'include' });
+    if (!checkRes.ok) {
+      let message = 'Gagal menyiapkan laporan';
+      try {
+        const errJson = await checkRes.json();
+        if (errJson?.error || errJson?.message) {
+          message = errJson.error || errJson.message;
+        }
+      } catch {
+        // ignore non-json body
+      }
+      throw new Error(message);
+    }
+
+    let verifiedName = fallbackFilename;
+    try {
+      const checkJson = await checkRes.json();
+      if (checkJson?.filename) {
+        verifiedName = String(checkJson.filename);
+      }
+    } catch {
+      // fallback to caller filename
+    }
+
+    // 1) Inside Capacitor APK WebView: window.open routes to BridgeWebViewClient
+    //    and triggers MainActivity.downloadHttpFile (Android DownloadManager + System Notification).
+    // 2) On Chrome Android mobile browser: hidden iframe triggers native Chrome DownloadManager
+    //    with Content-Disposition: attachment (immune to async popup blockers, no page reload).
+    if (Capacitor.isNativePlatform()) {
+      window.open(fullUrl, '_blank');
+    } else if (typeof navigator !== 'undefined' && /iPhone|iPad|iPod/i.test(navigator.userAgent)) {
+      const a = document.createElement('a');
+      a.href = fullUrl;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    } else {
+      const iframe = document.createElement('iframe');
+      iframe.style.display = 'none';
+      iframe.setAttribute('aria-hidden', 'true');
+      iframe.src = fullUrl;
+      document.body.appendChild(iframe);
+      setTimeout(() => {
+        if (iframe.parentNode) {
+          iframe.parentNode.removeChild(iframe);
+        }
+      }, 60000);
+    }
+    return verifiedName;
+  }
+
   const response = await fetch(fullUrl, { credentials: 'include' });
   if (!response.ok) {
     let message = 'Gagal mengunduh laporan';

@@ -4,6 +4,12 @@ import {
   buildSemesterAttendanceExcelBuffer,
   buildSemesterAttendanceFilename,
 } from "./semesterExport";
+import {
+  buildBelumAbsenExcelBuffer,
+  buildRecapLengkapExcelBuffer,
+  buildRecapLengkapFilename,
+} from "./recapExcelExport";
+import { formatYmd, toWitaDateTime } from "./recapEngine";
 import { sendBinaryAttachment } from "../../utils/exportHelpers";
 
 export class AttendanceController {
@@ -191,6 +197,7 @@ export class AttendanceController {
     try {
       const academicYearId = req.query.academicYearId as string | undefined;
       const semester = ((req.query.semester as string) || "ganjil").toLowerCase();
+      const dryRun = req.query.dryRun === "1" || req.query.dryRun === "true";
       if (!["ganjil", "genap"].includes(semester)) {
         return res.status(400).json({ error: "Parameter semester harus 'ganjil' atau 'genap'" });
       }
@@ -200,8 +207,11 @@ export class AttendanceController {
         semester,
         classId,
       });
-      const buffer = await buildSemesterAttendanceExcelBuffer(data);
       const filename = buildSemesterAttendanceFilename(data.meta);
+      if (dryRun) {
+        return res.json({ ok: true, filename });
+      }
+      const buffer = await buildSemesterAttendanceExcelBuffer(data);
       return sendBinaryAttachment(
         res,
         buffer,
@@ -211,6 +221,74 @@ export class AttendanceController {
     } catch (error: any) {
       console.error("[ATTENDANCE] Semester export error:", error);
       return res.status(500).json({ error: error.message || "Gagal mengekspor rekap semester" });
+    }
+  }
+
+  static async exportRecapLengkapExcel(req: Request, res: Response) {
+    try {
+      const mode = req.query.mode === "range" ? "range" : "monthly";
+      const startDateParam = req.query.startDate as string | undefined;
+      const endDateParam = req.query.endDate as string | undefined;
+      const month = parseInt(req.query.month as string) || new Date().getMonth() + 1;
+      const year = parseInt(req.query.year as string) || new Date().getFullYear();
+      const classId = req.query.classId as string | undefined;
+      const dryRun = req.query.dryRun === "1" || req.query.dryRun === "true";
+
+      const rangeStart =
+        mode === "range" && startDateParam
+          ? startDateParam
+          : formatYmd(year, month, 1);
+      const rangeEnd =
+        mode === "range" && endDateParam
+          ? endDateParam
+          : formatYmd(year, month, new Date(Date.UTC(year, month, 0)).getUTCDate());
+
+      if (rangeStart > rangeEnd) {
+        return res.status(400).json({ error: "Tanggal awal tidak boleh melebihi tanggal akhir." });
+      }
+
+      const reconciled = await AttendanceService.computeReconciledRecapForRange({
+        rangeStart,
+        rangeEnd,
+        classId: classId && classId !== "all" ? classId : undefined,
+      });
+
+      if (reconciled.rows.length === 0) {
+        return res.status(400).json({ error: "Tidak ada data siswa untuk kelas dan periode ini." });
+      }
+
+      const periodLabel = mode === "range" ? `${rangeStart}_${rangeEnd}` : `${year}_${month}`;
+      const filename = buildRecapLengkapFilename({
+        classId,
+        className: reconciled.className,
+        periodLabel,
+      });
+
+      if (dryRun) {
+        return res.json({ ok: true, filename });
+      }
+
+      const buffer = await buildRecapLengkapExcelBuffer({
+        schoolName: reconciled.schoolName,
+        classId,
+        className: reconciled.className,
+        rangeStart,
+        rangeEnd,
+        mode,
+        month,
+        year,
+        rows: reconciled.rows,
+        holidayDates: reconciled.meta.holidayDates,
+      });
+      return sendBinaryAttachment(
+        res,
+        buffer,
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        filename
+      );
+    } catch (error: any) {
+      console.error("[ATTENDANCE] Rekap lengkap export error:", error);
+      return res.status(500).json({ error: error.message || "Gagal mengekspor rekap lengkap" });
     }
   }
 
@@ -326,6 +404,30 @@ export class AttendanceController {
     } catch (error: any) {
       console.error("[ATTENDANCE] Belum absen export data error:", error);
       return res.status(500).json({ error: "Gagal mengambil data export belum absen" });
+    }
+  }
+
+  static async exportBelumAbsenExcel(req: Request, res: Response) {
+    try {
+      const dryRun = req.query.dryRun === "1" || req.query.dryRun === "true";
+      const data = await AttendanceService.getBelumAbsenExportData();
+      if (data.totalBelumAbsen === 0) {
+        return res.status(400).json({ error: "Semua siswa sudah absen hari ini." });
+      }
+      const filename = `Belum_Absen_${data.date || toWitaDateTime().dateStr}.xlsx`;
+      if (dryRun) {
+        return res.json({ ok: true, filename, totalBelumAbsen: data.totalBelumAbsen });
+      }
+      const buffer = await buildBelumAbsenExcelBuffer(data);
+      return sendBinaryAttachment(
+        res,
+        buffer,
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        filename
+      );
+    } catch (error: any) {
+      console.error("[ATTENDANCE] Belum absen xlsx export error:", error);
+      return res.status(500).json({ error: error.message || "Gagal mengekspor data belum absen" });
     }
   }
 }
