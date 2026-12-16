@@ -56,6 +56,7 @@ router.post("/kasir/pay", requireStaff, requireKomiteCap("canKasir"), KomiteCont
 router.get("/wali/workspace", requireStaff, requireKomiteCap("canAccessWaliWorkspace"), KomiteController.getWaliWorkspace);
 router.post("/wali/pay", requireStaff, requireKomiteCap("canWaliPay"), KomiteController.recordWaliPayment);
 router.post("/wali/setoran", requireStaff, requireKomiteCap("canWaliSetor"), KomiteController.submitWaliSetoran);
+router.post("/wali/setoran/confirm-direct", requireStaff, requireKomiteCap("canConfirmSetoran"), KomiteController.confirmDirectWaliSetoran);
 router.post("/wali/setoran/:id/confirm", requireStaff, requireKomiteCap("canConfirmSetoran"), KomiteController.confirmWaliSetoran);
 
 // Verifikasi Pembayaran Portal Orang Tua

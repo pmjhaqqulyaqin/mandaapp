@@ -5,6 +5,7 @@ import { KomiteError, KomiteService, SNP_CATEGORIES } from "./service";
 import {
   arusKasCreateSchema,
   assignPetugasSchema,
+  confirmDirectSetoranSchema,
   confirmSetoranSchema,
   createQrisSchema,
   createRekeningSchema,
@@ -222,6 +223,20 @@ export class KomiteController {
       const result = await KomiteService.confirmWaliSetoran(acc(req), req.params.id, input.approve, input.catatanBendahara);
       await AuditLogger.log(req, "KOMITE_SETORAN_WALI", "komite_setoran_wali", req.params.id, result);
       return res.json(result);
+    } catch (err) {
+      return handleErr(res, err);
+    }
+  }
+
+  static async confirmDirectWaliSetoran(req: Request, res: Response) {
+    try {
+      const input = confirmDirectSetoranSchema.parse(req.body);
+      const result = await KomiteService.confirmDirectWaliSetoran(acc(req), input);
+      await AuditLogger.log(req, "KOMITE_SETORAN_WALI", "komite_setoran_wali", result.id, {
+        mode: "direct_confirm",
+        ...result,
+      });
+      return res.status(201).json(result);
     } catch (err) {
       return handleErr(res, err);
     }

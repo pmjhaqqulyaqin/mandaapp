@@ -1,13 +1,15 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { apiClient } from '../../../lib/api';
 import { formatDateTime, formatRp, KomiteAccessProfile, sourceLabel, STATUS_BADGE_MAP } from '../types';
 import { KomiteIcon3D } from '../components/KomiteIcons3D';
+import { KomiteSetoranModal } from '../components/KomiteSetoranModal';
 
 interface Props {
   access: KomiteAccessProfile;
   academicYears: any[];
   onNavigateTab: (tab: string, studentId?: string) => void;
   onOpenReceipt: (txId: string) => void;
+  onRefreshParentShell?: () => void;
 }
 
 export const KomiteDashboardView: React.FC<Props> = ({
@@ -15,15 +17,16 @@ export const KomiteDashboardView: React.FC<Props> = ({
   academicYears,
   onNavigateTab,
   onOpenReceipt,
+  onRefreshParentShell,
 }) => {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [yearFilter, setYearFilter] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
+  const [setoranModalOpen, setSetoranModalOpen] = useState(false);
 
-  useEffect(() => {
-    let active = true;
+  const loadDashboard = useCallback(async () => {
     setLoading(true);
     const params = new URLSearchParams();
     if (yearFilter) params.set('academicYearId', yearFilter);
@@ -31,15 +34,19 @@ export const KomiteDashboardView: React.FC<Props> = ({
     if (endDate) params.set('endDate', endDate);
     const qs = params.toString() ? `?${params.toString()}` : '';
 
-    apiClient(`/komite/dashboard${qs}`)
-      .then((res) => active && setData(res))
-      .catch(() => active && setData(null))
-      .finally(() => active && setLoading(false));
-
-    return () => {
-      active = false;
-    };
+    try {
+      const res = await apiClient(`/komite/dashboard${qs}`);
+      setData(res);
+    } catch {
+      setData(null);
+    } finally {
+      setLoading(false);
+    }
   }, [yearFilter, startDate, endDate]);
+
+  useEffect(() => {
+    loadDashboard();
+  }, [loadDashboard]);
 
   if (loading && !data) {
     return (
@@ -170,7 +177,11 @@ export const KomiteDashboardView: React.FC<Props> = ({
             </div>
           </div>
 
-          <div className="rounded-2xl p-4 bg-amber-50/70 dark:bg-amber-900/10 border border-amber-200 dark:border-amber-800/40 shadow-sm">
+          <button
+            type="button"
+            onClick={() => setSetoranModalOpen(true)}
+            className="text-left rounded-2xl p-4 bg-amber-50/70 dark:bg-amber-900/10 border border-amber-200 dark:border-amber-800/40 shadow-sm hover:border-amber-400 hover:shadow-md transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-400/50"
+          >
             <div className="flex items-center gap-2.5 mb-2">
               <KomiteIcon3D name="waliSetor" size={32} />
               <span className="text-xs font-bold text-amber-800 dark:text-amber-300">Kas Belum Disetor Wali</span>
@@ -178,10 +189,19 @@ export const KomiteDashboardView: React.FC<Props> = ({
             <div className="text-xl font-black tabular-nums text-amber-700 dark:text-amber-400">
               {formatRp(kas.kasWaliBelumDisetor)}
             </div>
-            <div className="text-[11px] text-amber-700/80 dark:text-amber-300/80 mt-1">
-              Menunggu Konfirmasi: <b>{formatRp(kas.kasWaliMenungguKonfirmasi)}</b>
+            <div className="text-[11px] text-amber-700/80 dark:text-amber-300/80 mt-1 flex items-center justify-between gap-2">
+              <span>
+                Menunggu Konfirmasi: <b>{formatRp(kas.kasWaliMenungguKonfirmasi)}</b>
+              </span>
+              <span className="font-extrabold text-amber-800 dark:text-amber-200 shrink-0">
+                {access.canConfirmSetoran
+                  ? 'Konfirmasi \u2192'
+                  : access.canWaliSetor && !access.hasGlobalScope
+                    ? 'Setor \u2192'
+                    : 'Rincian \u2192'}
+              </span>
             </div>
-          </div>
+          </button>
 
           {access.hasGlobalScope || access.canVerifyOnline ? (
             <button
@@ -379,6 +399,16 @@ export const KomiteDashboardView: React.FC<Props> = ({
           </div>
         </div>
       </div>
+      <KomiteSetoranModal
+        isOpen={setoranModalOpen}
+        onClose={() => setSetoranModalOpen(false)}
+        access={access}
+        onRefreshParent={() => {
+          loadDashboard();
+          onRefreshParentShell?.();
+        }}
+        onNavigateSetorTab={() => onNavigateTab('wali_setor')}
+      />
     </div>
   );
 };

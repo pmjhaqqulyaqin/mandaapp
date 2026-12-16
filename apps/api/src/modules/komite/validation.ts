@@ -73,6 +73,13 @@ export const confirmSetoranSchema = z.object({
   catatanBendahara: z.string().max(500).optional().nullable(),
 });
 
+export const confirmDirectSetoranSchema = z.object({
+  transaksiIds: z.array(z.string().uuid()).min(1, "Pilih minimal 1 nota yang akan diterima."),
+  metodeSetor: z.enum(["tunai", "transfer"]).default("tunai"),
+  buktiSetorUrl: z.string().max(500).optional().nullable(),
+  catatanBendahara: z.string().max(500).optional().nullable(),
+});
+
 export const verifyOnlineSchema = z.object({
   approve: z.boolean(),
   alasanPenolakan: z.string().max(500).optional().nullable(),

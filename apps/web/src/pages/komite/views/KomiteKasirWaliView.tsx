@@ -1,15 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { CheckCircle2, ExternalLink, Printer, Search, Upload, XCircle } from 'lucide-react';
+import { Printer, Search, Upload } from 'lucide-react';
 import { apiClient } from '../../../lib/api';
 import {
   formatDateTime,
   formatRp,
   KomiteAccessProfile,
   newIdempotencyKey,
-  resolveKomiteMediaUrl,
   STATUS_BADGE_MAP,
 } from '../types';
+import { KomiteSetoranActionPanel } from '../components/KomiteSetoranActionPanel';
 
 interface Props {
   mode: 'kasir' | 'wali_form' | 'wali_riwayat' | 'wali_setor';
@@ -49,10 +49,6 @@ export const KomiteKasirWaliView: React.FC<Props> = ({
   const [waliCatatan, setWaliCatatan] = useState('');
   const [waliWorkspace, setWaliWorkspace] = useState<any>(null);
   const [waliScopeFilter, setWaliScopeFilter] = useState<'MINE' | 'ALL'>('MINE');
-  const [setorFilterStatus, setSetorFilterStatus] = useState<'ALL' | 'menunggu_konfirmasi' | 'diterima' | 'ditolak'>('ALL');
-  const [setorSearch, setSetorSearch] = useState('');
-  const [rejectBatch, setRejectBatch] = useState<any | null>(null);
-  const [rejectReason, setRejectReason] = useState('');
   const [selectedSetorIds, setSelectedSetorIds] = useState<string[]>([]);
   const [metodeSetor, setMetodeSetor] = useState<'tunai' | 'transfer'>('tunai');
   const [buktiSetorUrl, setBuktiSetorUrl] = useState('');
@@ -77,7 +73,7 @@ export const KomiteKasirWaliView: React.FC<Props> = ({
 
   const loadWaliWorkspace = useCallback(async (scopeOverride?: 'MINE' | 'ALL') => {
     try {
-      const effectiveScope = scopeOverride || waliScopeFilter;
+      const effectiveScope = scopeOverride || (mode === 'wali_setor' && (access.hasGlobalScope || access.canConfirmSetoran) ? 'ALL' : waliScopeFilter);
       const qs = (access.hasGlobalScope || access.canConfirmSetoran) && effectiveScope === 'ALL' ? '?waliId=ALL' : '';
       const ws = await apiClient<any>(`/komite/wali/workspace${qs}`);
       setWaliWorkspace(ws);
@@ -91,7 +87,7 @@ export const KomiteKasirWaliView: React.FC<Props> = ({
       toast.error(e.message || 'Gagal memuat workspace penyetoran Wali Kelas');
       setWaliWorkspace(null);
     }
-  }, [access.hasGlobalScope, access.canConfirmSetoran, waliScopeFilter]);
+  }, [access.hasGlobalScope, access.canConfirmSetoran, waliScopeFilter, mode]);
 
   useEffect(() => {
     if (mode === 'kasir') {
@@ -660,26 +656,11 @@ export const KomiteKasirWaliView: React.FC<Props> = ({
     );
   }
 
-  // WALI SETORAN — Strict: pengajuan hanya dari myTransactions (milik user aktif);
-  // Antrean konfirmasi di bawah menampilkan seluruh setoran bila Bendahara / Pengawas Global.
+  // WALI SETORAN — Strict: pengajuan pribadi hanya dari myTransactions (milik user aktif);
+  // Panel konfirmasi bersama menampilkan seluruh antrean & kas wali belum setor untuk Bendahara / Pengawas Global.
   const myWaliTxs = waliWorkspace?.myTransactions || waliWorkspace?.transactions || [];
   const eligibleTx = myWaliTxs.filter((t: any) => t.statusPembayaran === 'sah' && t.custodyStatus === 'di_wali_kelas');
   const selectedNominal = eligibleTx.filter((t: any) => selectedSetorIds.includes(t.id)).reduce((s: number, t: any) => s + t.totalBayar, 0);
-
-  const allSetoranBatches: any[] = waliWorkspace?.setoran || [];
-  const pendingCount = allSetoranBatches.filter((b) => b.status === 'menunggu_konfirmasi').length;
-  const sq = setorSearch.trim().toLowerCase();
-  const filteredBatches = allSetoranBatches.filter((b) => {
-    if (setorFilterStatus !== 'ALL' && b.status !== setorFilterStatus) return false;
-    if (sq) {
-      const hit =
-        (b.kodeSetoran || '').toLowerCase().includes(sq) ||
-        (b.waliKelasNama || '').toLowerCase().includes(sq) ||
-        (b.items || []).some((it: any) => (it.studentName || '').toLowerCase().includes(sq));
-      if (!hit) return false;
-    }
-    return true;
-  });
 
   const handleSubmitSetor = async () => {
     if (!selectedSetorIds.length) {
@@ -704,29 +685,9 @@ export const KomiteKasirWaliView: React.FC<Props> = ({
     }
   };
 
-  const handleConfirmSetoran = async (id: string, approve: boolean, reasonText?: string) => {
-    const trimmed = (reasonText || '').trim();
-    if (!approve && !trimmed) {
-      toast.error('Alasan penolakan setoran wajib diisi.');
-      return;
-    }
-    setSubmitting(true);
-    try {
-      await apiClient(`/komite/wali/setoran/${id}/confirm`, {
-        method: 'POST',
-        data: { approve, catatanBendahara: approve ? 'Diterima sesuai rincian transaksi.' : trimmed },
-      });
-      toast.success(approve ? 'Setoran dikonfirmasi! Kas berpindah ke Bendahara tanpa pendapatan ganda.' : 'Setoran ditolak & dikembalikan ke status Belum Disetor.');
-      setRejectBatch(null);
-      setRejectReason('');
-      loadWaliWorkspace();
-      onRefreshParentShell();
-    } catch (e: any) {
-      toast.error(e.message || 'Gagal memproses setoran');
-    } finally {
-      setSubmitting(false);
-    }
-  };
+  const showPersonalSubmissionCard =
+    access.canWaliSetor &&
+    (eligibleTx.length > 0 || (!access.canConfirmSetoran && !access.hasGlobalScope));
 
   return (
     <div className="space-y-4">
@@ -735,7 +696,7 @@ export const KomiteKasirWaliView: React.FC<Props> = ({
         <p className="text-xs text-gray-500">Hanya memindahkan penguasaan uang ke Bendahara — tidak pernah menambah pemasukan ganda.</p>
       </div>
 
-      {access.canWaliSetor && (
+      {showPersonalSubmissionCard && (
         <div className="rounded-2xl p-4 bg-white dark:bg-[#121D18] border border-gray-200 dark:border-[#273B31] shadow-sm space-y-3">
           <div className="flex justify-between items-center">
             <strong className="text-sm">Ajukan Penyetoran Uang ({eligibleTx.length} Nota Belum Disetor)</strong>
@@ -812,224 +773,14 @@ export const KomiteKasirWaliView: React.FC<Props> = ({
         </div>
       )}
 
-      <div className="rounded-2xl p-4 bg-white dark:bg-[#121D18] border border-gray-200 dark:border-[#273B31] space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <strong className="text-sm block">Riwayat &amp; Antrean Konfirmasi Setoran Wali Kelas</strong>
-            <span className="text-[11px] text-gray-500">
-              {access.canConfirmSetoran
-                ? 'Menampilkan seluruh pengajuan setoran Wali Kelas. Periksa rincian siswa & bukti sebelum Terima.'
-                : access.hasGlobalScope
-                  ? 'Mode monitoring seluruh pengajuan setoran Wali Kelas (read-only).'
-                  : 'Riwayat pengajuan setoran kelas Anda ke Bendahara Komite.'}
-            </span>
-          </div>
-          <div className="relative w-full sm:w-56">
-            <Search size={14} className="absolute left-3 top-3 text-gray-400" />
-            <input
-              type="search"
-              value={setorSearch}
-              onChange={(e) => setSetorSearch(e.target.value)}
-              placeholder="Cari kode / wali / siswa..."
-              className="w-full min-h-[38px] pl-8 pr-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-white dark:bg-[#0F1914] text-xs"
-            />
-          </div>
-        </div>
-
-        <div className="flex flex-wrap gap-1.5">
-          {[
-            { k: 'ALL' as const, lbl: `Semua (${allSetoranBatches.length})` },
-            { k: 'menunggu_konfirmasi' as const, lbl: `Menunggu Konfirmasi (${pendingCount})` },
-            { k: 'diterima' as const, lbl: 'Sudah Diterima' },
-            { k: 'ditolak' as const, lbl: 'Ditolak' },
-          ].map((f) => (
-            <button
-              key={f.k}
-              type="button"
-              onClick={() => setSetorFilterStatus(f.k)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
-                setorFilterStatus === f.k
-                  ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-800 dark:text-emerald-200'
-                  : 'border-gray-200 dark:border-[#273B31] text-gray-600 dark:text-gray-300'
-              }`}
-            >
-              {f.lbl}
-            </button>
-          ))}
-        </div>
-
-        {filteredBatches.length === 0 ? (
-          <div className="p-6 rounded-xl bg-gray-50 dark:bg-white/[0.02] text-center text-xs text-gray-500">
-            Belum ada data pengajuan setoran pada filter ini.
-          </div>
-        ) : (
-          <>
-            {/* Mobile Card List (Menghindari terpotong horizontal di HP) */}
-            <div className="space-y-2.5 md:hidden">
-              {filteredBatches.map((b: any) => {
-                const proofUrl = resolveKomiteMediaUrl(b.buktiSetorUrl);
-                const items: any[] = b.items || [];
-                return (
-                  <div key={b.id} className="p-3.5 rounded-2xl border border-gray-200 dark:border-[#273B31] bg-gray-50/70 dark:bg-white/[0.02] space-y-2 text-xs">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="font-mono font-extrabold text-gray-900 dark:text-white">{b.kodeSetoran}</div>
-                        <div className="font-bold text-gray-700 dark:text-gray-200 mt-0.5">{b.waliKelasNama || '-'}</div>
-                        <div className="text-[11px] text-gray-500">{formatDateTime(b.tanggalSetor)} &bull; {b.metodeSetor}</div>
-                      </div>
-                      <div className="text-right shrink-0">
-                        <div className="text-base font-black text-emerald-700 dark:text-emerald-400 tabular-nums">{formatRp(b.totalNominal)}</div>
-                        <span className={`inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold ${STATUS_BADGE_MAP[b.status]?.cls}`}>
-                          {STATUS_BADGE_MAP[b.status]?.label}
-                        </span>
-                      </div>
-                    </div>
-
-                    {items.length > 0 && (
-                      <div className="p-2 rounded-xl bg-white dark:bg-[#121D18] border border-gray-100 dark:border-[#273B31] space-y-1">
-                        <div className="text-[10px] font-bold uppercase text-gray-400">Rincian {items.length} Nota Siswa:</div>
-                        {items.map((it: any, idx: number) => (
-                          <div key={idx} className="flex justify-between gap-2 text-[11px]">
-                            <span className="truncate">{it.studentName || '-'} <span className="text-gray-400">({it.nomorTransaksi})</span></span>
-                            <b className="tabular-nums shrink-0">{formatRp(it.nominal)}</b>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {(b.catatanWali || b.catatanBendahara || proofUrl) && (
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                        <div className="text-gray-500 space-y-0.5">
-                          {b.catatanWali && <div>Catatan Wali: <i>{b.catatanWali}</i></div>}
-                          {b.catatanBendahara && <div>Bendahara: <b>{b.catatanBendahara}</b></div>}
-                        </div>
-                        {proofUrl && (
-                          <a href={proofUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-blue-600 font-bold hover:underline">
-                            <ExternalLink size={12} /> Lihat Bukti
-                          </a>
-                        )}
-                      </div>
-                    )}
-
-                    {access.canConfirmSetoran && b.status === 'menunggu_konfirmasi' && (
-                      <div className="flex gap-2 pt-1">
-                        <button
-                          type="button"
-                          disabled={submitting}
-                          onClick={() => handleConfirmSetoran(b.id, true)}
-                          className="flex-1 min-h-[40px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold inline-flex items-center justify-center gap-1.5"
-                        >
-                          <CheckCircle2 size={14} /> Terima Setoran
-                        </button>
-                        <button
-                          type="button"
-                          disabled={submitting}
-                          onClick={() => { setRejectBatch(b); setRejectReason('Selisih hitung / bukti tidak cocok'); }}
-                          className="min-h-[40px] px-4 rounded-xl bg-red-100 hover:bg-red-200 text-red-700 font-extrabold inline-flex items-center justify-center gap-1"
-                        >
-                          <XCircle size={14} /> Tolak
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Desktop Table */}
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-xs text-left min-w-[700px]">
-                <thead className="bg-gray-50 dark:bg-[#182921] text-gray-500 uppercase">
-                  <tr>
-                    <th className="py-2 px-3">Kode &amp; Bukti</th>
-                    <th className="py-2 px-3">Wali Kelas &amp; Rincian Nota</th>
-                    <th className="py-2 px-3">Tanggal &amp; Metode</th>
-                    <th className="py-2 px-3 text-right">Total</th>
-                    <th className="py-2 px-3">Status</th>
-                    <th className="py-2 px-3">Aksi Bendahara</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100 dark:divide-[#273B31]">
-                  {filteredBatches.map((b: any) => {
-                    const proofUrl = resolveKomiteMediaUrl(b.buktiSetorUrl);
-                    const items: any[] = b.items || [];
-                    return (
-                      <tr key={b.id} className="align-top">
-                        <td className="py-2.5 px-3">
-                          <div className="font-mono font-bold">{b.kodeSetoran}</div>
-                          {proofUrl && (
-                            <a href={proofUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:underline">
-                              <ExternalLink size={11} /> Lihat Bukti
-                            </a>
-                          )}
-                        </td>
-                        <td className="py-2.5 px-3">
-                          <div className="font-bold">{b.waliKelasNama || '-'}</div>
-                          {items.length > 0 && (
-                            <div className="mt-1 space-y-0.5 text-[11px] text-gray-500">
-                              {items.map((it: any, idx: number) => (
-                                <div key={idx}>
-                                  &bull; {it.studentName || '-'} ({it.nomorTransaksi}): <b>{formatRp(it.nominal)}</b>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                          {b.catatanWali && <div className="text-[11px] italic text-gray-400 mt-0.5">"{b.catatanWali}"</div>}
-                        </td>
-                        <td className="py-2.5 px-3">{formatDateTime(b.tanggalSetor)} &bull; <span className="uppercase">{b.metodeSetor}</span></td>
-                        <td className="py-2.5 px-3 text-right tabular-nums font-bold">{formatRp(b.totalNominal)}</td>
-                        <td className="py-2.5 px-3"><span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${STATUS_BADGE_MAP[b.status]?.cls}`}>{STATUS_BADGE_MAP[b.status]?.label}</span></td>
-                        <td className="py-2.5 px-3">
-                          {access.canConfirmSetoran && b.status === 'menunggu_konfirmasi' ? (
-                            <div className="flex gap-1.5">
-                              <button type="button" disabled={submitting} onClick={() => handleConfirmSetoran(b.id, true)} className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold inline-flex items-center gap-1"><CheckCircle2 size={12} /> Terima</button>
-                              <button type="button" disabled={submitting} onClick={() => { setRejectBatch(b); setRejectReason('Selisih hitung / bukti tidak cocok'); }} className="px-2.5 py-1.5 rounded-lg bg-red-100 hover:bg-red-200 text-red-700 font-bold inline-flex items-center gap-1"><XCircle size={12} /> Tolak</button>
-                            </div>
-                          ) : (
-                            <span className="text-gray-400">{b.catatanBendahara || '-'}</span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </>
-        )}
-      </div>
-
-      {rejectBatch && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3" onClick={() => setRejectBatch(null)}>
-          <div className="w-full max-w-md bg-white dark:bg-[#121D18] rounded-2xl p-5 border border-gray-200 dark:border-[#273B31] space-y-3" onClick={(e) => e.stopPropagation()}>
-            <h3 className="font-extrabold text-base text-red-700">Tolak Setoran {rejectBatch.kodeSetoran}</h3>
-            <p className="text-xs text-gray-500">
-              Setoran dari <b>{rejectBatch.waliKelasNama}</b> sebesar <b>{formatRp(rejectBatch.totalNominal)}</b> akan dikembalikan ke status <i>Belum Disetor</i>.
-            </p>
-            <div>
-              <label className="text-xs font-bold block mb-1">Alasan Penolakan / Koreksi (Wajib)</label>
-              <textarea
-                rows={3}
-                value={rejectReason}
-                onChange={(e) => setRejectReason(e.target.value)}
-                placeholder="Misal: Selisih uang tunai Rp50.000 / Bukti transfer buram"
-                className="w-full p-3 rounded-xl border border-gray-200 dark:border-[#273B31] bg-white dark:bg-[#0F1914] text-xs"
-              />
-            </div>
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setRejectBatch(null)} className="min-h-[40px] px-4 rounded-xl border text-xs font-bold">Batal</button>
-              <button
-                type="button"
-                disabled={submitting || !rejectReason.trim()}
-                onClick={() => handleConfirmSetoran(rejectBatch.id, false, rejectReason)}
-                className="min-h-[40px] px-4 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-xs font-bold"
-              >
-                Konfirmasi Penolakan
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <KomiteSetoranActionPanel
+        access={access}
+        workspace={waliWorkspace}
+        onRefreshAll={async () => {
+          await loadWaliWorkspace();
+          onRefreshParentShell();
+        }}
+      />
     </div>
   );
 };

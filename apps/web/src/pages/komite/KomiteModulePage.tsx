@@ -310,8 +310,19 @@ export const KomiteModulePage: React.FC = () => {
         {visibleTabs.map((t) => {
           const isActive = activeTab === t.id;
           let count = 0;
+          let badgeTone: 'red' | 'amber' = 'red';
           if (t.id === 'verifikasi') count = access.canVerifyOnline ? (walletSummary?.pendingOnlineCount || 0) : 0;
-          if (t.id === 'wali_setor') count = access.canConfirmSetoran ? (walletSummary?.pendingSetoranCount || 0) : 0;
+          if (t.id === 'wali_setor' && access.canConfirmSetoran) {
+            const pendingBatch = walletSummary?.pendingSetoranCount || 0;
+            const heldTx = walletSummary?.unsubmittedWaliTxCount || 0;
+            if (pendingBatch > 0) {
+              count = pendingBatch;
+              badgeTone = 'red';
+            } else if (heldTx > 0) {
+              count = heldTx;
+              badgeTone = 'amber';
+            }
+          }
           return (
             <button
               key={t.id}
@@ -324,7 +335,11 @@ export const KomiteModulePage: React.FC = () => {
               }`}
             >
               {count > 0 && (
-                <span className="absolute top-1 right-1.5 px-1.5 py-0.2 rounded-full bg-red-500 text-white text-[10px] font-extrabold">
+                <span
+                  className={`absolute top-1 right-1.5 px-1.5 py-0.2 rounded-full text-white text-[10px] font-extrabold ${
+                    badgeTone === 'amber' ? 'bg-amber-600' : 'bg-red-500'
+                  }`}
+                >
                   {count}
                 </span>
               )}
@@ -343,6 +358,7 @@ export const KomiteModulePage: React.FC = () => {
             academicYears={academicYears}
             onNavigateTab={navigateTab}
             onOpenReceipt={handleOpenReceipt}
+            onRefreshParentShell={refreshWallet}
           />
         )}
         {(activeTab === 'tagihan' || activeTab === 'detail_siswa') && (

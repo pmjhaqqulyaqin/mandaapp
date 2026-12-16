@@ -71,6 +71,35 @@ async function lockRows(txDb: any, tableName: string, ids: string[]) {
   );
 }
 
+/** Records a cash transfer journal entry for verified wali setoran without counting new income. */
+async function insertSetoranCashTransferJournal(
+  txDb: any,
+  params: {
+    academicYearId: string;
+    metodeSetor: string;
+    nominal: number;
+    batchId: string;
+    kodeSetoran: string;
+    userId: string;
+    keteranganPrefix: string;
+  }
+) {
+  await txDb.insert(komiteArusKas).values({
+    nomorJurnal: makeCode("JRN"),
+    academicYearId: params.academicYearId,
+    jenisMutasi: "perpindahan_kas",
+    akunKas: params.metodeSetor === "transfer" ? "bank_komite" : "kas_bendahara_tunai",
+    kategoriArus: "PENYETORAN_WALI",
+    arah: "masuk",
+    nominal: params.nominal,
+    isPendapatanRiil: false,
+    referensiType: "setoran",
+    referensiId: params.batchId,
+    keterangan: `${params.keteranganPrefix} (${params.kodeSetoran}) — Pemindahan kas ke Bendahara (Bukan Pendapatan Baru)`,
+    dibuatOleh: params.userId,
+  });
+}
+
 /**
  * Enforces mandatory sequential SPP payment starting from oldest unpaid/partial month (FIFO).
  */
@@ -321,6 +350,7 @@ export class KomiteService {
       pendingOnlineNominal: 0,
       pendingSetoranCount: 0,
       pendingSetoranNominal: 0,
+      unsubmittedWaliTxCount: 0,
       waliTargetSisa,
       waliTotalTagihan,
       waliSiswaMenunggakCount,
@@ -419,6 +449,7 @@ export class KomiteService {
         pendingSetoranCount: access.canConfirmSetoran ? pendingSetoran.length : 0,
         pendingSetoranQueueCount: pendingSetoran.length,
         pendingSetoranNominal: pendingSetoran.reduce((s, r) => s + r.totalNominal, 0),
+        unsubmittedWaliTxCount: waliHeld.filter((t) => t.custodyStatus === "di_wali_kelas").length,
         kasirTotalDiterima,
       };
     } else if (access.employeeId) {
@@ -446,6 +477,7 @@ export class KomiteService {
         .filter((t) => t.custodyStatus === "disetor_bendahara")
         .reduce((s, t) => s + t.totalBayar, 0);
       kasSummary.kasWaliTotal = kasSummary.kasWaliBelumDisetor + kasSummary.kasWaliMenungguKonfirmasi;
+      kasSummary.unsubmittedWaliTxCount = myTxs.filter((t) => t.custodyStatus === "di_wali_kelas").length;
     }
 
     // 3. Transaksi Terbaru (scoped)
@@ -1082,11 +1114,57 @@ export class KomiteService {
       : access.employeeId;
 
     const myTransactions = await queryWaliTxs(access.employeeId, false);
+    const allGlobalTransactions = canSeeGlobalSetoran ? await queryWaliTxs(null, true) : null;
     const transactions = isAllWaliFilter
-      ? await queryWaliTxs(null, true)
+      ? allGlobalTransactions || []
       : selectedEmpId === access.employeeId
         ? myTransactions
         : await queryWaliTxs(selectedEmpId, false);
+
+    // Kelompok kas yang masih di penguasaan Wali Kelas (di_wali_kelas / belum diajukan setoran)
+    const heldSource = canSeeGlobalSetoran
+      ? (filterWaliId && filterWaliId !== "ALL" ? transactions : allGlobalTransactions || [])
+      : myTransactions;
+    const unsubmittedMap = new Map<
+      string,
+      {
+        waliKelasId: string;
+        waliKelasNama: string;
+        classSet: Set<string>;
+        totalNominal: number;
+        txCount: number;
+        transactions: any[];
+      }
+    >();
+    for (const t of heldSource) {
+      if (t.statusPembayaran !== "sah" || t.custodyStatus !== "di_wali_kelas") continue;
+      const gKey = t.waliKelasId || "__unassigned__";
+      if (!unsubmittedMap.has(gKey)) {
+        unsubmittedMap.set(gKey, {
+          waliKelasId: t.waliKelasId || "",
+          waliKelasNama: t.waliKelasNama || "Wali Kelas",
+          classSet: new Set<string>(),
+          totalNominal: 0,
+          txCount: 0,
+          transactions: [],
+        });
+      }
+      const grp = unsubmittedMap.get(gKey)!;
+      if (t.className) grp.classSet.add(t.className);
+      grp.totalNominal += Number(t.totalBayar) || 0;
+      grp.txCount += 1;
+      grp.transactions.push(t);
+    }
+    const unsubmittedByWali = Array.from(unsubmittedMap.values())
+      .map((g) => ({
+        waliKelasId: g.waliKelasId,
+        waliKelasNama: g.waliKelasNama,
+        classes: Array.from(g.classSet).sort((a, b) => a.localeCompare(b, "id")),
+        totalNominal: g.totalNominal,
+        txCount: g.txCount,
+        transactions: g.transactions,
+      }))
+      .sort((a, b) => b.totalNominal - a.totalNominal);
 
     // Antrean & Riwayat Setoran: Bendahara / petugas konfirmasi / pengawas global WAJIB melihat semua antrean!
     let setoranRaw: any[] = [];
@@ -1150,6 +1228,7 @@ export class KomiteService {
       transactions,
       myTransactions,
       setoran,
+      unsubmittedByWali,
       summary: computeTxSummary(transactions),
       mySummary: computeTxSummary(myTransactions),
       pendingQueueCount: setoran.filter((s) => s.status === "menunggu_konfirmasi").length,
@@ -1274,19 +1353,14 @@ export class KomiteService {
         }
 
         // KRITIS ANTI-DOUBLE COUNTING: dicatat sebagai perpindahan kas (isPendapatanRiil = false)
-        await txDb.insert(komiteArusKas).values({
-          nomorJurnal: makeCode("JRN"),
+        await insertSetoranCashTransferJournal(txDb, {
           academicYearId: activeYear.id,
-          jenisMutasi: "perpindahan_kas",
-          akunKas: batch.metodeSetor === "transfer" ? "bank_komite" : "kas_bendahara_tunai",
-          kategoriArus: "PENYETORAN_WALI",
-          arah: "masuk",
+          metodeSetor: batch.metodeSetor,
           nominal: batch.totalNominal,
-          isPendapatanRiil: false,
-          referensiType: "setoran",
-          referensiId: batch.id,
-          keterangan: `Konfirmasi Setoran Wali Kelas (${batch.kodeSetoran}) — Pemindahan kas ke Bendahara (Bukan Pendapatan Baru)`,
-          dibuatOleh: access.userId,
+          batchId: batch.id,
+          kodeSetoran: batch.kodeSetoran,
+          userId: access.userId,
+          keteranganPrefix: "Konfirmasi Setoran Wali Kelas",
         });
 
         return { status: "diterima", kodeSetoran: batch.kodeSetoran };
@@ -1316,6 +1390,95 @@ export class KomiteService {
 
         return { status: "ditolak", kodeSetoran: batch.kodeSetoran };
       }
+    });
+  }
+
+  /** Direct settlement confirmation by Bendahara for wali-held transactions (di_wali_kelas -> disetor_bendahara). */
+  static async confirmDirectWaliSetoran(access: KomiteAccessProfile, input: any) {
+    return db.transaction(async (txDb) => {
+      await lockRows(txDb, "komite_transaksi", input.transaksiIds);
+
+      const txs = await txDb
+        .select()
+        .from(komiteTransaksi)
+        .where(inArray(komiteTransaksi.id, input.transaksiIds));
+
+      if (txs.length !== input.transaksiIds.length) {
+        throw new KomiteError("Sebagian transaksi tidak ditemukan.", 400);
+      }
+
+      for (const t of txs) {
+        if (t.sumberPenerimaan !== "wali_kelas" || t.statusPembayaran !== "sah" || t.custodyStatus !== "di_wali_kelas") {
+          throw new KomiteError(
+            `Transaksi ${t.nomorTransaksi} sudah berubah status (${t.statusPembayaran}/${t.custodyStatus}). Muat ulang data terlebih dahulu.`,
+            400
+          );
+        }
+      }
+
+      const distinctWaliIds = Array.from(new Set(txs.map((t: any) => t.waliKelasId).filter(Boolean)));
+      if (distinctWaliIds.length > 1) {
+        throw new KomiteError("Konfirmasi langsung hanya dapat memproses nota milik satu Wali Kelas dalam satu batch.", 400);
+      }
+
+      const targetWaliId = distinctWaliIds[0] || access.employeeId;
+      if (!targetWaliId) {
+        throw new KomiteError("Data pegawai Wali Kelas untuk transaksi ini tidak ditemukan.", 400);
+      }
+
+      const totalNominal = txs.reduce((s: number, t: any) => s + t.totalBayar, 0);
+      const metode = input.metodeSetor === "transfer" ? "transfer" : "tunai";
+      const activeYear = await resolveActiveAcademicYear();
+
+      const [batch] = await txDb
+        .insert(komiteSetoranWali)
+        .values({
+          kodeSetoran: makeCode("STR"),
+          waliKelasId: targetWaliId,
+          classIdSnapshot: txs[0].classIdSnapshot,
+          penerimaBendaharaId: access.userId,
+          totalNominal,
+          metodeSetor: metode,
+          buktiSetorUrl: input.buktiSetorUrl || null,
+          status: "diterima",
+          catatanWali: "Penyerahan langsung tanpa pengajuan awal.",
+          catatanBendahara: input.catatanBendahara?.trim() || "Diterima & dikonfirmasi langsung oleh Bendahara Komite.",
+          confirmedAt: new Date(),
+        })
+        .returning();
+
+      for (const t of txs) {
+        await txDb.insert(komiteSetoranWaliItem).values({
+          setoranId: batch.id,
+          transaksiId: t.id,
+          nominal: t.totalBayar,
+          isActiveClaim: true,
+        });
+      }
+
+      await txDb
+        .update(komiteTransaksi)
+        .set({ custodyStatus: "disetor_bendahara", updatedAt: new Date() })
+        .where(inArray(komiteTransaksi.id, input.transaksiIds));
+
+      // KRITIS ANTI-DOUBLE COUNTING: pemindahan kas ke Bendahara (isPendapatanRiil = false)
+      await insertSetoranCashTransferJournal(txDb, {
+        academicYearId: activeYear.id,
+        metodeSetor: metode,
+        nominal: totalNominal,
+        batchId: batch.id,
+        kodeSetoran: batch.kodeSetoran,
+        userId: access.userId,
+        keteranganPrefix: "Konfirmasi Langsung Setoran Wali Kelas",
+      });
+
+      return {
+        id: batch.id,
+        status: "diterima",
+        kodeSetoran: batch.kodeSetoran,
+        totalNominal,
+        txCount: txs.length,
+      };
     });
   }
 
