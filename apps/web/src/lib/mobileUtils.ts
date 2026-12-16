@@ -67,3 +67,28 @@ export const downloadFileFromUrl = async (url: string, filename: string) => {
     window.open(url, '_blank');
   }
 };
+
+/**
+ * Fetch file biner terautentikasi dari API backend (dengan credentials/cookie)
+ * lalu mengunduh atau membagikan Blob menggunakan downloadOrShareBlob.
+ */
+export const downloadBinaryFromApi = async (fullUrl: string, fallbackFilename: string): Promise<string> => {
+  const response = await fetch(fullUrl, { credentials: 'include' });
+  if (!response.ok) {
+    let message = 'Gagal mengunduh laporan';
+    try {
+      const errJson = await response.json();
+      if (errJson?.error || errJson?.message) {
+        message = errJson.error || errJson.message;
+      }
+    } catch {
+      // ignore non-json body
+    }
+    throw new Error(message);
+  }
+  const blob = await response.blob();
+  const disposition = response.headers.get('Content-Disposition');
+  const fileName = disposition?.match(/filename="?([^"]+)"?/)?.[1] || fallbackFilename;
+  await downloadOrShareBlob(blob, fileName);
+  return fileName;
+};

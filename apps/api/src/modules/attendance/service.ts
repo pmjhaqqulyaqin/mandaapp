@@ -1,9 +1,32 @@
 import { db } from "../../db";
-import { attendanceRecords, attendanceSettings, studentProfiles, classes, siteSettings } from "../../db/schema";
-import { eq, and, or, sql, desc, count, isNotNull, isNull } from "drizzle-orm";
+import {
+  attendanceRecords,
+  attendanceSettings,
+  studentProfiles,
+  classes,
+  siteSettings,
+  academicYears,
+  schoolEvents,
+  mutationRecords,
+  kbkAbsensiFinalHarian,
+  kbkPerizinan,
+} from "../../db/schema";
+import { eq, and, or, sql, desc, count, isNotNull, isNull, inArray, exists } from "drizzle-orm";
 import { sendParentAttendanceEmail } from "../../lib/mailer";
 import { ParentPortalService } from "../parent-portal/service";
 import { notifyParentsViaWA } from "./wa-notifier";
+import {
+  aggregateSemesterStudents,
+  buildReconciledRecap,
+  computeCalendarInfo,
+  formatYmd,
+  normalizeDateYmd,
+  resolveSemesterWindow,
+  toWitaDateTime,
+  type RecapCalendarMeta,
+  type ReconciledRecapRow,
+  type WorkingDaysMode,
+} from "./recapEngine";
 
 const VALID_STATUSES = ["Hadir", "Terlambat", "Alpa", "Sakit", "Izin", "Bolos"] as const;
 type AttendanceStatus = typeof VALID_STATUSES[number];
@@ -476,63 +499,420 @@ export class AttendanceService {
     return results;
   }
 
-  // ─── Recap Monthly (Calendar) ───────────────────────────────────────────
-  // FIX: Use studentProfiles as base table with LEFT JOIN to attendanceRecords.
+  // ─── Recap Monthly / Range (with Auto-Alpa & Wali Kelas Integration) ───────
 
-  static async getRecapMonthly(month: number, year: number, classId?: string, studentId?: string) {
-    const startDate = `${year}-${String(month).padStart(2, "0")}-01`;
-    const endDate = `${year}-${String(month).padStart(2, "0")}-${new Date(year, month, 0).getDate()}`;
+  static async computeReconciledRecapForRange(params: {
+    rangeStart: string;
+    rangeEnd: string;
+    classId?: string;
+    studentId?: string;
+    academicYearId?: string;
+  }): Promise<{
+    rows: ReconciledRecapRow[];
+    meta: RecapCalendarMeta;
+    schoolName: string;
+    className: string;
+    academicYearRow: {
+      id: string;
+      tahunAjaran: string;
+      tanggalMulai: string;
+      tanggalSelesai: string;
+    } | null;
+  }> {
+    const { rangeStart, rangeEnd, classId, studentId, academicYearId } = params;
 
-    const studentConditions: any[] = [eq(studentProfiles.status, "active")];
+    const studentConditions: any[] = [
+      isNotNull(studentProfiles.classId),
+      or(
+        inArray(sql`LOWER(COALESCE(${studentProfiles.status}, ''))`, ["active", "aktif"]),
+        exists(
+          db
+            .select({ id: attendanceRecords.id })
+            .from(attendanceRecords)
+            .where(
+              and(
+                eq(attendanceRecords.studentId, studentProfiles.id),
+                sql`${attendanceRecords.date} >= ${rangeStart}`,
+                sql`${attendanceRecords.date} <= ${rangeEnd}`
+              )
+            )
+        ),
+        exists(
+          db
+            .select({ id: mutationRecords.id })
+            .from(mutationRecords)
+            .where(
+              and(
+                eq(mutationRecords.studentId, studentProfiles.id),
+                eq(mutationRecords.type, "keluar"),
+                eq(mutationRecords.status, "aktif"),
+                sql`${mutationRecords.effectiveDate} >= ${rangeStart}`
+              )
+            )
+        )
+      ),
+    ];
     if (classId) studentConditions.push(eq(studentProfiles.classId, classId));
     if (studentId) studentConditions.push(eq(studentProfiles.id, studentId));
 
-    const results = await db.select({
-      studentId: studentProfiles.id,
-      date: attendanceRecords.date,
-      status: attendanceRecords.status,
-      nama: studentProfiles.fullName,
-      nis: studentProfiles.nis,
-      kelas: studentProfiles.className,
-    })
-      .from(studentProfiles)
-      .leftJoin(attendanceRecords, and(
-        eq(attendanceRecords.studentId, studentProfiles.id),
-        sql`${attendanceRecords.date} >= ${startDate}`,
-        sql`${attendanceRecords.date} <= ${endDate}`
-      ))
-      .where(and(...studentConditions))
-      .orderBy(studentProfiles.fullName, attendanceRecords.date);
+    const [
+      students,
+      settings,
+      workModeRow,
+      schoolNameRow,
+      allAcademicYears,
+      holidayRows,
+      attActivityRows,
+      finalActivityRows,
+      izinActivityRows,
+      classRow,
+    ] = await Promise.all([
+      db
+        .select({
+          id: studentProfiles.id,
+          fullName: studentProfiles.fullName,
+          nis: studentProfiles.nis,
+          classId: studentProfiles.classId,
+          className: sql<string | null>`COALESCE(${classes.name}, ${studentProfiles.className})`.as("resolvedClassName"),
+          status: studentProfiles.status,
+          createdAt: studentProfiles.createdAt,
+        })
+        .from(studentProfiles)
+        .leftJoin(classes, eq(studentProfiles.classId, classes.id))
+        .where(and(...studentConditions))
+        .orderBy(studentProfiles.fullName),
+      this.getActiveSettings(),
+      db
+        .select({ value: siteSettings.value })
+        .from(siteSettings)
+        .where(eq(siteSettings.key, "lkh_working_days_mode"))
+        .limit(1)
+        .then((r) => r[0]),
+      db
+        .select({ value: siteSettings.value })
+        .from(siteSettings)
+        .where(eq(siteSettings.key, "school_name"))
+        .limit(1)
+        .then((r) => r[0]),
+      db
+        .select({
+          id: academicYears.id,
+          tahunAjaran: academicYears.tahunAjaran,
+          tanggalMulai: academicYears.tanggalMulai,
+          tanggalSelesai: academicYears.tanggalSelesai,
+          isActive: academicYears.isActive,
+        })
+        .from(academicYears)
+        .orderBy(desc(academicYears.createdAt)),
+      db
+        .select({
+          eventDate: schoolEvents.eventDate,
+          endDate: schoolEvents.endDate,
+        })
+        .from(schoolEvents)
+        .where(
+          and(
+            inArray(schoolEvents.category, [
+              "holiday",
+              "cuti_bersama",
+              "semester_ganjil",
+              "semester_genap",
+            ]),
+            sql`${schoolEvents.eventDate} <= ${rangeEnd}`,
+            sql`COALESCE(${schoolEvents.endDate}, ${schoolEvents.eventDate}) >= ${rangeStart}`
+          )
+        ),
+      db
+        .selectDistinct({ d: attendanceRecords.date })
+        .from(attendanceRecords)
+        .where(
+          and(
+            sql`${attendanceRecords.date} >= ${rangeStart}`,
+            sql`${attendanceRecords.date} <= ${rangeEnd}`
+          )
+        ),
+      db
+        .selectDistinct({ d: kbkAbsensiFinalHarian.tanggal })
+        .from(kbkAbsensiFinalHarian)
+        .where(
+          and(
+            sql`${kbkAbsensiFinalHarian.tanggal} >= ${rangeStart}`,
+            sql`${kbkAbsensiFinalHarian.tanggal} <= ${rangeEnd}`
+          )
+        ),
+      db
+        .selectDistinct({ d: kbkPerizinan.tanggal })
+        .from(kbkPerizinan)
+        .where(
+          and(
+            eq(kbkPerizinan.jenisIzin, "tidak_masuk"),
+            inArray(kbkPerizinan.status, ["disetujui", "selesai"]),
+            sql`${kbkPerizinan.tanggal} >= ${rangeStart}`,
+            sql`${kbkPerizinan.tanggal} <= ${rangeEnd}`
+          )
+        ),
+      classId
+        ? db
+            .select({ name: classes.name })
+            .from(classes)
+            .where(eq(classes.id, classId))
+            .limit(1)
+            .then((r) => r[0])
+        : Promise.resolve(null),
+    ]);
 
-    return results;
+    const schoolActivityDates = new Set<string>();
+    for (const r of attActivityRows) {
+      const ymd = normalizeDateYmd(r.d);
+      if (ymd) schoolActivityDates.add(ymd);
+    }
+    for (const r of finalActivityRows) {
+      const ymd = normalizeDateYmd(r.d);
+      if (ymd) schoolActivityDates.add(ymd);
+    }
+    for (const r of izinActivityRows) {
+      const ymd = normalizeDateYmd(r.d);
+      if (ymd) schoolActivityDates.add(ymd);
+    }
+
+    const selectedAy = academicYearId
+      ? allAcademicYears.find((ay) => ay.id === academicYearId) || null
+      : allAcademicYears.find(
+          (ay) =>
+            normalizeDateYmd(ay.tanggalMulai) <= rangeEnd &&
+            normalizeDateYmd(ay.tanggalSelesai) >= rangeStart
+        ) ||
+        allAcademicYears.find((ay) => ay.isActive) ||
+        null;
+
+    const ayBounds = academicYearId
+      ? selectedAy
+        ? [{ tanggalMulai: selectedAy.tanggalMulai, tanggalSelesai: selectedAy.tanggalSelesai }]
+        : []
+      : allAcademicYears.map((ay) => ({
+          tanggalMulai: ay.tanggalMulai,
+          tanggalSelesai: ay.tanggalSelesai,
+        }));
+
+    const workingDaysMode: WorkingDaysMode =
+      workModeRow?.value === "mon_fri" ? "mon_fri" : "mon_sat";
+    const nowWita = toWitaDateTime(new Date());
+
+    const calendarMeta = computeCalendarInfo({
+      rangeStart,
+      rangeEnd,
+      nowWita,
+      checkOutTime: settings.checkOutTime || "13:00",
+      workingDaysMode,
+      holidayEvents: holidayRows,
+      academicYearBounds: ayBounds,
+      schoolActivityDates,
+      enforceAcademicYearBounds: allAcademicYears.length > 0,
+    });
+
+    const studentIds = students.map((s) => s.id);
+    if (studentIds.length === 0) {
+      return {
+        rows: [],
+        meta: calendarMeta,
+        schoolName: schoolNameRow?.value || "MAN 2 Lombok Timur",
+        className: classRow?.name || (classId ? "Kelas" : "Semua Kelas"),
+        academicYearRow: selectedAy
+          ? {
+              id: selectedAy.id,
+              tahunAjaran: selectedAy.tahunAjaran,
+              tanggalMulai: normalizeDateYmd(selectedAy.tanggalMulai),
+              tanggalSelesai: normalizeDateYmd(selectedAy.tanggalSelesai),
+            }
+          : null,
+      };
+    }
+
+    const [rawAttendance, finalHarian, perizinanRows, mutationRows] = await Promise.all([
+      db
+        .select({
+          studentId: attendanceRecords.studentId,
+          date: attendanceRecords.date,
+          status: attendanceRecords.status,
+        })
+        .from(attendanceRecords)
+        .where(
+          and(
+            inArray(attendanceRecords.studentId, studentIds),
+            sql`${attendanceRecords.date} >= ${rangeStart}`,
+            sql`${attendanceRecords.date} <= ${rangeEnd}`
+          )
+        ),
+      db
+        .select({
+          studentId: kbkAbsensiFinalHarian.studentId,
+          tanggal: kbkAbsensiFinalHarian.tanggal,
+          statusFinal: kbkAbsensiFinalHarian.statusFinal,
+        })
+        .from(kbkAbsensiFinalHarian)
+        .where(
+          and(
+            inArray(kbkAbsensiFinalHarian.studentId, studentIds),
+            sql`${kbkAbsensiFinalHarian.tanggal} >= ${rangeStart}`,
+            sql`${kbkAbsensiFinalHarian.tanggal} <= ${rangeEnd}`
+          )
+        ),
+      db
+        .select({
+          studentId: kbkPerizinan.studentId,
+          tanggal: kbkPerizinan.tanggal,
+          jenisIzin: kbkPerizinan.jenisIzin,
+          alasan: kbkPerizinan.alasan,
+          status: kbkPerizinan.status,
+        })
+        .from(kbkPerizinan)
+        .where(
+          and(
+            inArray(kbkPerizinan.studentId, studentIds),
+            eq(kbkPerizinan.jenisIzin, "tidak_masuk"),
+            inArray(kbkPerizinan.status, ["disetujui", "selesai"]),
+            sql`${kbkPerizinan.tanggal} >= ${rangeStart}`,
+            sql`${kbkPerizinan.tanggal} <= ${rangeEnd}`
+          )
+        ),
+      db
+        .select({
+          studentId: mutationRecords.studentId,
+          type: mutationRecords.type,
+          effectiveDate: mutationRecords.effectiveDate,
+          status: mutationRecords.status,
+        })
+        .from(mutationRecords)
+        .where(
+          and(
+            inArray(mutationRecords.studentId, studentIds),
+            eq(mutationRecords.status, "aktif"),
+            inArray(mutationRecords.type, ["masuk", "keluar"])
+          )
+        ),
+    ]);
+
+    const rows = buildReconciledRecap({
+      students,
+      rawAttendance,
+      finalHarian,
+      perizinan: perizinanRows,
+      mutations: mutationRows,
+      calendarMeta,
+    });
+
+    return {
+      rows,
+      meta: calendarMeta,
+      schoolName: schoolNameRow?.value || "MAN 2 Lombok Timur",
+      className: classRow?.name || (classId ? "Kelas" : "Semua Kelas"),
+      academicYearRow: selectedAy
+        ? {
+            id: selectedAy.id,
+            tahunAjaran: selectedAy.tahunAjaran,
+            tanggalMulai: normalizeDateYmd(selectedAy.tanggalMulai),
+            tanggalSelesai: normalizeDateYmd(selectedAy.tanggalSelesai),
+          }
+        : null,
+    };
   }
 
-  // ─── Recap by Date Range ──────────────────────────────────────────────
-  // FIX: Use studentProfiles as base table with LEFT JOIN to attendanceRecords.
+  static async getRecapMonthly(month: number, year: number, classId?: string, studentId?: string) {
+    const startDate = formatYmd(year, month, 1);
+    const endDate = formatYmd(year, month, new Date(Date.UTC(year, month, 0)).getUTCDate());
+    const result = await this.computeReconciledRecapForRange({
+      rangeStart: startDate,
+      rangeEnd: endDate,
+      classId,
+      studentId,
+    });
+    return result.rows;
+  }
+
+  static async getRecapMonthlyWithMeta(month: number, year: number, classId?: string, studentId?: string) {
+    const startDate = formatYmd(year, month, 1);
+    const endDate = formatYmd(year, month, new Date(Date.UTC(year, month, 0)).getUTCDate());
+    const result = await this.computeReconciledRecapForRange({
+      rangeStart: startDate,
+      rangeEnd: endDate,
+      classId,
+      studentId,
+    });
+    return { rows: result.rows, meta: result.meta };
+  }
 
   static async getRecapByDateRange(startDate: string, endDate: string, classId?: string, studentId?: string) {
-    const studentConditions: any[] = [eq(studentProfiles.status, "active")];
-    if (classId) studentConditions.push(eq(studentProfiles.classId, classId));
-    if (studentId) studentConditions.push(eq(studentProfiles.id, studentId));
+    const result = await this.computeReconciledRecapForRange({
+      rangeStart: startDate,
+      rangeEnd: endDate,
+      classId,
+      studentId,
+    });
+    return result.rows;
+  }
 
-    const results = await db.select({
-      studentId: studentProfiles.id,
-      date: attendanceRecords.date,
-      status: attendanceRecords.status,
-      nama: studentProfiles.fullName,
-      nis: studentProfiles.nis,
-      kelas: studentProfiles.className,
-    })
-      .from(studentProfiles)
-      .leftJoin(attendanceRecords, and(
-        eq(attendanceRecords.studentId, studentProfiles.id),
-        sql`${attendanceRecords.date} >= ${startDate}`,
-        sql`${attendanceRecords.date} <= ${endDate}`
-      ))
-      .where(and(...studentConditions))
-      .orderBy(studentProfiles.fullName, attendanceRecords.date);
+  static async getRecapByDateRangeWithMeta(startDate: string, endDate: string, classId?: string, studentId?: string) {
+    const result = await this.computeReconciledRecapForRange({
+      rangeStart: startDate,
+      rangeEnd: endDate,
+      classId,
+      studentId,
+    });
+    return { rows: result.rows, meta: result.meta };
+  }
 
-    return results;
+  static async getSemesterRecapData(params: {
+    academicYearId?: string;
+    semester: string;
+    classId?: string;
+  }) {
+    const ayList = await db
+      .select()
+      .from(academicYears)
+      .orderBy(desc(academicYears.createdAt));
+
+    const ay = params.academicYearId
+      ? ayList.find((row) => row.id === params.academicYearId)
+      : ayList.find((row) => row.isActive) || ayList[0];
+
+    if (!ay) {
+      throw new Error("Tahun ajaran tidak ditemukan. Silakan konfigurasi Tahun Ajaran terlebih dahulu.");
+    }
+
+    const windowInfo = resolveSemesterWindow(ay, params.semester);
+    const reconciled = await this.computeReconciledRecapForRange({
+      rangeStart: windowInfo.effectiveStart,
+      rangeEnd: windowInfo.effectiveEnd,
+      classId: params.classId && params.classId !== "all" ? params.classId : undefined,
+      academicYearId: ay.id,
+    });
+
+    const students = aggregateSemesterStudents({
+      rows: reconciled.rows,
+      months: windowInfo.months,
+    });
+
+    return {
+      meta: {
+        schoolName: reconciled.schoolName,
+        academicYearId: ay.id,
+        tahunAjaran: ay.tahunAjaran,
+        semester: windowInfo.semester,
+        semesterLabel: windowInfo.semesterLabel,
+        classId: params.classId || "all",
+        className: params.classId && params.classId !== "all" ? reconciled.className : "Semua Kelas",
+        effectiveStart: windowInfo.effectiveStart,
+        effectiveEnd: windowInfo.effectiveEnd,
+        effectiveDaysCount: reconciled.meta.effectiveDates.length,
+        autoAlpaEligibleDaysCount: reconciled.meta.autoAlpaEligibleDates.length,
+        workingDaysMode: reconciled.meta.workingDaysMode,
+        todayWita: reconciled.meta.todayWita,
+        checkOutTime: reconciled.meta.checkOutTime,
+        generatedAt: new Date().toISOString(),
+      },
+      months: windowInfo.months,
+      students,
+    };
   }
 
   // ─── Student History ────────────────────────────────────────────────────

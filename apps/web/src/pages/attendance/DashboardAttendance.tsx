@@ -461,8 +461,8 @@ export const DashboardAttendance = () => {
 
       {/* Segmented Control */}
       <div className="bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl overflow-hidden shadow-sm">
-        <div className="p-2.5 border-b border-[#DCE5E0] dark:border-[#273B31] bg-[#F2F6F4]/70 dark:bg-[#0A110E]">
-          <div className="inline-flex w-full gap-1.5 p-1 bg-white/80 dark:bg-[#182921] rounded-xl border border-[#DCE5E0]/70 dark:border-[#273B31]">
+        <div className="p-2 sm:p-2.5 border-b border-[#DCE5E0] dark:border-[#273B31] bg-[#F2F6F4]/70 dark:bg-[#0A110E]">
+          <div className="flex w-full gap-0.5 sm:gap-1.5 p-1 bg-white/80 dark:bg-[#182921] rounded-xl border border-[#DCE5E0]/70 dark:border-[#273B31] overflow-x-auto hide-scrollbar">
             {tabs.map((tab) => (
               <button
                 key={tab.key}
@@ -474,14 +474,14 @@ export const DashboardAttendance = () => {
                   }
                   setActiveTab(tab.key);
                 }}
-                className={`relative flex items-center justify-center gap-1.5 flex-1 px-3 min-h-[40px] py-2 text-xs font-semibold whitespace-nowrap rounded-lg transition-all duration-200 active:scale-95 ${
+                className={`relative flex items-center justify-center gap-1 sm:gap-1.5 flex-1 min-w-0 px-1.5 sm:px-3 min-h-[40px] py-2 text-[11px] sm:text-xs font-semibold whitespace-nowrap rounded-lg transition-all duration-200 active:scale-95 ${
                   activeTab === tab.key
                     ? 'bg-[#059669] text-white shadow-sm'
                     : 'text-[#4A6156] dark:text-[#9BB2A7] hover:text-[#0F1F18] dark:hover:text-[#EDF4F0]'
                 }`}
               >
-                {tab.icon}
-                {tab.label}
+                <span className="shrink-0 hidden min-[350px]:inline-flex">{tab.icon}</span>
+                <span className="truncate">{tab.label}</span>
               </button>
             ))}
           </div>

@@ -19,6 +19,8 @@ router.post("/manual", requireStaff, AttendanceController.manualInput);
 router.get("/weekly-stats", requireStaff, AttendanceController.getWeeklyStats);
 router.get("/recap/daily", requireStaff, AttendanceController.getRecapDaily);
 router.get("/recap/monthly", requireStaff, AttendanceController.getRecapMonthly);
+router.get("/recap/semester", requireStaff, AttendanceController.getSemesterRecap);
+router.get("/recap/semester-export", requireStaff, AttendanceController.exportSemesterExcel);
 router.get("/student/:id", requireStaff, AttendanceController.getStudentHistory);
 
 // ─── Settings (admin only) ───────────────────────────────────────────────

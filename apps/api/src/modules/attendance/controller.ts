@@ -1,5 +1,10 @@
 import { Request, Response } from "express";
 import { AttendanceService } from "./service";
+import {
+  buildSemesterAttendanceExcelBuffer,
+  buildSemesterAttendanceFilename,
+} from "./semesterExport";
+import { sendBinaryAttachment } from "../../utils/exportHelpers";
 
 export class AttendanceController {
 
@@ -137,17 +142,75 @@ export class AttendanceController {
       const year = parseInt(req.query.year as string) || new Date().getFullYear();
       const classId = req.query.classId as string | undefined;
       const studentId = req.query.studentId as string | undefined;
+      const includeMeta = req.query.includeMeta === "true";
 
       // If startDate/endDate provided, use date range; otherwise fallback to month/year
       if (startDate && endDate) {
+        if (includeMeta) {
+          const payload = await AttendanceService.getRecapByDateRangeWithMeta(startDate, endDate, classId, studentId);
+          return res.json(payload);
+        }
         const recap = await AttendanceService.getRecapByDateRange(startDate, endDate, classId, studentId);
         return res.json(recap);
+      }
+      if (includeMeta) {
+        const payload = await AttendanceService.getRecapMonthlyWithMeta(month, year, classId, studentId);
+        return res.json(payload);
       }
       const recap = await AttendanceService.getRecapMonthly(month, year, classId, studentId);
       return res.json(recap);
     } catch (error: any) {
       console.error("[ATTENDANCE] Recap monthly error:", error);
       return res.status(500).json({ error: "Gagal mengambil rekap" });
+    }
+  }
+
+  // ─── Recap Semester JSON & Excel Export ─────────────────────────────────
+
+  static async getSemesterRecap(req: Request, res: Response) {
+    try {
+      const academicYearId = req.query.academicYearId as string | undefined;
+      const semester = ((req.query.semester as string) || "ganjil").toLowerCase();
+      if (!["ganjil", "genap"].includes(semester)) {
+        return res.status(400).json({ error: "Parameter semester harus 'ganjil' atau 'genap'" });
+      }
+      const classId = req.query.classId as string | undefined;
+      const data = await AttendanceService.getSemesterRecapData({
+        academicYearId,
+        semester,
+        classId,
+      });
+      return res.json(data);
+    } catch (error: any) {
+      console.error("[ATTENDANCE] Semester recap error:", error);
+      return res.status(400).json({ error: error.message || "Gagal mengambil rekap semester" });
+    }
+  }
+
+  static async exportSemesterExcel(req: Request, res: Response) {
+    try {
+      const academicYearId = req.query.academicYearId as string | undefined;
+      const semester = ((req.query.semester as string) || "ganjil").toLowerCase();
+      if (!["ganjil", "genap"].includes(semester)) {
+        return res.status(400).json({ error: "Parameter semester harus 'ganjil' atau 'genap'" });
+      }
+      const classId = req.query.classId as string | undefined;
+      const data = await AttendanceService.getSemesterRecapData({
+        academicYearId,
+        semester,
+        classId,
+      });
+      const buffer = await buildSemesterAttendanceExcelBuffer(data);
+      const filename = buildSemesterAttendanceFilename(data.meta);
+      return sendBinaryAttachment(
+        res,
+        buffer,
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        filename
+      );
+    } catch (error: any) {
+      console.error("[ATTENDANCE] Semester export error:", error);
+      return res.status(500).json({ error: error.message || "Gagal mengekspor rekap semester" });
     }
   }
 

@@ -1,0 +1,497 @@
+import ExcelJS from "exceljs";
+import {
+  emptyCounter,
+  type SemesterMonthDef,
+  type SemesterStudentRow,
+  type StatusCounter,
+} from "./recapEngine";
+import { formatTanggalIndo, sanitizeFilename } from "../../utils/exportHelpers";
+
+export interface SemesterRecapPayload {
+  meta: {
+    schoolName: string;
+    academicYearId: string;
+    tahunAjaran: string;
+    semester: "ganjil" | "genap";
+    semesterLabel: "Ganjil" | "Genap";
+    classId: string;
+    className: string;
+    effectiveStart: string;
+    effectiveEnd: string;
+    effectiveDaysCount: number;
+    autoAlpaEligibleDaysCount: number;
+    workingDaysMode: "mon_sat" | "mon_fri";
+    todayWita: string;
+    checkOutTime: string;
+    generatedAt: string;
+  };
+  months: SemesterMonthDef[];
+  students: SemesterStudentRow[];
+}
+
+function formatCellStats(c: StatusCounter): string {
+  return [
+    `H: ${c.H}`,
+    `T: ${c.T}`,
+    `S: ${c.S}`,
+    `I: ${c.I}`,
+    `A: ${c.A}`,
+    `B: ${c.B}`,
+  ].join("\n");
+}
+
+function sumCounters(a: StatusCounter, b: StatusCounter): StatusCounter {
+  return {
+    H: a.H + b.H,
+    T: a.T + b.T,
+    S: a.S + b.S,
+    I: a.I + b.I,
+    A: a.A + b.A,
+    B: a.B + b.B,
+  };
+}
+
+function makeUniqueSheetName(raw: string, usedNames: Set<string>): string {
+  const cleaned = (raw || "Kelas")
+    .replace(/[\\/*?:\[\]]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const base = cleaned.slice(0, 31) || "Kelas";
+  if (!usedNames.has(base.toLowerCase())) {
+    usedNames.add(base.toLowerCase());
+    return base;
+  }
+  let idx = 2;
+  while (idx < 100) {
+    const suffix = `_${idx}`;
+    const candidate = `${base.slice(0, 31 - suffix.length)}${suffix}`;
+    if (!usedNames.has(candidate.toLowerCase())) {
+      usedNames.add(candidate.toLowerCase());
+      return candidate;
+    }
+    idx++;
+  }
+  return `Kelas_${Date.now().toString().slice(-4)}`;
+}
+
+export function buildSemesterAttendanceFilename(meta: SemesterRecapPayload["meta"]): string {
+  const ayPart = sanitizeFilename((meta.tahunAjaran || "-").replace(/\//g, "-"), "TA");
+  const semPart = sanitizeFilename(meta.semesterLabel || "Ganjil", "Ganjil");
+  const clsPart = sanitizeFilename(
+    meta.classId === "all" ? "Semua_Kelas" : meta.className || "Kelas",
+    "Kelas"
+  );
+  return `Rekap_Kehadiran_Semester_${semPart}_${ayPart}_${clsPart}.xlsx`;
+}
+
+const THIN_BORDER: Partial<ExcelJS.Borders> = {
+  top: { style: "thin", color: { argb: "FFD1D5DB" } },
+  bottom: { style: "thin", color: { argb: "FFD1D5DB" } },
+  left: { style: "thin", color: { argb: "FFD1D5DB" } },
+  right: { style: "thin", color: { argb: "FFD1D5DB" } },
+};
+
+const HEADER_FILL: ExcelJS.Fill = {
+  type: "pattern",
+  pattern: "solid",
+  fgColor: { argb: "FF065F46" },
+};
+
+const HEADER_TOTAL_FILL: ExcelJS.Fill = {
+  type: "pattern",
+  pattern: "solid",
+  fgColor: { argb: "FF047857" },
+};
+
+const TOTAL_CELL_FILL: ExcelJS.Fill = {
+  type: "pattern",
+  pattern: "solid",
+  fgColor: { argb: "FFECFDF5" },
+};
+
+const ZEBRA_FILL: ExcelJS.Fill = {
+  type: "pattern",
+  pattern: "solid",
+  fgColor: { argb: "FFF8FAF9" },
+};
+
+function populateClassSheet(
+  ws: ExcelJS.Worksheet,
+  classLabel: string,
+  meta: SemesterRecapPayload["meta"],
+  months: SemesterMonthDef[],
+  students: SemesterStudentRow[]
+) {
+  const totalCols = 4 + months.length; // No, NIS, Nama Siswa, ...6 months, TOTAL
+
+  ws.views = [{ state: "frozen", xSplit: 3, ySplit: 7 }];
+  ws.pageSetup = {
+    paperSize: 9, // A4
+    orientation: "landscape",
+    fitToPage: true,
+    fitToWidth: 1,
+    fitToHeight: 0,
+    printTitlesRow: "7:7",
+    margins: {
+      left: 0.35,
+      right: 0.35,
+      top: 0.45,
+      bottom: 0.45,
+      header: 0.25,
+      footer: 0.25,
+    },
+  };
+
+  // Columns widths
+  ws.getColumn(1).width = 6; // No
+  ws.getColumn(2).width = 16; // NIS
+  ws.getColumn(3).width = 30; // Nama Siswa
+  for (let i = 0; i < months.length; i++) {
+    ws.getColumn(4 + i).width = 13.5;
+  }
+  ws.getColumn(totalCols).width = 15; // TOTAL
+
+  // Row 1: Madrasah Name
+  ws.mergeCells(1, 1, 1, totalCols);
+  const r1 = ws.getCell(1, 1);
+  r1.value = (meta.schoolName || "MAN 2 LOMBOK TIMUR").toUpperCase();
+  r1.font = { name: "Arial", size: 13, bold: true, color: { argb: "FF0F1F18" } };
+  r1.alignment = { horizontal: "center", vertical: "middle" };
+  ws.getRow(1).height = 22;
+
+  // Row 2: Title
+  ws.mergeCells(2, 1, 2, totalCols);
+  const r2 = ws.getCell(2, 1);
+  r2.value = "REKAPITULASI KEHADIRAN SISWA SATU SEMESTER";
+  r2.font = { name: "Arial", size: 11, bold: true, color: { argb: "FF065F46" } };
+  r2.alignment = { horizontal: "center", vertical: "middle" };
+  ws.getRow(2).height = 20;
+
+  // Row 3: Class, Academic Year, Semester
+  ws.mergeCells(3, 1, 3, totalCols);
+  const r3 = ws.getCell(3, 1);
+  r3.value = `Kelas: ${classLabel}   |   Tahun Ajaran: ${meta.tahunAjaran}   |   Semester: ${meta.semesterLabel}`;
+  r3.font = { name: "Arial", size: 10, bold: true, color: { argb: "FF1F2937" } };
+  r3.alignment = { horizontal: "center", vertical: "middle" };
+  ws.getRow(3).height = 18;
+
+  // Row 4: Period & Print Info
+  ws.mergeCells(4, 1, 4, totalCols);
+  const r4 = ws.getCell(4, 1);
+  const periodRange = `${formatTanggalIndo(meta.effectiveStart, false)} s.d. ${formatTanggalIndo(meta.effectiveEnd, false)}`;
+  const printDate = formatTanggalIndo(meta.todayWita, true);
+  r4.value = `Periode Semester: ${periodRange}   |   Hari Efektif KBM: ${meta.effectiveDaysCount} hari   |   Dicetak: ${printDate}`;
+  r4.font = { name: "Arial", size: 9, italic: true, color: { argb: "FF4B5563" } };
+  r4.alignment = { horizontal: "center", vertical: "middle" };
+  ws.getRow(4).height = 17;
+
+  // Row 5: Legend Banner
+  ws.mergeCells(5, 1, 5, totalCols);
+  const r5 = ws.getCell(5, 1);
+  r5.value = "Keterangan Status:   H = Hadir   •   T = Terlambat   •   S = Sakit   •   I = Izin   •   A = Alpa (Otomatis & Manual)   •   B = Bolos";
+  r5.font = { name: "Arial", size: 8.5, bold: true, color: { argb: "FF065F46" } };
+  r5.fill = TOTAL_CELL_FILL;
+  r5.alignment = { horizontal: "center", vertical: "middle" };
+  r5.border = THIN_BORDER;
+  ws.getRow(5).height = 18;
+
+  // Row 6: Spacer
+  ws.getRow(6).height = 8;
+
+  // Row 7: Table Header
+  const headers = [
+    "No",
+    "NIS",
+    "Nama Siswa",
+    ...months.map((m) => `${m.label}\n${m.year}`),
+    "TOTAL\nSEMESTER",
+  ];
+  const headerRow = ws.getRow(7);
+  headerRow.height = 30;
+  headers.forEach((h, idx) => {
+    const cell = headerRow.getCell(idx + 1);
+    cell.value = h;
+    cell.font = { name: "Arial", size: 9.5, bold: true, color: { argb: "FFFFFFFF" } };
+    cell.fill = idx === headers.length - 1 ? HEADER_TOTAL_FILL : HEADER_FILL;
+    cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+    cell.border = THIN_BORDER;
+  });
+
+  if (students.length === 0) {
+    const emptyRow = ws.getRow(8);
+    emptyRow.height = 28;
+    ws.mergeCells(8, 1, 8, totalCols);
+    const cell = ws.getCell(8, 1);
+    cell.value = "Tidak ada siswa terdaftar pada kelas dan periode semester ini.";
+    cell.font = { name: "Arial", size: 10, italic: true, color: { argb: "FF6B7280" } };
+    cell.alignment = { horizontal: "center", vertical: "middle" };
+    cell.border = THIN_BORDER;
+    return;
+  }
+
+  const monthGrandTotals: Record<string, StatusCounter> = {};
+  for (const m of months) {
+    monthGrandTotals[m.key] = emptyCounter();
+  }
+  let semesterGrandTotal = emptyCounter();
+
+  students.forEach((stu, idx) => {
+    const rowNum = 8 + idx;
+    const row = ws.getRow(rowNum);
+    row.height = 86; // Cleanly fits 6 lines (H/T/S/I/A/B) without clipping
+    const isEven = idx % 2 === 1;
+
+    const noCell = row.getCell(1);
+    noCell.value = idx + 1;
+    noCell.font = { name: "Arial", size: 9.5, color: { argb: "FF1F2937" } };
+    noCell.alignment = { horizontal: "center", vertical: "middle" };
+    noCell.border = THIN_BORDER;
+    if (isEven) noCell.fill = ZEBRA_FILL;
+
+    const nisCell = row.getCell(2);
+    nisCell.value = String(stu.nis || "-");
+    nisCell.font = { name: "Arial", size: 9.5, color: { argb: "FF374151" } };
+    nisCell.alignment = { horizontal: "center", vertical: "middle" };
+    nisCell.border = THIN_BORDER;
+    if (isEven) nisCell.fill = ZEBRA_FILL;
+
+    const nameCell = row.getCell(3);
+    nameCell.value = stu.nama || "-";
+    nameCell.font = { name: "Arial", size: 9.5, bold: true, color: { argb: "FF111827" } };
+    nameCell.alignment = { horizontal: "left", vertical: "middle", wrapText: true };
+    nameCell.border = THIN_BORDER;
+    if (isEven) nameCell.fill = ZEBRA_FILL;
+
+    months.forEach((m, mIdx) => {
+      const mStats = stu.monthly[m.key] || emptyCounter();
+      monthGrandTotals[m.key] = sumCounters(monthGrandTotals[m.key], mStats);
+
+      const mCell = row.getCell(4 + mIdx);
+      mCell.value = formatCellStats(mStats);
+      mCell.font = { name: "Consolas", size: 9, color: { argb: "FF1F2937" } };
+      mCell.alignment = { horizontal: "left", vertical: "middle", wrapText: true };
+      mCell.border = THIN_BORDER;
+      if (isEven) mCell.fill = ZEBRA_FILL;
+    });
+
+    semesterGrandTotal = sumCounters(semesterGrandTotal, stu.total);
+    const totalCell = row.getCell(totalCols);
+    totalCell.value = formatCellStats(stu.total);
+    totalCell.font = { name: "Consolas", size: 9, bold: true, color: { argb: "FF065F46" } };
+    totalCell.fill = TOTAL_CELL_FILL;
+    totalCell.alignment = { horizontal: "left", vertical: "middle", wrapText: true };
+    totalCell.border = THIN_BORDER;
+  });
+
+  // Grand Total Row at Bottom
+  const totalRowNum = 8 + students.length;
+  const totalRow = ws.getRow(totalRowNum);
+  totalRow.height = 88;
+  ws.mergeCells(totalRowNum, 1, totalRowNum, 3);
+  const labelCell = totalRow.getCell(1);
+  labelCell.value = `TOTAL KELAS (${students.length} Siswa)`;
+  labelCell.font = { name: "Arial", size: 9.5, bold: true, color: { argb: "FF065F46" } };
+  labelCell.fill = TOTAL_CELL_FILL;
+  labelCell.alignment = { horizontal: "center", vertical: "middle" };
+  totalRow.getCell(1).border = THIN_BORDER;
+  totalRow.getCell(2).border = THIN_BORDER;
+  totalRow.getCell(3).border = THIN_BORDER;
+
+  months.forEach((m, mIdx) => {
+    const cell = totalRow.getCell(4 + mIdx);
+    cell.value = formatCellStats(monthGrandTotals[m.key]);
+    cell.font = { name: "Consolas", size: 9, bold: true, color: { argb: "FF065F46" } };
+    cell.fill = TOTAL_CELL_FILL;
+    cell.alignment = { horizontal: "left", vertical: "middle", wrapText: true };
+    cell.border = THIN_BORDER;
+  });
+
+  const grandCell = totalRow.getCell(totalCols);
+  grandCell.value = formatCellStats(semesterGrandTotal);
+  grandCell.font = { name: "Consolas", size: 9.5, bold: true, color: { argb: "FFFFFFFF" } };
+  grandCell.fill = HEADER_FILL;
+  grandCell.alignment = { horizontal: "left", vertical: "middle", wrapText: true };
+  grandCell.border = THIN_BORDER;
+}
+
+function populateSummarySheet(
+  ws: ExcelJS.Worksheet,
+  meta: SemesterRecapPayload["meta"],
+  classGroups: Array<{ className: string; students: SemesterStudentRow[] }>
+) {
+  const totalCols = 10;
+  ws.views = [{ state: "frozen", ySplit: 6 }];
+  ws.pageSetup = {
+    paperSize: 9,
+    orientation: "landscape",
+    fitToPage: true,
+    fitToWidth: 1,
+    fitToHeight: 0,
+    printTitlesRow: "6:6",
+  };
+
+  ws.getColumn(1).width = 6;
+  ws.getColumn(2).width = 22;
+  ws.getColumn(3).width = 14;
+  ws.getColumn(4).width = 12;
+  ws.getColumn(5).width = 12;
+  ws.getColumn(6).width = 12;
+  ws.getColumn(7).width = 12;
+  ws.getColumn(8).width = 12;
+  ws.getColumn(9).width = 12;
+  ws.getColumn(10).width = 16;
+
+  ws.mergeCells(1, 1, 1, totalCols);
+  ws.getCell(1, 1).value = (meta.schoolName || "MAN 2 LOMBOK TIMUR").toUpperCase();
+  ws.getCell(1, 1).font = { name: "Arial", size: 13, bold: true };
+  ws.getCell(1, 1).alignment = { horizontal: "center", vertical: "middle" };
+  ws.getRow(1).height = 22;
+
+  ws.mergeCells(2, 1, 2, totalCols);
+  ws.getCell(2, 1).value = `RINGKASAN KEHADIRAN SATU SEMESTER — ${meta.semesterLabel.toUpperCase()} (${meta.tahunAjaran})`;
+  ws.getCell(2, 1).font = { name: "Arial", size: 11, bold: true, color: { argb: "FF065F46" } };
+  ws.getCell(2, 1).alignment = { horizontal: "center", vertical: "middle" };
+  ws.getRow(2).height = 20;
+
+  ws.mergeCells(3, 1, 3, totalCols);
+  ws.getCell(3, 1).value = `Periode: ${formatTanggalIndo(meta.effectiveStart, false)} s.d. ${formatTanggalIndo(meta.effectiveEnd, false)}  |  Hari Efektif: ${meta.effectiveDaysCount} hari`;
+  ws.getCell(3, 1).font = { name: "Arial", size: 9, italic: true, color: { argb: "FF4B5563" } };
+  ws.getCell(3, 1).alignment = { horizontal: "center", vertical: "middle" };
+  ws.getRow(3).height = 17;
+
+  ws.getRow(4).height = 8;
+  ws.mergeCells(5, 1, 5, totalCols);
+  ws.getCell(5, 1).value = "Gunakan tab sheet masing-masing kelas di bagian bawah untuk rincian per siswa per bulan.";
+  ws.getCell(5, 1).font = { name: "Arial", size: 8.5, italic: true, color: { argb: "FF065F46" } };
+  ws.getCell(5, 1).alignment = { horizontal: "center", vertical: "middle" };
+  ws.getRow(5).height = 16;
+
+  const headers = [
+    "No",
+    "Kelas",
+    "Jumlah Siswa",
+    "Hadir (H)",
+    "Terlambat (T)",
+    "Sakit (S)",
+    "Izin (I)",
+    "Alpa (A)",
+    "Bolos (B)",
+    "Total Hadir/Telat",
+  ];
+  const headerRow = ws.getRow(6);
+  headerRow.height = 26;
+  headers.forEach((h, idx) => {
+    const cell = headerRow.getCell(idx + 1);
+    cell.value = h;
+    cell.font = { name: "Arial", size: 9.5, bold: true, color: { argb: "FFFFFFFF" } };
+    cell.fill = HEADER_FILL;
+    cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+    cell.border = THIN_BORDER;
+  });
+
+  let totalSiswaAll = 0;
+  let allCounters = emptyCounter();
+
+  classGroups.forEach((grp, idx) => {
+    const rowNum = 7 + idx;
+    const row = ws.getRow(rowNum);
+    row.height = 21;
+
+    let clsTotal = emptyCounter();
+    for (const s of grp.students) {
+      clsTotal = sumCounters(clsTotal, s.total);
+    }
+    totalSiswaAll += grp.students.length;
+    allCounters = sumCounters(allCounters, clsTotal);
+
+    const vals: (string | number)[] = [
+      idx + 1,
+      grp.className,
+      grp.students.length,
+      clsTotal.H,
+      clsTotal.T,
+      clsTotal.S,
+      clsTotal.I,
+      clsTotal.A,
+      clsTotal.B,
+      clsTotal.H + clsTotal.T,
+    ];
+    vals.forEach((v, cIdx) => {
+      const cell = row.getCell(cIdx + 1);
+      cell.value = v;
+      cell.font = {
+        name: "Arial",
+        size: 9.5,
+        bold: cIdx === 1 || cIdx === 9,
+        color: cIdx === 7 && Number(v) > 0 ? { argb: "FFB91C1C" } : { argb: "FF1F2937" },
+      };
+      cell.alignment = {
+        horizontal: cIdx === 1 ? "left" : "center",
+        vertical: "middle",
+      };
+      cell.border = THIN_BORDER;
+      if (idx % 2 === 1) cell.fill = ZEBRA_FILL;
+    });
+  });
+
+  const totRowNum = 7 + classGroups.length;
+  const totRow = ws.getRow(totRowNum);
+  totRow.height = 24;
+  const totVals: (string | number)[] = [
+    "",
+    "TOTAL MADRASAH",
+    totalSiswaAll,
+    allCounters.H,
+    allCounters.T,
+    allCounters.S,
+    allCounters.I,
+    allCounters.A,
+    allCounters.B,
+    allCounters.H + allCounters.T,
+  ];
+  totVals.forEach((v, cIdx) => {
+    const cell = totRow.getCell(cIdx + 1);
+    cell.value = v;
+    cell.font = { name: "Arial", size: 9.5, bold: true, color: { argb: "FF065F46" } };
+    cell.fill = TOTAL_CELL_FILL;
+    cell.alignment = { horizontal: cIdx === 1 ? "left" : "center", vertical: "middle" };
+    cell.border = THIN_BORDER;
+  });
+}
+
+export async function buildSemesterAttendanceExcelBuffer(
+  payload: SemesterRecapPayload
+): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "MandaApp - MAN 2 Lombok Timur";
+  wb.created = new Date();
+
+  const usedNames = new Set<string>();
+
+  if (payload.meta.classId === "all") {
+    const grouped = new Map<string, SemesterStudentRow[]>();
+    for (const s of payload.students) {
+      const clsName = s.kelas || "Tanpa Kelas";
+      if (!grouped.has(clsName)) grouped.set(clsName, []);
+      grouped.get(clsName)!.push(s);
+    }
+    const sortedGroups = Array.from(grouped.entries())
+      .sort((a, b) => a[0].localeCompare(b[0], "id"))
+      .map(([className, students]) => ({ className, students }));
+
+    const summaryWs = wb.addWorksheet(makeUniqueSheetName("Ringkasan", usedNames));
+    populateSummarySheet(summaryWs, payload.meta, sortedGroups);
+
+    for (const grp of sortedGroups) {
+      const ws = wb.addWorksheet(makeUniqueSheetName(grp.className, usedNames));
+      populateClassSheet(ws, grp.className, payload.meta, payload.months, grp.students);
+    }
+  } else {
+    const sheetName = makeUniqueSheetName(payload.meta.className || "Rekap Semester", usedNames);
+    const ws = wb.addWorksheet(sheetName);
+    populateClassSheet(ws, payload.meta.className, payload.meta, payload.months, payload.students);
+  }
+
+  const out = await wb.xlsx.writeBuffer();
+  return Buffer.from(out as ArrayBuffer);
+}
