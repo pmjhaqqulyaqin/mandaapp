@@ -9,6 +9,8 @@ import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -34,6 +36,7 @@ import android.view.Window;
 import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
 import android.webkit.JavascriptInterface;
+import android.webkit.MimeTypeMap;
 import android.webkit.URLUtil;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -47,6 +50,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.OnBackPressedCallback;
+import androidx.annotation.NonNull;
 import androidx.browser.customtabs.CustomTabColorSchemeParams;
 import androidx.browser.customtabs.CustomTabsClient;
 import androidx.browser.customtabs.CustomTabsIntent;
@@ -68,15 +72,25 @@ import org.json.JSONObject;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends BridgeActivity {
     private static final String APP_ORIGIN = "https://app.mandualotim.sch.id";
     private static final String OFFLINE_ASSET_URL = "file:///android_asset/public/offline.html";
+    private static final int REQ_POST_NOTIFICATIONS = 1001;
+    private static final String PREFS_NAME = "mandalotim_native_prefs";
+    private static final String KEY_ASKED_NOTIF = "asked_post_notifications_v1";
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final ExecutorService downloadExecutor = Executors.newSingleThreadExecutor();
     private long lastBackPressTime = 0L;
     private long splashStartTimeMs = 0L;
     private boolean hasLoadedAppOnce = false;
     private View splashOverlay = null;
+    private volatile String pendingNotifFileName = null;
+    private volatile Uri pendingNotifUri = null;
+    private volatile String pendingNotifMime = null;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -94,7 +108,52 @@ public class MainActivity extends BridgeActivity {
         }
 
         setupBackNavigation(webView);
+        requestNotificationPermissionOnce();
         handleAuthDeepLink(getIntent(), webView, true);
+    }
+
+    @Override
+    public void onDestroy() {
+        downloadExecutor.shutdown();
+        super.onDestroy();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_POST_NOTIFICATIONS
+            && grantResults.length > 0
+            && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            && pendingNotifUri != null
+            && pendingNotifFileName != null) {
+            String fName = pendingNotifFileName;
+            Uri fUri = pendingNotifUri;
+            String fMime = pendingNotifMime;
+            pendingNotifFileName = null;
+            pendingNotifUri = null;
+            pendingNotifMime = null;
+            showDownloadCompletedNotification(fName, fUri, fMime);
+        }
+    }
+
+    private void requestNotificationPermissionOnce() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            return;
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+            == PackageManager.PERMISSION_GRANTED) {
+            return;
+        }
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        if (prefs.getBoolean(KEY_ASKED_NOTIF, false)) {
+            return;
+        }
+        prefs.edit().putBoolean(KEY_ASKED_NOTIF, true).apply();
+        ActivityCompat.requestPermissions(
+            this,
+            new String[]{Manifest.permission.POST_NOTIFICATIONS},
+            REQ_POST_NOTIFICATIONS
+        );
     }
 
     @Override
@@ -141,7 +200,7 @@ public class MainActivity extends BridgeActivity {
         container.addView(logo, logoParams);
 
         TextView versionText = new TextView(this);
-        versionText.setText("v1.0.1");
+        versionText.setText(getAppVersionLabel());
         versionText.setTextColor(Color.parseColor("#bbf7d0"));
         versionText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         versionText.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
@@ -162,6 +221,18 @@ public class MainActivity extends BridgeActivity {
 
         // Safety timeout so splash never blocks slow networks
         mainHandler.postDelayed(this::dismissSplashOverlay, 2800L);
+    }
+
+    private String getAppVersionLabel() {
+        try {
+            PackageInfo pInfo = getPackageManager().getPackageInfo(getPackageName(), 0);
+            if (pInfo != null && pInfo.versionName != null && !pInfo.versionName.trim().isEmpty()) {
+                return "v" + pInfo.versionName.trim();
+            }
+        } catch (Exception ignored) {
+            // Fallback below
+        }
+        return "v1.0.2";
     }
 
     private void dismissSplashOverlay() {
@@ -413,13 +484,16 @@ public class MainActivity extends BridgeActivity {
                 if (url == null || url.isEmpty()) {
                     return;
                 }
-                String fileName = sanitizeFileName(URLUtil.guessFileName(url, contentDisposition, mimetype));
                 String resolvedMime = (mimetype != null && !mimetype.isEmpty()) ? mimetype : "application/octet-stream";
+                String fileName = ensureFileExtension(
+                    sanitizeFileName(URLUtil.guessFileName(url, contentDisposition, resolvedMime)),
+                    resolvedMime
+                );
 
                 if (url.startsWith("http://") || url.startsWith("https://")) {
                     downloadHttpFile(url, userAgent, fileName, resolvedMime);
                 } else if (url.startsWith("data:")) {
-                    saveBase64ToDownloads(url, fileName, resolvedMime);
+                    downloadExecutor.execute(() -> saveBase64ToDownloads(url, fileName, resolvedMime));
                 } else if (url.startsWith("blob:")) {
                     String js = "(function(){"
                         + "fetch(" + JSONObject.quote(url) + ")"
@@ -490,7 +564,7 @@ public class MainActivity extends BridgeActivity {
             }
 
             byte[] fileBytes = Base64.decode(data, Base64.DEFAULT);
-            String safeName = sanitizeFileName(filename);
+            String safeName = ensureFileExtension(sanitizeFileName(filename), resolvedMime);
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 ContentValues values = new ContentValues();
@@ -548,11 +622,21 @@ public class MainActivity extends BridgeActivity {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
                     != PackageManager.PERMISSION_GRANTED) {
-                    runOnUiThread(() -> ActivityCompat.requestPermissions(
-                        MainActivity.this,
-                        new String[]{Manifest.permission.POST_NOTIFICATIONS},
-                        1001
-                    ));
+                    SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+                    boolean alreadyAsked = prefs.getBoolean(KEY_ASKED_NOTIF, false);
+                    boolean canAskAgain = !alreadyAsked
+                        || ActivityCompat.shouldShowRequestPermissionRationale(this, Manifest.permission.POST_NOTIFICATIONS);
+                    if (canAskAgain) {
+                        pendingNotifFileName = fileName;
+                        pendingNotifUri = fileUri;
+                        pendingNotifMime = mimeType;
+                        prefs.edit().putBoolean(KEY_ASKED_NOTIF, true).apply();
+                        runOnUiThread(() -> ActivityCompat.requestPermissions(
+                            MainActivity.this,
+                            new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                            REQ_POST_NOTIFICATIONS
+                        ));
+                    }
                     return;
                 }
             }
@@ -604,6 +688,42 @@ public class MainActivity extends BridgeActivity {
             return "mandalotim-download-" + System.currentTimeMillis();
         }
         return raw.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
+    }
+
+    private String ensureFileExtension(String safeName, String mimeType) {
+        if (mimeType == null || mimeType.trim().isEmpty()) {
+            return safeName;
+        }
+        String lowerMime = mimeType.toLowerCase(Locale.ROOT).split(";")[0].trim();
+        String expectedExt = null;
+        if ("application/pdf".equals(lowerMime)) {
+            expectedExt = "pdf";
+        } else if ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet".equals(lowerMime)) {
+            expectedExt = "xlsx";
+        } else if ("application/vnd.ms-excel".equals(lowerMime)) {
+            expectedExt = "xls";
+        } else if ("text/csv".equals(lowerMime)) {
+            expectedExt = "csv";
+        } else if ("image/png".equals(lowerMime)) {
+            expectedExt = "png";
+        } else if ("image/jpeg".equals(lowerMime)) {
+            expectedExt = "jpg";
+        } else {
+            expectedExt = MimeTypeMap.getSingleton().getExtensionFromMimeType(lowerMime);
+        }
+
+        if (expectedExt == null || expectedExt.isEmpty()) {
+            return safeName;
+        }
+
+        String lowerName = safeName.toLowerCase(Locale.ROOT);
+        if (lowerName.endsWith(".bin") && safeName.length() > 4) {
+            return safeName.substring(0, safeName.length() - 4) + "." + expectedExt;
+        }
+        if (!safeName.contains(".")) {
+            return safeName + "." + expectedExt;
+        }
+        return safeName;
     }
 
     public class AndroidNativeBridge {
