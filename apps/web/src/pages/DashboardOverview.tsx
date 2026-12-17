@@ -3,11 +3,12 @@ import { useNavigate, useOutletContext } from 'react-router-dom';
 import { lazyWithRetry } from '../lib/lazyWithRetry';
 import { apiClient } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
+import { useWebsiteViewer } from '../contexts/WebsiteViewerContext';
 import { Breadcrumbs } from '@mandaapp/ui';
 import { ALL_MENU_ITEMS, type DashboardOutletContext } from '../layouts/menuConfig';
 import { 
   Users, GraduationCap, UserCheck, Mail, MailOpen, Ticket,
-  TrendingUp, Clock, BookOpen, CalendarDays,
+  TrendingUp, Clock, BookOpen, CalendarDays, Globe,
   CheckCircle2, XCircle, Scan, Activity,
   ChevronLeft, ChevronRight, ChevronUp, QrCode, NotebookPen, UserPlus, FileCheck2
 } from 'lucide-react';
@@ -140,6 +141,7 @@ const COMPACT_ICON_OVERRIDES: Record<string, React.ReactNode> = {
 
 export const DashboardOverview = () => {
   const { user } = useAuth();
+  const { openWebsite } = useWebsiteViewer();
   const navigate = useNavigate();
   const outletContext = useOutletContext<DashboardOutletContext | null>();
   const [isMobileMoreExpanded, setIsMobileMoreExpanded] = useState(false);
@@ -301,10 +303,26 @@ export const DashboardOverview = () => {
     });
   }, [user?.role, outletContext]);
 
-  const hasMoreMobileActions = quickActions.length > 4;
-  const mobilePrimaryActions = hasMoreMobileActions ? quickActions.slice(0, 3) : quickActions;
+  const mobileAllActions = useMemo(
+    () => [
+      {
+        key: '__website__',
+        label: 'Website',
+        href: 'https://mandualotim.sch.id/',
+        icon: <Globe size={20} />,
+        isPermanentWebsite: true as const,
+      },
+      ...quickActions.map((qa) => ({ ...qa, isPermanentWebsite: false as const })),
+    ],
+    [quickActions]
+  );
+
+  const hasMoreMobileActions = mobileAllActions.length > 4;
+  const mobilePrimaryActions = hasMoreMobileActions
+    ? mobileAllActions.slice(0, 3)
+    : mobileAllActions;
   const mobileExtraActions = hasMoreMobileActions
-    ? quickActions.slice(3, 3 + MAX_MOBILE_EXTRA_SHORTCUTS)
+    ? mobileAllActions.slice(3, 3 + MAX_MOBILE_EXTRA_SHORTCUTS)
     : [];
   const desktopQuickActions = quickActions.slice(0, 6);
 
@@ -353,25 +371,37 @@ export const DashboardOverview = () => {
         </div>
       </div>
 
-      {/* Mobile Compact Quick Action Grid (Inline Role-Filtered Expansion, Max 8 Extra Tiles — Zero Horizontal Scroll) */}
+      {/* Mobile Compact Quick Action Grid (Permanent Website first tile + Inline Role-Filtered Expansion) */}
       {isPermissionsLoading ? (
         <div className="md:hidden grid grid-cols-4 gap-2" aria-label="Memuat menu cepat">
-          {[1, 2, 3, 4].map((n) => (
+          <button
+            type="button"
+            onClick={() => openWebsite()}
+            className="min-w-0 min-h-[70px] bg-white dark:bg-[#121D18] border border-emerald-400/70 dark:border-emerald-700/70 rounded-2xl py-2 px-1 flex flex-col items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all"
+          >
+            <div className="w-9 h-9 rounded-xl bg-[#D1FAE5] dark:bg-emerald-950/70 text-[#065F46] dark:text-emerald-300 flex items-center justify-center shrink-0 [&>svg]:w-[18px] [&>svg]:h-[18px]">
+              <Globe size={20} />
+            </div>
+            <span className="text-[10px] sm:text-[10.5px] font-bold text-text-primary dark:text-text-darkPrimary text-center leading-tight line-clamp-2 w-full px-0.5">
+              Website
+            </span>
+          </button>
+          {[1, 2, 3].map((n) => (
             <div
               key={n}
               className="min-h-[70px] rounded-2xl bg-white/80 dark:bg-[#121D18]/80 border border-[#DCE5E0] dark:border-[#273B31] animate-pulse"
             />
           ))}
         </div>
-      ) : quickActions.length > 0 && (
+      ) : mobileAllActions.length > 0 && (
         <div
           id="mobile-quick-actions-grid"
           className={`md:hidden grid gap-2 ${
             hasMoreMobileActions
               ? 'grid-cols-4'
-              : quickActions.length === 2
+              : mobileAllActions.length === 2
               ? 'grid-cols-2'
-              : quickActions.length === 3
+              : mobileAllActions.length === 3
               ? 'grid-cols-3'
               : 'grid-cols-4'
           }`}
@@ -380,8 +410,12 @@ export const DashboardOverview = () => {
             <button
               key={qa.key}
               type="button"
-              onClick={() => navigate(qa.href)}
-              className="min-w-0 min-h-[70px] bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl py-2 px-1 flex flex-col items-center justify-center gap-1.5 shadow-sm hover:border-emerald-400 active:scale-95 transition-all"
+              onClick={() => (qa.isPermanentWebsite ? openWebsite() : navigate(qa.href))}
+              className={`min-w-0 min-h-[70px] bg-white dark:bg-[#121D18] border rounded-2xl py-2 px-1 flex flex-col items-center justify-center gap-1.5 shadow-sm hover:border-emerald-400 active:scale-95 transition-all ${
+                qa.isPermanentWebsite
+                  ? 'border-emerald-400/70 dark:border-emerald-700/70'
+                  : 'border-[#DCE5E0] dark:border-[#273B31]'
+              }`}
             >
               <div className="w-9 h-9 rounded-xl bg-[#D1FAE5] dark:bg-emerald-950/70 text-[#065F46] dark:text-emerald-300 flex items-center justify-center shrink-0 [&>svg]:w-[18px] [&>svg]:h-[18px]">
                 {qa.icon}

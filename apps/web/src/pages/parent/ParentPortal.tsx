@@ -3,9 +3,10 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { apiClient, API_BASE_URL } from '../../lib/api';
 import { useAuth } from '../../contexts/AuthContext';
+import { useWebsiteViewer } from '../../contexts/WebsiteViewerContext';
 import {
   CalendarDays, BookOpen, Clock, TrendingUp,
-  UserPlus, Trash2, Bell, BellOff, ChevronLeft, ChevronRight,
+  UserPlus, Trash2, Bell, BellOff, ChevronLeft, ChevronRight, Globe,
   Heart, Lock, LogOut, Eye, EyeOff, KeyRound, Loader2, X, Wallet, ShieldAlert, Compass
 } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
@@ -30,6 +31,7 @@ const STATUS_BG: Record<string, string> = {
 
 export const ParentPortal = () => {
   const { user, logout } = useAuth();
+  const { openWebsite } = useWebsiteViewer();
   const navigate = useNavigate();
 
   const [children, setChildren] = useState<any[]>([]);
@@ -439,6 +441,15 @@ export const ParentPortal = () => {
                 <LogOut size={15} /> Keluar
               </button>
             </div>
+            <div className="mt-4 pt-4 border-t border-gray-100 dark:border-[#222] md:hidden">
+              <button
+                type="button"
+                onClick={() => openWebsite()}
+                className="w-full px-4 py-2.5 rounded-xl bg-[#EAF4EF] dark:bg-emerald-950/50 text-[#065F46] dark:text-emerald-300 font-bold text-sm hover:bg-[#D1FAE5] transition-colors inline-flex items-center justify-center gap-2"
+              >
+                <Globe size={16} /> Buka Website Madrasah
+              </button>
+            </div>
           </div>
         </div>
         {renderPairModal()}
@@ -517,6 +528,28 @@ export const ParentPortal = () => {
             </div>
           )}
         </div>
+
+        {/* Mobile Permanent Quick Access to Official Madrasah Website */}
+        <button
+          type="button"
+          onClick={() => openWebsite()}
+          className="md:hidden w-full bg-white dark:bg-[#111] border border-emerald-400/70 dark:border-emerald-700/70 rounded-2xl p-3.5 shadow-sm flex items-center justify-between gap-3 active:scale-[0.99] transition-all text-left"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-[#D1FAE5] dark:bg-emerald-950/70 text-[#065F46] dark:text-emerald-300 flex items-center justify-center shrink-0">
+              <Globe size={20} />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-gray-900 dark:text-white leading-tight truncate">
+                Website Resmi MAN 2 Lombok Timur
+              </p>
+              <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5 truncate">
+                mandualotim.sch.id &bull; Berita, Profil &amp; Info Publik
+              </p>
+            </div>
+          </div>
+          <ChevronRight size={18} className="text-emerald-600 shrink-0" />
+        </button>
 
         {/* Student Profile Card */}
         {studentDetail && (

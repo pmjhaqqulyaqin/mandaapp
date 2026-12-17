@@ -4,6 +4,7 @@ import { Capacitor } from '@capacitor/core';
 
 // Core contexts and components that shouldn't be lazy loaded
 import { AuthProvider, useAuth } from './contexts/AuthContext';
+import { WebsiteViewerProvider, useWebsiteViewer } from './contexts/WebsiteViewerContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { MaintenanceGuard } from './components/MaintenanceGuard';
@@ -24,6 +25,7 @@ function NativeBackHandler() {
   const navigate = useNavigate();
   const location = useLocation();
   const { logout } = useAuth();
+  const { isOpen: isWebsiteViewerOpen, closeWebsite } = useWebsiteViewer();
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
@@ -32,6 +34,10 @@ function NativeBackHandler() {
       __onNativeAuthCallback?: (code: string | null, error: string | null) => void;
     };
     win.__onAndroidBackPressed = () => {
+      if (isWebsiteViewerOpen) {
+        closeWebsite();
+        return true;
+      }
       if (location.pathname.startsWith('/select-role')) {
         apiClient('/users/cancel-registration', { method: 'POST' })
           .catch(() => {})
@@ -58,7 +64,7 @@ function NativeBackHandler() {
       delete win.__onAndroidBackPressed;
       delete win.__onNativeAuthCallback;
     };
-  }, [location.pathname, navigate]);
+  }, [location.pathname, navigate, isWebsiteViewerOpen, closeWebsite, logout]);
 
   return null;
 }
@@ -239,8 +245,15 @@ const PageSpinner = () => (
 
 const PublicScrollToTop = () => {
   const { pathname } = useLocation();
-  if (pathname.startsWith('/dashboard')) return null;
+  const { isOpen } = useWebsiteViewer();
+  if (isOpen || pathname.startsWith('/dashboard')) return null;
   return <ScrollToTopButton />;
+};
+
+const ConditionalPwaPrompt = () => {
+  const { isOpen } = useWebsiteViewer();
+  if (isOpen) return null;
+  return <PwaInstallPrompt />;
 };
 
 function App() {
@@ -453,22 +466,24 @@ function App() {
         </Suspense>
         <PublicScrollToTop />
         <Toaster richColors position="top-center" toastOptions={{ className: 'text-sm', style: { maxWidth: '92vw' } }} />
-        <PwaInstallPrompt />
+        <ConditionalPwaPrompt />
     </>
   );
 
   return (
     <ErrorBoundary>
       <AuthProvider>
-        {isNative ? (
-          <MemoryRouter initialEntries={[initialEntry]}>
-            {routerContent}
-          </MemoryRouter>
-        ) : (
-          <BrowserRouter>
-            {routerContent}
-          </BrowserRouter>
-        )}
+        <WebsiteViewerProvider>
+          {isNative ? (
+            <MemoryRouter initialEntries={[initialEntry]}>
+              {routerContent}
+            </MemoryRouter>
+          ) : (
+            <BrowserRouter>
+              {routerContent}
+            </BrowserRouter>
+          )}
+        </WebsiteViewerProvider>
       </AuthProvider>
     </ErrorBoundary>
   );
