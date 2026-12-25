@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useScheduleToday, useClassStudents, useTeachingMethodsList } from '../../../hooks/api/useJurnal';
@@ -10,6 +10,49 @@ import { ArrowLeft, Check, BookOpen, Users, Camera, Link as LinkIcon, FileText, 
 import { Modal } from '@mandaapp/ui/src/components/Modal';
 import { Button } from '@mandaapp/ui/src/components/Button';
 import { Input } from '@mandaapp/ui/src/components/Input';
+import { MobileMethodDropdown } from '../components/MobileMethodDropdown';
+
+/**
+ * Parse comma-joined `metode` string safely, matching known master names longest-first
+ * so method names that themselves contain commas (e.g. "demontrasi,Latihan(drill),...") remain intact.
+ */
+function parseSavedMethods(rawMetode: string, knownNames: string[]): string[] {
+  const source = String(rawMetode || '').trim();
+  if (!source) return [];
+  const remaining: string[] = [source];
+  const matched: string[] = [];
+
+  const sortedKnown = [...knownNames]
+    .map((n) => String(n).trim())
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length);
+
+  for (const name of sortedKnown) {
+    for (let i = 0; i < remaining.length; i++) {
+      const chunk = remaining[i];
+      const idx = chunk.indexOf(name);
+      if (idx === -1) continue;
+      const before = chunk.slice(0, idx).replace(/^[,\s]+|[,\s]+$/g, '');
+      const after = chunk.slice(idx + name.length).replace(/^[,\s]+|[,\s]+$/g, '');
+      const beforeOk = idx === 0 || chunk[idx - 1] === ',' || /\s/.test(chunk[idx - 1]);
+      const endPos = idx + name.length;
+      const afterOk = endPos === chunk.length || chunk[endPos] === ',';
+      if (beforeOk && afterOk) {
+        matched.push(name);
+        const replacement = [before, after].filter(Boolean);
+        remaining.splice(i, 1, ...replacement);
+        break;
+      }
+    }
+  }
+
+  const leftovers = remaining
+    .flatMap((chunk) => chunk.split(','))
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  return Array.from(new Set([...matched, ...leftovers]));
+}
 
 /** Parse "HH:mm" time string to minutes since midnight */
 function timeToMinutes(time: string): number {
@@ -127,11 +170,20 @@ export const JurnalInputTab = ({ onBack, selectedSchedule, editEntryId }: Props)
   const [saving, setSaving] = useState(false);
   const [attendanceExpanded, setAttendanceExpanded] = useState(false);
   const [selectedMethods, setSelectedMethods] = useState<string[]>([]);
+  const [rawSavedMetode, setRawSavedMetode] = useState<string>('');
+  const userTouchedMethodsRef = useRef(false);
   const [validationErrors, setValidationErrors] = useState<Record<string, boolean>>({});
   const [methodModalOpen, setMethodModalOpen] = useState(false);
   const [newMethodName, setNewMethodName] = useState('');
 
   const methods = useTeachingMethodsList();
+
+  // Re-parse initial saved method string once master list loads (preserves comma-containing names)
+  useEffect(() => {
+    if (!rawSavedMetode || userTouchedMethodsRef.current) return;
+    const known = (methods.query.data || []).map((m: any) => String(m.name));
+    setSelectedMethods(parseSavedMethods(rawSavedMetode, known));
+  }, [rawSavedMetode, methods.query.data]);
 
   // Get employee ID
   useEffect(() => {
@@ -186,7 +238,10 @@ export const JurnalInputTab = ({ onBack, selectedSchedule, editEntryId }: Props)
         status: entry.status || 'draft',
       });
       if (entry.metode) {
-        setSelectedMethods(String(entry.metode).split(',').map((s: string) => s.trim()).filter(Boolean));
+        userTouchedMethodsRef.current = false;
+        setRawSavedMetode(String(entry.metode));
+        const known = (methods.query.data || []).map((m: any) => String(m.name));
+        setSelectedMethods(parseSavedMethods(String(entry.metode), known));
       }
       if (Array.isArray(entry.studentAttendance) && entry.studentAttendance.length > 0) {
         const m: Record<string, string> = {};
@@ -276,10 +331,16 @@ export const JurnalInputTab = ({ onBack, selectedSchedule, editEntryId }: Props)
     if (draft) {
       try {
         const parsed = JSON.parse(draft);
-        if (parsed.date === new Date().toLocaleDateString('sv-SE')) setForm(parsed);
+        if (parsed.date === new Date().toLocaleDateString('sv-SE')) {
+          setForm(parsed);
+          if (parsed.metode) {
+            userTouchedMethodsRef.current = false;
+            setRawSavedMetode(String(parsed.metode));
+          }
+        }
       } catch {}
     }
-  }, [editEntryId]);
+  }, [editEntryId, selectedSchedule]);
 
   const selectSchedule = (item: any) => {
     setForm(f => ({
@@ -296,10 +357,44 @@ export const JurnalInputTab = ({ onBack, selectedSchedule, editEntryId }: Props)
   const setAllHadir = () => setAttendance(a => a.map(s => ({ ...s, status: 'Hadir' })));
 
   const toggleMethod = (name: string) => {
+    userTouchedMethodsRef.current = true;
     setSelectedMethods(prev => {
       const next = prev.includes(name) ? prev.filter(m => m !== name) : [...prev, name];
       if (next.length > 0) setValidationErrors(v => ({ ...v, metode: false }));
       return next;
+    });
+  };
+
+  const handleMethodsChange = (nextSelected: string[]) => {
+    userTouchedMethodsRef.current = true;
+    setSelectedMethods(nextSelected);
+    if (nextSelected.length > 0 && nextSelected.join(', ').length <= 255) {
+      setValidationErrors(v => ({ ...v, metode: false }));
+    }
+  };
+
+  const createAndSelectMethod = (rawName: string, onSuccessDone?: () => void) => {
+    const trimmed = rawName.trim();
+    if (!trimmed) return;
+    const list = methods.query.data || [];
+    const existing = list.find((m: any) => String(m.name).trim().toLowerCase() === trimmed.toLowerCase());
+    if (existing) {
+      userTouchedMethodsRef.current = true;
+      setSelectedMethods(prev => prev.includes(existing.name) ? prev : [...prev, existing.name]);
+      setValidationErrors(v => ({ ...v, metode: false }));
+      toast.success(`Metode "${existing.name}" sudah tersedia & dipilih`);
+      onSuccessDone?.();
+      return;
+    }
+    methods.createMut.mutate(trimmed, {
+      onSuccess: (data: any) => {
+        userTouchedMethodsRef.current = true;
+        setSelectedMethods(prev => prev.includes(data.name) ? prev : [...prev, data.name]);
+        setValidationErrors(v => ({ ...v, metode: false }));
+        toast.success(`Metode "${data.name}" ditambahkan`);
+        onSuccessDone?.();
+      },
+      onError: () => toast.error('Gagal menambah metode. Mungkin sudah ada.'),
     });
   };
 
@@ -310,16 +405,9 @@ export const JurnalInputTab = ({ onBack, selectedSchedule, editEntryId }: Props)
 
   const handleConfirmAddMethod = (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmed = newMethodName.trim();
-    if (!trimmed) return;
-    methods.createMut.mutate(trimmed, {
-      onSuccess: (data: any) => {
-        setSelectedMethods(prev => [...prev, data.name]);
-        toast.success(`Metode "${data.name}" ditambahkan`);
-        setMethodModalOpen(false);
-        setNewMethodName('');
-      },
-      onError: () => toast.error('Gagal menambah metode. Mungkin sudah ada.'),
+    createAndSelectMethod(newMethodName, () => {
+      setMethodModalOpen(false);
+      setNewMethodName('');
     });
   };
 
@@ -364,6 +452,14 @@ export const JurnalInputTab = ({ onBack, selectedSchedule, editEntryId }: Props)
       const firstErrorId = errors.materi ? 'field-materi' : errors.tujuan ? 'field-tujuan' : errors.metode ? 'field-metode' : 'field-absensi';
       setTimeout(() => {
         document.getElementById(firstErrorId)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 100);
+      return;
+    }
+    if (form.metode.length > 255) {
+      setValidationErrors({ metode: true });
+      toast.error(`Gabungan metode (${form.metode.length} karakter) melebihi batas simpan 255 karakter. Kurangi sebagian pilihan.`);
+      setTimeout(() => {
+        document.getElementById('field-metode')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }, 100);
       return;
     }
@@ -487,17 +583,17 @@ export const JurnalInputTab = ({ onBack, selectedSchedule, editEntryId }: Props)
         </div>
       </div>
 
-      <div className="px-5 pt-6 space-y-8">
+      <div className="px-4 sm:px-5 pt-5 sm:pt-6 space-y-6 sm:space-y-8">
         {/* ══════════════════════════════════════════════════
            Section 1: Pilih Jadwal
            ══════════════════════════════════════════════════ */}
-        <section className="space-y-4">
+        <section className="space-y-3 sm:space-y-4">
           <div className="flex items-center gap-3">
             <span className="w-8 h-8 rounded-full bg-emerald-700 text-white flex items-center justify-center font-bold text-sm">1</span>
             <h2 className="text-lg font-bold text-gray-900 dark:text-white">Pilih Jadwal</h2>
           </div>
 
-          <div className="bg-white dark:bg-[#1a1a1a] p-6 rounded-xl jurnal-card-shadow border border-gray-200/60 dark:border-gray-700">
+          <div className="bg-white dark:bg-[#1a1a1a] p-4 sm:p-6 rounded-xl jurnal-card-shadow border border-gray-200/60 dark:border-gray-700">
             {schedule.isLoading && <p className="text-base text-gray-400 italic text-center py-4">Memuat jadwal...</p>}
             {!schedule.isLoading && scheduleItems.length === 0 && (
               <p className="text-base text-gray-400 dark:text-gray-500 italic text-center py-4">Tidak ada jadwal hari ini</p>
@@ -512,14 +608,14 @@ export const JurnalInputTab = ({ onBack, selectedSchedule, editEntryId }: Props)
 
                 return (
                   <button key={item.id} onClick={() => !isDisabled && selectSchedule(item)} disabled={isDisabled}
-                    className={`w-full text-left p-4 rounded-xl border-2 transition-all active:scale-[0.98] ${
+                    className={`w-full text-left p-3.5 sm:p-4 rounded-xl border-2 transition-all active:scale-[0.98] ${
                       isSelected ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-900/30 ring-2 ring-emerald-500/30'
                       : isDisabled ? 'border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 opacity-60 cursor-not-allowed'
                       : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-[#222] hover:border-emerald-300'
                     }`}
                     style={{ minHeight: '56px' }}>
-                    <div className="flex items-center justify-between">
-                      <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0 flex-1 pr-1">
                         <p className={`text-sm font-semibold mb-0.5 ${
                           status === 'sedang_berlangsung' ? 'text-emerald-600 dark:text-emerald-400' :
                           status === 'bisa_diisi' ? 'text-amber-600 dark:text-amber-400' :
@@ -527,15 +623,15 @@ export const JurnalInputTab = ({ onBack, selectedSchedule, editEntryId }: Props)
                         }`}>
                           {item.waktuMulai || '--:--'} - {item.waktuSelesai || '--:--'}
                         </p>
-                        <p className={`font-bold text-base ${isDisabled && status !== 'tersimpan' ? 'text-gray-400 dark:text-gray-500' : 'text-gray-900 dark:text-white'}`}>{item.subjectName}</p>
-                        <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">{item.className} • Jam ke {item.jamKe || '-'}</p>
+                        <p className={`font-bold text-base truncate ${isDisabled && status !== 'tersimpan' ? 'text-gray-400 dark:text-gray-500' : 'text-gray-900 dark:text-white'}`}>{item.subjectName}</p>
+                        <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5 truncate">{item.className} • Jam ke {item.jamKe || '-'}</p>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
-                        <span className={`px-3 py-1 text-xs font-semibold rounded-full flex items-center gap-1 ${config.badgeClass}`}>
+                        <span className={`px-2.5 sm:px-3 py-1 text-xs font-semibold rounded-full flex items-center gap-1 whitespace-nowrap ${config.badgeClass}`}>
                           {StatusIcon && <StatusIcon size={12} />}
                           {config.badge}
                         </span>
-                        {isSelected && <Check size={22} className="text-emerald-600" />}
+                        {isSelected && <Check size={20} className="text-emerald-600" />}
                       </div>
                     </div>
                   </button>
@@ -544,14 +640,14 @@ export const JurnalInputTab = ({ onBack, selectedSchedule, editEntryId }: Props)
             </div>
 
             {/* Link RPP */}
-            <div className="mt-6 space-y-2">
+            <div className="mt-5 sm:mt-6 space-y-2">
               <label className="text-base font-semibold text-gray-800 dark:text-gray-200 flex items-center gap-2">
                 <LinkIcon size={18} className="text-emerald-600" />
                 Link RPP (opsional)
               </label>
               <input type="url" placeholder="https://drive.google.com/..."
                 value={form.linkRpp} onChange={e => setForm(f => ({ ...f, linkRpp: e.target.value }))}
-                className="w-full h-14 px-4 rounded-xl border-2 border-gray-200 dark:border-gray-600 bg-white dark:bg-[#111] text-base text-gray-900 dark:text-white placeholder-gray-400" />
+                className="w-full h-[52px] sm:h-14 px-3.5 sm:px-4 rounded-xl border-2 border-gray-200 dark:border-gray-600 bg-white dark:bg-[#111] text-base text-gray-900 dark:text-white placeholder-gray-400" />
             </div>
           </div>
         </section>
@@ -559,51 +655,86 @@ export const JurnalInputTab = ({ onBack, selectedSchedule, editEntryId }: Props)
         {/* ══════════════════════════════════════════════════
            Section 2: Materi & Kegiatan
            ══════════════════════════════════════════════════ */}
-        <section className="space-y-4">
+        <section className="space-y-3 sm:space-y-4">
           <div className="flex items-center gap-3">
             <span className="w-8 h-8 rounded-full bg-emerald-700 text-white flex items-center justify-center font-bold text-sm">2</span>
             <h2 className="text-lg font-bold text-gray-900 dark:text-white">Materi & Kegiatan</h2>
           </div>
 
-          <div className="bg-white dark:bg-[#1a1a1a] p-6 rounded-xl jurnal-card-shadow border border-gray-200/60 dark:border-gray-700 space-y-6">
+          <div className="bg-white dark:bg-[#1a1a1a] p-4 sm:p-6 rounded-xl jurnal-card-shadow border border-gray-200/60 dark:border-gray-700 space-y-5 sm:space-y-6">
             {/* Materi Pokok */}
-            <div id="field-materi" className="space-y-2">
+            <div id="field-materi" className="space-y-2 scroll-mt-[72px]">
               <label className="text-base font-semibold text-gray-800 dark:text-gray-200">
                 Materi Pokok <span className="text-red-500">*</span>
               </label>
               <input type="text" placeholder="Contoh: Perubahan Wujud Benda"
                 value={form.materiPembelajaran} onChange={e => { setForm(f => ({ ...f, materiPembelajaran: e.target.value })); if (e.target.value.trim()) setValidationErrors(v => ({ ...v, materi: false })); }}
-                className={`w-full h-14 px-4 rounded-xl border-2 bg-white dark:bg-[#111] text-base text-gray-900 dark:text-white placeholder-gray-400 transition-colors ${validationErrors.materi ? 'border-red-400 dark:border-red-500 ring-2 ring-red-200 dark:ring-red-900/40' : 'border-gray-200 dark:border-gray-600'}`} />
+                className={`w-full h-[52px] sm:h-14 px-3.5 sm:px-4 rounded-xl border-2 bg-white dark:bg-[#111] text-base text-gray-900 dark:text-white placeholder-gray-400 transition-colors ${validationErrors.materi ? 'border-red-400 dark:border-red-500 ring-2 ring-red-200 dark:ring-red-900/40' : 'border-gray-200 dark:border-gray-600'}`} />
               {validationErrors.materi && <p className="text-sm text-red-500 font-medium">Materi Pokok wajib diisi</p>}
             </div>
 
             {/* Tujuan Pembelajaran */}
-            <div id="field-tujuan" className="space-y-2">
+            <div id="field-tujuan" className="space-y-2 scroll-mt-[72px]">
               <label className="text-base font-semibold text-gray-800 dark:text-gray-200">Tujuan Pembelajaran <span className="text-red-500">*</span></label>
-              <textarea rows={4} placeholder="Siswa dapat menjelaskan..."
+              <textarea rows={3} placeholder="Siswa dapat menjelaskan..."
                 value={form.capaianPembelajaran} onChange={e => { setForm(f => ({ ...f, capaianPembelajaran: e.target.value })); if (e.target.value.trim()) setValidationErrors(v => ({ ...v, tujuan: false })); }}
-                className={`w-full p-4 rounded-xl border-2 bg-white dark:bg-[#111] text-base text-gray-900 dark:text-white placeholder-gray-400 resize-none transition-colors ${validationErrors.tujuan ? 'border-red-400 dark:border-red-500 ring-2 ring-red-200 dark:ring-red-900/40' : 'border-gray-200 dark:border-gray-600'}`} />
+                className={`w-full p-3.5 sm:p-4 rounded-xl border-2 bg-white dark:bg-[#111] text-base text-gray-900 dark:text-white placeholder-gray-400 resize-none transition-colors ${validationErrors.tujuan ? 'border-red-400 dark:border-red-500 ring-2 ring-red-200 dark:ring-red-900/40' : 'border-gray-200 dark:border-gray-600'}`} />
               {validationErrors.tujuan && <p className="text-sm text-red-500 font-medium">Tujuan Pembelajaran wajib diisi</p>}
             </div>
 
             {/* Metode Pembelajaran */}
-            <div id="field-metode" className="space-y-3">
-              <label className="text-base font-semibold text-gray-800 dark:text-gray-200">Metode Pembelajaran <span className="text-red-500">*</span></label>
-              <div className="flex flex-wrap gap-2">
+            <div id="field-metode" className="space-y-2.5 sm:space-y-3 scroll-mt-[72px]">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-base font-semibold text-gray-800 dark:text-gray-200">
+                  Metode Pembelajaran <span className="text-red-500">*</span>
+                </label>
+                <span
+                  className={`md:hidden text-xs font-bold ${
+                    selectedMethods.length > 0
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : 'text-gray-400 dark:text-gray-500'
+                  }`}
+                >
+                  {selectedMethods.length > 0 ? `${selectedMethods.length} dipilih` : 'Belum dipilih'}
+                </span>
+              </div>
+
+              {/* Mobile: Compact Searchable Dropdown (Prototype B) */}
+              <div className="md:hidden">
+                <MobileMethodDropdown
+                  methods={methods.query.data || []}
+                  isLoading={methods.query.isLoading}
+                  selectedMethods={selectedMethods}
+                  hasError={Boolean(validationErrors.metode)}
+                  isCreating={methods.createMut.isPending}
+                  onChange={handleMethodsChange}
+                  onCreateMethod={createAndSelectMethod}
+                />
+              </div>
+
+              {/* Desktop (>= md): Pertahankan chip pill eksisting */}
+              <div className="hidden md:flex flex-wrap gap-2">
                 {methods.query.data?.map((m: any) => (
-                  <button key={m.id} onClick={() => toggleMethod(m.name)}
-                    className={`h-12 px-6 rounded-full text-base font-semibold transition-all active:scale-95 ${
+                  <button key={m.id} type="button" onClick={() => toggleMethod(m.name)}
+                    className={`min-h-12 py-2 px-6 rounded-full text-base font-semibold transition-all active:scale-95 ${
                       selectedMethods.includes(m.name)
                         ? 'jurnal-chip-active shadow-sm'
                         : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700'
                     }`}>{m.name}</button>
                 ))}
-                <button onClick={handleAddMethod}
+                <button type="button" onClick={handleAddMethod}
                   className="h-12 px-6 border-2 border-dashed border-gray-300 dark:border-gray-600 text-gray-400 rounded-full hover:border-emerald-400 hover:text-emerald-500 transition-colors flex items-center gap-2 text-base font-semibold active:scale-95">
                   <Plus size={16} /> Lainnya
                 </button>
               </div>
-              {validationErrors.metode && <p className="text-sm text-red-500 font-medium">Pilih minimal 1 metode pembelajaran</p>}
+
+              {validationErrors.metode && (
+                <p className="text-sm text-red-500 font-medium">
+                  {form.metode.length > 255
+                    ? `Gabungan metode (${form.metode.length} karakter) melebihi batas 255 karakter`
+                    : 'Pilih minimal 1 metode pembelajaran'}
+                </p>
+              )}
             </div>
           </div>
         </section>
@@ -611,7 +742,7 @@ export const JurnalInputTab = ({ onBack, selectedSchedule, editEntryId }: Props)
         {/* ══════════════════════════════════════════════════
            Section 3: Absensi Siswa
            ══════════════════════════════════════════════════ */}
-        <section id="field-absensi" className="space-y-4">
+        <section id="field-absensi" className="space-y-3 sm:space-y-4 scroll-mt-[72px]">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
               <span className={`w-8 h-8 rounded-full text-white flex items-center justify-center font-bold text-sm ${validationErrors.absensi ? 'bg-red-500 animate-pulse' : 'bg-emerald-700'}`}>3</span>
@@ -625,30 +756,30 @@ export const JurnalInputTab = ({ onBack, selectedSchedule, editEntryId }: Props)
             </button>
           </div>
 
-          {/* 2×2 Attendance Summary Grid */}
+          {/* 4-column Attendance Summary Grid */}
           <div className="grid grid-cols-4 gap-2">
-            <div className="bg-green-50 dark:bg-emerald-900/20 p-2 rounded-lg border border-green-100 dark:border-emerald-800 flex flex-col items-center justify-center text-center">
-              <span className="text-3xl font-bold text-green-800 dark:text-emerald-400">{attSummary.hadir}</span>
-              <span className="text-base font-semibold text-green-700 dark:text-emerald-400">Hadir</span>
+            <div className="bg-green-50 dark:bg-emerald-900/20 p-1.5 sm:p-2 rounded-lg border border-green-100 dark:border-emerald-800 flex flex-col items-center justify-center text-center">
+              <span className="text-2xl sm:text-3xl font-bold text-green-800 dark:text-emerald-400">{attSummary.hadir}</span>
+              <span className="text-xs sm:text-sm md:text-base font-semibold text-green-700 dark:text-emerald-400">Hadir</span>
             </div>
-            <div className="bg-red-50 dark:bg-red-900/20 p-2 rounded-lg border border-red-100 dark:border-red-800 flex flex-col items-center justify-center text-center">
-              <span className="text-3xl font-bold text-red-800 dark:text-red-400">{attSummary.sakit}</span>
-              <span className="text-base font-semibold text-red-700 dark:text-red-400">Sakit</span>
+            <div className="bg-red-50 dark:bg-red-900/20 p-1.5 sm:p-2 rounded-lg border border-red-100 dark:border-red-800 flex flex-col items-center justify-center text-center">
+              <span className="text-2xl sm:text-3xl font-bold text-red-800 dark:text-red-400">{attSummary.sakit}</span>
+              <span className="text-xs sm:text-sm md:text-base font-semibold text-red-700 dark:text-red-400">Sakit</span>
             </div>
-            <div className="bg-blue-50 dark:bg-blue-900/20 p-2 rounded-lg border border-blue-100 dark:border-blue-800 flex flex-col items-center justify-center text-center">
-              <span className="text-3xl font-bold text-blue-800 dark:text-blue-400">{attSummary.izin}</span>
-              <span className="text-base font-semibold text-blue-700 dark:text-blue-400">Izin</span>
+            <div className="bg-blue-50 dark:bg-blue-900/20 p-1.5 sm:p-2 rounded-lg border border-blue-100 dark:border-blue-800 flex flex-col items-center justify-center text-center">
+              <span className="text-2xl sm:text-3xl font-bold text-blue-800 dark:text-blue-400">{attSummary.izin}</span>
+              <span className="text-xs sm:text-sm md:text-base font-semibold text-blue-700 dark:text-blue-400">Izin</span>
             </div>
-            <div className="bg-orange-50 dark:bg-orange-900/20 p-2 rounded-lg border border-orange-100 dark:border-orange-800 flex flex-col items-center justify-center text-center">
-              <span className="text-3xl font-bold text-orange-800 dark:text-orange-400">{attSummary.alpa}</span>
-              <span className="text-base font-semibold text-orange-700 dark:text-orange-400">Alpa</span>
+            <div className="bg-orange-50 dark:bg-orange-900/20 p-1.5 sm:p-2 rounded-lg border border-orange-100 dark:border-orange-800 flex flex-col items-center justify-center text-center">
+              <span className="text-2xl sm:text-3xl font-bold text-orange-800 dark:text-orange-400">{attSummary.alpa}</span>
+              <span className="text-xs sm:text-sm md:text-base font-semibold text-orange-700 dark:text-orange-400">Alpa</span>
             </div>
           </div>
 
           {/* Expanded: Student list */}
           {attendanceExpanded && (
             <div className="bg-white dark:bg-[#1a1a1a] rounded-xl border border-gray-200/60 dark:border-gray-700 overflow-hidden jurnal-card-shadow">
-              <div className="px-5 py-3 flex items-center justify-between border-b border-gray-100 dark:border-gray-800">
+              <div className="px-4 sm:px-5 py-3 flex items-center justify-between border-b border-gray-100 dark:border-gray-800">
                 <p className="text-sm text-gray-500 dark:text-gray-400">Tap untuk ubah status</p>
                 <button onClick={setAllHadir}
                   className="text-sm font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/20 px-3 py-1.5 rounded-full active:scale-95"
@@ -656,9 +787,9 @@ export const JurnalInputTab = ({ onBack, selectedSchedule, editEntryId }: Props)
                   Semua Hadir
                 </button>
               </div>
-              <div className="max-h-[70vh] overflow-y-auto px-5 py-3 space-y-2">
-                {attendance.map((s, i) => (
-                  <div key={s.studentId} className="flex items-center gap-3 bg-white dark:bg-[#222] rounded-xl p-3 border border-gray-100 dark:border-gray-700">
+              <div className="max-h-[70vh] overflow-y-auto px-4 sm:px-5 py-3 space-y-2">
+                {attendance.map((s) => (
+                  <div key={s.studentId} className="flex items-center gap-2.5 sm:gap-3 bg-white dark:bg-[#222] rounded-xl p-2.5 sm:p-3 border border-gray-100 dark:border-gray-700">
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-semibold text-gray-800 dark:text-gray-200 break-words whitespace-normal">{s.name}</p>
                       {officialPerms[s.studentId] && (
@@ -667,7 +798,7 @@ export const JurnalInputTab = ({ onBack, selectedSchedule, editEntryId }: Props)
                         </span>
                       )}
                     </div>
-                    <div className="flex gap-1.5 shrink-0">
+                    <div className="flex gap-1 sm:gap-1.5 shrink-0">
                       {['Hadir', 'Sakit', 'Izin', 'Alpa'].map(st => (
                         <button key={st} onClick={() => toggleStudentStatus(s.studentId, st)}
                           className={`w-9 h-9 rounded-full text-sm font-bold transition-all active:scale-90 flex items-center justify-center ${
@@ -692,19 +823,19 @@ export const JurnalInputTab = ({ onBack, selectedSchedule, editEntryId }: Props)
         {/* ══════════════════════════════════════════════════
            Section 4: Evaluasi & Lampiran
            ══════════════════════════════════════════════════ */}
-        <section className="space-y-4">
+        <section className="space-y-3 sm:space-y-4">
           <div className="flex items-center gap-3">
             <span className="w-8 h-8 rounded-full bg-emerald-700 text-white flex items-center justify-center font-bold text-sm">4</span>
             <h2 className="text-lg font-bold text-gray-900 dark:text-white">Evaluasi & Lampiran</h2>
           </div>
 
-          <div className="bg-white dark:bg-[#1a1a1a] p-6 rounded-xl jurnal-card-shadow border border-gray-200/60 dark:border-gray-700 space-y-6">
+          <div className="bg-white dark:bg-[#1a1a1a] p-4 sm:p-6 rounded-xl jurnal-card-shadow border border-gray-200/60 dark:border-gray-700 space-y-5 sm:space-y-6">
             {/* Catatan Guru */}
             <div className="space-y-2">
               <label className="text-base font-semibold text-gray-800 dark:text-gray-200">Catatan Guru</label>
               <textarea rows={3} placeholder="Kendala, perilaku khusus siswa, atau hal penting..."
                 value={form.catatan} onChange={e => setForm(f => ({ ...f, catatan: e.target.value }))}
-                className="w-full p-4 rounded-xl border-2 border-gray-200 dark:border-gray-600 bg-white dark:bg-[#111] text-base text-gray-900 dark:text-white placeholder-gray-400 resize-none" />
+                className="w-full p-3.5 sm:p-4 rounded-xl border-2 border-gray-200 dark:border-gray-600 bg-white dark:bg-[#111] text-base text-gray-900 dark:text-white placeholder-gray-400 resize-none" />
             </div>
 
             {/* Foto Kegiatan */}
@@ -737,13 +868,13 @@ export const JurnalInputTab = ({ onBack, selectedSchedule, editEntryId }: Props)
         {/* ══════════════════════════════════════════════════
            Action Buttons
            ══════════════════════════════════════════════════ */}
-        <div className="grid grid-cols-2 gap-4 pt-4 pb-4">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 pt-3 sm:pt-4 pb-4">
           <button type="button" onClick={() => handleSave(false)} disabled={saving || !form.classId}
-            className="h-14 rounded-full border-2 border-[#059669] text-[#059669] dark:border-[#34D399] dark:text-[#34D399] text-base md:text-lg font-bold disabled:opacity-40 active:scale-95 transition-all">
+            className="h-14 rounded-full border-2 border-[#059669] text-[#059669] dark:border-[#34D399] dark:text-[#34D399] text-sm sm:text-base md:text-lg font-bold disabled:opacity-40 active:scale-95 transition-all">
             Simpan Draft
           </button>
           <button type="button" onClick={() => handleSave(true)} disabled={saving || !form.classId}
-            className="h-14 rounded-full bg-[#059669] hover:bg-[#047857] text-white text-base md:text-lg font-bold shadow-lg shadow-emerald-200/50 dark:shadow-emerald-900/30 disabled:opacity-40 active:scale-95 transition-all">
+            className="h-14 rounded-full bg-[#059669] hover:bg-[#047857] text-white text-sm sm:text-base md:text-lg font-bold shadow-lg shadow-emerald-200/50 dark:shadow-emerald-900/30 disabled:opacity-40 active:scale-95 transition-all">
             {saving ? 'Menyimpan...' : 'Simpan Jurnal'}
           </button>
         </div>

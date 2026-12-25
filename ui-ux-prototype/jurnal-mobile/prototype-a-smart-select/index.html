@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/png" href="../../assets/logo.png" />
+  <title>Prototype A: Smart Select Bottom Sheet — Jurnal Baru MandaApp</title>
+  <link rel="stylesheet" href="../shared/jurnal-base.css" />
+  <style>
+    /* Trigger Box */
+    .a-trigger {
+      width: 100%;
+      min-height: 52px;
+      padding: 11px 14px;
+      border-radius: 13px;
+      border: 1.5px solid var(--m-border-strong);
+      background: #FFFFFF;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      text-align: left;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+    }
+    .a-trigger:hover { border-color: var(--m-primary); }
+    .a-trigger.filled {
+      border-color: var(--m-primary);
+      background: #F9FDFB;
+    }
+    .a-trigger-main { min-width: 0; flex: 1; }
+    .a-trigger-title {
+      margin: 0;
+      font-size: 14.5px;
+      font-weight: 700;
+      color: var(--m-text);
+      line-height: 1.25;
+    }
+    .a-trigger-sub {
+      margin: 2px 0 0;
+      font-size: 12px;
+      color: var(--m-text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .a-trigger-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .a-count-pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+      background: #F1F5F9;
+      color: #475569;
+    }
+    .a-count-pill.has-val {
+      background: var(--m-primary-soft);
+      color: var(--m-primary-deep);
+      border: 1px solid var(--m-primary-border);
+    }
+
+    /* Bottom Sheet Overlay */
+    .a-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 120;
+      background: rgba(15, 23, 42, 0.52);
+      backdrop-filter: blur(3px);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    .a-backdrop.open { display: flex; }
+    .a-sheet {
+      width: 100%;
+      max-width: 480px;
+      height: min(86dvh, 660px);
+      background: #FFFFFF;
+      border-radius: 24px 24px 0 0;
+      box-shadow: 0 -16px 40px rgba(15, 23, 42, 0.25);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      animation: aSlideUp 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes aSlideUp {
+      from { transform: translateY(36px); opacity: 0.5; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .a-handle-wrap { padding: 10px 0 4px; display: flex; justify-content: center; flex-shrink: 0; }
+    .a-handle { width: 42px; height: 5px; border-radius: 999px; background: #CBD5E1; }
+
+    .a-sheet-head {
+      padding: 6px 16px 12px;
+      border-bottom: 1px solid var(--m-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .a-sheet-head h3 {
+      margin: 0;
+      font-size: 16.5px;
+      font-weight: 800;
+      color: var(--m-text);
+      line-height: 1.25;
+    }
+    .a-sheet-head p {
+      margin: 2px 0 0;
+      font-size: 12px;
+      color: var(--m-text-muted);
+    }
+    .a-close-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 999px;
+      border: 1px solid var(--m-border);
+      background: #FFFFFF;
+      color: var(--m-text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .a-search-bar {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--m-border);
+      background: #FFFFFF;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .a-toolbar-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .a-status-chip {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--m-primary-deep);
+      background: var(--m-primary-soft);
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+    .a-mini-actions { display: flex; align-items: center; gap: 6px; }
+    .a-mini-btn {
+      min-height: 36px;
+      padding: 0 11px;
+      border-radius: 999px;
+      border: 1px solid var(--m-border);
+      background: var(--m-surface-soft);
+      color: var(--m-text);
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .a-mini-btn.danger { color: var(--m-danger); border-color: var(--m-danger-border); background: var(--m-danger-soft); }
+
+    .a-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      background: var(--m-surface-soft);
+    }
+    .a-opt-row {
+      width: 100%;
+      min-height: 48px;
+      padding: 10px 12px;
+      border-radius: 13px;
+      border: 1.5px solid var(--m-border);
+      background: #FFFFFF;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      text-align: left;
+      transition: border-color 0.12s ease, background 0.12s ease;
+    }
+    .a-opt-row.is-checked {
+      border-color: var(--m-primary);
+      background: var(--m-primary-soft);
+    }
+    .a-opt-text {
+      flex: 1;
+      min-width: 0;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--m-text);
+      line-height: 1.35;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .a-opt-row.is-checked .a-opt-text {
+      color: var(--m-primary-deep);
+      font-weight: 700;
+    }
+    .a-empty {
+      padding: 24px 12px;
+      text-align: center;
+      color: var(--m-text-muted);
+      font-size: 13px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .a-add-custom-box {
+      padding: 10px 14px;
+      border-top: 1px solid var(--m-border);
+      background: #FFFFFF;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-shrink: 0;
+    }
+    .a-add-custom-box input {
+      flex: 1;
+      min-width: 0;
+      min-height: 40px;
+      padding: 7px 12px;
+      border-radius: 10px;
+      border: 1.5px solid var(--m-border);
+      font-size: 13.5px;
+    }
+    .a-add-custom-box button {
+      min-height: 40px;
+      padding: 0 13px;
+      border-radius: 10px;
+      border: 0;
+      background: #0F172A;
+      color: #FFFFFF;
+      font-size: 12.5px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .a-sheet-foot {
+      padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px));
+      border-top: 1px solid var(--m-border);
+      background: #FFFFFF;
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .a-btn-reset {
+      min-height: 48px;
+      padding: 0 18px;
+      border-radius: 14px;
+      border: 1.5px solid var(--m-border-strong);
+      background: #FFFFFF;
+      color: var(--m-text);
+      font-size: 14px;
+      font-weight: 700;
+    }
+    .a-btn-apply {
+      min-height: 48px;
+      padding: 0 16px;
+      border-radius: 14px;
+      border: 0;
+      background: var(--m-primary);
+      color: #FFFFFF;
+      font-size: 14.5px;
+      font-weight: 800;
+      box-shadow: 0 6px 16px rgba(5, 150, 105, 0.25);
+    }
+    .a-btn-apply:active { transform: scale(0.98); }
+  </style>
+</head>
+<body>
+  <div id="proto-app-root"></div>
+
+  <script src="../shared/jurnal-data.js"></script>
+  <script src="../shared/jurnal-form-core.js"></script>
+  <script>
+    window.initJurnalPrototype({
+      badgeLabel: 'Prototype A &bull; Smart Select Bottom Sheet',
+      mountMethodPicker: function (ctx) {
+        var slot = ctx.slot;
+        var overlay = ctx.overlaySlot;
+        var api = ctx.api;
+
+        var sheetOpen = false;
+        var searchQuery = '';
+        var draftSelection = [];
+        var chipsExpanded = false;
+        var newMethodText = '';
+
+        slot.innerHTML =
+          '<button type="button" id="a-trigger-btn" class="a-trigger method-trigger-err-target">' +
+          '  <div class="a-trigger-main">' +
+          '    <p class="a-trigger-title">Pilih Metode Pembelajaran</p>' +
+          '    <p class="a-trigger-sub" id="a-trigger-sub">Ketuk untuk mencari &amp; memilih satu atau beberapa metode</p>' +
+          '  </div>' +
+          '  <div class="a-trigger-right">' +
+          '    <span class="a-count-pill" id="a-count-pill">0 dipilih</span>' +
+          '    <span style="color:var(--m-text-muted);display:inline-flex;">' + api.svg('chevronDown', 18) + '</span>' +
+          '  </div>' +
+          '</button>' +
+          '<div id="a-chips-host"></div>';
+
+        overlay.innerHTML =
+          '<div id="a-backdrop" class="a-backdrop" role="dialog" aria-modal="true" aria-labelledby="a-sheet-title">' +
+          '  <div class="a-sheet" id="a-sheet">' +
+          '    <div class="a-handle-wrap"><div class="a-handle"></div></div>' +
+          '    <div class="a-sheet-head">' +
+          '      <div>' +
+          '        <h3 id="a-sheet-title">Pilih Metode Pembelajaran</h3>' +
+          '        <p id="a-sheet-subtitle">' + api.getMethods().length + ' metode tersedia di database sekolah</p>' +
+          '      </div>' +
+          '      <button type="button" id="a-close-btn" class="a-close-btn" aria-label="Tutup">&times;</button>' +
+          '    </div>' +
+          '    <div class="a-search-bar">' +
+          '      <div class="m-search-wrap">' +
+          '        <span class="m-search-ico">' + api.svg('search', 16) + '</span>' +
+          '        <input id="a-search-inp" class="m-search-input" type="search" placeholder="Cari metode (mis. Diskusi, PBL)..." />' +
+          '        <button type="button" id="a-search-clr" class="m-search-clear" style="display:none;" aria-label="Hapus pencarian">&times;</button>' +
+          '      </div>' +
+          '      <div class="a-toolbar-row">' +
+          '        <span class="a-status-chip" id="a-draft-count">0 metode dipilih</span>' +
+          '        <div class="a-mini-actions">' +
+          '          <button type="button" id="a-btn-select-all" class="a-mini-btn">Pilih Semua</button>' +
+          '          <button type="button" id="a-btn-reset-top" class="a-mini-btn danger">Reset</button>' +
+          '        </div>' +
+          '      </div>' +
+          '    </div>' +
+          '    <div class="a-list" id="a-list"></div>' +
+          '    <form class="a-add-custom-box" id="a-add-form">' +
+          '      <input type="text" id="a-add-inp" placeholder="+ Tambah metode baru bila tidak ada..." />' +
+          '      <button type="submit">Tambah</button>' +
+          '    </form>' +
+          '    <div class="a-sheet-foot">' +
+          '      <button type="button" id="a-btn-reset" class="a-btn-reset">Reset</button>' +
+          '      <button type="button" id="a-btn-apply" class="a-btn-apply">Terapkan (0)</button>' +
+          '    </div>' +
+          '  </div>' +
+          '</div>';
+
+        function renderMainArea() {
+          var selected = api.getSelected();
+          var triggerBtn = document.getElementById('a-trigger-btn');
+          var countPill = document.getElementById('a-count-pill');
+          var triggerSub = document.getElementById('a-trigger-sub');
+
+          if (selected.length > 0) {
+            triggerBtn.classList.add('filled');
+            countPill.classList.add('has-val');
+            countPill.textContent = selected.length + ' dipilih';
+            triggerSub.textContent = 'Ketuk untuk mengubah atau menambah metode';
+          } else {
+            triggerBtn.classList.remove('filled');
+            countPill.classList.remove('has-val');
+            countPill.textContent = '0 dipilih';
+            triggerSub.textContent = 'Ketuk untuk mencari & memilih satu atau beberapa metode';
+          }
+
+          api.renderSelectedChips(document.getElementById('a-chips-host'), {
+            expanded: chipsExpanded,
+            onToggleExpand: function () {
+              chipsExpanded = !chipsExpanded;
+              renderMainArea();
+            },
+            onClearAll: function () {
+              api.setSelected([]);
+              renderMainArea();
+            },
+            onChange: function () {
+              renderMainArea();
+            },
+          });
+        }
+
+        function renderSheetList() {
+          var methods = api.getMethods();
+          var q = searchQuery.trim().toLowerCase();
+          var filtered = methods.filter(function (m) {
+            return !q || m.name.toLowerCase().includes(q);
+          });
+
+          document.getElementById('a-sheet-subtitle').textContent = methods.length + ' metode tersedia';
+          document.getElementById('a-draft-count').textContent = draftSelection.length + ' metode dipilih';
+          document.getElementById('a-btn-apply').textContent = 'Terapkan (' + draftSelection.length + ')';
+          document.getElementById('a-search-clr').style.display = searchQuery ? 'flex' : 'none';
+
+          var allFilteredChecked = filtered.length > 0 && filtered.every(function (m) { return draftSelection.includes(m.name); });
+          document.getElementById('a-btn-select-all').textContent = allFilteredChecked ? 'Batal Semua' : 'Pilih Semua';
+
+          var listEl = document.getElementById('a-list');
+          if (filtered.length === 0) {
+            listEl.innerHTML =
+              '<div class="a-empty">' +
+              '  <p style="margin:0;">Tidak ada metode yang cocok dengan "<strong>' + api.escHtml(searchQuery) + '</strong>".</p>' +
+              '  <button type="button" id="a-quick-create" class="a-mini-btn" style="background:var(--m-primary);color:#fff;border-color:var(--m-primary);">+ Tambahkan "' + api.escHtml(searchQuery) + '"</button>' +
+              '</div>';
+            var qBtn = document.getElementById('a-quick-create');
+            if (qBtn) {
+              qBtn.addEventListener('click', function () {
+                var added = api.addCustomMethod(searchQuery);
+                if (added && !draftSelection.includes(added.name)) {
+                  draftSelection.push(added.name);
+                }
+                searchQuery = '';
+                document.getElementById('a-search-inp').value = '';
+                renderSheetList();
+              });
+            }
+            return;
+          }
+
+          listEl.innerHTML = filtered.map(function (m) {
+            var checked = draftSelection.includes(m.name);
+            return (
+              '<button type="button" class="a-opt-row ' + (checked ? 'is-checked' : '') + '" data-method-name="' + api.escHtml(m.name) + '">' +
+              '  <span class="m-check-box">' + (checked ? api.svg('check', 14) : '') + '</span>' +
+              '  <span class="a-opt-text">' + api.escHtml(m.name) + '</span>' +
+              '</button>'
+            );
+          }).join('');
+
+          listEl.querySelectorAll('button[data-method-name]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+              var name = btn.getAttribute('data-method-name');
+              var idx = draftSelection.indexOf(name);
+              if (idx >= 0) draftSelection.splice(idx, 1);
+              else draftSelection.push(name);
+              renderSheetList();
+            });
+          });
+        }
+
+        function openSheet() {
+          sheetOpen = true;
+          if (api.hideToast) api.hideToast();
+          draftSelection = api.getSelected();
+          searchQuery = '';
+          document.getElementById('a-search-inp').value = '';
+          document.getElementById('a-backdrop').classList.add('open');
+          document.body.style.overflow = 'hidden';
+          renderSheetList();
+        }
+
+        function closeSheet() {
+          sheetOpen = false;
+          document.getElementById('a-backdrop').classList.remove('open');
+          document.body.style.overflow = '';
+        }
+
+        document.getElementById('a-trigger-btn').addEventListener('click', openSheet);
+        document.getElementById('a-close-btn').addEventListener('click', closeSheet);
+        document.getElementById('a-backdrop').addEventListener('click', function (e) {
+          if (e.target.id === 'a-backdrop') closeSheet();
+        });
+        document.getElementById('a-sheet').addEventListener('click', function (e) {
+          e.stopPropagation();
+        });
+
+        document.getElementById('a-search-inp').addEventListener('input', function (e) {
+          searchQuery = e.target.value;
+          renderSheetList();
+        });
+        document.getElementById('a-search-clr').addEventListener('click', function () {
+          searchQuery = '';
+          var inp = document.getElementById('a-search-inp');
+          inp.value = '';
+          inp.focus();
+          renderSheetList();
+        });
+
+        document.getElementById('a-btn-select-all').addEventListener('click', function () {
+          var q = searchQuery.trim().toLowerCase();
+          var visible = api.getMethods().filter(function (m) { return !q || m.name.toLowerCase().includes(q); });
+          var allChecked = visible.length > 0 && visible.every(function (m) { return draftSelection.includes(m.name); });
+          if (allChecked) {
+            var visibleNames = new Set(visible.map(function (m) { return m.name; }));
+            draftSelection = draftSelection.filter(function (n) { return !visibleNames.has(n); });
+          } else {
+            visible.forEach(function (m) {
+              if (!draftSelection.includes(m.name)) draftSelection.push(m.name);
+            });
+          }
+          renderSheetList();
+        });
+
+        function resetDraft() {
+          draftSelection = [];
+          renderSheetList();
+        }
+        document.getElementById('a-btn-reset').addEventListener('click', resetDraft);
+        document.getElementById('a-btn-reset-top').addEventListener('click', resetDraft);
+
+        document.getElementById('a-btn-apply').addEventListener('click', function () {
+          api.setSelected(draftSelection);
+          closeSheet();
+          renderMainArea();
+          api.showToast(
+            draftSelection.length > 0
+              ? draftSelection.length + ' metode pembelajaran diterapkan'
+              : 'Pilihan metode dikosongkan',
+            draftSelection.length > 0 ? 'ok' : ''
+          );
+        });
+
+        document.getElementById('a-add-form').addEventListener('submit', function (e) {
+          e.preventDefault();
+          var inp = document.getElementById('a-add-inp');
+          newMethodText = inp.value;
+          var added = api.addCustomMethod(newMethodText);
+          if (added && !draftSelection.includes(added.name)) {
+            draftSelection.push(added.name);
+          }
+          inp.value = '';
+          renderSheetList();
+        });
+
+        document.addEventListener('keydown', function (e) {
+          if (sheetOpen && e.key === 'Escape') closeSheet();
+        });
+
+        renderMainArea();
+      },
+    });
+  </script>
+</body>
+</html>

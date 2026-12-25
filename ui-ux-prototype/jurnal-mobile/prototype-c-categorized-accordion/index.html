@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/png" href="../../assets/logo.png" />
+  <title>Prototype C: Categorized Accordion — Jurnal Baru MandaApp</title>
+  <link rel="stylesheet" href="../shared/jurnal-base.css" />
+  <style>
+    .c-wrap {
+      border: 1.5px solid var(--m-border);
+      border-radius: 14px;
+      background: #FFFFFF;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Ringkasan Metode Terpilih di Bagian Atas Komponen */
+    .c-summary-box {
+      padding: 11px 12px;
+      border-bottom: 1px solid var(--m-border);
+      background: var(--m-surface-soft);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .c-summary-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .c-summary-title {
+      font-size: 12.5px;
+      font-weight: 800;
+      color: var(--m-text);
+      margin: 0;
+    }
+    .c-summary-empty {
+      margin: 0;
+      font-size: 12px;
+      color: var(--m-text-muted);
+      font-style: italic;
+    }
+    .c-summary-box .selected-chips-area { margin-top: 2px; }
+
+    /* Global Search Bar */
+    .c-search-bar {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--m-border);
+      background: #FFFFFF;
+    }
+
+    /* Accordion Categories */
+    .c-acc-list {
+      display: flex;
+      flex-direction: column;
+    }
+    .c-acc-item {
+      border-bottom: 1px solid var(--m-border);
+    }
+    .c-acc-item:last-child { border-bottom: 0; }
+
+    .c-acc-head {
+      width: 100%;
+      min-height: 52px;
+      padding: 10px 12px;
+      border: 0;
+      background: #FFFFFF;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      text-align: left;
+      transition: background 0.12s ease;
+    }
+    .c-acc-head:hover { background: #F8FAF9; }
+    .c-acc-head.open { background: #F3FAF6; }
+
+    .c-acc-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      flex: 1;
+    }
+    .c-cat-ico {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--m-surface-soft);
+      border: 1px solid var(--m-border);
+      color: var(--m-primary-dark);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .c-acc-head.has-sel .c-cat-ico {
+      background: var(--m-primary-soft);
+      border-color: var(--m-primary-border);
+    }
+    .c-cat-text { min-width: 0; flex: 1; }
+    .c-cat-title {
+      margin: 0;
+      font-size: 13.5px;
+      font-weight: 800;
+      color: var(--m-text);
+      line-height: 1.25;
+      overflow-wrap: anywhere;
+    }
+    .c-cat-sub {
+      margin: 1px 0 0;
+      font-size: 11.5px;
+      color: var(--m-text-muted);
+      line-height: 1.25;
+    }
+
+    .c-acc-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .c-cat-badge {
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      background: #F1F5F9;
+      color: #64748B;
+    }
+    .c-cat-badge.active {
+      background: var(--m-primary);
+      color: #FFFFFF;
+    }
+    .c-chev {
+      color: var(--m-text-muted);
+      display: inline-flex;
+      transition: transform 0.15s ease;
+    }
+    .c-acc-head.open .c-chev { transform: rotate(180deg); color: var(--m-primary-dark); }
+
+    .c-acc-body {
+      display: none;
+      padding: 6px 12px 12px;
+      background: var(--m-surface-soft);
+      flex-direction: column;
+      gap: 6px;
+    }
+    .c-acc-body.open { display: flex; }
+
+    .c-method-row {
+      width: 100%;
+      min-height: 46px;
+      padding: 9px 11px;
+      border-radius: 11px;
+      border: 1.5px solid var(--m-border);
+      background: #FFFFFF;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-align: left;
+      transition: border-color 0.12s ease, background 0.12s ease;
+    }
+    .c-method-row.is-checked {
+      border-color: var(--m-primary);
+      background: var(--m-primary-soft);
+    }
+    .c-method-name {
+      flex: 1;
+      min-width: 0;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--m-text);
+      line-height: 1.32;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .c-method-row.is-checked .c-method-name {
+      color: var(--m-primary-deep);
+      font-weight: 700;
+    }
+
+    /* Footer with Add + Terapkan */
+    .c-footer {
+      padding: 10px 12px;
+      border-top: 1px solid var(--m-border);
+      background: #FFFFFF;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .c-add-row {
+      display: flex;
+      gap: 6px;
+    }
+    .c-add-row input {
+      flex: 1;
+      min-width: 0;
+      min-height: 40px;
+      padding: 7px 11px;
+      border: 1.5px solid var(--m-border);
+      border-radius: 10px;
+      font-size: 13px;
+    }
+    .c-add-row button {
+      min-height: 40px;
+      padding: 0 12px;
+      border-radius: 10px;
+      border: 1px solid var(--m-border-strong);
+      background: var(--m-surface-soft);
+      color: var(--m-text);
+      font-size: 12.5px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .c-apply-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .c-apply-btn {
+      width: 100%;
+      min-height: 44px;
+      padding: 0 14px;
+      border-radius: 12px;
+      border: 0;
+      background: var(--m-primary);
+      color: #FFFFFF;
+      font-size: 13.5px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      box-shadow: 0 4px 12px rgba(5, 150, 105, 0.22);
+    }
+    .c-apply-btn:active { transform: scale(0.98); }
+  </style>
+</head>
+<body>
+  <div id="proto-app-root"></div>
+
+  <script src="../shared/jurnal-data.js"></script>
+  <script src="../shared/jurnal-form-core.js"></script>
+  <script>
+    window.initJurnalPrototype({
+      badgeLabel: 'Prototype C &bull; Categorized Accordion',
+      mountMethodPicker: function (ctx) {
+        var slot = ctx.slot;
+        var api = ctx.api;
+
+        var searchQuery = '';
+        var openCategories = {}; // Default semua kategori tertutup!
+        var chipsExpanded = true;
+        var lastAppliedFlash = false;
+
+        slot.innerHTML =
+          '<div class="c-wrap method-trigger-err-target">' +
+          '  <div class="c-summary-box">' +
+          '    <div class="c-summary-top">' +
+          '      <p class="c-summary-title" id="c-sum-title">Ringkasan Metode Terpilih (0)</p>' +
+          '      <button type="button" id="c-reset-all" class="link-action-btn danger" style="min-height:30px;display:none;">Reset</button>' +
+          '    </div>' +
+          '    <div id="c-chips-host"></div>' +
+          '  </div>' +
+          '  <div class="c-search-bar">' +
+          '    <div class="m-search-wrap">' +
+          '      <span class="m-search-ico">' + api.svg('search', 16) + '</span>' +
+          '      <input id="c-search" class="m-search-input" type="search" placeholder="Cari metode di semua kategori (mis. TGFU, PBL)..." />' +
+          '      <button type="button" id="c-search-clr" class="m-search-clear" style="display:none;" aria-label="Hapus pencarian">&times;</button>' +
+          '    </div>' +
+          '  </div>' +
+          '  <div class="c-acc-list" id="c-acc-list"></div>' +
+          '  <div class="c-footer">' +
+          '    <form class="c-add-row" id="c-add-form">' +
+          '      <input id="c-add-inp" type="text" placeholder="+ Tambah metode lain ke Kontekstual &amp; Lainnya..." />' +
+          '      <button type="submit">+ Tambah</button>' +
+          '    </form>' +
+          '    <div class="c-apply-row">' +
+          '      <button type="button" id="c-apply-btn" class="c-apply-btn">' + api.svg('check', 16) + ' <span>Terapkan Pilihan (0)</span></button>' +
+          '    </div>' +
+          '  </div>' +
+          '</div>';
+
+        function renderAccordion() {
+          var selected = api.getSelected();
+          var methods = api.getMethods();
+          var categories = api.getCategories();
+          var q = searchQuery.trim().toLowerCase();
+
+          document.getElementById('c-search-clr').style.display = searchQuery ? 'flex' : 'none';
+          document.getElementById('c-sum-title').textContent =
+            'Ringkasan Metode Terpilih (' + selected.length + ')' + (lastAppliedFlash ? ' \u2022 Diterapkan' : '');
+          document.getElementById('c-reset-all').style.display = selected.length > 0 ? 'inline-flex' : 'none';
+          document.getElementById('c-apply-btn').querySelector('span').textContent =
+            'Terapkan (' + selected.length + ')';
+
+          var chipsHost = document.getElementById('c-chips-host');
+          if (selected.length === 0) {
+            chipsHost.innerHTML = '<p class="c-summary-empty">Belum ada metode dipilih. Buka salah satu kategori di bawah atau gunakan pencarian.</p>';
+          } else {
+            api.renderSelectedChips(chipsHost, {
+              expanded: chipsExpanded,
+              onToggleExpand: function () {
+                chipsExpanded = !chipsExpanded;
+                renderAccordion();
+              },
+              onChange: function () {
+                renderAccordion();
+              },
+            });
+          }
+
+          var accListEl = document.getElementById('c-acc-list');
+          var visibleHtml = [];
+
+          categories.forEach(function (cat) {
+            var catMethods = methods.filter(function (m) { return m.categoryId === cat.id; });
+            var matching = q
+              ? catMethods.filter(function (m) { return m.name.toLowerCase().includes(q); })
+              : catMethods;
+
+            if (q && matching.length === 0) return; // Sembunyikan kategori yang tidak cocok saat search aktif
+
+            var selInCatCount = catMethods.filter(function (m) { return selected.includes(m.name); }).length;
+            var isCatOpen = q ? true : Boolean(openCategories[cat.id]);
+
+            visibleHtml.push(
+              '<div class="c-acc-item">' +
+              '  <button type="button" class="c-acc-head ' + (isCatOpen ? 'open ' : '') + (selInCatCount > 0 ? 'has-sel' : '') + '" data-cat-id="' + api.escHtml(cat.id) + '" aria-expanded="' + String(isCatOpen) + '">' +
+              '    <div class="c-acc-left">' +
+              '      <span class="c-cat-ico">' + api.svg(cat.icon, 16) + '</span>' +
+              '      <div class="c-cat-text">' +
+              '        <p class="c-cat-title">' + api.escHtml(cat.title) + '</p>' +
+              '        <p class="c-cat-sub">' + matching.length + ' metode' + (q ? ' cocok' : ' &bull; ' + api.escHtml(cat.subtitle)) + '</p>' +
+              '      </div>' +
+              '    </div>' +
+              '    <div class="c-acc-right">' +
+              (selInCatCount > 0
+                ? '<span class="c-cat-badge active">' + selInCatCount + ' dipilih</span>'
+                : '<span class="c-cat-badge">' + matching.length + '</span>') +
+              '      <span class="c-chev">' + api.svg('chevronDown', 17) + '</span>' +
+              '    </div>' +
+              '  </button>' +
+              '  <div class="c-acc-body ' + (isCatOpen ? 'open' : '') + '">' +
+              matching.map(function (m) {
+                var checked = selected.includes(m.name);
+                return (
+                  '<button type="button" class="c-method-row ' + (checked ? 'is-checked' : '') + '" data-c-method="' + api.escHtml(m.name) + '">' +
+                  '  <span class="m-check-box">' + (checked ? api.svg('check', 14) : '') + '</span>' +
+                  '  <span class="c-method-name">' + api.escHtml(m.name) + '</span>' +
+                  '</button>'
+                );
+              }).join('') +
+              '  </div>' +
+              '</div>'
+            );
+          });
+
+          if (visibleHtml.length === 0) {
+            accListEl.innerHTML =
+              '<div style="padding:22px 12px;text-align:center;color:var(--m-text-muted);font-size:13px;">' +
+              '  <p style="margin:0 0 10px;">Tidak ada metode yang cocok dengan "<strong>' + api.escHtml(searchQuery) + '</strong>".</p>' +
+              '  <button type="button" id="c-quick-add" class="c-apply-btn" style="width:auto;min-height:40px;padding:0 16px;">+ Tambahkan "' + api.escHtml(searchQuery) + '"</button>' +
+              '</div>';
+            var qBtn = document.getElementById('c-quick-add');
+            if (qBtn) {
+              qBtn.addEventListener('click', function () {
+                api.addCustomMethod(searchQuery, 'kontekstual');
+                searchQuery = '';
+                document.getElementById('c-search').value = '';
+                openCategories.kontekstual = true;
+                renderAccordion();
+              });
+            }
+            return;
+          }
+
+          accListEl.innerHTML = visibleHtml.join('');
+
+          accListEl.querySelectorAll('button[data-cat-id]').forEach(function (headBtn) {
+            headBtn.addEventListener('click', function () {
+              if (q) return; // Saat filter pencarian aktif, kategori tetap terbuka
+              var cid = headBtn.getAttribute('data-cat-id');
+              openCategories[cid] = !openCategories[cid];
+              renderAccordion();
+            });
+          });
+
+          accListEl.querySelectorAll('button[data-c-method]').forEach(function (mBtn) {
+            mBtn.addEventListener('click', function () {
+              var mName = mBtn.getAttribute('data-c-method');
+              var cur = api.getSelected();
+              if (cur.includes(mName)) {
+                api.setSelected(cur.filter(function (x) { return x !== mName; }));
+              } else {
+                cur.push(mName);
+                api.setSelected(cur);
+              }
+              lastAppliedFlash = false;
+              renderAccordion();
+            });
+          });
+        }
+
+        document.getElementById('c-search').addEventListener('input', function (e) {
+          searchQuery = e.target.value;
+          lastAppliedFlash = false;
+          renderAccordion();
+        });
+
+        document.getElementById('c-search-clr').addEventListener('click', function () {
+          searchQuery = '';
+          var s = document.getElementById('c-search');
+          s.value = '';
+          s.focus();
+          renderAccordion();
+        });
+
+        document.getElementById('c-reset-all').addEventListener('click', function () {
+          api.setSelected([]);
+          lastAppliedFlash = false;
+          renderAccordion();
+        });
+
+        document.getElementById('c-add-form').addEventListener('submit', function (e) {
+          e.preventDefault();
+          var inp = document.getElementById('c-add-inp');
+          if (!inp.value.trim()) return;
+          api.addCustomMethod(inp.value, 'kontekstual');
+          inp.value = '';
+          openCategories.kontekstual = true;
+          renderAccordion();
+        });
+
+        document.getElementById('c-apply-btn').addEventListener('click', function () {
+          var selected = api.getSelected();
+          if (selected.length === 0) {
+            api.showToast('Pilih minimal 1 metode terlebih dahulu', 'err');
+            return;
+          }
+          // Tutup seluruh kategori accordion agar tampilan ringkas kembali & pertahankan pilihan
+          openCategories = {};
+          searchQuery = '';
+          document.getElementById('c-search').value = '';
+          lastAppliedFlash = true;
+          renderAccordion();
+          api.showToast(selected.length + ' metode diterapkan & diringkas', 'ok');
+        });
+
+        renderAccordion();
+      },
+    });
+  </script>
+</body>
+</html>

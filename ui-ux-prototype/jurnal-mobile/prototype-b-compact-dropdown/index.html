@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/png" href="../../assets/logo.png" />
+  <title>Prototype B: Compact Searchable Dropdown — Jurnal Baru MandaApp</title>
+  <link rel="stylesheet" href="../shared/jurnal-base.css" />
+  <style>
+    .b-dropdown-wrap {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .b-trigger {
+      width: 100%;
+      min-height: 50px;
+      padding: 10px 13px;
+      border-radius: 13px;
+      border: 1.5px solid var(--m-border-strong);
+      background: #FFFFFF;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      text-align: left;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, border-radius 0.15s ease;
+    }
+    .b-trigger.open {
+      border-color: var(--m-primary);
+      box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.12);
+      border-bottom-left-radius: 4px;
+      border-bottom-right-radius: 4px;
+    }
+    .b-trigger-left { min-width: 0; flex: 1; }
+    .b-trigger-label {
+      margin: 0;
+      font-size: 14.5px;
+      font-weight: 700;
+      color: var(--m-text);
+      line-height: 1.25;
+    }
+    .b-trigger-hint {
+      margin: 2px 0 0;
+      font-size: 12px;
+      color: var(--m-text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .b-trigger-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .b-badge {
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 800;
+      background: #F1F5F9;
+      color: #475569;
+    }
+    .b-badge.has-val {
+      background: var(--m-primary-soft);
+      color: var(--m-primary-deep);
+      border: 1px solid var(--m-primary-border);
+    }
+    .b-chevron {
+      color: var(--m-primary-dark);
+      display: inline-flex;
+      transition: transform 0.16s ease;
+    }
+    .b-trigger.open .b-chevron { transform: rotate(180deg); }
+
+    /* Compact Bounded Dropdown Panel (internal scroll, never pushes whole page long) */
+    .b-panel {
+      display: none;
+      margin-top: -1px;
+      border: 1.5px solid var(--m-primary);
+      border-top-width: 1px;
+      border-radius: 0 0 14px 14px;
+      background: #FFFFFF;
+      box-shadow: 0 14px 28px rgba(15, 23, 42, 0.12);
+      overflow: hidden;
+    }
+    .b-panel.open { display: flex; flex-direction: column; }
+
+    .b-panel-search {
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--m-border);
+      background: #FFFFFF;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .b-list {
+      max-height: 224px;
+      overflow-y: auto;
+      padding: 6px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      background: var(--m-surface-soft);
+      overscroll-behavior: contain;
+    }
+    .b-item {
+      width: 100%;
+      min-height: 44px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      background: #FFFFFF;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-align: left;
+      transition: background 0.1s ease, border-color 0.1s ease;
+    }
+    .b-item:hover { background: #F8FAFC; }
+    .b-item.is-checked {
+      background: var(--m-primary-soft);
+      border-color: var(--m-primary-border);
+    }
+    .b-item-text {
+      flex: 1;
+      min-width: 0;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--m-text);
+      line-height: 1.32;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .b-item.is-checked .b-item-text {
+      color: var(--m-primary-deep);
+      font-weight: 700;
+    }
+
+    .b-panel-foot {
+      padding: 8px 10px;
+      border-top: 1px solid var(--m-border);
+      background: #FFFFFF;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: nowrap;
+    }
+    .b-foot-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      flex-wrap: wrap;
+    }
+    .b-done-btn {
+      min-height: 36px;
+      padding: 0 13px;
+      border-radius: 10px;
+      border: 0;
+      background: var(--m-primary);
+      color: #FFFFFF;
+      font-size: 12.5px;
+      font-weight: 700;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .b-add-inline {
+      display: flex;
+      gap: 6px;
+      padding: 8px 10px;
+      border-top: 1px solid var(--m-border);
+      background: #FAFAFA;
+    }
+    .b-add-inline input {
+      flex: 1;
+      min-width: 0;
+      min-height: 38px;
+      padding: 6px 10px;
+      border: 1.5px solid var(--m-border);
+      border-radius: 9px;
+      font-size: 13px;
+      background: #FFFFFF;
+    }
+    .b-add-inline button {
+      min-height: 38px;
+      padding: 0 12px;
+      border-radius: 9px;
+      border: 0;
+      background: #0F172A;
+      color: #FFFFFF;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+  <div id="proto-app-root"></div>
+
+  <script src="../shared/jurnal-data.js"></script>
+  <script src="../shared/jurnal-form-core.js"></script>
+  <script>
+    window.initJurnalPrototype({
+      badgeLabel: 'Prototype B &bull; Compact Searchable Dropdown',
+      mountMethodPicker: function (ctx) {
+        var slot = ctx.slot;
+        var api = ctx.api;
+
+        var isOpen = false;
+        var searchQuery = '';
+        var chipsExpanded = true;
+
+        slot.innerHTML =
+          '<div class="b-dropdown-wrap" id="b-dropdown-wrap">' +
+          '  <button type="button" id="b-trigger" class="b-trigger method-trigger-err-target" aria-expanded="false">' +
+          '    <div class="b-trigger-left">' +
+          '      <p class="b-trigger-label">Pilih Metode Pembelajaran</p>' +
+          '      <p class="b-trigger-hint" id="b-trigger-hint">Buka daftar &amp; centang beberapa metode sekaligus</p>' +
+          '    </div>' +
+          '    <div class="b-trigger-right">' +
+          '      <span class="b-badge" id="b-badge">0 dipilih</span>' +
+          '      <span class="b-chevron">' + api.svg('chevronDown', 18) + '</span>' +
+          '    </div>' +
+          '  </button>' +
+          '  <div class="b-panel" id="b-panel">' +
+          '    <div class="b-panel-search">' +
+          '      <div class="m-search-wrap">' +
+          '        <span class="m-search-ico">' + api.svg('search', 16) + '</span>' +
+          '        <input id="b-search" class="m-search-input" type="search" placeholder="Cari metode (ketik di sini)..." />' +
+          '        <button type="button" id="b-search-clr" class="m-search-clear" style="display:none;" aria-label="Bersihkan pencarian">&times;</button>' +
+          '      </div>' +
+          '    </div>' +
+          '    <div class="b-list" id="b-list"></div>' +
+          '    <form class="b-add-inline" id="b-add-form">' +
+          '      <input id="b-add-inp" type="text" placeholder="+ Tambah metode lain..." />' +
+          '      <button type="submit">Tambah</button>' +
+          '    </form>' +
+          '    <div class="b-panel-foot">' +
+          '      <div class="b-foot-left">' +
+          '        <span id="b-foot-status" style="font-size:12px;font-weight:700;color:var(--m-text-muted);white-space:nowrap;">0 dipilih</span>' +
+          '        <button type="button" id="b-clear-inline" class="link-action-btn danger" style="min-height:32px;padding:0 6px;font-size:12px;display:none;">Hapus Semua</button>' +
+          '      </div>' +
+          '      <button type="button" id="b-done-btn" class="b-done-btn">Tutup Daftar</button>' +
+          '    </div>' +
+          '  </div>' +
+          '  <div id="b-chips-host"></div>' +
+          '</div>';
+
+        function renderDropdownUI() {
+          var selected = api.getSelected();
+          var trigger = document.getElementById('b-trigger');
+          var panel = document.getElementById('b-panel');
+          var badge = document.getElementById('b-badge');
+          var hint = document.getElementById('b-trigger-hint');
+
+          trigger.classList.toggle('open', isOpen);
+          trigger.setAttribute('aria-expanded', String(isOpen));
+          panel.classList.toggle('open', isOpen);
+
+          if (selected.length > 0) {
+            badge.classList.add('has-val');
+            badge.textContent = selected.length + ' dipilih';
+            hint.textContent = selected.slice(0, 2).join(', ') + (selected.length > 2 ? ', +' + (selected.length - 2) + ' lainnya' : '');
+          } else {
+            badge.classList.remove('has-val');
+            badge.textContent = '0 dipilih';
+            hint.textContent = 'Buka daftar & centang beberapa metode sekaligus';
+          }
+
+          document.getElementById('b-foot-status').textContent = selected.length + ' dipilih';
+          document.getElementById('b-clear-inline').style.display = selected.length > 0 ? 'inline-flex' : 'none';
+          document.getElementById('b-search-clr').style.display = searchQuery ? 'flex' : 'none';
+
+          // Render items inside bounded scroll list
+          var q = searchQuery.trim().toLowerCase();
+          var filtered = api.getMethods().filter(function (m) {
+            return !q || m.name.toLowerCase().includes(q);
+          });
+
+          var listEl = document.getElementById('b-list');
+          if (filtered.length === 0) {
+            listEl.innerHTML =
+              '<div style="padding:18px 10px;text-align:center;color:var(--m-text-muted);font-size:12.5px;">' +
+              '  <p style="margin:0 0 8px;">Metode "<strong>' + api.escHtml(searchQuery) + '</strong>" tidak ditemukan.</p>' +
+              '  <button type="button" id="b-quick-add" class="b-done-btn">+ Tambah &amp; Pilih</button>' +
+              '</div>';
+            var qBtn = document.getElementById('b-quick-add');
+            if (qBtn) {
+              qBtn.addEventListener('click', function () {
+                api.addCustomMethod(searchQuery);
+                searchQuery = '';
+                document.getElementById('b-search').value = '';
+                renderDropdownUI();
+              });
+            }
+          } else {
+            listEl.innerHTML = filtered.map(function (m) {
+              var checked = selected.includes(m.name);
+              return (
+                '<button type="button" class="b-item ' + (checked ? 'is-checked' : '') + '" data-b-name="' + api.escHtml(m.name) + '">' +
+                '  <span class="m-check-box">' + (checked ? api.svg('check', 14) : '') + '</span>' +
+                '  <span class="b-item-text">' + api.escHtml(m.name) + '</span>' +
+                '</button>'
+              );
+            }).join('');
+
+            listEl.querySelectorAll('button[data-b-name]').forEach(function (btn) {
+              btn.addEventListener('click', function (e) {
+                e.stopPropagation();
+                var name = btn.getAttribute('data-b-name');
+                var cur = api.getSelected();
+                if (cur.includes(name)) {
+                  api.setSelected(cur.filter(function (x) { return x !== name; }));
+                } else {
+                  cur.push(name);
+                  api.setSelected(cur);
+                }
+                // Tetap buka panel agar multi-select cepat dalam 1 sesi!
+                renderDropdownUI();
+              });
+            });
+          }
+
+          // Selected chips below trigger
+          api.renderSelectedChips(document.getElementById('b-chips-host'), {
+            expanded: chipsExpanded,
+            onToggleExpand: function () {
+              chipsExpanded = !chipsExpanded;
+              renderDropdownUI();
+            },
+            onClearAll: function () {
+              api.setSelected([]);
+              renderDropdownUI();
+            },
+            onChange: function () {
+              renderDropdownUI();
+            },
+          });
+        }
+
+        document.getElementById('b-trigger').addEventListener('click', function (e) {
+          e.stopPropagation();
+          isOpen = !isOpen;
+          renderDropdownUI();
+          if (isOpen) {
+            setTimeout(function () {
+              var s = document.getElementById('b-search');
+              if (s) s.focus();
+            }, 60);
+          }
+        });
+
+        document.getElementById('b-panel').addEventListener('click', function (e) {
+          e.stopPropagation();
+        });
+
+        document.getElementById('b-done-btn').addEventListener('click', function () {
+          isOpen = false;
+          renderDropdownUI();
+        });
+
+        document.getElementById('b-search').addEventListener('input', function (e) {
+          searchQuery = e.target.value;
+          renderDropdownUI();
+        });
+
+        document.getElementById('b-search-clr').addEventListener('click', function () {
+          searchQuery = '';
+          var s = document.getElementById('b-search');
+          s.value = '';
+          s.focus();
+          renderDropdownUI();
+        });
+
+        document.getElementById('b-clear-inline').addEventListener('click', function () {
+          api.setSelected([]);
+          renderDropdownUI();
+        });
+
+        document.getElementById('b-add-form').addEventListener('submit', function (e) {
+          e.preventDefault();
+          var inp = document.getElementById('b-add-inp');
+          api.addCustomMethod(inp.value);
+          inp.value = '';
+          renderDropdownUI();
+        });
+
+        document.getElementById('b-dropdown-wrap').addEventListener('click', function (e) {
+          // Cegah klik pada chip yang me-render ulang DOM dianggap klik di luar dropdown
+          e.stopPropagation();
+        });
+
+        document.addEventListener('click', function (e) {
+          if (!isOpen) return;
+          var wrap = document.getElementById('b-dropdown-wrap');
+          if (wrap && !wrap.contains(e.target)) {
+            isOpen = false;
+            renderDropdownUI();
+          }
+        });
+
+        renderDropdownUI();
+      },
+    });
+  </script>
+</body>
+</html>
