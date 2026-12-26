@@ -31,7 +31,6 @@ export const MobileMethodDropdown = ({
   onChange,
   onCreateMethod,
 }: MobileMethodDropdownProps) => {
-  const containerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const [isOpen, setIsOpen] = useState(false);
@@ -45,32 +44,17 @@ export const MobileMethodDropdown = ({
     return methods.filter((m) => String(m.name).toLowerCase().includes(q));
   }, [methods, searchQuery]);
 
-  // Tutup hanya ketika pointerdown berada di luar containerRef (aman saat DOM chip re-render)
+  // Dropdown tetap terbuka agar tidak sensitif terhadap tap/scroll area lain di layar HP;
+  // penutupan hanya dilakukan secara eksplisit lewat tombol trigger, "Tutup Daftar", atau Escape.
   useEffect(() => {
     if (!isOpen) return;
-    const handlePointerDown = (e: PointerEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setIsOpen(false);
-      }
-    };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setIsOpen(false);
     };
-    document.addEventListener('pointerdown', handlePointerDown);
     document.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen]);
-
-  // Fokus otomatis kolom pencarian ketika dropdown dibuka
-  useEffect(() => {
-    if (!isOpen) return;
-    const timer = window.setTimeout(() => {
-      searchInputRef.current?.focus();
-    }, 60);
-    return () => window.clearTimeout(timer);
   }, [isOpen]);
 
   const toggleMethod = (name: string) => {
@@ -110,19 +94,21 @@ export const MobileMethodDropdown = ({
   }, [selectedMethods, isLoading, methods.length]);
 
   return (
-    <div
-      ref={containerRef}
-      className="relative flex flex-col min-w-0"
-      onClick={(e) => e.stopPropagation()}
-    >
+    <div className="relative flex flex-col min-w-0">
       {/* Compact Trigger */}
       <button
         type="button"
         id="mobile-method-trigger"
         aria-expanded={isOpen}
         aria-controls="mobile-method-panel"
-        onClick={() => setIsOpen((prev) => !prev)}
-        className={`w-full scroll-mt-[72px] min-h-[52px] px-3.5 py-2.5 border-[1.5px] flex items-center justify-between gap-2.5 text-left transition-all bg-white dark:bg-[#111] ${
+        onClick={() => {
+          // Lepas fokus input sebelumnya (mis. Materi/Tujuan) agar keyboard menutup saat daftar dibuka
+          if (document.activeElement instanceof HTMLElement) {
+            document.activeElement.blur();
+          }
+          setIsOpen((prev) => !prev);
+        }}
+        className={`w-full scroll-mt-[72px] touch-manipulation min-h-[52px] px-3.5 py-2.5 border-[1.5px] flex items-center justify-between gap-2.5 text-left transition-all bg-white dark:bg-[#111] ${
           isOpen
             ? 'border-emerald-600 dark:border-emerald-500 ring-[3px] ring-emerald-600/15 dark:ring-emerald-500/20 rounded-t-[13px] rounded-b-[4px]'
             : hasError
@@ -177,8 +163,8 @@ export const MobileMethodDropdown = ({
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari metode (ketik di sini)..."
-                className="w-full min-h-[44px] py-2 pl-9 pr-9 border-[1.5px] border-gray-200 dark:border-gray-700 rounded-xl bg-gray-50 dark:bg-[#0d120f] text-[14.5px] text-gray-900 dark:text-white placeholder:text-gray-400 focus:outline-none focus:border-emerald-600 dark:focus:border-emerald-500 focus:bg-white dark:focus:bg-[#111] [&::-webkit-search-cancel-button]:hidden"
+                placeholder="Cari metode (ketuk untuk ketik)..."
+                className="scroll-mt-[72px] w-full min-h-[44px] py-2 pl-9 pr-9 border-[1.5px] border-gray-200 dark:border-gray-700 rounded-xl bg-gray-50 dark:bg-[#0d120f] text-[14.5px] text-gray-900 dark:text-white placeholder:text-gray-400 focus:outline-none focus:border-emerald-600 dark:focus:border-emerald-500 focus:bg-white dark:focus:bg-[#111] [&::-webkit-search-cancel-button]:hidden"
               />
               {searchQuery && (
                 <button
@@ -237,7 +223,7 @@ export const MobileMethodDropdown = ({
                     type="button"
                     data-method-name={m.name}
                     onClick={() => toggleMethod(m.name)}
-                    className={`w-full min-h-[44px] px-2.5 py-2 rounded-[10px] border flex items-center gap-2.5 text-left transition-colors active:scale-[0.99] ${
+                    className={`touch-manipulation w-full min-h-[44px] px-2.5 py-2 rounded-[10px] border flex items-center gap-2.5 text-left transition-colors active:scale-[0.99] ${
                       checked
                         ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-700'
                         : 'bg-white dark:bg-[#19221d] border-transparent hover:bg-gray-100/80 dark:hover:bg-[#222d27]'
@@ -282,7 +268,7 @@ export const MobileMethodDropdown = ({
                 }
               }}
               placeholder="+ Tambah metode lain..."
-              className="flex-1 min-w-0 h-[40px] px-2.5 border-[1.5px] border-gray-200 dark:border-gray-600 rounded-[9px] bg-white dark:bg-[#0d120f] text-sm text-gray-900 dark:text-white placeholder:text-gray-400"
+              className="scroll-mt-[72px] flex-1 min-w-0 h-[40px] px-2.5 border-[1.5px] border-gray-200 dark:border-gray-600 rounded-[9px] bg-white dark:bg-[#0d120f] text-sm text-gray-900 dark:text-white placeholder:text-gray-400"
             />
             <button
               type="button"

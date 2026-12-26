@@ -342,20 +342,12 @@
           });
         }
 
-        document.getElementById('b-trigger').addEventListener('click', function (e) {
-          e.stopPropagation();
+        document.getElementById('b-trigger').addEventListener('click', function () {
+          if (document.activeElement && typeof document.activeElement.blur === 'function') {
+            document.activeElement.blur();
+          }
           isOpen = !isOpen;
           renderDropdownUI();
-          if (isOpen) {
-            setTimeout(function () {
-              var s = document.getElementById('b-search');
-              if (s) s.focus();
-            }, 60);
-          }
-        });
-
-        document.getElementById('b-panel').addEventListener('click', function (e) {
-          e.stopPropagation();
         });
 
         document.getElementById('b-done-btn').addEventListener('click', function () {
@@ -389,15 +381,8 @@
           renderDropdownUI();
         });
 
-        document.getElementById('b-dropdown-wrap').addEventListener('click', function (e) {
-          // Cegah klik pada chip yang me-render ulang DOM dianggap klik di luar dropdown
-          e.stopPropagation();
-        });
-
-        document.addEventListener('click', function (e) {
-          if (!isOpen) return;
-          var wrap = document.getElementById('b-dropdown-wrap');
-          if (wrap && !wrap.contains(e.target)) {
+        document.addEventListener('keydown', function (e) {
+          if (isOpen && e.key === 'Escape') {
             isOpen = false;
             renderDropdownUI();
           }
