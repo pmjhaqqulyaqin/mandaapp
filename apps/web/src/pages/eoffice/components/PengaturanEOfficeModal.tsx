@@ -94,8 +94,8 @@ export const PengaturanEOfficeModal = ({ isOpen, onClose }: PengaturanEOfficeMod
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-sm">
-      <div className="bg-white dark:bg-[#121D18] rounded-t-3xl sm:rounded-2xl shadow-xl w-full max-w-3xl overflow-hidden border border-[#DCE5E0] dark:border-[#273B31] flex flex-col max-h-[90vh] h-[85vh] sm:h-[80vh]">
+    <div className="mp-mobile-overlay-center fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-sm">
+      <div className="bg-white dark:bg-[#121D18] rounded-t-3xl sm:rounded-2xl shadow-xl w-full max-w-3xl overflow-hidden border border-[#DCE5E0] dark:border-[#273B31] flex flex-col max-h-full sm:max-h-[90vh] h-full sm:h-[80vh]">
         <div className="px-5 py-4 border-b border-[#DCE5E0] dark:border-[#273B31] flex justify-between items-center">
           <h3 className="text-base md:text-lg font-bold text-[#0F1F18] dark:text-[#EDF4F0]">Pengaturan E-Office</h3>
           <button

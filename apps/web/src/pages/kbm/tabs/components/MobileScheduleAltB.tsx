@@ -540,7 +540,7 @@ export const MobileScheduleAltB: React.FC<MobileScheduleAltBProps> = ({
       {/* Bottom Sheet: Pilih Kelas atau Guru */}
       {pickerSheetOpen && (
         <div
-          className="fixed inset-0 z-[2100] flex items-end justify-center print:hidden"
+          className="mp-mobile-overlay-sheet fixed inset-0 z-[2100] flex items-end justify-center print:hidden"
           onClick={() => setPickerSheetOpen(false)}
         >
           <div className="fixed inset-0 bg-black/55 backdrop-blur-sm" aria-hidden="true" />
@@ -700,7 +700,7 @@ export const MobileScheduleAltB: React.FC<MobileScheduleAltBProps> = ({
       {/* Bottom Sheet: Alat & Utilitas Jadwal */}
       {toolsSheetOpen && (
         <div
-          className="fixed inset-0 z-[2100] flex items-end justify-center print:hidden"
+          className="mp-mobile-overlay-sheet fixed inset-0 z-[2100] flex items-end justify-center print:hidden"
           onClick={() => setToolsSheetOpen(false)}
         >
           <div className="fixed inset-0 bg-black/55 backdrop-blur-sm" aria-hidden="true" />

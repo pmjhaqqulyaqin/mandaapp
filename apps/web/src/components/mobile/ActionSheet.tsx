@@ -43,7 +43,7 @@ export const ActionSheet: React.FC<ActionSheetProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[2100] flex items-end sm:items-center justify-center p-0 sm:p-4 print:hidden"
+      className="mp-mobile-overlay-sheet fixed inset-0 z-[2100] flex items-end sm:items-center justify-center p-0 sm:p-4 print:hidden"
       onClick={onClose}
     >
       <div className="fixed inset-0 bg-black/55 backdrop-blur-sm" aria-hidden="true" />
@@ -53,14 +53,14 @@ export const ActionSheet: React.FC<ActionSheetProps> = ({
         aria-label={title}
         data-mp-modal="true"
         onClick={(e) => e.stopPropagation()}
-        className="relative z-10 w-full max-w-md bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden animate-in slide-in-from-bottom-4 duration-200"
+        className="relative z-10 w-full max-w-md max-h-[85dvh] flex flex-col bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-3xl sm:rounded-2xl shadow-2xl overflow-hidden animate-in slide-in-from-bottom-4 duration-200"
       >
         {/* Drag handle */}
-        <div className="sm:hidden pt-2.5 pb-1 flex justify-center" aria-hidden="true">
+        <div className="sm:hidden pt-2.5 pb-1 flex justify-center shrink-0" aria-hidden="true">
           <div className="h-1.5 w-11 rounded-full bg-gray-300 dark:bg-gray-700" />
         </div>
 
-        <div className="px-4 pt-2 sm:pt-4 pb-3 border-b border-[#DCE5E0]/70 dark:border-[#273B31] flex items-start justify-between gap-3">
+        <div className="px-4 pt-2 sm:pt-4 pb-3 border-b border-[#DCE5E0]/70 dark:border-[#273B31] flex items-start justify-between gap-3 shrink-0">
           <div className="min-w-0">
             <h3 className="text-base font-bold text-text-primary dark:text-text-darkPrimary truncate">
               {title}
@@ -81,7 +81,7 @@ export const ActionSheet: React.FC<ActionSheetProps> = ({
           </button>
         </div>
 
-        <div className="p-3 space-y-1.5 max-h-[65dvh] overflow-y-auto pb-safe">
+        <div className="p-3 space-y-1.5 flex-1 min-h-0 overflow-y-auto custom-scrollbar">
           {items.map((item) => {
             const tone =
               item.variant === 'danger'

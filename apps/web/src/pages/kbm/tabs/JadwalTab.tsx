@@ -1023,7 +1023,7 @@ export const JadwalTab = ({ academicYearId, semester, canEdit }: Props) => {
 
       {/* SSE Progress Modal */}
       {generating && generateProgress && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+        <div className="mp-mobile-overlay-center fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-3">
           <div className="bg-white dark:bg-[#1a1a1a] rounded-2xl shadow-2xl border border-gray-200 dark:border-[#333] p-6 w-[420px] max-w-[90vw] space-y-4">
             <div className="flex items-center gap-3">
               <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center">
@@ -1097,7 +1097,7 @@ export const JadwalTab = ({ academicYearId, semester, canEdit }: Props) => {
       )}
       {/* Manual Placement Modal */}
       {manualBlock && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" onClick={() => setManualBlock(null)}>
+        <div className="mp-mobile-overlay-center fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" onClick={() => setManualBlock(null)}>
           <div className="bg-white dark:bg-[#161616] rounded-2xl w-full max-w-md p-5 shadow-2xl max-h-[80vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-base font-bold text-gray-800 dark:text-white flex items-center gap-2">
@@ -1198,7 +1198,7 @@ export const JadwalTab = ({ academicYearId, semester, canEdit }: Props) => {
       />
       {/* Import Confirmation Modal */}
       {showConfirmImport && importFile && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" onClick={() => { setShowConfirmImport(false); setImportFile(null); }}>
+        <div className="mp-mobile-overlay-center fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" onClick={() => { setShowConfirmImport(false); setImportFile(null); }}>
           <div className="bg-white dark:bg-[#161616] rounded-2xl w-full max-w-md p-5 shadow-2xl" onClick={e => e.stopPropagation()}>
             <div className="flex items-center gap-3 mb-4">
               <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-blue-400 to-blue-600 flex items-center justify-center shadow-lg">
@@ -1280,7 +1280,7 @@ const ConfirmModal = ({ title, message, confirmText, onConfirm, onCancel, color 
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" onClick={onCancel}>
+    <div className="mp-mobile-overlay-confirm fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" onClick={onCancel}>
       <div className="bg-white dark:bg-[#161616] rounded-2xl w-full max-w-sm p-5 shadow-2xl" onClick={e => e.stopPropagation()}>
         <h3 className="text-lg font-bold text-gray-800 dark:text-white mb-2">{title}</h3>
         <p className="text-[13px] text-gray-500 dark:text-gray-400 mb-5">{message}</p>
@@ -1358,8 +1358,8 @@ const GenerateDialog = ({ options, setOptions, testResult, setTestResult, testin
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" onClick={onCancel}>
-      <div className="bg-white dark:bg-[#161616] rounded-2xl w-full max-w-lg p-5 shadow-2xl space-y-5" onClick={e => e.stopPropagation()}>
+    <div className="mp-mobile-overlay-center fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" onClick={onCancel}>
+      <div className="bg-white dark:bg-[#161616] rounded-2xl w-full max-w-lg max-h-full overflow-y-auto p-5 shadow-2xl space-y-5" onClick={e => e.stopPropagation()}>
         {/* Header */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">

@@ -130,6 +130,12 @@ export const DashboardLkhPage: React.FC = () => {
   const [selectedDateModal, setSelectedDateModal] = useState<string | null>(null);
   const [showMobileMenuGrid, setShowMobileMenuGrid] = useState(false);
 
+  React.useEffect(() => {
+    const closeOnNav = () => setSelectedDateModal(null);
+    window.addEventListener('mandaapp:close-mobile-overlays', closeOnNav);
+    return () => window.removeEventListener('mandaapp:close-mobile-overlays', closeOnNav);
+  }, []);
+
   const metrics = useMemo(
     () => computeMonthlyMetrics(activeMonth, activeYear, entries, bootstrap, agendas, tasks),
     [activeMonth, activeYear, entries, bootstrap, agendas, tasks]
@@ -581,18 +587,22 @@ export const DashboardLkhPage: React.FC = () => {
         </button>
       </div>
 
-      {/* Date Detail Modal */}
+      {/* Date Detail Modal (Floating Bounded Card above BottomNav on mobile) */}
       {selectedDateModal && (
         <div
-          className="fixed inset-0 z-[110] bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="mp-mobile-overlay-center fixed inset-0 z-[110] bg-black/50 backdrop-blur-sm flex items-center justify-center p-3.5 sm:p-4"
           onClick={() => setSelectedDateModal(null)}
         >
           <div
-            className="bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-t-3xl sm:rounded-3xl w-full max-w-md max-h-[80vh] flex flex-col shadow-2xl overflow-hidden"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Detail Aktivitas LKH Tanggal"
+            data-mp-modal="true"
+            className="bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-3xl w-full max-w-md max-h-full sm:max-h-[82vh] flex flex-col shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 border-b border-[#DCE5E0] dark:border-[#273B31] flex items-center justify-between">
-              <div>
+            <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-[#DCE5E0] dark:border-[#273B31] flex items-center justify-between gap-2 shrink-0">
+              <div className="min-w-0">
                 <h3 className="text-sm font-extrabold text-text-primary dark:text-text-darkPrimary">
                   {new Date(`${selectedDateModal}T00:00:00`).toLocaleDateString('id-ID', {
                     weekday: 'long',
@@ -610,14 +620,14 @@ export const DashboardLkhPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setSelectedDateModal(null)}
-                className="w-9 h-9 rounded-xl bg-gray-100 dark:bg-gray-800 flex items-center justify-center"
+                className="w-9 h-9 rounded-xl bg-gray-100 dark:bg-gray-800 flex items-center justify-center shrink-0"
                 aria-label="Tutup detail tanggal"
               >
                 <X size={16} />
               </button>
             </div>
 
-            <div className="p-4 overflow-y-auto space-y-2.5">
+            <div className="p-4 overflow-y-auto flex-1 min-h-0 space-y-2.5">
               {modalDateEntries.length === 0 ? (
                 <p className="text-xs text-text-secondary text-center py-4">
                   Belum ada aktivitas LKH pada tanggal ini.
@@ -642,7 +652,7 @@ export const DashboardLkhPage: React.FC = () => {
               )}
             </div>
 
-            <div className="p-4 border-t border-[#DCE5E0] dark:border-[#273B31] flex gap-2">
+            <div className="p-4 border-t border-[#DCE5E0] dark:border-[#273B31] flex gap-2 shrink-0 bg-[#F8FAF9] dark:bg-[#0F1814]">
               <button
                 type="button"
                 onClick={() => {
@@ -650,7 +660,7 @@ export const DashboardLkhPage: React.FC = () => {
                   setSelectedDateModal(null);
                   navigate(`/dashboard/lkh-generator/buat?date=${target}`);
                 }}
-                className="flex-1 py-2.5 rounded-xl bg-emerald-600 text-white font-bold text-xs hover:bg-emerald-700"
+                className="flex-1 min-h-[42px] py-2.5 rounded-xl bg-emerald-600 text-white font-bold text-xs hover:bg-emerald-700 active:scale-[0.99] transition-all"
               >
                 {modalDateEntries.length > 0 ? 'Edit / Tambah LKH Tanggal Ini' : 'Buat LKH Tanggal Ini'}
               </button>

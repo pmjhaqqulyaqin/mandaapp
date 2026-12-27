@@ -426,7 +426,7 @@ export const DashboardAnnouncements: React.FC = () => {
 
       {/* ====== CREATE/EDIT MODAL ====== */}
       {showForm && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4" onClick={() => { setShowForm(false); setEditingId(null); }}>
+        <div className="mp-mobile-overlay-center fixed inset-0 z-[9999] flex items-center justify-center p-4" onClick={() => { setShowForm(false); setEditingId(null); }}>
           <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
           <div
             className="relative w-full max-w-xl max-h-[90vh] bg-white dark:bg-gray-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-200"
@@ -640,7 +640,7 @@ export const DashboardAnnouncements: React.FC = () => {
 
       {/* ====== DELETE CONFIRMATION ====== */}
       {deleteConfirm && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4" onClick={() => setDeleteConfirm(null)}>
+        <div className="mp-mobile-overlay-confirm fixed inset-0 z-[9999] flex items-center justify-center p-4" onClick={() => setDeleteConfirm(null)}>
           <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
           <div
             className="relative w-full max-w-sm bg-white dark:bg-gray-800 rounded-2xl shadow-2xl p-6 text-center animate-in fade-in zoom-in-95 duration-200"

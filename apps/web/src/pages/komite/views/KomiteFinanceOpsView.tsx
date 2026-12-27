@@ -282,7 +282,7 @@ export const KomiteFinanceOpsView: React.FC<Props> = ({
         </div>
 
         {koreksiTx && (
-          <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3" onClick={() => setKoreksiTx(null)}>
+          <div className="mp-mobile-overlay-center fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3" onClick={() => setKoreksiTx(null)}>
             <form onSubmit={handleConfirmKoreksi} onClick={(e) => e.stopPropagation()} className="w-full max-w-md bg-white dark:bg-[#121D18] rounded-2xl p-5 border border-gray-200 dark:border-[#273B31] space-y-3 text-xs">
               <h3 className="font-extrabold text-base text-red-700">Koreksi Resmi Transaksi {koreksiTx.nomorTransaksi}</h3>
               <p className="text-gray-500">
@@ -456,7 +456,7 @@ export const KomiteFinanceOpsView: React.FC<Props> = ({
         </div>
 
         {rejectOnlineRow && (
-          <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3" onClick={() => setRejectOnlineRow(null)}>
+          <div className="mp-mobile-overlay-confirm fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3" onClick={() => setRejectOnlineRow(null)}>
             <div className="w-full max-w-md bg-white dark:bg-[#121D18] rounded-2xl p-5 border border-gray-200 dark:border-[#273B31] space-y-3 text-xs" onClick={(e) => e.stopPropagation()}>
               <h3 className="font-extrabold text-base text-red-700">Tolak Bukti {rejectOnlineRow.nomorTransaksi}</h3>
               <p className="text-gray-500">
@@ -600,7 +600,7 @@ export const KomiteFinanceOpsView: React.FC<Props> = ({
         </div>
 
         {showKasModal && (
-          <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3" onClick={() => setShowKasModal(null)}>
+          <div className="mp-mobile-overlay-center fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3" onClick={() => setShowKasModal(null)}>
             <form onSubmit={handleSaveArus} onClick={(e) => e.stopPropagation()} className="w-full max-w-md bg-white dark:bg-[#121D18] rounded-2xl p-5 space-y-3 border">
               <h3 className="font-extrabold text-base">{showKasModal === 'pengeluaran' ? 'Catat Kas Keluar (8 SNP)' : 'Catat Pemasukan Manual'}</h3>
               {showKasModal === 'pengeluaran' && (

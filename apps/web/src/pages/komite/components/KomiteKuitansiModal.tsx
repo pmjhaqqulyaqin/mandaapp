@@ -29,7 +29,7 @@ export const KomiteKuitansiModal: React.FC<Props> = ({ kuitansi, onClose }) => {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3 print:static print:bg-white print:p-0"
+      className="mp-mobile-overlay-center fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3 print:static print:bg-white print:p-0"
       onClick={onClose}
     >
       <div

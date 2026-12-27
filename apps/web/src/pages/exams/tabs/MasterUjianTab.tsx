@@ -498,7 +498,7 @@ export const MasterUjianTab = ({ ujian, onRefresh }: Props) => {
       {/* BOTTOM SHEET: Pengaturan Kartu Peserta */}
       {kartuPesertaOpen && (
         <div
-          className="fixed inset-0 z-[2100] flex items-end sm:items-center justify-center p-0 sm:p-4 print:hidden"
+          className="mp-mobile-overlay-center fixed inset-0 z-[2100] flex items-end sm:items-center justify-center p-0 sm:p-4 print:hidden"
           onClick={() => setKartuPesertaOpen(false)}
         >
           <div className="fixed inset-0 bg-black/55 backdrop-blur-sm" aria-hidden="true" />
@@ -619,7 +619,7 @@ export const MasterUjianTab = ({ ujian, onRefresh }: Props) => {
       {/* BOTTOM SHEET: Tambah Anggota Panitia */}
       {addPanitiaOpen && (
         <div
-          className="fixed inset-0 z-[2100] flex items-end sm:items-center justify-center p-0 sm:p-4 print:hidden"
+          className="mp-mobile-overlay-center fixed inset-0 z-[2100] flex items-end sm:items-center justify-center p-0 sm:p-4 print:hidden"
           onClick={() => !addingPanitia && setAddPanitiaOpen(false)}
         >
           <div className="fixed inset-0 bg-black/55 backdrop-blur-sm" aria-hidden="true" />

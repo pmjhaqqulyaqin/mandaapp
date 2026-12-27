@@ -719,7 +719,7 @@ export const TugasLkhPage: React.FC = () => {
 
       {/* Modal Add/Edit Tugas Tambahan */}
       {taskModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+        <div className="mp-mobile-overlay-center fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
           <div className="w-full max-w-2xl rounded-2xl bg-white dark:bg-[#111916] border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
             <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
               <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
@@ -894,7 +894,7 @@ export const TugasLkhPage: React.FC = () => {
 
       {/* Modal Add/Edit Work Schedule */}
       {wsModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+        <div className="mp-mobile-overlay-center fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
           <div className="w-full max-w-lg rounded-2xl bg-white dark:bg-[#111916] border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
             <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
               <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
@@ -1046,7 +1046,7 @@ export const TugasLkhPage: React.FC = () => {
 
       {/* Delete Confirm Task */}
       {confirmDeleteTask && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="mp-mobile-overlay-confirm fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#111916] border border-slate-200 dark:border-slate-800 shadow-2xl p-4 space-y-3">
             <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">Hapus Tugas Tambahan?</h3>
             <p className="text-xs text-slate-600 dark:text-slate-300">
@@ -1074,7 +1074,7 @@ export const TugasLkhPage: React.FC = () => {
 
       {/* Delete Confirm Work Schedule */}
       {confirmDeleteWs && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="mp-mobile-overlay-confirm fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#111916] border border-slate-200 dark:border-slate-800 shadow-2xl p-4 space-y-3">
             <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">Hapus Jadwal Kerja?</h3>
             <p className="text-xs text-slate-600 dark:text-slate-300">

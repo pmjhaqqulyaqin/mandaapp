@@ -213,9 +213,9 @@ export const DashboardServices = () => {
 
       {/* Modal / Side Drawer for Selected Request */}
       {selectedReq && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-end bg-black/50 backdrop-blur-sm" onClick={() => setSelectedReq(null)}>
+        <div className="mp-mobile-overlay-sheet fixed inset-0 z-50 flex items-end sm:items-center justify-end bg-black/50 backdrop-blur-sm" onClick={() => setSelectedReq(null)}>
           <div
-            className="bg-white dark:bg-[#121D18] w-full max-w-lg h-[90vh] sm:h-full rounded-t-3xl sm:rounded-none shadow-2xl animate-in slide-in-from-right overflow-y-auto"
+            className="bg-white dark:bg-[#121D18] w-full max-w-lg h-full max-h-full sm:h-full rounded-3xl sm:rounded-none shadow-2xl animate-in slide-in-from-right overflow-y-auto"
             onClick={e => e.stopPropagation()}
           >
             <div className="p-5 border-b border-[#DCE5E0] dark:border-[#273B31] flex justify-between items-center sticky top-0 bg-white dark:bg-[#121D18] z-10">

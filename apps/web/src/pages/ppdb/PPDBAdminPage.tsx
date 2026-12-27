@@ -425,7 +425,7 @@ const PendaftarTab = ({ stats, configId }: { stats: any; configId: string }) => 
 
       {/* Detail Modal */}
       {selectedId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" onClick={() => setSelectedId(null)}>
+        <div className="mp-mobile-overlay-center fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" onClick={() => setSelectedId(null)}>
           <div className="bg-white dark:bg-background-dark rounded-2xl shadow-2xl w-full max-w-3xl max-h-[85vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
             {loadingDetail ? (
               <div className="flex justify-center py-16"><Loader2 className="animate-spin text-emerald-500" size={24} /></div>
@@ -1628,7 +1628,7 @@ const DaftarUlangTab = () => {
 
       {/* Reused Detail Modal Logic */}
       {selectedId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" onClick={() => setSelectedId(null)}>
+        <div className="mp-mobile-overlay-center fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" onClick={() => setSelectedId(null)}>
           <div className="bg-white dark:bg-background-dark rounded-2xl shadow-2xl w-full max-w-3xl max-h-[85vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
             {loadingDetail ? (
               <div className="flex justify-center py-16"><Loader2 className="animate-spin text-emerald-500" size={24} /></div>

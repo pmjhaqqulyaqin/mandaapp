@@ -483,13 +483,13 @@ export const DashboardNews = () => {
       {/* Side Drawer for Add / Edit News */}
       {/* Backdrop */}
       <div 
-        className={`fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm transition-opacity duration-300 ${isModalOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'}`} 
+        className={`mp-mobile-drawer-bounded fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm transition-opacity duration-300 ${isModalOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'}`} 
         onClick={() => setIsModalOpen(false)} 
       />
       
       {/* Drawer Panel - Using 'right' instead of 'transform' to avoid containing block issues that break Jodit positioning */}
       <div 
-        className={`fixed top-0 bottom-0 z-[70] w-full max-w-[800px] sm:max-w-[70%] bg-white dark:bg-[#121212] shadow-2xl transition-all duration-300 flex flex-col`}
+        className={`mp-mobile-drawer-bounded mp-mobile-drawer-panel fixed top-0 bottom-0 z-[70] w-full max-w-[800px] sm:max-w-[70%] bg-white dark:bg-[#121212] shadow-2xl transition-all duration-300 flex flex-col`}
         style={{ right: isModalOpen ? '0' : '-100%' }}
       >
         

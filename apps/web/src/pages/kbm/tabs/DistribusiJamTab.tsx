@@ -549,8 +549,8 @@ export const DistribusiJamTab = ({ academicYearId, semester, canEdit }: Props) =
 
       {/* Add Modal */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" onClick={() => setShowAddModal(false)}>
-          <div className="bg-white dark:bg-[#161616] rounded-2xl w-full max-w-md p-5 shadow-2xl" onClick={e => e.stopPropagation()}>
+        <div className="mp-mobile-overlay-center fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" onClick={() => setShowAddModal(false)}>
+          <div className="bg-white dark:bg-[#161616] rounded-2xl w-full max-w-md max-h-full overflow-y-auto p-5 shadow-2xl" onClick={e => e.stopPropagation()}>
             <h3 className="text-lg font-bold text-gray-800 dark:text-white mb-4">Pengaturan Guru</h3>
             <div className="space-y-3">
               <div>

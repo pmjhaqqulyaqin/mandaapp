@@ -806,7 +806,7 @@ export const DashboardStudents = () => {
 
       {/* Floating Bulk Action Bar */}
       {!isWaliKelasScope && selectedStudentIds.length > 0 && activeTab === 'students' && (
-        <div className="fixed bottom-[84px] md:bottom-6 left-1/2 -translate-x-1/2 bg-white dark:bg-[#121D18] shadow-xl border border-[#DCE5E0] dark:border-[#273B31] px-4 py-2.5 rounded-2xl md:rounded-full flex items-center gap-3 z-50 animate-in slide-in-from-bottom max-w-[calc(100vw-2rem)]">
+        <div className="fixed bottom-[84px] md:bottom-6 left-1/2 -translate-x-1/2 bg-white dark:bg-[#121D18] shadow-xl border border-[#DCE5E0] dark:border-[#273B31] px-4 py-2.5 rounded-2xl md:rounded-full flex items-center gap-3 z-30 md:z-50 animate-in slide-in-from-bottom max-w-[calc(100vw-2rem)]">
           <div className="bg-[#D1FAE5] dark:bg-[#182921] text-[#059669] dark:text-[#34D399] font-bold w-9 h-9 rounded-full flex items-center justify-center text-sm tabular-nums shrink-0">
             {selectedStudentIds.length}
           </div>

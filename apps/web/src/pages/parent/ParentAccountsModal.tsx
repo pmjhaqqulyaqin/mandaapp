@@ -317,11 +317,11 @@ export const ParentAccountsModal = ({
 
   return (
     <div
-      className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4"
+      className="mp-mobile-overlay-center fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4"
       onClick={onClose}
     >
       <div
-        className="bg-white dark:bg-[#111] rounded-2xl w-full max-w-5xl max-h-[90vh] overflow-hidden border border-gray-200 dark:border-[#333] flex flex-col shadow-2xl"
+        className="bg-white dark:bg-[#111] rounded-2xl w-full max-w-5xl max-h-full sm:max-h-[90vh] overflow-hidden border border-gray-200 dark:border-[#333] flex flex-col shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -671,7 +671,7 @@ export const ParentAccountsModal = ({
       {/* Reset Password Sub-Dialog */}
       {resetTarget && (
         <div
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4"
+          className="mp-mobile-overlay-confirm fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4"
           onClick={() => !resetLoading && setResetTarget(null)}
         >
           <div

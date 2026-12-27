@@ -92,12 +92,12 @@ export const StudentDrawer = ({ student, tpList, config, onClose, onSave }: Prop
     <>
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-black/40 backdrop-blur-sm z-40 transition-opacity"
+        className="mp-mobile-drawer-bounded fixed inset-0 bg-black/40 backdrop-blur-sm z-40 transition-opacity"
         onClick={onClose}
       />
 
       {/* Drawer */}
-      <div className="fixed top-0 right-0 h-full w-full max-w-md bg-white dark:bg-[#111] z-50 shadow-2xl flex flex-col animate-in slide-in-from-right duration-300">
+      <div className="mp-mobile-drawer-bounded mp-mobile-drawer-panel fixed top-0 right-0 h-full w-full max-w-md bg-white dark:bg-[#111] z-50 shadow-2xl flex flex-col animate-in slide-in-from-right duration-300">
         {/* Header */}
         <div className="p-4 bg-gradient-to-r from-emerald-600 to-teal-600 text-white flex items-start justify-between">
           <div className="flex items-center gap-3">

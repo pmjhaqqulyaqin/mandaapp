@@ -54,7 +54,7 @@ export function Modal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[2000] flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div className="mp-mobile-overlay-center fixed inset-0 z-[2000] flex items-end sm:items-center justify-center p-0 sm:p-4">
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-black/55 backdrop-blur-sm transition-opacity z-[2001]"
@@ -109,12 +109,12 @@ export function Modal({
         </div>
 
         {/* Scrollable Body */}
-        <div className="flex-1 overflow-y-auto px-4 sm:px-5 py-4 pb-safe">
+        <div className="flex-1 overflow-y-auto px-4 sm:px-5 py-4">
           {children}
         </div>
 
         {footer && (
-          <div className="px-4 sm:px-5 py-3 border-t border-border-light/70 dark:border-border-dark/70 bg-gray-50/70 dark:bg-[#0F1814] flex flex-col-reverse sm:flex-row sm:justify-end gap-2 shrink-0 pb-safe">
+          <div className="px-4 sm:px-5 py-3 border-t border-border-light/70 dark:border-border-dark/70 bg-gray-50/70 dark:bg-[#0F1814] flex flex-col-reverse sm:flex-row sm:justify-end gap-2 shrink-0">
             {footer}
           </div>
         )}

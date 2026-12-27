@@ -443,10 +443,13 @@ export const DashboardCalendar = () => {
         {/* Mobile Event Tooltip */}
         {mobilePopup && mobilePopupEvents.length > 0 && mobilePopupDateObj && (
           <>
-            <div className="fixed inset-0 z-[9997]" onClick={() => setMobilePopup(null)} />
+            <div className="fixed inset-x-0 top-14 bottom-[calc(72px_+_env(safe-area-inset-bottom,0px))] md:inset-0 z-[45] md:z-[9997]" onClick={() => setMobilePopup(null)} />
             <div
-              className="fixed left-1/2 -translate-x-1/2 z-[9998] w-[70%] max-w-[260px] bg-white dark:bg-[#1e1e1e] rounded-2xl shadow-2xl border border-gray-200 dark:border-gray-700 p-3 max-h-[40vh] overflow-y-auto"
-              style={{ top: Math.min(mobilePopup.y + 4, window.innerHeight - 200) }}
+              className="fixed left-1/2 -translate-x-1/2 z-[46] md:z-[9998] w-[72%] max-w-[270px] bg-white dark:bg-[#1e1e1e] rounded-2xl shadow-2xl border border-gray-200 dark:border-gray-700 p-3 overflow-y-auto"
+              style={{
+                top: Math.max(68, Math.min(mobilePopup.y + 4, window.innerHeight - 340)),
+                maxHeight: 'min(256px, calc(100dvh - 160px))',
+              }}
             >
               {/* Header */}
               <div className="flex items-center justify-between mb-2">
@@ -745,7 +748,7 @@ export const DashboardCalendar = () => {
 
       {/* ── Add/Edit Modal ── */}
       {modalOpen && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" onClick={() => setModalOpen(false)}>
+        <div className="mp-mobile-overlay-center fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" onClick={() => setModalOpen(false)}>
           <div className="bg-white dark:bg-[#111] rounded-xl border border-border-light dark:border-border-dark shadow-2xl w-full max-w-md" onClick={(e) => e.stopPropagation()} role="dialog">
             <div className="p-5">
               <h3 id="modal-title" className="text-base font-heading font-bold text-text-primary dark:text-text-darkPrimary mb-4">

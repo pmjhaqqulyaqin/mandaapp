@@ -769,7 +769,7 @@ export const DashboardEmployees = () => {
       />
 
       {uploadProgress.show && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div className="mp-mobile-overlay-center fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white dark:bg-[#121D18] p-6 rounded-2xl shadow-xl border border-[#DCE5E0] dark:border-[#273B31] w-full max-w-sm text-center">
             <h3 className="text-lg font-bold mb-4 text-[#0F1F18] dark:text-[#EDF4F0]">Mengimpor Data Excel...</h3>
             <div className="w-full bg-[#F2F6F4] dark:bg-[#182921] rounded-full h-4 mb-2 overflow-hidden">

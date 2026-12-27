@@ -355,7 +355,7 @@ export const ExamManagementPage = () => {
       {/* Bottom Sheet: Exam Switcher */}
       {pickerSheetOpen && (
         <div
-          className="fixed inset-0 z-[2100] flex items-end sm:items-center justify-center p-0 sm:p-4 print:hidden"
+          className="mp-mobile-overlay-sheet fixed inset-0 z-[2100] flex items-end sm:items-center justify-center p-0 sm:p-4 print:hidden"
           onClick={() => setPickerSheetOpen(false)}
         >
           <div className="fixed inset-0 bg-black/55 backdrop-blur-sm" aria-hidden="true" />
@@ -475,7 +475,7 @@ export const ExamManagementPage = () => {
       {/* Bottom Sheet: All 8 Tabs Grid */}
       {allTabsSheetOpen && (
         <div
-          className="fixed inset-0 z-[2100] flex items-end sm:items-center justify-center p-0 sm:p-4 print:hidden"
+          className="mp-mobile-overlay-sheet fixed inset-0 z-[2100] flex items-end sm:items-center justify-center p-0 sm:p-4 print:hidden"
           onClick={() => setAllTabsSheetOpen(false)}
         >
           <div className="fixed inset-0 bg-black/55 backdrop-blur-sm" aria-hidden="true" />
@@ -510,7 +510,7 @@ export const ExamManagementPage = () => {
               </button>
             </div>
 
-            <div className="p-4 grid grid-cols-2 gap-2.5 max-h-[65dvh] overflow-y-auto pb-safe">
+            <div className="p-4 grid grid-cols-2 gap-2.5 flex-1 min-h-0 overflow-y-auto">
               {TABS.map((tab) => {
                 const Icon = tab.icon;
                 const isActive = activeTab === tab.key;

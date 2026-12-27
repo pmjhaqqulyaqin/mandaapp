@@ -588,7 +588,7 @@ export const ClassMajorView: React.FC<Props> = ({ classes, teachers, students, o
 
       {/* ═══ Modal: Waktu Kosong Kelas ═══════════════════════════════════════ */}
       {waktuKosongClass && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-sm">
+        <div className="mp-mobile-overlay-center fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-sm">
           <div className="bg-white dark:bg-[#121D18] rounded-t-3xl sm:rounded-2xl w-full max-w-2xl shadow-xl overflow-hidden border border-[#DCE5E0] dark:border-[#273B31] max-h-[90vh] flex flex-col">
             <div className="flex justify-between items-center p-4 md:p-5 border-b border-[#DCE5E0] dark:border-[#273B31]">
               <div>
@@ -708,7 +708,7 @@ export const ClassMajorView: React.FC<Props> = ({ classes, teachers, students, o
 
       {/* ═══ Modal: Pembatasan Kelas ═════════════════════════════════════════ */}
       {pembatasanClass && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-sm">
+        <div className="mp-mobile-overlay-center fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-sm">
           <div className="bg-white dark:bg-[#121D18] rounded-t-3xl sm:rounded-2xl w-full max-w-md shadow-xl overflow-hidden border border-[#DCE5E0] dark:border-[#273B31] max-h-[90vh] flex flex-col">
             <div className="flex justify-between items-center p-4 md:p-5 border-b border-[#DCE5E0] dark:border-[#273B31]">
               <div>

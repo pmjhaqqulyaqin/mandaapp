@@ -110,7 +110,7 @@ export const OnDemandSingleCardModal: React.FC<OnDemandSingleCardModalProps> = (
 
   return (
     <div
-      className="fixed inset-0 z-[2150] flex items-end sm:items-center justify-center p-0 sm:p-4 print:hidden"
+      className="mp-mobile-overlay-center fixed inset-0 z-[2150] flex items-end sm:items-center justify-center p-0 sm:p-4 print:hidden"
       onClick={onClose}
     >
       <div className="fixed inset-0 bg-black/60 backdrop-blur-sm" aria-hidden="true" />

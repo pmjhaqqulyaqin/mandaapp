@@ -31,6 +31,12 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, onL
 
   useEffect(() => { if (isOpen) setView('main'); }, [isOpen]);
 
+  useEffect(() => {
+    const closeOnNav = () => onClose();
+    window.addEventListener('mandaapp:close-mobile-overlays', closeOnNav);
+    return () => window.removeEventListener('mandaapp:close-mobile-overlays', closeOnNav);
+  }, [onClose]);
+
   if (!isOpen || !user) return null;
 
   const roleLabel = user.roleLabel || ROLE_LABELS[user.role] || user.role;
@@ -43,9 +49,13 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, onL
   const goBack = () => setView('main');
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200" onClick={onClose}>
+    <div className="mp-mobile-overlay-center fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200" onClick={onClose}>
       <div
-        className="bg-white dark:bg-[#111] w-full max-w-sm rounded-2xl shadow-2xl border border-gray-200 dark:border-gray-800 overflow-hidden animate-in zoom-in-95 duration-200 max-h-[85vh] flex flex-col"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Profil Pengguna"
+        data-mp-modal="true"
+        className="bg-white dark:bg-[#111] w-full max-w-sm rounded-3xl sm:rounded-2xl shadow-2xl border border-gray-200 dark:border-gray-800 overflow-hidden animate-in zoom-in-95 duration-200 max-h-[85vh] flex flex-col"
         onClick={e => e.stopPropagation()}
       >
         {/* Sliding container */}

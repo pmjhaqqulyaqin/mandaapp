@@ -54,7 +54,7 @@ export const ConfirmSheet: React.FC<ConfirmSheetProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[2200] flex items-end sm:items-center justify-center p-0 sm:p-4 print:hidden"
+      className="mp-mobile-overlay-confirm fixed inset-0 z-[2200] flex items-end sm:items-center justify-center p-0 sm:p-4 print:hidden"
       onClick={() => !isLoading && onClose()}
     >
       <div className="fixed inset-0 bg-black/55 backdrop-blur-sm" aria-hidden="true" />
@@ -64,13 +64,13 @@ export const ConfirmSheet: React.FC<ConfirmSheetProps> = ({
         aria-label={title}
         data-mp-modal="true"
         onClick={(e) => e.stopPropagation()}
-        className="relative z-10 w-full max-w-md bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden animate-in slide-in-from-bottom-4 duration-200"
+        className="relative z-10 w-full max-w-md max-h-[85dvh] flex flex-col bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-3xl sm:rounded-2xl shadow-2xl overflow-hidden animate-in slide-in-from-bottom-4 duration-200"
       >
-        <div className="sm:hidden pt-2.5 pb-1 flex justify-center" aria-hidden="true">
+        <div className="sm:hidden pt-2.5 pb-1 flex justify-center shrink-0" aria-hidden="true">
           <div className="h-1.5 w-11 rounded-full bg-gray-300 dark:bg-gray-700" />
         </div>
 
-        <div className="p-5 pb-safe">
+        <div className="p-5 overflow-y-auto flex-1 min-h-0">
           <div className="flex items-start gap-3.5">
             <div className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${iconBox}`}>
               <IconEl size={20} />

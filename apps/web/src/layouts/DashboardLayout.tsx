@@ -363,6 +363,14 @@ export const DashboardLayout = () => {
     if (mainContentRef.current) mainContentRef.current.scrollTop = 0;
   }, [location.pathname]);
 
+  // Tandai halaman ber-BottomNav agar modal/sheet mobile mengambang di antara Header & BottomNav
+  useEffect(() => {
+    document.body.classList.add('mp-has-bottomnav');
+    return () => {
+      document.body.classList.remove('mp-has-bottomnav');
+    };
+  }, []);
+
   const handleMainScroll = useCallback((_e: React.UIEvent<HTMLDivElement>) => {
     // Bottom navigation stays persistently visible (no autohide on scroll across any menu)
   }, []);
@@ -1208,6 +1216,9 @@ export const DashboardLayout = () => {
               type="button"
               onClick={() => {
                 setActiveBottomSheet(null);
+                setSubMenuSheetItem(null);
+                setIsProfileModalOpen(false);
+                window.dispatchEvent(new CustomEvent('mandaapp:close-mobile-overlays'));
                 navigate(item.href);
               }}
               className="flex flex-col items-center justify-end flex-1 min-w-0 gap-1 transition-all active:scale-95 active:translate-y-0.5"
@@ -1250,7 +1261,12 @@ export const DashboardLayout = () => {
           return (
             <button
               type="button"
-              onClick={() => setActiveBottomSheet(isSemuaActive ? null : 'menu')}
+              onClick={() => {
+                setSubMenuSheetItem(null);
+                setIsProfileModalOpen(false);
+                window.dispatchEvent(new CustomEvent('mandaapp:close-mobile-overlays'));
+                setActiveBottomSheet(isSemuaActive ? null : 'menu');
+              }}
               className="flex flex-col items-center justify-end flex-1 min-w-0 gap-1 transition-all active:scale-95 active:translate-y-0.5"
               aria-label={isSemuaActive ? 'Tutup semua menu' : 'Buka semua menu'}
               aria-expanded={isSemuaActive}
@@ -1288,7 +1304,7 @@ export const DashboardLayout = () => {
 
       {/* --- SEARCHABLE APP LAUNCHER DRAWER (MOBILE) --- */}
       <div
-        className={`md:hidden fixed inset-x-0 bottom-[70px] top-14 z-40 bg-[#F2F6F4] dark:bg-[#0A110E] transform transition-all duration-300 ease-out flex flex-col overflow-hidden print:hidden ${
+        className={`md:hidden fixed inset-x-0 bottom-[calc(72px_+_env(safe-area-inset-bottom,0px))] top-14 z-40 bg-[#F2F6F4] dark:bg-[#0A110E] transform transition-all duration-300 ease-out flex flex-col overflow-hidden print:hidden ${
           activeBottomSheet === 'menu' ? 'translate-y-0 opacity-100' : 'translate-y-full opacity-0 pointer-events-none'
         }`}
         role="dialog"

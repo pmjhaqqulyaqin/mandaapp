@@ -1168,7 +1168,7 @@ export default function StudentDetailPage() {
 
       {/* FLOATING ACTION BAR FOR EDIT MODE */}
       {isEditing && (
-        <div className="fixed bottom-[84px] md:bottom-6 left-1/2 -translate-x-1/2 z-50 bg-white/95 dark:bg-[#121D18]/95 backdrop-blur-md border border-[#DCE5E0] dark:border-[#273B31] shadow-2xl rounded-full p-2 flex items-center gap-2 animate-in slide-in-from-bottom-10 max-w-[calc(100vw-2rem)]">
+        <div className="fixed bottom-[84px] md:bottom-6 left-1/2 -translate-x-1/2 z-30 md:z-50 bg-white/95 dark:bg-[#121D18]/95 backdrop-blur-md border border-[#DCE5E0] dark:border-[#273B31] shadow-2xl rounded-full p-2 flex items-center gap-2 animate-in slide-in-from-bottom-10 max-w-[calc(100vw-2rem)]">
           <Button onClick={toggleEditMode} variant="outline" className="rounded-full px-4 min-h-[44px] border-red-200 dark:border-red-900/50 text-red-600 dark:text-red-400 hover:bg-red-50 hover:border-red-300">
             <X size={16} className="mr-1.5" /> Batal
           </Button>

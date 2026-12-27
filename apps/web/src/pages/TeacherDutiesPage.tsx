@@ -156,7 +156,7 @@ const TeacherDutiesManagerModal: React.FC<{ onClose: () => void, academicYear: s
   };
 
   return (
-    <div className="fixed inset-0 z-[9999] flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-sm p-0 sm:p-4 animate-in fade-in">
+    <div className="mp-mobile-overlay-center fixed inset-0 z-[9999] flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-sm p-0 sm:p-4 animate-in fade-in">
       <div
         data-mp-modal="true"
         className="bg-white dark:bg-[#121D18] w-full max-w-4xl max-h-[92dvh] rounded-t-3xl sm:rounded-2xl shadow-2xl flex flex-col md:flex-row overflow-hidden border border-[#DCE5E0] dark:border-[#273B31]"
@@ -334,7 +334,7 @@ const DutyTypesManagerModal: React.FC<{ onClose: () => void }> = ({ onClose }) =
   };
 
   return (
-    <div className="fixed inset-0 z-[10000] flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-sm p-0 sm:p-4">
+    <div className="mp-mobile-overlay-sheet fixed inset-0 z-[10000] flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-sm p-0 sm:p-4">
       <div data-mp-modal="true" className="bg-white dark:bg-[#121D18] w-full max-w-md rounded-t-3xl sm:rounded-2xl shadow-2xl p-5 border border-[#DCE5E0] dark:border-[#273B31] pb-safe">
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-bold text-text-primary dark:text-text-darkPrimary">Kelola Jenis Tugas</h2>

@@ -89,7 +89,7 @@ export const SemesterSelector = ({
 
       {sheetOpen && (
         <div
-          className="fixed inset-0 z-[2100] flex items-end sm:items-center justify-center p-0 sm:p-4 print:hidden"
+          className="mp-mobile-overlay-sheet fixed inset-0 z-[2100] flex items-end sm:items-center justify-center p-0 sm:p-4 print:hidden"
           onClick={() => setSheetOpen(false)}
         >
           <div className="fixed inset-0 bg-black/55 backdrop-blur-sm" aria-hidden="true" />

@@ -682,7 +682,7 @@ export const KomiteSetoranActionPanel: React.FC<Props> = ({
 
       {rejectBatch && (
         <div
-          className="fixed inset-0 z-[2200] bg-slate-900/60 flex items-center justify-center p-3"
+          className="mp-mobile-overlay-confirm fixed inset-0 z-[2200] bg-slate-900/60 flex items-center justify-center p-3"
           onClick={() => setRejectBatch(null)}
         >
           <div

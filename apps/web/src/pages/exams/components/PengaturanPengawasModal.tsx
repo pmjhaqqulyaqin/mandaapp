@@ -113,8 +113,8 @@ export const PengaturanPengawasModal = ({ isOpen, onClose, ujian, allEmployees, 
   const getEmpName = (id: string) => (allEmployees || []).find(e => e.id === id)?.name || 'Loading...';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-      <div className="bg-white dark:bg-[#0a0a0a] rounded-xl border border-gray-200 dark:border-[#222] w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+    <div className="mp-mobile-overlay-center fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+      <div className="bg-white dark:bg-[#0a0a0a] rounded-xl border border-gray-200 dark:border-[#222] w-full max-w-4xl max-h-full sm:max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
         <div className="p-4 border-b border-gray-100 dark:border-[#222] flex items-center justify-between">
           <h2 className="text-sm font-bold text-text-primary dark:text-text-darkPrimary">Settings Kelompok Pengawas</h2>
           <button onClick={onClose} className="p-1.5 hover:bg-gray-100 dark:hover:bg-[#222] rounded-lg transition-colors">

@@ -139,7 +139,7 @@ const ConflictResolutionModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-[120] bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div className="mp-mobile-overlay-center fixed inset-0 z-[120] bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
       <div className="bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-3xl max-w-lg w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
         <div className="px-5 py-4 border-b border-[#DCE5E0] dark:border-[#273B31] flex items-center justify-between">
           <div className="flex items-center gap-2.5">

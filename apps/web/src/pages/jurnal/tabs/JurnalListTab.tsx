@@ -182,10 +182,10 @@ export const JurnalListTab = ({ onBack, onEdit }: Props) => {
         )}
       </div>
 
-      {/* Detail Modal (Bottom Sheet) */}
+      {/* Detail Modal (Floating Sheet above BottomNav on mobile) */}
       {detailId && detail.data && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm" onClick={() => setDetailId('')}>
-          <div className="bg-white dark:bg-[#111] w-full sm:max-w-lg sm:rounded-2xl rounded-t-2xl max-h-[85vh] overflow-y-auto shadow-2xl" onClick={e => e.stopPropagation()}>
+        <div className="mp-mobile-overlay-sheet fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm" onClick={() => setDetailId('')}>
+          <div className="bg-white dark:bg-[#111] w-full sm:max-w-lg rounded-3xl sm:rounded-2xl max-h-full sm:max-h-[85vh] overflow-y-auto shadow-2xl border border-[#DCE5E0] dark:border-[#273B31]" onClick={e => e.stopPropagation()}>
             <div className="sticky top-0 bg-white dark:bg-[#111] p-4 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
               <h3 className="font-bold text-sm dark:text-white">Detail Jurnal</h3>
               <button onClick={() => setDetailId('')} className="text-gray-400 hover:text-gray-600 text-lg">✕</button>

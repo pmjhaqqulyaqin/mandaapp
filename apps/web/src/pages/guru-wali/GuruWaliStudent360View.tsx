@@ -300,7 +300,7 @@ export const GuruWaliStudent360View: React.FC<Props> = ({ studentId, onClose, on
   const stu = data?.student;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-xs" onClick={onClose}>
+    <div className="mp-mobile-drawer-overlay fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-xs" onClick={onClose}>
       <div
         className="w-full max-w-4xl h-full bg-white dark:bg-[#111] shadow-2xl border-l border-gray-200 dark:border-[#262626] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}

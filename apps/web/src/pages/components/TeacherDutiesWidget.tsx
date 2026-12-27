@@ -147,8 +147,8 @@ const TeacherDutiesManagerModal: React.FC<{ onClose: () => void, academicYear: s
   };
 
   return (
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-in fade-in">
-      <div className="bg-white dark:bg-[#111] w-full max-w-4xl max-h-[90vh] rounded-2xl shadow-2xl flex flex-col md:flex-row overflow-hidden border border-border-light dark:border-border-dark">
+    <div className="mp-mobile-overlay-center fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-in fade-in">
+      <div className="bg-white dark:bg-[#111] w-full max-w-4xl max-h-full sm:max-h-[90vh] rounded-2xl shadow-2xl flex flex-col md:flex-row overflow-hidden border border-border-light dark:border-border-dark">
         
         {/* Left Side: Form */}
         <div className="w-full md:w-1/3 bg-gray-50 dark:bg-black/20 p-5 border-b md:border-b-0 md:border-r border-border-light dark:border-border-dark flex flex-col">
@@ -328,7 +328,7 @@ const DutyTypesManagerModal: React.FC<{ onClose: () => void }> = ({ onClose }) =
   };
 
   return (
-    <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+    <div className="mp-mobile-overlay-sheet fixed inset-0 z-[10000] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
       <div className="bg-white dark:bg-[#111] w-full max-w-md rounded-2xl shadow-2xl p-5 border border-border-light dark:border-border-dark">
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-bold text-gray-800 dark:text-white">Kelola Jenis Tugas</h2>

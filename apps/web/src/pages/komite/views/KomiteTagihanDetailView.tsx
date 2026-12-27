@@ -654,7 +654,7 @@ export const KomiteTagihanDetailView: React.FC<Props> = ({
       )}
 
       {showGenModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3" onClick={() => setShowGenModal(false)}>
+        <div className="mp-mobile-overlay-center fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3" onClick={() => setShowGenModal(false)}>
           <form onSubmit={handleGenerate} onClick={(e) => e.stopPropagation()} className="w-full max-w-lg bg-white dark:bg-[#121D18] rounded-2xl p-5 border border-gray-200 dark:border-[#273B31] space-y-3 max-h-[90vh] overflow-y-auto">
             <h3 className="font-extrabold text-base">Terbitkan Tagihan Komite (Massal / Individu)</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
@@ -785,7 +785,7 @@ export const KomiteTagihanDetailView: React.FC<Props> = ({
       )}
 
       {editingBill && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3" onClick={() => setEditingBill(null)}>
+        <div className="mp-mobile-overlay-center fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3" onClick={() => setEditingBill(null)}>
           <form onSubmit={handleSaveEditBill} onClick={(e) => e.stopPropagation()} className="w-full max-w-md bg-white dark:bg-[#121D18] rounded-2xl p-5 border border-gray-200 dark:border-[#273B31] space-y-3 text-xs">
             <h3 className="font-extrabold text-base">Edit Tagihan — {editingBill.studentName}</h3>
             <div className="p-2.5 rounded-xl bg-gray-50 dark:bg-white/[0.02] border">
@@ -833,7 +833,7 @@ export const KomiteTagihanDetailView: React.FC<Props> = ({
       )}
 
       {mutasiBill && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3" onClick={() => setMutasiBill(null)}>
+        <div className="mp-mobile-overlay-confirm fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3" onClick={() => setMutasiBill(null)}>
           <form onSubmit={handleConfirmMutasi} onClick={(e) => e.stopPropagation()} className="w-full max-w-md bg-white dark:bg-[#121D18] rounded-2xl p-5 border border-gray-200 dark:border-[#273B31] space-y-3 text-xs">
             <h3 className="font-extrabold text-base text-red-700">Nonaktifkan Tagihan Mutasi / Lulus</h3>
             <p className="text-gray-500">
@@ -857,7 +857,7 @@ export const KomiteTagihanDetailView: React.FC<Props> = ({
       )}
 
       {editingTarif && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3" onClick={() => setEditingTarif(null)}>
+        <div className="mp-mobile-overlay-center fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3" onClick={() => setEditingTarif(null)}>
           <form onSubmit={handleSaveEditTarif} onClick={(e) => e.stopPropagation()} className="w-full max-w-md bg-white dark:bg-[#121D18] rounded-2xl p-5 border border-gray-200 dark:border-[#273B31] space-y-3 text-xs">
             <h3 className="font-extrabold text-base">Edit Acuan Tarif Master</h3>
             <div>

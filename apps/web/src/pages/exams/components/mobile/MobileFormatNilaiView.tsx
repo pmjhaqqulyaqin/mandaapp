@@ -437,7 +437,7 @@ export const MobileFormatNilaiView: React.FC<MobileFormatNilaiViewProps> = ({
       {/* Searchable Mapel Picker Bottom Sheet */}
       {mapelPickerOpen && (
         <div
-          className="fixed inset-0 z-[2150] flex items-end justify-center print:hidden"
+          className="mp-mobile-overlay-sheet fixed inset-0 z-[2150] flex items-end justify-center print:hidden"
           onClick={() => setMapelPickerOpen(false)}
         >
           <div className="fixed inset-0 bg-black/55 backdrop-blur-sm" aria-hidden="true" />

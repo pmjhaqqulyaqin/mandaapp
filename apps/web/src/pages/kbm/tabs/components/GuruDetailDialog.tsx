@@ -186,8 +186,8 @@ export const GuruDetailDialog = ({ guruId, guruName, academicYearId, semester, i
   const jams = Array.from({ length: maxJam }, (_, i) => i + 1);
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-      <div className="bg-white dark:bg-[#111] rounded-2xl w-full max-w-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+    <div className="mp-mobile-overlay-center fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+      <div className="bg-white dark:bg-[#111] rounded-2xl w-full max-w-3xl shadow-2xl overflow-hidden flex flex-col max-h-full sm:max-h-[90vh]">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 dark:border-[#222]">
           <div>

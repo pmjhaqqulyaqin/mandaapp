@@ -46,7 +46,7 @@ export const StudentProfile360Drawer: React.FC<Props> = ({ studentId, onClose })
   const contacts: any[] = data?.kontakOrtu || data?.kontakDarurat || [];
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-xs" onClick={onClose}>
+    <div className="mp-mobile-drawer-overlay fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-xs" onClick={onClose}>
       <div
         className="w-full max-w-2xl h-full bg-white dark:bg-[#111] shadow-2xl border-l border-gray-200 dark:border-[#262626] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}

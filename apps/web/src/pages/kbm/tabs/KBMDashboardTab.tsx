@@ -730,7 +730,7 @@ export const KBMDashboardTab = ({ academicYearId, semester, semesterLabel, onNav
       {/* Guru Detail Bottom Sheet */}
       {detailGuru && (
         <div
-          className="fixed inset-0 z-[2100] flex items-end sm:items-center justify-center p-0 sm:p-4 print:hidden"
+          className="mp-mobile-overlay-center fixed inset-0 z-[2100] flex items-end sm:items-center justify-center p-0 sm:p-4 print:hidden"
           onClick={() => setDetailGuru(null)}
         >
           <div className="fixed inset-0 bg-black/55 backdrop-blur-sm" aria-hidden="true" />

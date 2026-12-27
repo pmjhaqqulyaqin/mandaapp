@@ -355,7 +355,7 @@ export const InputRombelTab = () => {
 
       {/* MODAL REVIEW & KONFIRMASI */}
       {showReviewModal && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+        <div className="mp-mobile-overlay-center fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
           <div className="bg-white dark:bg-[#111] rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200 border border-gray-200 dark:border-[#333]">
             <div className="p-5 sm:p-6 border-b border-gray-100 dark:border-[#222] bg-amber-50/50 dark:bg-amber-900/10 flex items-start gap-4">
               <div className="p-3 bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 rounded-full shrink-0">

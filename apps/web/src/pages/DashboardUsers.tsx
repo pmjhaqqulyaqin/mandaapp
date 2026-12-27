@@ -754,9 +754,9 @@ function SessionsTab() {
 
 function ModalOverlay({ children, onClose }: { children: React.ReactNode; onClose: () => void }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="mp-mobile-overlay-center fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative bg-white dark:bg-[#0a0a0a] border border-border-light dark:border-border-dark rounded-xl shadow-xl w-full max-w-md p-6 animate-in fade-in zoom-in-95">
+      <div className="relative bg-white dark:bg-[#0a0a0a] border border-border-light dark:border-border-dark rounded-xl shadow-xl w-full max-w-md max-h-full overflow-y-auto p-6 animate-in fade-in zoom-in-95">
         {children}
       </div>
     </div>

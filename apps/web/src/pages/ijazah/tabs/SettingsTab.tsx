@@ -361,8 +361,8 @@ export const SettingsTab = () => {
 
       {/* Mapping Edit Modal */}
       {mappingEditId && mappingForm && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-[#111] border border-gray-200 dark:border-[#333] rounded-xl shadow-xl w-full max-w-lg overflow-hidden">
+        <div className="mp-mobile-overlay-center fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-[#111] border border-gray-200 dark:border-[#333] rounded-xl shadow-xl w-full max-w-lg max-h-full overflow-y-auto">
             <div className="px-5 py-4 border-b border-gray-100 dark:border-[#222] flex justify-between items-center bg-gray-50 dark:bg-[#0a0a0a]">
               <h3 className="font-bold text-text-primary dark:text-text-darkPrimary">Edit Pemetaan Mapel</h3>
               <button onClick={() => setMappingEditId(null)} className="text-gray-400 hover:text-gray-600"><X size={18}/></button>
