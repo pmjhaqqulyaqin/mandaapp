@@ -4,6 +4,7 @@ import { db } from "../../db";
 import { mutationRecords, studentProfiles } from "../../db/schema";
 import { requireStaff } from "../auth/middleware";
 import { KomiteService } from "../komite/service";
+import { upsertStudentEnrollmentForActivePeriod } from "../academic-periods/enrollmentSync";
 
 const router = Router();
 router.use(requireStaff);
@@ -181,18 +182,32 @@ router.post("/", async (req, res) => {
 
     // Update student status based on mutation type
     if (data.type === 'keluar') {
-       await db.update(studentProfiles)
+       const [updatedStu] = await db.update(studentProfiles)
          .set({ status: 'Keluar' })
-         .where(eq(studentProfiles.id, data.studentId));
+         .where(eq(studentProfiles.id, data.studentId))
+         .returning({ classId: studentProfiles.classId });
+       await upsertStudentEnrollmentForActivePeriod({
+         studentId: data.studentId,
+         classId: updatedStu?.classId ?? null,
+         enrollmentStatus: 'keluar',
+       }).catch(() => {});
        await KomiteService.deactivateBillsOnStudentMutation(
          data.studentId,
          `Mutasi keluar (${data.effectiveDate || new Date().toISOString().slice(0, 10)}): ${data.reason || 'Keluar'}`
        ).catch(() => {});
     } else if (data.type === 'masuk') {
        // if it's masuk, and student already created, ensure status is aktif
-       await db.update(studentProfiles)
+       const [updatedStu] = await db.update(studentProfiles)
          .set({ status: 'Aktif' })
-         .where(eq(studentProfiles.id, data.studentId));
+         .where(eq(studentProfiles.id, data.studentId))
+         .returning({ classId: studentProfiles.classId });
+       if (updatedStu?.classId) {
+         await upsertStudentEnrollmentForActivePeriod({
+           studentId: data.studentId,
+           classId: updatedStu.classId,
+           enrollmentStatus: 'aktif',
+         }).catch(() => {});
+       }
     }
 
     res.status(201).json(record);

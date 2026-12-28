@@ -1,7 +1,8 @@
 import { NextFunction, Request, Response } from "express";
 import { eq, and } from "drizzle-orm";
 import { db } from "../../db";
-import { classes, employees, komitePengaturan, komitePetugasAkses } from "../../db/schema";
+import { employees, komitePengaturan, komitePetugasAkses } from "../../db/schema";
+import { resolveActiveHomeroomClassesForEmployee } from "../academic-periods/enrollmentSync";
 
 export interface KomiteAccessProfile {
   userId: string;
@@ -50,7 +51,7 @@ export async function resolveKomiteAccess(userId: string, userRole: string): Pro
     .limit(1);
 
   const ownedClasses = empRow
-    ? await db.select({ id: classes.id }).from(classes).where(eq(classes.homeroomTeacherId, empRow.id))
+    ? await resolveActiveHomeroomClassesForEmployee(empRow.id)
     : [];
   const ownedClassIds = ownedClasses.map((c) => c.id);
 

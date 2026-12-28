@@ -2,9 +2,11 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { NotebookPen, ShieldAlert, CheckCircle2, ArrowRight, ArrowLeft } from 'lucide-react';
 import { apiClient } from '../../lib/api';
+import { useAcademicPeriod } from '../../contexts/AcademicPeriodContext';
 import { todayWita } from './GuruWaliContext';
 
 export const JurnalPendampinganPage: React.FC = () => {
+  const { isReadOnlyArchive } = useAcademicPeriod();
   const [students, setStudents] = useState<any[]>([]);
   const [jurnals, setJurnals] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -50,6 +52,9 @@ export const JurnalPendampinganPage: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isReadOnlyArchive) {
+      return toast.error('Mode Arsip (Read-Only): Perubahan jurnal pendampingan dinonaktifkan pada periode arsip.');
+    }
     if (!form.studentId) return toast.error('Pilih murid terlebih dahulu.');
     if (!form.topikPembahasan.trim() || !form.halPositif.trim()) {
       setStep(2);
@@ -257,7 +262,7 @@ export const JurnalPendampinganPage: React.FC = () => {
               <button type="button" onClick={() => setStep(2)} className="px-4 py-2 rounded-xl border border-gray-200 dark:border-[#333] font-bold inline-flex items-center gap-1">
                 <ArrowLeft size={13} /> Kembali
               </button>
-              <button type="submit" className="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold inline-flex items-center gap-1.5">
+              <button type="submit" disabled={isReadOnlyArchive} className="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold inline-flex items-center gap-1.5 disabled:opacity-50 disabled:pointer-events-none">
                 <CheckCircle2 size={14} /> Simpan &amp; Sinkron Draf LKH
               </button>
             </div>

@@ -44,8 +44,8 @@ export const AlumniDirectory = () => {
   // For mock purposes, we generate some fake graduation years and majors if not present
   const enrichedStudents = useMemo(() => {
     return allStudents.map(s => {
-      // Mock data injection if missing, for visual purposes
-      const gradYear = s.gradYear || (2020 + (Math.abs(s.id.charCodeAt(0)) % 5)).toString();
+      // Honor real graduationYear first before legacy fallback
+      const gradYear = s.graduationYear || s.gradYear || (2020 + (Math.abs(s.id.charCodeAt(0)) % 5)).toString();
       const major = s.major || (Math.abs(s.id.charCodeAt(1)) % 2 === 0 ? 'IPA' : 'IPS');
       const isNotable = s.isNotable || (Math.abs(s.id.charCodeAt(2)) % 10 === 0); // 10% notable
       const jobStatus = Math.abs(s.id.charCodeAt(3)) % 2 === 0 ? 'Bekerja' : 'Kuliah';

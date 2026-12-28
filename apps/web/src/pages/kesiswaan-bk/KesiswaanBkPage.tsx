@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { apiClient } from '../../lib/api';
+import { useAcademicPeriod } from '../../contexts/AcademicPeriodContext';
+import { ArchiveModeBanner } from '../../components/ArchiveModeBanner';
 import {
   ShieldCheck, Users, ShieldAlert, HeartHandshake, CheckCircle2, XCircle,
   BookOpen, UserPlus, Trash2, Settings, Eye, FileText, ArrowRight, Printer,
@@ -12,6 +14,7 @@ import { getSpStatusMeta, printSpLetter } from './spPrintHelper';
 type SupervisiTab = 'ringkasan' | 'persetujuan' | 'kamus' | 'petugas' | 'pengaturan';
 
 export const KesiswaanBkPage: React.FC = () => {
+  const { isReadOnlyArchive } = useAcademicPeriod();
   const [tab, setTab] = useState<SupervisiTab>('ringkasan');
   const [access, setAccess] = useState<any>(null);
   const [dashboard, setDashboard] = useState<any>(null);
@@ -89,6 +92,9 @@ export const KesiswaanBkPage: React.FC = () => {
 
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isReadOnlyArchive) {
+      return toast.error('Mode Arsip (Read-Only): Kebijakan tidak dapat diubah saat melihat periode arsip.');
+    }
     if (!settings) return;
     try {
       const updated = await apiClient<any>('/kesiswaan-bk/settings', { method: 'PUT', data: settings });
@@ -105,6 +111,7 @@ export const KesiswaanBkPage: React.FC = () => {
 
   return (
     <div className="space-y-4">
+      <ArchiveModeBanner />
       {/* Header Banner */}
       <div className="p-5 rounded-2xl bg-gradient-to-br from-emerald-700 via-teal-800 to-slate-900 text-white shadow-lg flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -576,7 +583,7 @@ export const KesiswaanBkPage: React.FC = () => {
             </div>
 
             {access?.canManageSettings && (
-              <button type="submit" className="px-5 py-2.5 rounded-xl bg-emerald-700 text-white font-bold hover:bg-emerald-800">
+              <button type="submit" disabled={isReadOnlyArchive} className="px-5 py-2.5 rounded-xl bg-emerald-700 text-white font-bold hover:bg-emerald-800 disabled:opacity-50 disabled:pointer-events-none">
                 Simpan Pengaturan Kebijakan
               </button>
             )}

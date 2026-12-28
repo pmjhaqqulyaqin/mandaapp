@@ -2,10 +2,12 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Target, Sparkles, CheckCircle2 } from 'lucide-react';
 import { apiClient } from '../../lib/api';
+import { useAcademicPeriod } from '../../contexts/AcademicPeriodContext';
 import { useGuruWali } from './GuruWaliContext';
 
 export const PerkembanganPdpPage: React.FC = () => {
   const { constants } = useGuruWali();
+  const { isReadOnlyArchive } = useAcademicPeriod();
   const [subTab, setSubTab] = useState<'pdp' | 'monitoring'>('pdp');
   const [students, setStudents] = useState<any[]>([]);
   const [targets, setTargets] = useState<any[]>([]);
@@ -39,6 +41,9 @@ export const PerkembanganPdpPage: React.FC = () => {
 
   const handleSaveMonitoring = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isReadOnlyArchive) {
+      return toast.error('Mode Arsip (Read-Only): Evaluasi periodik tidak dapat diubah pada periode arsip.');
+    }
     if (!selectedStudentId) return toast.error('Pilih murid terlebih dahulu.');
     try {
       await apiClient(`/guru-wali/monitoring/${selectedStudentId}`, {
@@ -153,7 +158,7 @@ export const PerkembanganPdpPage: React.FC = () => {
               <textarea rows={2} value={rekomendasi} onChange={(e) => setRekomendasi(e.target.value)} placeholder="Rekomendasi fokus pendampingan semester berikutnya..." className="px-3 py-2 rounded-xl border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#0a0a0a]" />
             </div>
 
-            <button type="submit" className="px-4 py-2 rounded-xl bg-teal-700 text-white font-bold inline-flex items-center gap-1.5">
+            <button type="submit" disabled={isReadOnlyArchive} className="px-4 py-2 rounded-xl bg-teal-700 text-white font-bold inline-flex items-center gap-1.5 disabled:opacity-50 disabled:pointer-events-none">
               <CheckCircle2 size={14} /> Simpan Evaluasi Periodik
             </button>
           </form>

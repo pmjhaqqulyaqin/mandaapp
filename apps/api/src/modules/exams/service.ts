@@ -4,8 +4,9 @@ import {
   penugasanPengawas, distribusiPeserta, employees,
   studentProfiles, classes, schoolEvents,
   cardSettings, siteSettings, masterSubjects, examLoginCards,
-  auditLogs
+  auditLogs, academicYears, semesters
 } from '../../db/schema';
+import { AcademicPeriodService } from '../academic-periods/service';
 import { eq, desc, asc, and, inArray, gte, lte, or } from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
 import ExcelJS from 'exceljs';
@@ -150,12 +151,39 @@ export class ExamService {
   }
 
   static async createUjian(data: any) {
+    const activePeriod = await AcademicPeriodService.getActivePeriod();
+    const tahunAjaran = String(data.tahunAjaran || activePeriod.tahunAjaran).trim();
+    const semesterLabel = String(data.semester || activePeriod.semesterLabel).trim();
+    const semKey = semesterLabel.toLowerCase().includes('genap') ? 'genap' : 'ganjil';
+
+    let academicYearId: string | null = data.academicYearId || null;
+    if (!academicYearId) {
+      const [ayRow] = await db
+        .select({ id: academicYears.id })
+        .from(academicYears)
+        .where(eq(academicYears.tahunAjaran, tahunAjaran))
+        .limit(1);
+      academicYearId = ayRow?.id || activePeriod.academicYearId || null;
+    }
+
+    let semesterId: string | null = data.semesterId || null;
+    if (!semesterId && academicYearId) {
+      const [semRow] = await db
+        .select({ id: semesters.id })
+        .from(semesters)
+        .where(and(eq(semesters.academicYearId, academicYearId), eq(semesters.semester, semKey)))
+        .limit(1);
+      semesterId = semRow?.id || null;
+    }
+
     const result = await db.insert(ujian).values({
       id: uuidv4(),
       namaUjian: data.namaUjian,
       jenis: data.jenis,
-      tahunAjaran: data.tahunAjaran,
-      semester: data.semester,
+      academicYearId,
+      semesterId,
+      tahunAjaran,
+      semester: semesterLabel,
       tanggalMulai: data.tanggalMulai,
       tanggalSelesai: data.tanggalSelesai,
       ketuaPanitiaId: data.ketuaPanitiaId || null,
@@ -173,8 +201,29 @@ export class ExamService {
 
     if (data.namaUjian !== undefined) updateFields.namaUjian = data.namaUjian;
     if (data.jenis !== undefined) updateFields.jenis = data.jenis;
+    if (data.academicYearId !== undefined) updateFields.academicYearId = data.academicYearId || null;
+    if (data.semesterId !== undefined) updateFields.semesterId = data.semesterId || null;
     if (data.tahunAjaran !== undefined) updateFields.tahunAjaran = data.tahunAjaran;
     if (data.semester !== undefined) updateFields.semester = data.semester;
+
+    if ((data.tahunAjaran !== undefined || data.semester !== undefined) && data.academicYearId === undefined) {
+      const targetTahun = data.tahunAjaran;
+      const targetSem = (data.semester || '').toLowerCase().includes('genap') ? 'genap' : 'ganjil';
+      if (targetTahun) {
+        const [ayRow] = await db.select({ id: academicYears.id }).from(academicYears).where(eq(academicYears.tahunAjaran, targetTahun)).limit(1);
+        if (ayRow) {
+          updateFields.academicYearId = ayRow.id;
+          if (data.semester !== undefined) {
+            const [semRow] = await db
+              .select({ id: semesters.id })
+              .from(semesters)
+              .where(and(eq(semesters.academicYearId, ayRow.id), eq(semesters.semester, targetSem)))
+              .limit(1);
+            updateFields.semesterId = semRow?.id || null;
+          }
+        }
+      }
+    }
     if (data.tanggalMulai !== undefined) updateFields.tanggalMulai = data.tanggalMulai;
     if (data.tanggalSelesai !== undefined) updateFields.tanggalSelesai = data.tanggalSelesai;
     if (data.ketuaPanitiaId !== undefined) updateFields.ketuaPanitiaId = data.ketuaPanitiaId || null;

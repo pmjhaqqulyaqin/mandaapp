@@ -1,13 +1,28 @@
 import { db } from "../../db";
-import { studentProfiles, identityRevisions, parentProfiles, educationHistory, physicalData, bukuIndukGrades, bukuIndukAttendance, bukuIndukExtracurriculars, bukuIndukP5, bukuIndukFinalStatus, bukuIndukClassMapels } from "../../db/schema";
-import { eq, ilike, or, and, inArray, count } from "drizzle-orm";
+import { academicYears, classes, studentEnrollments, studentProfiles, identityRevisions, parentProfiles, educationHistory, physicalData, bukuIndukGrades, bukuIndukAttendance, bukuIndukExtracurriculars, bukuIndukP5, bukuIndukFinalStatus, bukuIndukClassMapels } from "../../db/schema";
+import { eq, ilike, or, and, inArray, count, desc } from "drizzle-orm";
 import { KomiteService } from "../komite/service";
+import { mapStudentStatusToEnrollmentStatus } from "../../db/academicPeriodMigration";
+import {
+  deriveGraduationYearFromAcademicYear,
+  getSystemActivePeriodKey,
+  normalizeSemesterKey,
+  upsertStudentEnrollmentForActivePeriod,
+} from "../academic-periods/enrollmentSync";
 
 const NON_ACTIVE_MUTASI_STATUSES = ["keluar", "mutasi", "pindah", "lulus", "graduated", "nonaktif", "tidak aktif"];
 
 export class StudentService {
   // PERF-04: Optional pagination — if page/limit not provided, returns ALL (backward compatible)
-  static async getAllStudents(classFilter?: string, classIdFilter?: string, statusFilter?: string, page?: number, limit?: number, allowedClassIds?: string[]) {
+  static async getAllStudents(
+    classFilter?: string,
+    classIdFilter?: string,
+    statusFilter?: string,
+    page?: number,
+    limit?: number,
+    allowedClassIds?: string[],
+    periodFilter?: { academicYearId?: string; semester?: string }
+  ) {
     if (allowedClassIds !== undefined && allowedClassIds.length === 0) {
       if (page && limit) {
         const safePage = Math.max(1, page);
@@ -18,6 +33,67 @@ export class StudentService {
         };
       }
       return [];
+    }
+
+    // If querying historical academic period explicitly & enrollment snapshot exists, serve snapshot class placement
+    if (periodFilter?.academicYearId) {
+      const targetSem = periodFilter.semester ? normalizeSemesterKey(periodFilter.semester) : "ganjil";
+      const [hasSnapshot] = await db
+        .select({ id: studentEnrollments.id })
+        .from(studentEnrollments)
+        .where(
+          and(
+            eq(studentEnrollments.academicYearId, periodFilter.academicYearId),
+            eq(studentEnrollments.semester, targetSem)
+          )
+        )
+        .limit(1);
+
+      if (hasSnapshot) {
+        const enrollConds: any[] = [
+          eq(studentEnrollments.academicYearId, periodFilter.academicYearId),
+          eq(studentEnrollments.semester, targetSem),
+        ];
+        if (classIdFilter) enrollConds.push(eq(studentEnrollments.classId, classIdFilter));
+        if (allowedClassIds !== undefined) enrollConds.push(inArray(studentEnrollments.classId, allowedClassIds));
+        if (classFilter) enrollConds.push(eq(classes.name, classFilter));
+        if (statusFilter) enrollConds.push(eq(studentProfiles.status, statusFilter));
+
+        const rows = await db
+          .select({
+            profile: studentProfiles,
+            snapshotClassId: studentEnrollments.classId,
+            snapshotClassName: classes.name,
+            enrollmentStatus: studentEnrollments.enrollmentStatus,
+          })
+          .from(studentEnrollments)
+          .innerJoin(studentProfiles, eq(studentEnrollments.studentId, studentProfiles.id))
+          .leftJoin(classes, eq(studentEnrollments.classId, classes.id))
+          .where(and(...enrollConds));
+
+        const mapped = rows.map((r) => ({
+          ...r.profile,
+          classId: r.snapshotClassId,
+          className: r.snapshotClassName || r.profile.className,
+          enrollmentStatus: r.enrollmentStatus,
+        }));
+
+        if (page && limit) {
+          const safePage = Math.max(1, page);
+          const safeLimit = Math.min(200, Math.max(1, limit));
+          const offset = (safePage - 1) * safeLimit;
+          return {
+            data: mapped.slice(offset, offset + safeLimit),
+            pagination: {
+              page: safePage,
+              limit: safeLimit,
+              total: mapped.length,
+              totalPages: Math.ceil(mapped.length / safeLimit),
+            },
+          };
+        }
+        return mapped;
+      }
     }
 
     const conditions = [];
@@ -71,7 +147,7 @@ export class StudentService {
     if (!student) return null;
 
     // Run all sub-queries in parallel for better performance
-    const [parents, education, physical, grades, attendance, extracurriculars, p5, finalStatus] = await Promise.all([
+    const [parents, education, physical, grades, attendance, extracurriculars, p5, finalStatus, enrollmentsHistory] = await Promise.all([
       db.select().from(parentProfiles).where(eq(parentProfiles.studentId, id)),
       db.select().from(educationHistory).where(eq(educationHistory.studentId, id)),
       db.select().from(physicalData).where(eq(physicalData.studentId, id)),
@@ -80,6 +156,22 @@ export class StudentService {
       db.select().from(bukuIndukExtracurriculars).where(eq(bukuIndukExtracurriculars.studentId, id)),
       db.select().from(bukuIndukP5).where(eq(bukuIndukP5.studentId, id)),
       db.select().from(bukuIndukFinalStatus).where(eq(bukuIndukFinalStatus.studentId, id)),
+      db
+        .select({
+          id: studentEnrollments.id,
+          academicYearId: studentEnrollments.academicYearId,
+          tahunAjaran: academicYears.tahunAjaran,
+          semester: studentEnrollments.semester,
+          classId: studentEnrollments.classId,
+          className: classes.name,
+          enrollmentStatus: studentEnrollments.enrollmentStatus,
+          notes: studentEnrollments.notes,
+        })
+        .from(studentEnrollments)
+        .leftJoin(academicYears, eq(studentEnrollments.academicYearId, academicYears.id))
+        .leftJoin(classes, eq(studentEnrollments.classId, classes.id))
+        .where(eq(studentEnrollments.studentId, id))
+        .orderBy(desc(academicYears.tahunAjaran), desc(studentEnrollments.semester)),
     ]);
 
     return {
@@ -91,19 +183,33 @@ export class StudentService {
       attendance,
       extracurriculars,
       p5,
-      finalStatus
+      finalStatus,
+      enrollmentsHistory,
     };
   }
 
   static async createStudent(data: any) {
+    const payload = { ...data };
+    if (payload.classId && payload.className === undefined) {
+      const [cls] = await db.select({ name: classes.name }).from(classes).where(eq(classes.id, payload.classId)).limit(1);
+      if (cls) payload.className = cls.name;
+    }
     const results = await db.insert(studentProfiles)
-      .values(data)
+      .values(payload)
       .onConflictDoUpdate({
         target: studentProfiles.nisn,
-        set: data
+        set: payload
       })
       .returning();
-    return results[0];
+    const saved = results[0];
+    if (saved?.id && saved.classId) {
+      await upsertStudentEnrollmentForActivePeriod({
+        studentId: saved.id,
+        classId: saved.classId,
+        enrollmentStatus: mapStudentStatusToEnrollmentStatus(saved.status),
+      }).catch(() => {});
+    }
+    return saved;
   }
 
   static async bulkCreateStudents(data: any[]) {
@@ -112,28 +218,82 @@ export class StudentService {
       .values(data)
       .onConflictDoNothing({ target: studentProfiles.nisn })
       .returning();
+    for (const saved of results) {
+      if (saved?.classId) {
+        await upsertStudentEnrollmentForActivePeriod({
+          studentId: saved.id,
+          classId: saved.classId,
+          enrollmentStatus: mapStudentStatusToEnrollmentStatus(saved.status),
+        }).catch(() => {});
+      }
+    }
     return results;
   }
 
   static async updateStudent(id: string, data: any) {
-    const results = await db.update(studentProfiles).set(data).where(eq(studentProfiles.id, id)).returning();
-    if (data.status && NON_ACTIVE_MUTASI_STATUSES.includes(String(data.status).toLowerCase())) {
-      await KomiteService.deactivateBillsOnStudentMutation(id, `Status siswa diubah ke ${data.status}`).catch(() => {});
+    const payload = { ...data };
+    if (payload.classId !== undefined && payload.className === undefined) {
+      if (payload.classId) {
+        const [cls] = await db.select({ name: classes.name }).from(classes).where(eq(classes.id, payload.classId)).limit(1);
+        if (cls) payload.className = cls.name;
+      } else {
+        payload.className = null;
+      }
     }
-    return results[0];
+    if (payload.status && String(payload.status).toLowerCase() === 'lulus' && payload.graduationYear === undefined) {
+      const active = await getSystemActivePeriodKey();
+      payload.graduationYear = deriveGraduationYearFromAcademicYear(active?.tahunAjaran);
+    }
+
+    const results = await db.update(studentProfiles).set(payload).where(eq(studentProfiles.id, id)).returning();
+    const updated = results[0];
+    if (updated && (payload.classId !== undefined || payload.status !== undefined)) {
+      await upsertStudentEnrollmentForActivePeriod({
+        studentId: id,
+        classId: updated.classId ?? null,
+        enrollmentStatus: mapStudentStatusToEnrollmentStatus(updated.status),
+      }).catch(() => {});
+    }
+    if (payload.status && NON_ACTIVE_MUTASI_STATUSES.includes(String(payload.status).toLowerCase())) {
+      await KomiteService.deactivateBillsOnStudentMutation(id, `Status siswa diubah ke ${payload.status}`).catch(() => {});
+    }
+    return updated;
   }
 
   /** Bulk update multiple students with the same data in a single query */
   static async bulkUpdateStudents(ids: string[], data: any) {
     if (!ids.length) return [];
-    const updateData = { ...data, updatedAt: new Date() };
+    const updateData: any = { ...data, updatedAt: new Date() };
+    if (updateData.classId !== undefined && updateData.className === undefined) {
+      if (updateData.classId) {
+        const [cls] = await db.select({ name: classes.name }).from(classes).where(eq(classes.id, updateData.classId)).limit(1);
+        if (cls) updateData.className = cls.name;
+      } else {
+        updateData.className = null;
+      }
+    }
+    if (updateData.status && String(updateData.status).toLowerCase() === 'lulus' && updateData.graduationYear === undefined) {
+      const active = await getSystemActivePeriodKey();
+      updateData.graduationYear = deriveGraduationYearFromAcademicYear(active?.tahunAjaran);
+    }
+
     const rows = await db.update(studentProfiles)
       .set(updateData)
       .where(inArray(studentProfiles.id, ids))
       .returning();
-    if (data.status && NON_ACTIVE_MUTASI_STATUSES.includes(String(data.status).toLowerCase())) {
+
+    if (updateData.classId !== undefined || updateData.status !== undefined) {
+      for (const row of rows) {
+        await upsertStudentEnrollmentForActivePeriod({
+          studentId: row.id,
+          classId: row.classId ?? null,
+          enrollmentStatus: mapStudentStatusToEnrollmentStatus(row.status),
+        }).catch(() => {});
+      }
+    }
+    if (updateData.status && NON_ACTIVE_MUTASI_STATUSES.includes(String(updateData.status).toLowerCase())) {
       for (const sid of ids) {
-        await KomiteService.deactivateBillsOnStudentMutation(sid, `Status massal diubah ke ${data.status}`).catch(() => {});
+        await KomiteService.deactivateBillsOnStudentMutation(sid, `Status massal diubah ke ${updateData.status}`).catch(() => {});
       }
     }
     return rows;
@@ -149,7 +309,7 @@ export class StudentService {
         'birthPlace', 'birthDate', 'gender', 'agama', 'kewarganegaraan',
         'anakKe', 'jumlahSaudara', 'bahasaSehariHari', 'golonganDarah',
         'tempatTinggal', 'jarakSekolahKm', 'address', 'photoUrl', 'status',
-        'isNotable', 'createdSource'
+        'graduationYear', 'entryAcademicYearId', 'isNotable', 'createdSource'
       ];
       const studentData: any = {};
       for (const key of allowedFields) {
@@ -299,6 +459,20 @@ export class StudentService {
 
       return updatedStudent;
     });
+    if (updatedStudent && (payload.student?.classId !== undefined || payload.student?.status !== undefined || payload.finalStatus)) {
+      const [curStu] = await db
+        .select({ classId: studentProfiles.classId, status: studentProfiles.status })
+        .from(studentProfiles)
+        .where(eq(studentProfiles.id, id))
+        .limit(1);
+      if (curStu) {
+        await upsertStudentEnrollmentForActivePeriod({
+          studentId: id,
+          classId: curStu.classId ?? null,
+          enrollmentStatus: mapStudentStatusToEnrollmentStatus(curStu.status),
+        }).catch(() => {});
+      }
+    }
     if (deactivationReason) {
       await KomiteService.deactivateBillsOnStudentMutation(id, deactivationReason).catch(() => {});
     }
@@ -376,6 +550,7 @@ export class StudentService {
       nis: studentProfiles.nis,
       nisn: studentProfiles.nisn,
       className: studentProfiles.className,
+      graduationYear: studentProfiles.graduationYear,
       isNotable: studentProfiles.isNotable,
       photoUrl: studentProfiles.photoUrl,
     })

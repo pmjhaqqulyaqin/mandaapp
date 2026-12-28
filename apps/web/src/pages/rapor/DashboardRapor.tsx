@@ -3,6 +3,8 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { Breadcrumbs } from '@mandaapp/ui/src/components/Breadcrumbs';
 import { BookOpen, Settings, FileSpreadsheet, Loader2 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
+import { useAcademicPeriod } from '../../contexts/AcademicPeriodContext';
+import { ArchiveModeBanner } from '../../components/ArchiveModeBanner';
 import { useMyEmployee } from '../../hooks/api/useEmployeeProfile';
 import { apiClient } from '../../lib/api';
 import { InputNilaiTab } from './tabs/InputNilaiTab';
@@ -13,6 +15,13 @@ type TabKey = 'input-nilai' | 'tp' | 'config';
 
 export const DashboardRapor = () => {
   const { user } = useAuth();
+  const {
+    periods: globalPeriods,
+    systemActivePeriod,
+    viewingPeriod,
+    isSemesterLocked,
+    resetToSystemActive,
+  } = useAcademicPeriod();
   const location = useLocation();
   const navigate = useNavigate();
   const role = user?.role || '';
@@ -45,14 +54,28 @@ export const DashboardRapor = () => {
   const [allClasses, setAllClasses] = useState<any[]>([]);
   const [allSubjects, setAllSubjects] = useState<any[]>([]);
 
-  // Load academic years
+  // Load academic periods (Single Source of Truth)
   useEffect(() => {
-    apiClient<any[]>('/nis/academic-years').then(data => {
-      setAcademicYears(data);
-      const active = data.find((a: any) => a.isActive);
-      if (active) setAcademicYearId(active.id);
+    if (globalPeriods.length > 0) {
+      setAcademicYears(globalPeriods);
+      return;
+    }
+    apiClient<{ items?: any[]; activePeriod?: any }>('/academic-periods').then(res => {
+      const list = Array.isArray(res?.items) ? res.items : [];
+      setAcademicYears(list);
+      const activeSem = res?.activePeriod?.semester === 'genap' ? 'genap' : 'ganjil';
+      const activeYear = list.find((a: any) => a.id === res?.activePeriod?.academicYearId) || list.find((a: any) => a.isActive) || list[0];
+      setSemester(prev => prev || activeSem);
+      if (activeYear) setAcademicYearId(prev => prev || activeYear.id);
     }).catch(() => {});
-  }, []);
+  }, [globalPeriods]);
+
+  // Follow global Header Period Switcher selection automatically
+  useEffect(() => {
+    if (!viewingPeriod?.academicYearId) return;
+    setAcademicYearId(viewingPeriod.academicYearId);
+    setSemester(viewingPeriod.semester);
+  }, [viewingPeriod?.academicYearId, viewingPeriod?.semester]);
 
   // Load teaching assignments (guru) or all data (admin)
   useEffect(() => {
@@ -117,6 +140,16 @@ export const DashboardRapor = () => {
       setClassId('');
     }
   }, [subjectId, assignments, isAdmin, allClasses]);
+
+  const selectedYearObj = academicYears.find((a: any) => a.id === academicYearId);
+  const isSelectedDifferentFromSystemActive = Boolean(
+    systemActivePeriod?.academicYearId &&
+      academicYearId &&
+      (academicYearId !== systemActivePeriod.academicYearId ||
+        semester !== systemActivePeriod.semester)
+  );
+  const isSelectedLocked = isSemesterLocked(academicYearId, semester);
+  const isReadOnlyArchive = isSelectedDifferentFromSystemActive || isSelectedLocked;
 
   const subjectOptions = isAdmin ? allSubjects : mySubjects;
   const classOptions = isAdmin ? allClasses : filteredClasses;
@@ -212,6 +245,23 @@ export const DashboardRapor = () => {
 
       {/* Tab Container */}
       <div className="bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl overflow-hidden shadow-sm">
+        {isReadOnlyArchive && academicYearId && (
+          <div className="p-3 md:px-4 md:pt-3 pb-0">
+            <ArchiveModeBanner
+              isArchiveView={isSelectedDifferentFromSystemActive}
+              isLocked={isSelectedLocked}
+              tahunAjaran={selectedYearObj?.tahunAjaran}
+              semesterLabel={semester === 'genap' ? 'Genap' : 'Ganjil'}
+              onResetToActive={() => {
+                resetToSystemActive();
+                if (systemActivePeriod?.academicYearId) {
+                  setAcademicYearId(systemActivePeriod.academicYearId);
+                  setSemester(systemActivePeriod.semester);
+                }
+              }}
+            />
+          </div>
+        )}
         <div className="p-2 sm:px-3 sm:pt-3 sm:pb-1 border-b border-[#EDF2EF] dark:border-[#1E2E26] sm:border-b-0">
           <div className="grid grid-cols-3 sm:inline-flex gap-1 p-1 bg-gray-100/80 dark:bg-[#0d1612] sm:bg-transparent sm:dark:bg-transparent rounded-xl w-full sm:w-auto">
             {tabs.map(tab => (
@@ -242,6 +292,7 @@ export const DashboardRapor = () => {
               subjectList={subjectOptions}
               classList={classOptions}
               onOpenConfig={() => handleTabChange('config')}
+              readOnly={isReadOnlyArchive}
             />
           )}
           {activeTab === 'tp' && (
@@ -252,6 +303,7 @@ export const DashboardRapor = () => {
               classId={classId}
               subjectList={subjectOptions}
               classList={classOptions}
+              readOnly={isReadOnlyArchive}
             />
           )}
           {activeTab === 'config' && (
@@ -260,6 +312,7 @@ export const DashboardRapor = () => {
               semester={semester}
               classId={classId}
               subjectId={subjectId}
+              readOnly={isReadOnlyArchive}
             />
           )}
         </div>

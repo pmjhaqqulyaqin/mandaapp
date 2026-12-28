@@ -2,7 +2,6 @@ import { NextFunction, Request, Response } from "express";
 import { and, eq } from "drizzle-orm";
 import { db } from "../../db";
 import {
-  classes,
   employees,
   kbkBkBinaanKelas,
   kbkPengaturan,
@@ -10,6 +9,7 @@ import {
   kbkPiketJadwal,
 } from "../../db/schema";
 import { witaDayOfWeek } from "./helpers";
+import { resolveActiveHomeroomClassesForEmployee } from "../academic-periods/enrollmentSync";
 
 export interface KbkAccessProfile {
   userId: string;
@@ -64,7 +64,7 @@ export async function resolveKbkAccess(
     .limit(1);
 
   const ownedClasses = empRow
-    ? await db.select({ id: classes.id }).from(classes).where(eq(classes.homeroomTeacherId, empRow.id))
+    ? await resolveActiveHomeroomClassesForEmployee(empRow.id)
     : [];
   const ownedClassIds = ownedClasses.map((c) => c.id);
 

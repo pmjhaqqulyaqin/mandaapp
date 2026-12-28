@@ -127,7 +127,8 @@ const SCALE_OPTIONS = [
 // ── Main Print Component ──
 export const PrintAcademicCalendar = () => {
   const [params] = useSearchParams();
-  const academicYear = params.get('year') || '2025/2026';
+  const paramYear = params.get('year');
+  const [academicYear, setAcademicYear] = useState(paramYear || '');
   const mode = params.get('mode') || 'full'; // ganjil, genap, full
 
   const [events, setEvents] = useState<SchoolEvent[]>([]);
@@ -147,14 +148,22 @@ export const PrintAcademicCalendar = () => {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const [evts, sets] = await Promise.all([
-          eventsService.getAll(academicYear),
-          apiClient<{ key: string; value: string }[]>('/settings'),
+        let resolvedYear = paramYear || '';
+        const [sets, activePeriod] = await Promise.all([
+          apiClient<{ key: string; value: string }[]>('/settings').catch(() => []),
+          resolvedYear ? Promise.resolve(null) : apiClient<{ tahunAjaran?: string }>('/academic-periods/active').catch(() => null),
         ]);
-        setEvents(evts);
         const sMap: Record<string, string> = {};
         sets.forEach((s) => { if (s.value) sMap[s.key] = s.value; });
         setSettings(sMap);
+
+        if (!resolvedYear) {
+          resolvedYear = activePeriod?.tahunAjaran || sMap['active_academic_year'] || `${new Date().getFullYear()}/${new Date().getFullYear() + 1}`;
+        }
+        setAcademicYear(resolvedYear);
+
+        const evts = await eventsService.getAll(resolvedYear);
+        setEvents(evts);
       } catch (err) {
         console.error('Failed to load print data:', err);
       } finally {
@@ -162,7 +171,7 @@ export const PrintAcademicCalendar = () => {
       }
     };
     fetchData();
-  }, [academicYear]);
+  }, [paramYear]);
 
   // ── Compute printable dimensions in mm ──
   const printDimensions = useMemo(() => {

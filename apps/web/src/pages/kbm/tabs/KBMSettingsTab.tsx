@@ -8,9 +8,10 @@ interface Props {
   academicYearId: string;
   semester: string;
   academicYears: any[];
+  canEdit?: boolean;
 }
 
-export const KBMSettingsTab = ({ academicYearId, semester, academicYears }: Props) => {
+export const KBMSettingsTab = ({ academicYearId, semester, academicYears, canEdit = true }: Props) => {
   const [activeSection, setActiveSection] = useState<'kodeGuru' | 'waktu' | 'tugas' | 'ruangan' | 'scheduler' | 'copy'>('kodeGuru');
 
   return (
@@ -42,8 +43,8 @@ export const KBMSettingsTab = ({ academicYearId, semester, academicYears }: Prop
       {activeSection === 'waktu' && <WaktuPelajaranSection />}
       {activeSection === 'tugas' && <TugasMasterSection />}
       {activeSection === 'ruangan' && <RuanganSection />}
-      {activeSection === 'scheduler' && <SchedulerSection academicYearId={academicYearId} semester={semester} />}
-      {activeSection === 'copy' && <CopySemesterSection academicYearId={academicYearId} semester={semester} academicYears={academicYears} />}
+      {activeSection === 'scheduler' && <SchedulerSection academicYearId={academicYearId} semester={semester} canEdit={canEdit} />}
+      {activeSection === 'copy' && <CopySemesterSection academicYearId={academicYearId} semester={semester} academicYears={academicYears} canEdit={canEdit} />}
     </div>
   );
 };
@@ -538,13 +539,14 @@ const RuanganSection = () => {
 
 // â•â•â• Copy Semester Section â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 
-const CopySemesterSection = ({ academicYearId, semester, academicYears }: { academicYearId: string; semester: string; academicYears: any[] }) => {
+const CopySemesterSection = ({ academicYearId, semester, academicYears, canEdit = true }: { academicYearId: string; semester: string; academicYears: any[]; canEdit?: boolean }) => {
   const [sourceAY, setSourceAY] = useState('');
   const [sourceSem, setSourceSem] = useState('ganjil');
   const [copying, setCopying] = useState(false);
   const [confirmCopyOpen, setConfirmCopyOpen] = useState(false);
 
   const handleCopy = () => {
+    if (!canEdit) return;
     if (!sourceAY) return toast.error('Pilih semester sumber');
     if (sourceAY === academicYearId && sourceSem === semester) return toast.error('Semester sumber dan tujuan tidak boleh sama');
     setConfirmCopyOpen(true);
@@ -595,7 +597,7 @@ const CopySemesterSection = ({ academicYearId, semester, academicYears }: { acad
 
       <button
         onClick={handleCopy}
-        disabled={copying || !sourceAY}
+        disabled={copying || !sourceAY || !canEdit}
         className="flex items-center gap-2 px-4 py-2.5 text-[12px] font-semibold rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-sm hover:shadow-md active:scale-95 transition-all disabled:opacity-50"
       >
         <Copy size={14} /> {copying ? 'Menyalin...' : 'Copy Sekarang'}
@@ -622,7 +624,7 @@ const SDAY_SHORT: Record<number, string> = { 1: 'Sen', 2: 'Sel', 3: 'Rab', 4: 'K
 
 type SlotStatus = 'available' | 'conditional' | 'unavailable';
 
-const SchedulerSection = ({ academicYearId, semester }: { academicYearId: string; semester: string }) => {
+const SchedulerSection = ({ academicYearId, semester, canEdit = true }: { academicYearId: string; semester: string; canEdit?: boolean }) => {
   const [config, setConfig] = useState<any>(null);
   const [guruList, setGuruList] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -764,7 +766,7 @@ const SchedulerSection = ({ academicYearId, semester }: { academicYearId: string
               >{config.afternoonExcludeFriday ? 'Ya, Jumat Dikecualikan' : 'Tidak, Semua Hari'}</button>
             </div>
             <div className="md:col-span-2">
-              <button onClick={handleSaveConfig} disabled={saving}
+              <button onClick={handleSaveConfig} disabled={saving || !canEdit}
                 className="px-4 py-2 text-[12px] font-semibold rounded-lg bg-amber-500 text-white hover:bg-amber-600 active:scale-95 disabled:opacity-50">
                 {saving ? 'Menyimpan...' : 'Simpan Konfigurasi'}
               </button>
@@ -775,6 +777,7 @@ const SchedulerSection = ({ academicYearId, semester }: { academicYearId: string
 
       {/* ═══ Panel: Aturan Jadwal ═══ */}
       {activePanel === 'aturan' && <AturanJadwalPanel
+        canEdit={canEdit}
         rules={rules}
         setRules={setRules}
         rulesLoading={rulesLoading}
@@ -807,6 +810,7 @@ const RULE_TYPES: Record<string, { label: string; description: string; needsTwo:
 };
 
 interface AturanJadwalPanelProps {
+  canEdit?: boolean;
   rules: any[]; setRules: (r: any[]) => void;
   rulesLoading: boolean; setRulesLoading: (b: boolean) => void;
   showRuleForm: boolean; setShowRuleForm: (b: boolean) => void;
@@ -818,6 +822,7 @@ interface AturanJadwalPanelProps {
 }
 
 const AturanJadwalPanel = ({
+  canEdit = true,
   rules, setRules, rulesLoading, setRulesLoading,
   showRuleForm, setShowRuleForm, editingRule, setEditingRule,
   ruleForm, setRuleForm, ruleSaving, setRuleSaving,
@@ -913,8 +918,8 @@ const AturanJadwalPanel = ({
           </h3>
           <p className="text-[10px] text-gray-400 mt-0.5">Atur relasi antar mata pelajaran — kapan boleh/tidak boleh dijadwalkan bersamaan.</p>
         </div>
-        <button onClick={() => { resetForm(); setShowRuleForm(true); }}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold rounded-lg bg-blue-500 text-white hover:bg-blue-600 active:scale-95 transition-all">
+        <button onClick={() => { resetForm(); setShowRuleForm(true); }} disabled={!canEdit}
+          className="flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold rounded-lg bg-blue-500 text-white hover:bg-blue-600 active:scale-95 transition-all disabled:opacity-50 disabled:pointer-events-none">
           <Plus size={12} /> Tambah Aturan
         </button>
       </div>
@@ -1019,7 +1024,7 @@ const AturanJadwalPanel = ({
           {/* Form Actions */}
           <div className="flex justify-end gap-2 pt-2 border-t border-gray-100 dark:border-[#222]">
             <button onClick={resetForm} className="px-3 py-1.5 text-[11px] font-semibold rounded-lg bg-gray-100 dark:bg-[#222] text-gray-500 hover:bg-gray-200 dark:hover:bg-[#333] transition-all">Batal</button>
-            <button onClick={handleSaveRule} disabled={ruleSaving}
+            <button onClick={handleSaveRule} disabled={ruleSaving || !canEdit}
               className="flex items-center gap-1.5 px-4 py-1.5 text-[11px] font-semibold rounded-lg bg-blue-500 text-white hover:bg-blue-600 active:scale-95 disabled:opacity-50 transition-all">
               {ruleSaving ? <><Loader2 size={12} className="animate-spin" /> Menyimpan...</> : <><Save size={12} /> {editingRule ? 'Perbarui' : 'Simpan'}</>}
             </button>
@@ -1066,13 +1071,15 @@ const AturanJadwalPanel = ({
                       {rule.notes && <span className="text-[9px] text-gray-400 italic">• {rule.notes}</span>}
                     </div>
                   </div>
-                  <div className="flex items-center gap-1 opacity-75 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
-                    <button onClick={() => handleToggle(rule.id)} className="p-1.5 rounded-md hover:bg-gray-100 dark:hover:bg-[#222] transition-colors" title={rule.isActive ? 'Nonaktifkan' : 'Aktifkan'}>
-                      {rule.isActive ? <ToggleRight size={16} className="text-emerald-500" /> : <ToggleLeft size={16} className="text-gray-400" />}
-                    </button>
-                    <button onClick={() => openEdit(rule)} className="p-1.5 rounded-md hover:bg-gray-100 dark:hover:bg-[#222] text-gray-500 hover:text-blue-500 transition-colors" title="Edit"><Pencil size={13} /></button>
-                    <button onClick={() => handleDelete(rule.id)} className="p-1.5 rounded-md hover:bg-gray-100 dark:hover:bg-[#222] text-gray-500 hover:text-red-500 transition-colors" title="Hapus"><Trash2 size={13} /></button>
-                  </div>
+                  {canEdit && (
+                    <div className="flex items-center gap-1 opacity-75 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
+                      <button onClick={() => handleToggle(rule.id)} className="p-1.5 rounded-md hover:bg-gray-100 dark:hover:bg-[#222] transition-colors" title={rule.isActive ? 'Nonaktifkan' : 'Aktifkan'}>
+                        {rule.isActive ? <ToggleRight size={16} className="text-emerald-500" /> : <ToggleLeft size={16} className="text-gray-400" />}
+                      </button>
+                      <button onClick={() => openEdit(rule)} className="p-1.5 rounded-md hover:bg-gray-100 dark:hover:bg-[#222] text-gray-500 hover:text-blue-500 transition-colors" title="Edit"><Pencil size={13} /></button>
+                      <button onClick={() => handleDelete(rule.id)} className="p-1.5 rounded-md hover:bg-gray-100 dark:hover:bg-[#222] text-gray-500 hover:text-red-500 transition-colors" title="Hapus"><Trash2 size={13} /></button>
+                    </div>
+                  )}
                 </div>
               </div>
             );

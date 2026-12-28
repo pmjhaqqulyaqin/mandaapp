@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { AuditLogger } from "../../utils/auditLogger";
 import { KomiteAccessProfile, resolveKomiteAccess } from "./permissions";
+import { AcademicPeriodError } from "../academic-periods/service";
 import { KomiteError, KomiteService, SNP_CATEGORIES } from "./service";
 import {
   arusKasCreateSchema,
@@ -24,6 +25,9 @@ import {
 } from "./validation";
 
 function handleErr(res: Response, err: any, fallback = "Terjadi kesalahan pada modul Komite.") {
+  if (err instanceof AcademicPeriodError) {
+    return res.status(err.statusCode).json({ error: err.message });
+  }
   if (err instanceof KomiteError) {
     return res.status(err.statusCode).json({ error: err.message });
   }

@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import * as raporService from "./service";
 import { RaporHttpError } from "./service";
+import { AcademicPeriodError, AcademicPeriodService } from "../academic-periods/service";
 import { AuditLogger } from "../../utils/auditLogger";
 import { sendBinaryAttachment } from "../../utils/exportHelpers";
 import {
@@ -18,6 +19,9 @@ async function resolveRaporActor(req: Request) {
 }
 
 function handleControllerError(res: Response, error: any, label: string) {
+  if (error instanceof AcademicPeriodError) {
+    return res.status(error.statusCode).json({ error: error.message });
+  }
   if (error instanceof RaporHttpError) {
     return res.status(error.status).json({ error: error.message });
   }
@@ -93,6 +97,7 @@ export class RaporController {
       if (!academicYearId || !semester) {
         return res.status(400).json({ error: "academicYearId dan semester wajib diisi" });
       }
+      await AcademicPeriodService.assertSemesterUnlocked({ academicYearId, semester });
       if (!actor.isAdmin && !subjectId) {
         return res.status(403).json({ error: "Pilih mata pelajaran Anda untuk mengubah konfigurasi bobot." });
       }
@@ -154,6 +159,7 @@ export class RaporController {
       if (!academicYearId || !semester || !subjectId || !items?.length) {
         return res.status(400).json({ error: "Data tidak lengkap" });
       }
+      await AcademicPeriodService.assertSemesterUnlocked({ academicYearId, semester });
       await raporService.verifyTeacherScope({
         employeeId: actor.employee?.id,
         isAdmin: actor.isAdmin,
@@ -222,6 +228,7 @@ export class RaporController {
       if (!academicYearId || !semester || !classId || !subjectId || !Array.isArray(rows) || !rows.length) {
         return res.status(400).json({ error: "Data tidak lengkap" });
       }
+      await AcademicPeriodService.assertSemesterUnlocked({ academicYearId, semester });
       await raporService.verifyTeacherScope({
         employeeId: actor.employee?.id,
         isAdmin: actor.isAdmin,
@@ -253,6 +260,7 @@ export class RaporController {
       if (!academicYearId || !semester || !classId || !subjectId) {
         return res.status(400).json({ error: "Data tidak lengkap" });
       }
+      await AcademicPeriodService.assertSemesterUnlocked({ academicYearId, semester });
       // Keputusan #3: Guru pengampu bersangkutan (+ admin) boleh mengunci & membuka kunci nilainya
       await raporService.verifyTeacherScope({
         employeeId: actor.employee?.id,
@@ -291,6 +299,7 @@ export class RaporController {
       if (!academicYearId || !semester || !classId || !subjectId) {
         return res.status(400).json({ error: "Data tidak lengkap" });
       }
+      await AcademicPeriodService.assertSemesterUnlocked({ academicYearId, semester });
       await raporService.verifyTeacherScope({
         employeeId: actor.employee?.id,
         isAdmin: actor.isAdmin,

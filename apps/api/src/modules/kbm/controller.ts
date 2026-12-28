@@ -1,6 +1,31 @@
 import { Request, Response } from "express";
 import { KbmService } from "./service";
 import * as xlsx from "xlsx";
+import { db } from "../../db";
+import { distribusiJam, tugasTambahan, guruUnavailability, kbmJadwal, jadwalVersion } from "../../db/schema";
+import { eq } from "drizzle-orm";
+import { AcademicPeriodError, AcademicPeriodService } from "../academic-periods/service";
+
+function handleKbmError(res: Response, err: any, defaultStatus = 500) {
+  if (err instanceof AcademicPeriodError) {
+    return res.status(err.statusCode).json({ error: err.message });
+  }
+  return res.status(defaultStatus).json({ error: err?.message || "Internal server error" });
+}
+
+async function assertKbmRecordUnlocked(table: any, id: string) {
+  const [row] = await db
+    .select({ academicYearId: table.academicYearId, semester: table.semester })
+    .from(table)
+    .where(eq(table.id, id))
+    .limit(1);
+  if (row?.academicYearId && row?.semester) {
+    await AcademicPeriodService.assertSemesterUnlocked({
+      academicYearId: row.academicYearId,
+      semester: row.semester,
+    });
+  }
+}
 
 export class KbmController {
 
@@ -70,12 +95,13 @@ export class KbmController {
       if (!academicYearId || !semester || !guruId || !kelasId || !subjectId) {
         return res.status(400).json({ error: "Data tidak lengkap" });
       }
+      await AcademicPeriodService.assertSemesterUnlocked({ academicYearId, semester });
       const result = await KbmService.upsertDistribusi({
         academicYearId, semester, guruId, kelasId, subjectId,
         jumlahJam: Number(jumlahJam) || 0,
       });
       res.json(result);
-    } catch (err: any) { res.status(500).json({ error: err.message }); }
+    } catch (err: any) { return handleKbmError(res, err); }
   }
 
   static async syncGuruSubjects(req: Request, res: Response) {
@@ -84,26 +110,38 @@ export class KbmController {
       if (!guruId || !academicYearId || !semester || !Array.isArray(subjectIds)) {
         return res.status(400).json({ error: "Data tidak lengkap" });
       }
+      await AcademicPeriodService.assertSemesterUnlocked({ academicYearId, semester });
       const result = await KbmService.syncGuruSubjects(guruId, academicYearId, semester, subjectIds);
       res.json(result);
-    } catch (err: any) { res.status(500).json({ error: err.message }); }
+    } catch (err: any) { return handleKbmError(res, err); }
   }
 
   static async bulkUpsertDistribusi(req: Request, res: Response) {
     try {
       const { records } = req.body;
       if (!Array.isArray(records)) return res.status(400).json({ error: "records array diperlukan" });
+      const checked = new Set<string>();
+      for (const r of records) {
+        if (r?.academicYearId && r?.semester) {
+          const key = `${r.academicYearId}::${r.semester}`;
+          if (!checked.has(key)) {
+            checked.add(key);
+            await AcademicPeriodService.assertSemesterUnlocked({ academicYearId: r.academicYearId, semester: r.semester });
+          }
+        }
+      }
       const results = await KbmService.bulkUpsertDistribusi(records);
       res.json({ success: true, count: results.length, results });
-    } catch (err: any) { res.status(500).json({ error: err.message }); }
+    } catch (err: any) { return handleKbmError(res, err); }
   }
 
   static async deleteDistribusi(req: Request, res: Response) {
     try {
+      await assertKbmRecordUnlocked(distribusiJam, req.params.id);
       const result = await KbmService.deleteDistribusi(req.params.id);
       if (!result) return res.status(404).json({ error: "Tidak ditemukan" });
       res.json(result);
-    } catch (err: any) { res.status(500).json({ error: err.message }); }
+    } catch (err: any) { return handleKbmError(res, err); }
   }
 
   static async getJtmSummary(req: Request, res: Response) {
@@ -180,6 +218,7 @@ export class KbmController {
       if (!academicYearId || !semester) {
         return res.status(400).json({ error: "academicYearId dan semester diperlukan" });
       }
+      await AcademicPeriodService.assertSemesterUnlocked({ academicYearId, semester });
       if (!req.file) {
         return res.status(400).json({ error: "File Excel diperlukan" });
       }
@@ -272,7 +311,7 @@ export class KbmController {
         errors: allErrors.length > 0 ? allErrors.slice(0, 30) : [],
         message: `${imported} data berhasil diimport${allErrors.length > 0 ? `, ${allErrors.length} error` : ''}`,
       });
-    } catch (err: any) { res.status(500).json({ error: err.message }); }
+    } catch (err: any) { return handleKbmError(res, err); }
   }
 
   static async copyDistribusi(req: Request, res: Response) {
@@ -281,9 +320,10 @@ export class KbmController {
       if (!sourceAYId || !sourceSem || !targetAYId || !targetSem) {
         return res.status(400).json({ error: "Data source dan target diperlukan" });
       }
+      await AcademicPeriodService.assertSemesterUnlocked({ academicYearId: targetAYId, semester: targetSem });
       const result = await KbmService.copySemester(sourceAYId, sourceSem, targetAYId, targetSem);
       res.json(result);
-    } catch (err: any) { res.status(500).json({ error: err.message }); }
+    } catch (err: any) { return handleKbmError(res, err); }
   }
 
   static async exportDistribusi(req: Request, res: Response) {
@@ -429,29 +469,32 @@ export class KbmController {
       if (!academicYearId || !semester || !guruId || !masterId) {
         return res.status(400).json({ error: "Data tidak lengkap" });
       }
+      await AcademicPeriodService.assertSemesterUnlocked({ academicYearId, semester });
       const result = await KbmService.createTugas({
         academicYearId, semester, guruId, masterId,
         keterangan: keterangan || null,
         setaraJam: Number(setaraJam) || 0,
       });
       res.status(201).json(result);
-    } catch (err: any) { res.status(500).json({ error: err.message }); }
+    } catch (err: any) { return handleKbmError(res, err); }
   }
 
   static async updateTugas(req: Request, res: Response) {
     try {
+      await assertKbmRecordUnlocked(tugasTambahan, req.params.id);
       const result = await KbmService.updateTugas(req.params.id, req.body);
       if (!result) return res.status(404).json({ error: "Tidak ditemukan" });
       res.json(result);
-    } catch (err: any) { res.status(500).json({ error: err.message }); }
+    } catch (err: any) { return handleKbmError(res, err); }
   }
 
   static async deleteTugas(req: Request, res: Response) {
     try {
+      await assertKbmRecordUnlocked(tugasTambahan, req.params.id);
       const result = await KbmService.deleteTugas(req.params.id);
       if (!result) return res.status(404).json({ error: "Tidak ditemukan" });
       res.json(result);
-    } catch (err: any) { res.status(500).json({ error: err.message }); }
+    } catch (err: any) { return handleKbmError(res, err); }
   }
 
   static async exportTugas(req: Request, res: Response) {
@@ -551,6 +594,7 @@ export class KbmController {
       if (!academicYearId || !semester) {
         return res.status(400).json({ error: "academicYearId dan semester diperlukan" });
       }
+      await AcademicPeriodService.assertSemesterUnlocked({ academicYearId, semester });
       if (!req.file) {
         return res.status(400).json({ error: "File Excel diperlukan" });
       }
@@ -612,7 +656,7 @@ export class KbmController {
         errors: errors.length > 0 ? errors.slice(0, 20) : [],
         message: `${imported} tugas berhasil diimport${errors.length > 0 ? `, ${errors.length} error` : ''}`,
       });
-    } catch (err: any) { res.status(500).json({ error: err.message }); }
+    } catch (err: any) { return handleKbmError(res, err); }
   }
 
   // ═══ Ruangan ════════════════════════════════════════════════
@@ -673,17 +717,19 @@ export class KbmController {
       if (!guruId || !academicYearId || !semester || dayOfWeek === undefined) {
         return res.status(400).json({ error: "Data tidak lengkap" });
       }
+      await AcademicPeriodService.assertSemesterUnlocked({ academicYearId, semester });
       const result = await KbmService.createGuruUnavailability({ guruId, academicYearId, semester, dayOfWeek: Number(dayOfWeek), reason });
       res.status(201).json(result);
-    } catch (err: any) { res.status(500).json({ error: err.message }); }
+    } catch (err: any) { return handleKbmError(res, err); }
   }
 
   static async deleteGuruUnavailability(req: Request, res: Response) {
     try {
+      await assertKbmRecordUnlocked(guruUnavailability, req.params.id);
       const result = await KbmService.deleteGuruUnavailability(req.params.id);
       if (!result) return res.status(404).json({ error: "Tidak ditemukan" });
       res.json(result);
-    } catch (err: any) { res.status(500).json({ error: err.message }); }
+    } catch (err: any) { return handleKbmError(res, err); }
   }
 
   static async bulkSetGuruUnavailability(req: Request, res: Response) {
@@ -692,9 +738,10 @@ export class KbmController {
       if (!academicYearId || !semester || !Array.isArray(entries)) {
         return res.status(400).json({ error: "Data tidak lengkap" });
       }
+      await AcademicPeriodService.assertSemesterUnlocked({ academicYearId, semester });
       const result = await KbmService.bulkSetGuruUnavailability(academicYearId, semester, entries);
       res.json(result);
-    } catch (err: any) { res.status(500).json({ error: err.message }); }
+    } catch (err: any) { return handleKbmError(res, err); }
   }
 
   // ═══ Guru Slot Availability (Per Hari × Jam) ════════════════
@@ -714,27 +761,30 @@ export class KbmController {
       if (!guruId || !academicYearId || !semester || !Array.isArray(slots)) {
         return res.status(400).json({ error: "Data tidak lengkap" });
       }
+      await AcademicPeriodService.assertSemesterUnlocked({ academicYearId, semester });
       const result = await KbmService.bulkSetGuruSlotAvailability(guruId, academicYearId, semester, slots);
       res.json(result);
-    } catch (err: any) { res.status(500).json({ error: err.message }); }
+    } catch (err: any) { return handleKbmError(res, err); }
   }
 
   static async migrateSlotAvailability(req: Request, res: Response) {
     try {
       const { academicYearId, semester } = req.body;
       if (!academicYearId || !semester) return res.status(400).json({ error: "academicYearId dan semester diperlukan" });
+      await AcademicPeriodService.assertSemesterUnlocked({ academicYearId, semester });
       const result = await KbmService.migrateFromDayUnavailability(academicYearId, semester);
       res.json(result);
-    } catch (err: any) { res.status(500).json({ error: err.message }); }
+    } catch (err: any) { return handleKbmError(res, err); }
   }
 
   static async setAllGuruSlotsAvailable(req: Request, res: Response) {
     try {
       const { academicYearId, semester } = req.body;
       if (!academicYearId || !semester) return res.status(400).json({ error: "academicYearId dan semester diperlukan" });
+      await AcademicPeriodService.assertSemesterUnlocked({ academicYearId, semester });
       const result = await KbmService.setAllGuruSlotsAvailable(academicYearId, semester);
       res.json(result);
-    } catch (err: any) { res.status(500).json({ error: err.message }); }
+    } catch (err: any) { return handleKbmError(res, err); }
   }
 
   // ═══ Schedule Config ════════════════════════════════════════
@@ -752,9 +802,10 @@ export class KbmController {
     try {
       const { academicYearId, semester, ...data } = req.body;
       if (!academicYearId || !semester) return res.status(400).json({ error: "academicYearId dan semester diperlukan" });
+      await AcademicPeriodService.assertSemesterUnlocked({ academicYearId, semester });
       const result = await KbmService.upsertScheduleConfig(academicYearId, semester, data);
       res.json(result);
-    } catch (err: any) { res.status(500).json({ error: err.message }); }
+    } catch (err: any) { return handleKbmError(res, err); }
   }
 
   // ═══ Jadwal (Phase 2) ═══════════════════════════════════════
@@ -772,17 +823,27 @@ export class KbmController {
     try {
       const { academicYearId, semester, clearExisting, difficulty, constraintMode } = req.body;
       if (!academicYearId || !semester) return res.status(400).json({ error: "academicYearId dan semester diperlukan" });
+      await AcademicPeriodService.assertSemesterUnlocked({ academicYearId, semester });
       const result = await KbmService.generateJadwal(
         academicYearId, semester, clearExisting !== false,
         { difficulty, constraintMode },
       );
       res.json(result);
-    } catch (err: any) { res.status(500).json({ error: err.message }); }
+    } catch (err: any) { return handleKbmError(res, err); }
   }
 
   static async generateJadwalStream(req: Request, res: Response) {
     const { academicYearId, semester } = req.query;
     if (!academicYearId || !semester) { res.status(400).json({ error: "academicYearId dan semester diperlukan" }); return; }
+
+    try {
+      await AcademicPeriodService.assertSemesterUnlocked({
+        academicYearId: academicYearId as string,
+        semester: semester as string,
+      });
+    } catch (err: any) {
+      return handleKbmError(res, err, 403);
+    }
 
     // Set SSE headers
     res.writeHead(200, {
@@ -817,9 +878,10 @@ export class KbmController {
     try {
       const { dayOfWeek, jamKe, ruanganId } = req.body;
       if (dayOfWeek === undefined || jamKe === undefined) return res.status(400).json({ error: "dayOfWeek dan jamKe diperlukan" });
+      await assertKbmRecordUnlocked(kbmJadwal, req.params.id);
       const result = await KbmService.moveSlot(req.params.id, Number(dayOfWeek), Number(jamKe), ruanganId);
       res.json(result);
-    } catch (err: any) { res.status(400).json({ error: err.message }); }
+    } catch (err: any) { return handleKbmError(res, err, 400); }
   }
 
   static async checkMoveSlot(req: Request, res: Response) {
@@ -835,9 +897,11 @@ export class KbmController {
     try {
       const { slotIdA, slotIdB } = req.body;
       if (!slotIdA || !slotIdB) return res.status(400).json({ error: "slotIdA dan slotIdB diperlukan" });
+      await assertKbmRecordUnlocked(kbmJadwal, slotIdA);
+      await assertKbmRecordUnlocked(kbmJadwal, slotIdB);
       const result = await KbmService.swapSlots(slotIdA, slotIdB);
       res.json(result);
-    } catch (err: any) { res.status(400).json({ error: err.message }); }
+    } catch (err: any) { return handleKbmError(res, err, 400); }
   }
 
   static async findAvailableSlots(req: Request, res: Response) {
@@ -854,27 +918,30 @@ export class KbmController {
       const { academicYearId, semester, guruId, kelasId, subjectId, dayOfWeek, jamKe } = req.body;
       if (!academicYearId || !semester || !guruId || !kelasId || !subjectId || dayOfWeek === undefined || jamKe === undefined)
         return res.status(400).json({ error: "Semua field diperlukan" });
+      await AcademicPeriodService.assertSemesterUnlocked({ academicYearId, semester });
       const result = await KbmService.manualPlaceBlock(academicYearId, semester, guruId, kelasId, subjectId, Number(dayOfWeek), Number(jamKe));
       res.json(result);
-    } catch (err: any) { res.status(400).json({ error: err.message }); }
+    } catch (err: any) { return handleKbmError(res, err, 400); }
   }
 
 
   static async deleteJadwalSlot(req: Request, res: Response) {
     try {
+      await assertKbmRecordUnlocked(kbmJadwal, req.params.id);
       const result = await KbmService.deleteJadwalSlot(req.params.id);
       if (!result) return res.status(404).json({ error: "Tidak ditemukan" });
       res.json(result);
-    } catch (err: any) { res.status(500).json({ error: err.message }); }
+    } catch (err: any) { return handleKbmError(res, err); }
   }
 
   static async clearJadwal(req: Request, res: Response) {
     try {
       const { academicYearId, semester } = req.body;
       if (!academicYearId || !semester) return res.status(400).json({ error: "academicYearId dan semester diperlukan" });
+      await AcademicPeriodService.assertSemesterUnlocked({ academicYearId, semester });
       const result = await KbmService.clearJadwal(academicYearId, semester);
       res.json(result);
-    } catch (err: any) { res.status(500).json({ error: err.message }); }
+    } catch (err: any) { return handleKbmError(res, err); }
   }
 
   static async checkConflicts(req: Request, res: Response) {
@@ -907,34 +974,38 @@ export class KbmController {
 
   static async activateVersion(req: Request, res: Response) {
     try {
+      await assertKbmRecordUnlocked(jadwalVersion, req.params.id);
       const result = await KbmService.activateVersion(req.params.id);
       res.json(result);
-    } catch (err: any) { res.status(400).json({ error: err.message }); }
+    } catch (err: any) { return handleKbmError(res, err, 400); }
   }
 
   static async deleteVersion(req: Request, res: Response) {
     try {
+      await assertKbmRecordUnlocked(jadwalVersion, req.params.id);
       const result = await KbmService.deleteVersion(req.params.id);
       res.json(result);
-    } catch (err: any) { res.status(400).json({ error: err.message }); }
+    } catch (err: any) { return handleKbmError(res, err, 400); }
   }
 
   static async renameVersion(req: Request, res: Response) {
     try {
       const { nama } = req.body;
       if (!nama) return res.status(400).json({ error: "nama diperlukan" });
+      await assertKbmRecordUnlocked(jadwalVersion, req.params.id);
       const result = await KbmService.renameVersion(req.params.id, nama);
       res.json(result);
-    } catch (err: any) { res.status(400).json({ error: err.message }); }
+    } catch (err: any) { return handleKbmError(res, err, 400); }
   }
 
   static async syncToJurnal(req: Request, res: Response) {
     try {
       const { academicYearId, semester } = req.body;
       if (!academicYearId || !semester) return res.status(400).json({ error: "academicYearId dan semester diperlukan" });
+      await AcademicPeriodService.assertSemesterUnlocked({ academicYearId, semester });
       const result = await KbmService.syncToJurnal(academicYearId, semester);
       res.json(result);
-    } catch (err: any) { res.status(500).json({ error: err.message }); }
+    } catch (err: any) { return handleKbmError(res, err); }
   }
 
   static async exportJadwal(req: Request, res: Response) {
@@ -1335,6 +1406,7 @@ export class KbmController {
       if (!academicYearId || !semester) {
         return res.status(400).json({ error: "academicYearId dan semester diperlukan" });
       }
+      await AcademicPeriodService.assertSemesterUnlocked({ academicYearId, semester });
       if (!req.file) {
         return res.status(400).json({ error: "File Excel diperlukan" });
       }
@@ -1459,7 +1531,7 @@ export class KbmController {
         versionName: result.versionName,
         message: `${result.imported} slot jadwal berhasil diimport${errors.length > 0 ? `, ${errors.length} error` : ''}`,
       });
-    } catch (err: any) { res.status(500).json({ error: err.message }); }
+    } catch (err: any) { return handleKbmError(res, err); }
   }
 
   // ═══ Kode Guru ══════════════════════════════════════════════

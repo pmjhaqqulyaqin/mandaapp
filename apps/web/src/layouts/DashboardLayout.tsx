@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { ThemeToggle } from '@mandaapp/ui';
 import { useAuth } from '../contexts/AuthContext';
+import { useAcademicPeriod } from '../contexts/AcademicPeriodContext';
 import { apiClient, API_BASE_URL } from '../lib/api';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
 import { getUnsyncedLkhCount } from '../lib/lkhOfflineDb';
@@ -87,6 +88,9 @@ import {
   MoreVertical,
   Check,
   Repeat,
+  CalendarRange,
+  Archive,
+  RotateCcw,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { ProfileModal } from '../components/modals/ProfileModal';
@@ -137,6 +141,7 @@ export const DashboardLayout = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isProfileDropdownOpen, setIsProfileDropdownOpen] = useState(false);
   const [isRoleSwitcherOpen, setIsRoleSwitcherOpen] = useState(false);
+  const [isPeriodSwitcherOpen, setIsPeriodSwitcherOpen] = useState(false);
   const [switchingRole, setSwitchingRole] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [activeBottomSheet, setActiveBottomSheet] = useState<'menu' | null>(null);
@@ -149,6 +154,15 @@ export const DashboardLayout = () => {
   const mainContentRef = useRef<HTMLDivElement>(null);
   
   const { user, logout, switchActiveRole } = useAuth();
+  const {
+    periods,
+    systemActivePeriod,
+    viewingPeriod,
+    isArchiveView,
+    isViewingPeriodLocked,
+    setViewingPeriodBySemesterId,
+    resetToSystemActive,
+  } = useAcademicPeriod();
   const navigate = useNavigate();
   const location = useLocation();
   const { get } = useSiteSettings();
@@ -173,6 +187,7 @@ export const DashboardLayout = () => {
   // Expanded sub-menu items (for items with subItems like Pengaturan Sistem)
   const [expandedSubMenu, setExpandedSubMenu] = useState<string | null>(() => {
     // Auto-expand if currently on a sub-item page
+    if (location.pathname.startsWith('/dashboard/academic-periods')) return 'academic-periods';
     if (location.pathname.startsWith('/dashboard/settings')) return 'settings';
     if (location.pathname.startsWith('/dashboard/users')) return 'users';
     if (location.pathname.startsWith('/dashboard/mutasi')) return 'mutasi';
@@ -196,6 +211,9 @@ export const DashboardLayout = () => {
       if (!target.closest('#role-switcher-container')) {
         setIsRoleSwitcherOpen(false);
       }
+      if (!target.closest('#period-switcher-container')) {
+        setIsPeriodSwitcherOpen(false);
+      }
       if (!target.closest('[data-collapsed-popover]')) {
         setOpenCollapsedPopover(null);
         setExpandedPopoverSubMenu(null);
@@ -205,6 +223,7 @@ export const DashboardLayout = () => {
       if (e.key === 'Escape') {
         setOpenCollapsedPopover(null);
         setExpandedPopoverSubMenu(null);
+        setIsPeriodSwitcherOpen(false);
         if (!isSubSheetOpenRef.current) {
           setActiveBottomSheet(null);
         }
@@ -474,7 +493,9 @@ export const DashboardLayout = () => {
     }
 
     // Auto-expand sub-menu for items with subItems (hidden by default otherwise)
-    if (location.pathname.startsWith('/dashboard/settings')) {
+    if (location.pathname.startsWith('/dashboard/academic-periods')) {
+      setExpandedSubMenu('academic-periods');
+    } else if (location.pathname.startsWith('/dashboard/settings')) {
       setExpandedSubMenu('settings');
     } else if (location.pathname.startsWith('/dashboard/users')) {
       setExpandedSubMenu('users');
@@ -1058,7 +1079,174 @@ export const DashboardLayout = () => {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {viewingPeriod && periods.length > 0 && (
+              <div id="period-switcher-container" className="relative">
+                <button
+                  type="button"
+                  onClick={() => setIsPeriodSwitcherOpen((prev) => !prev)}
+                  aria-expanded={isPeriodSwitcherOpen}
+                  aria-label={`Periode Akademik: TA ${viewingPeriod.tahunAjaran} Semester ${viewingPeriod.semesterLabel}`}
+                  title={
+                    isArchiveView
+                      ? `Mode Arsip: TA ${viewingPeriod.tahunAjaran} • ${viewingPeriod.semesterLabel} (Klik untuk ganti)`
+                      : `Periode Aktif: TA ${viewingPeriod.tahunAjaran} • ${viewingPeriod.semesterLabel} (Klik untuk ganti)`
+                  }
+                  className={`h-10 px-2 sm:px-3 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all active:scale-[0.97] ${
+                    isArchiveView || isViewingPeriodLocked
+                      ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-300 dark:border-amber-700/70 text-amber-800 dark:text-amber-300 hover:bg-amber-100/80 dark:hover:bg-amber-900/50'
+                      : 'bg-[#EAF4EF] dark:bg-[#182921] border-[#DCE5E0] dark:border-[#273B31] text-[#065F46] dark:text-emerald-300 hover:bg-[#D1FAE5]/70 dark:hover:bg-[#1F352B]'
+                  }`}
+                >
+                  {isViewingPeriodLocked ? (
+                    <Lock size={14} className="shrink-0" />
+                  ) : isArchiveView ? (
+                    <Archive size={14} className="shrink-0" />
+                  ) : (
+                    <CalendarRange size={14} className="shrink-0" />
+                  )}
+                  <span className="md:hidden text-[11px] font-extrabold tracking-tight whitespace-nowrap">
+                    {viewingPeriod.tahunAjaran.replace(/20(\d{2})\/20(\d{2})/, '$1/$2')}·
+                    {viewingPeriod.semester === 'genap' ? 'Gp' : 'Gj'}
+                  </span>
+                  <span className="hidden md:inline whitespace-nowrap">
+                    {isArchiveView ? 'Arsip: ' : 'TA '}
+                    {viewingPeriod.tahunAjaran} • {viewingPeriod.semesterLabel}
+                  </span>
+                  <ChevronDown
+                    size={12}
+                    className={`shrink-0 transition-transform duration-150 ${
+                      isPeriodSwitcherOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+
+                {isPeriodSwitcherOpen && (
+                  <>
+                    <div
+                      className="md:hidden fixed inset-0 bg-black/25 backdrop-blur-[1px] z-[115]"
+                      onClick={() => setIsPeriodSwitcherOpen(false)}
+                      aria-hidden="true"
+                    />
+                    <div className="fixed inset-x-3 top-[62px] md:inset-x-auto md:absolute md:right-0 md:top-full md:mt-2 md:w-80 bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl shadow-2xl z-[120] overflow-hidden flex flex-col max-h-[calc(100dvh-165px)] md:max-h-[460px]">
+                      <div className="px-3.5 py-2.5 border-b border-[#DCE5E0] dark:border-[#273B31] flex items-center justify-between gap-2 bg-[#F8FBF9] dark:bg-[#16241E]">
+                        <div className="min-w-0">
+                          <p className="text-xs font-extrabold text-text-primary dark:text-text-darkPrimary flex items-center gap-1.5">
+                            <CalendarRange size={14} className="text-primary shrink-0" />
+                            <span>Periode Tampilan</span>
+                          </p>
+                          <p className="text-[11px] text-text-secondary dark:text-text-darkSecondary truncate mt-0.5">
+                            Aktif sistem: TA {systemActivePeriod?.tahunAjaran} • {systemActivePeriod?.semesterLabel}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setIsPeriodSwitcherOpen(false)}
+                          className="md:hidden w-8 h-8 rounded-lg flex items-center justify-center text-text-secondary hover:bg-black/5 dark:hover:bg-white/10"
+                          aria-label="Tutup pemilih periode"
+                        >
+                          <X size={16} />
+                        </button>
+                      </div>
+
+                      {isArchiveView && (
+                        <div className="px-3 py-2 bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-800/50">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              resetToSystemActive();
+                              setIsPeriodSwitcherOpen(false);
+                            }}
+                            className="w-full min-h-[38px] px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                          >
+                            <RotateCcw size={13} />
+                            <span>Kembali ke Periode Aktif</span>
+                          </button>
+                        </div>
+                      )}
+
+                      <div className="overflow-y-auto custom-scrollbar p-2.5 space-y-2">
+                        {periods.map((yr) => (
+                          <div
+                            key={yr.id}
+                            className="rounded-xl border border-[#E6ECE8] dark:border-[#24362D] bg-[#FCFDFC] dark:bg-[#15221C] p-2"
+                          >
+                            <div className="flex items-center justify-between gap-2 px-1 mb-1.5">
+                              <span className="text-xs font-bold text-text-primary dark:text-text-darkPrimary">
+                                TA {yr.tahunAjaran}
+                              </span>
+                              {yr.isActive && (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300">
+                                  Tahun Aktif
+                                </span>
+                              )}
+                            </div>
+                            <div className="grid grid-cols-2 gap-1.5">
+                              {(yr.semesters || []).map((sem) => {
+                                const isSelected = viewingPeriod?.semesterId === sem.id;
+                                const isSystemActiveSem = systemActivePeriod?.semesterId === sem.id;
+                                return (
+                                  <button
+                                    key={sem.id}
+                                    type="button"
+                                    onClick={() => {
+                                      setViewingPeriodBySemesterId(sem.id);
+                                      setIsPeriodSwitcherOpen(false);
+                                    }}
+                                    className={`min-h-[40px] px-2.5 py-1.5 rounded-xl text-left border transition-all flex items-center justify-between gap-1 ${
+                                      isSelected
+                                        ? isSystemActiveSem && !sem.isLocked
+                                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                                          : 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                                        : 'bg-white dark:bg-[#121D18] text-text-primary dark:text-text-darkPrimary border-[#DCE5E0] dark:border-[#273B31] hover:border-emerald-400 dark:hover:border-emerald-600'
+                                    }`}
+                                  >
+                                    <div className="min-w-0">
+                                      <div className="text-xs font-bold leading-tight truncate flex items-center gap-1">
+                                        <span>{sem.label}</span>
+                                        {sem.isLocked && <Lock size={11} className="shrink-0 opacity-90" />}
+                                      </div>
+                                      <div
+                                        className={`text-[10px] leading-tight mt-0.5 truncate ${
+                                          isSelected
+                                            ? 'text-white/90'
+                                            : isSystemActiveSem
+                                              ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
+                                              : 'text-text-secondary dark:text-text-darkSecondary'
+                                        }`}
+                                      >
+                                        {isSystemActiveSem ? 'Aktif Sistem' : sem.isLocked ? 'Arsip Terkunci' : 'Arsip'}
+                                      </div>
+                                    </div>
+                                    {isSelected && <Check size={14} className="shrink-0" />}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      {finalAllowedMenusForRender.includes('academic-periods') && (
+                        <div className="px-3 py-2 border-t border-[#DCE5E0] dark:border-[#273B31] bg-[#F8FBF9] dark:bg-[#16241E]">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsPeriodSwitcherOpen(false);
+                              navigate('/dashboard/academic-periods');
+                            }}
+                            className="w-full min-h-[36px] text-xs font-bold text-primary hover:underline flex items-center justify-center gap-1"
+                          >
+                            <span>Kelola Master Tahun Ajaran</span>
+                            <ChevronRight size={14} />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
             <NetworkStatusIcon />
             <ThemeToggle />
             {/* Mobile: Avatar button (44x44 touch area) -> opens ProfileModal directly */}
@@ -1142,6 +1330,29 @@ export const DashboardLayout = () => {
             </div>
           </div>
         </header>
+        {isArchiveView && viewingPeriod && (
+          <div className="bg-amber-50 dark:bg-amber-950/50 border-b border-amber-200 dark:border-amber-800/60 px-3 sm:px-5 py-1.5 flex items-center justify-between gap-2 text-xs text-amber-900 dark:text-amber-200 shrink-0 print:hidden">
+            <div className="flex items-center gap-2 min-w-0">
+              {isViewingPeriodLocked ? (
+                <Lock size={14} className="text-amber-600 dark:text-amber-400 shrink-0" />
+              ) : (
+                <Archive size={14} className="text-amber-600 dark:text-amber-400 shrink-0" />
+              )}
+              <span className="truncate font-semibold">
+                Mode Arsip (Read-Only): TA {viewingPeriod.tahunAjaran} • {viewingPeriod.semesterLabel}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={resetToSystemActive}
+              className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] flex items-center gap-1 shrink-0 transition-colors"
+            >
+              <RotateCcw size={12} />
+              <span className="hidden sm:inline">Kembali ke Periode Aktif</span>
+              <span className="sm:hidden">Periode Aktif</span>
+            </button>
+          </div>
+        )}
         <NetworkStatusBanner />
         <div
           id="main-content"

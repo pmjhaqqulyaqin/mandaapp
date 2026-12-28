@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { SettingsService } from "./service";
 import { invalidateCache } from "../../middlewares/cache";
+import { AcademicPeriodError, AcademicPeriodService, PERIOD_MANAGER_ROLES } from "../academic-periods/service";
 import fs from "fs";
 import path from "path";
 
@@ -129,12 +130,30 @@ export class SettingsController {
       if (!Array.isArray(settings)) {
         return res.status(400).json({ error: "Settings must be an array" });
       }
-      const results = await SettingsService.bulkUpsert(settings);
+
+      const periodKeys = new Set(["active_academic_year", "active_semester"]);
+      const periodItems = settings.filter((s: any) => periodKeys.has(s?.key));
+      const regularItems = settings.filter((s: any) => !periodKeys.has(s?.key));
+
+      const results = regularItems.length > 0 ? await SettingsService.bulkUpsert(regularItems) : [];
+
+      if (periodItems.length > 0) {
+        const userRole = req.authUser?.role || "";
+        if (!PERIOD_MANAGER_ROLES.includes(userRole)) {
+          return res.status(403).json({ error: "Anda tidak berwenang mengubah periode akademik aktif." });
+        }
+        const currentActive = await AcademicPeriodService.getActivePeriod();
+        const ayVal = periodItems.find((i: any) => i.key === "active_academic_year")?.value ?? currentActive.tahunAjaran;
+        const semVal = periodItems.find((i: any) => i.key === "active_semester")?.value ?? currentActive.semesterLabel;
+        await AcademicPeriodService.trySyncFromSettingsPayload(ayVal, semVal);
+      }
+
       invalidateCache('settings');
       res.json(results);
     } catch (error: any) {
       console.error("Settings update error:", error);
-      res.status(500).json({ error: "Failed to update settings", details: error?.message || String(error) });
+      const status = error instanceof AcademicPeriodError ? error.statusCode : 500;
+      res.status(status).json({ error: error?.message || "Failed to update settings", details: error?.message || String(error) });
     }
   }
 

@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { AcademicPeriodService } from "../academic-periods/service";
 import { and, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
 import ExcelJS from "exceljs";
 import { db } from "../../db";
@@ -100,6 +101,10 @@ export class KesiswaanBkService {
 
   static async updateSettings(userId: string, body: any) {
     const current = await this.getSettings();
+    await AcademicPeriodService.assertAcademicYearWritable(current.academicYearId);
+    if (body.academicYearId !== undefined && body.academicYearId !== current.academicYearId) {
+      await AcademicPeriodService.assertAcademicYearWritable(body.academicYearId);
+    }
     const [updated] = await db
       .update(kbkPengaturan)
       .set({

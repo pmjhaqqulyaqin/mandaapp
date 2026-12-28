@@ -29,7 +29,7 @@ import { isGrade12ClassName } from "../../utils/homeroomScope";
 
 // All available menu keys
 const ALL_MENU_KEYS = [
-  "overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "classes", "employees", "nis",
+  "overview", "academic-periods", "news", "calendar", "teacher-duties", "student-card", "students", "classes", "employees", "nis",
   "gallery", "contacts", "pages", "menus", "settings", "users", "updates", "e-office", "ptsp", "exams", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads", "integrations", "rapor", "wa-settings", "komite", "wali-kelas", "guru-piket", "bimbingan-konseling", "kesiswaan-bk", "guru-wali"
 ];
 
@@ -39,17 +39,17 @@ const DEFAULT_CUSTOM_ROLE_MENUS = [
 
 const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
   admin: ALL_MENU_KEYS,
-  kepala_madrasah: ["overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "classes", "employees", "gallery", "contacts", "e-office", "exams", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads", "komite", "wali-kelas", "guru-piket", "bimbingan-konseling", "kesiswaan-bk", "guru-wali"],
-  wakil_kepala: ["overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "classes", "employees", "gallery", "contacts", "e-office", "exams", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads", "wali-kelas", "guru-piket", "bimbingan-konseling", "kesiswaan-bk", "guru-wali"],
+  kepala_madrasah: ["overview", "academic-periods", "news", "calendar", "teacher-duties", "student-card", "students", "classes", "employees", "gallery", "contacts", "e-office", "exams", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads", "komite", "wali-kelas", "guru-piket", "bimbingan-konseling", "kesiswaan-bk", "guru-wali"],
+  wakil_kepala: ["overview", "academic-periods", "news", "calendar", "teacher-duties", "student-card", "students", "classes", "employees", "gallery", "contacts", "e-office", "exams", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads", "wali-kelas", "guru-piket", "bimbingan-konseling", "kesiswaan-bk", "guru-wali"],
   kepala_unit: ["overview", "news", "calendar", "teacher-duties", "student-card", "gallery", "contacts", "exams", "penilaian-pmb", "attendance", "jurnal", "lkh-generator", "downloads"],
   wali_kelas: ["overview", "news", "calendar", "teacher-duties", "student-card", "students", "gallery", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "rapor", "downloads", "komite", "wali-kelas"],
   pembina_ekstra: ["overview", "news", "calendar", "teacher-duties", "student-card", "gallery", "penilaian-pmb", "attendance", "jurnal", "lkh-generator", "downloads"],
   guru: ["overview", "news", "calendar", "teacher-duties", "student-card", "exams", "penilaian-pmb", "attendance", "jurnal", "lkh-generator", "rapor", "downloads"],
   guru_bk: ["overview", "news", "calendar", "teacher-duties", "student-card", "students", "classes", "exams", "penilaian-pmb", "attendance", "jurnal", "lkh-generator", "rapor", "downloads", "bimbingan-konseling", "kesiswaan-bk", "guru-wali"],
   guru_wali: ["overview", "news", "calendar", "teacher-duties", "student-card", "attendance", "jurnal", "lkh-generator", "rapor", "downloads", "guru-wali"],
-  kepala_tu: ["overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "classes", "employees", "gallery", "contacts", "e-office", "exams", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads", "komite"],
-  pegawai_tu: ["overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "employees", "e-office", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads"],
-  operator: ["overview", "identity", "news", "calendar", "teacher-duties", "student-card", "students", "employees", "gallery", "e-office", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads", "guru-wali"],
+  kepala_tu: ["overview", "academic-periods", "news", "calendar", "teacher-duties", "student-card", "students", "classes", "employees", "gallery", "contacts", "e-office", "exams", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads", "komite"],
+  pegawai_tu: ["overview", "academic-periods", "news", "calendar", "teacher-duties", "student-card", "students", "employees", "e-office", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads"],
+  operator: ["overview", "academic-periods", "news", "calendar", "teacher-duties", "student-card", "students", "employees", "gallery", "e-office", "ppdb", "penilaian-pmb", "ijazah", "attendance", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads", "guru-wali"],
   orang_tua: ["overview", "calendar", "student-card"],
 };
 
@@ -1327,11 +1327,6 @@ async function loadPermissionsState(): Promise<{
       parsed = {};
     }
 
-    permissions = {};
-    for (const [role, value] of Object.entries(parsed)) {
-      permissions[role] = sanitizeMenuList(value);
-    }
-
     // Track known menu keys so intentionally disabled existing menus are NEVER re-enabled on GET.
     // Only genuinely brand-new menu keys introduced in later releases are auto-enrolled once.
     let knownKeys: string[] | null = null;
@@ -1346,7 +1341,20 @@ async function loadPermissionsState(): Promise<{
       }
     }
 
-    let roleConfigChanged = false;
+    const migratingFromLegacyIdentity = Boolean(
+      (!knownKeys || !knownKeys.includes("academic-periods")) &&
+      Object.values(parsed).some((list) => Array.isArray(list) && list.includes("identity"))
+    );
+
+    permissions = {};
+    for (const [role, value] of Object.entries(parsed)) {
+      const normalizedList = Array.isArray(value)
+        ? value.map((k) => (migratingFromLegacyIdentity && k === "identity" ? "academic-periods" : k))
+        : value;
+      permissions[role] = sanitizeMenuList(normalizedList);
+    }
+
+    let roleConfigChanged = migratingFromLegacyIdentity;
     const allMaster = await getAllMasterRoles();
     for (const [role, defaultMenus] of Object.entries(DEFAULT_ROLE_PERMISSIONS)) {
       if (!Array.isArray(permissions[role])) {
@@ -1420,7 +1428,8 @@ async function loadPermissionsState(): Promise<{
       if (parsedUsers && typeof parsedUsers === "object") {
         for (const [uid, value] of Object.entries(parsedUsers)) {
           if (Array.isArray(value)) {
-            userPermissions[uid] = sanitizeMenuList(value);
+            const migrated = value.map((k) => (k === "identity" ? "academic-periods" : k));
+            userPermissions[uid] = sanitizeMenuList(migrated);
           }
         }
       }

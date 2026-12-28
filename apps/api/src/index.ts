@@ -53,6 +53,8 @@ import { ensureKbkTables } from './modules/kesiswaan-bk/migrate';
 import { guruWaliRoutes, publicGuruWaliRoutes } from './modules/guru-wali/routes';
 import { ensureGuruWaliTables } from './modules/guru-wali/migrate';
 import { ensureRoleAndEmployeeSyncMigration } from './db/roleMigration';
+import { ensureAcademicPeriodsMaster } from './db/academicPeriodMigration';
+import { academicPeriodsRouter, academicYearsAliasRouter } from './modules/academic-periods/routes';
 
 dotenv.config();
 
@@ -275,6 +277,8 @@ app.use("/api/classes", classesRoutes);
 app.use("/api/employees", employeesRoutes);
 app.use("/api/ptsp", ptspRoutes);
 app.use("/api/events", eventsRoutes);
+app.use("/api/academic-periods", academicPeriodsRouter);
+app.use("/api/academic-years", academicYearsAliasRouter);
 app.use("/api/nis", nisRoutes);
 app.use("/api/exams", examRoutes);
 app.use("/api/ppdb", ppdbRoutes);
@@ -1174,6 +1178,7 @@ async function runAutoMigration() {
     await ensureKbkTables();
     await ensureGuruWaliTables();
     await ensureRoleAndEmployeeSyncMigration();
+    await ensureAcademicPeriodsMaster();
     await ensureJurnalAndRaporIntegrity();
     await ensureEofficePma12Tables();
     logger.info("Database indexes verified.");

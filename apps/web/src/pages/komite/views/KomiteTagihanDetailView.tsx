@@ -3,6 +3,8 @@ import * as XLSX from 'xlsx';
 import { toast } from 'sonner';
 import { Download, Pencil, Plus, Search, Trash2, UserCheck } from 'lucide-react';
 import { apiClient } from '../../../lib/api';
+import { useAcademicPeriod } from '../../../contexts/AcademicPeriodContext';
+import { ArchiveModeBanner } from '../../../components/ArchiveModeBanner';
 import { formatDateTime, formatRp, KomiteAccessProfile, sourceLabel, STATUS_BADGE_MAP } from '../types';
 
 interface Props {
@@ -28,6 +30,7 @@ export const KomiteTagihanDetailView: React.FC<Props> = ({
   onNavigateTab,
   onOpenReceipt,
 }) => {
+  const { viewingPeriod, isArchiveView, isYearFullyLocked, isYearSystemActive, resetToSystemActive } = useAcademicPeriod();
   const [kategoriTab, setKategoriTab] = useState<'DSPT' | 'SPP' | 'DAFTAR_ULANG'>('DSPT');
   const [bills, setBills] = useState<any[]>([]);
   const [tarifList, setTarifList] = useState<any[]>([]);
@@ -35,7 +38,17 @@ export const KomiteTagihanDetailView: React.FC<Props> = ({
   const [search, setSearch] = useState('');
   const [classFilter, setClassFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
-  const [ayFilter, setAyFilter] = useState('');
+  const [ayFilter, setAyFilter] = useState(viewingPeriod?.academicYearId || '');
+
+  useEffect(() => {
+    if (viewingPeriod?.academicYearId) {
+      setAyFilter(viewingPeriod.academicYearId);
+    }
+  }, [viewingPeriod?.academicYearId]);
+
+  const targetAyId = ayFilter || viewingPeriod?.academicYearId || '';
+  const isTargetYearLocked = isYearFullyLocked(targetAyId);
+  const isTargetYearArchive = Boolean(targetAyId && !isYearSystemActive(targetAyId));
 
   // Modal buat tagihan / tarif
   const [showGenModal, setShowGenModal] = useState(false);
@@ -427,6 +440,23 @@ export const KomiteTagihanDetailView: React.FC<Props> = ({
 
   return (
     <div className="space-y-4">
+      {(isTargetYearLocked || isTargetYearArchive || isArchiveView) && (
+        <ArchiveModeBanner
+          isArchiveView={isTargetYearArchive || isArchiveView}
+          isLocked={isTargetYearLocked}
+          tahunAjaran={academicYears.find((y) => y.id === targetAyId)?.tahunAjaran || viewingPeriod?.tahunAjaran}
+          semesterLabel=""
+          customMessage={
+            isTargetYearLocked
+              ? 'Tahun pelajaran ini telah dikunci penuh. Pembuatan tagihan/tarif baru dan edit tagihan dinonaktifkan, namun pelunasan tunggakan melalui Kasir/Wali tetap diizinkan.'
+              : 'Menampilkan daftar tagihan periode non-aktif/arsip. Pembayaran tunggakan siswa melalui menu Kasir atau Wali Kelas tetap berjalan normal.'
+          }
+          onResetToActive={() => {
+            resetToSystemActive();
+            setAyFilter('');
+          }}
+        />
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-extrabold text-gray-900 dark:text-white">Tagihan DSPT &amp; SPP</h2>
@@ -441,7 +471,8 @@ export const KomiteTagihanDetailView: React.FC<Props> = ({
                 setGenForm((f) => ({ ...f, tarifId: '', simpanSebagaiTarif: true }));
                 setShowGenModal(true);
               }}
-              className="min-h-[42px] px-3.5 rounded-xl bg-emerald-600 text-white text-xs font-bold inline-flex items-center gap-1.5"
+              disabled={isTargetYearLocked}
+              className="min-h-[42px] px-3.5 rounded-xl bg-emerald-600 text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50 disabled:pointer-events-none"
             >
               <Plus size={15} /> Buat Tagihan / Tarif
             </button>
@@ -567,7 +598,7 @@ export const KomiteTagihanDetailView: React.FC<Props> = ({
                           >
                             <UserCheck size={13} /> Detail
                           </button>
-                          {access.canManageTagihan && b.status !== 'nonaktif_mutasi' && (
+                          {access.canManageTagihan && b.status !== 'nonaktif_mutasi' && !isYearFullyLocked(b.academicYearId) && (
                             <>
                               <button
                                 onClick={() => {
@@ -613,7 +644,7 @@ export const KomiteTagihanDetailView: React.FC<Props> = ({
                   <span className="font-bold">[{tf.kategori}] {tf.namaTarif}</span> &mdash; <b className="text-emerald-700">{formatRp(tf.nominalDefault)}</b>
                   {tf.angkatanKode && <span className="ml-1 text-[10px] text-gray-500">(Angkatan {tf.angkatanKode})</span>}
                 </div>
-                {access.canManageTagihan && (
+                {access.canManageTagihan && !isYearFullyLocked(tf.academicYearId) && (
                   <div className="flex items-center gap-1 ml-1">
                     <button
                       type="button"

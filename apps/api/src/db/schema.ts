@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, boolean, uuid, varchar, date, integer, time, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp, boolean, uuid, varchar, date, integer, time, jsonb, uniqueIndex, AnyPgColumn } from "drizzle-orm/pg-core";
 
 // Users (Integrated with better-auth)
 export const user = pgTable("user", {
@@ -168,6 +168,8 @@ export const studentProfiles = pgTable("student_profiles", {
   address: text("address"),
   photoUrl: varchar("photo_url", { length: 255 }),
   status: varchar("status", { length: 20 }).default("active"),
+  graduationYear: varchar("graduation_year", { length: 10 }), // Tahun kelulusan (Fase 3 SIAKAD)
+  entryAcademicYearId: uuid("entry_academic_year_id").references((): AnyPgColumn => academicYears.id, { onDelete: "set null" }),
   isNotable: boolean("is_notable").default(false), // Ditambahkan untuk Alumni Berprestasi
   selfUpdateCompleted: boolean("self_update_completed").default(false), // Penanda siswa sudah mengisi data mandiri
   selfUpdateAt: timestamp("self_update_at"), // Waktu terakhir mengisi data mandiri
@@ -366,6 +368,7 @@ export const cardSettings = pgTable("card_settings", {
   schoolSubtitle: varchar("school_subtitle", { length: 150 }).notNull(),
   schoolLogoUrl: varchar("school_logo_url", { length: 255 }),
   academicYear: varchar("academic_year", { length: 50 }).notNull(),
+  useGlobalAcademicYear: boolean("use_global_academic_year").default(true),
   selectedTemplate: varchar("selected_template", { length: 50 }).default("classic-blue"),
   orientation: varchar("orientation", { length: 20 }).default("vertical"),
   showQrCode: boolean("show_qr_code").default(true),
@@ -660,6 +663,83 @@ export const academicYears = pgTable("academic_years", {
   updatedAt: timestamp("updated_at").defaultNow()
 });
 
+// Semesters (One-to-Many with academic_years — Single Source of Truth)
+export const semesters = pgTable(
+  "semesters",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    academicYearId: uuid("academic_year_id")
+      .references(() => academicYears.id, { onDelete: "cascade" })
+      .notNull(),
+    semester: varchar("semester", { length: 10 }).notNull(), // 'ganjil' | 'genap'
+    label: varchar("label", { length: 20 }).notNull(), // 'Ganjil' | 'Genap'
+    tanggalMulai: date("tanggal_mulai"),
+    tanggalSelesai: date("tanggal_selesai"),
+    isActive: boolean("is_active").notNull().default(false),
+    isLocked: boolean("is_locked").notNull().default(false),
+    lockedAt: timestamp("locked_at"),
+    lockedBy: text("locked_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at").defaultNow(),
+    updatedAt: timestamp("updated_at").defaultNow(),
+  },
+  (table) => ({
+    aySemesterUnique: uniqueIndex("idx_semesters_ay_sem").on(table.academicYearId, table.semester),
+  })
+);
+
+// Student Enrollments / Anggota Rombel Per Periode (Fase 3 Opsi A)
+export const studentEnrollments = pgTable(
+  "student_enrollments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studentId: uuid("student_id")
+      .references(() => studentProfiles.id, { onDelete: "cascade" })
+      .notNull(),
+    classId: uuid("class_id").references(() => classes.id, { onDelete: "set null" }),
+    academicYearId: uuid("academic_year_id")
+      .references(() => academicYears.id, { onDelete: "cascade" })
+      .notNull(),
+    semester: varchar("semester", { length: 10 }).notNull(), // 'ganjil' | 'genap'
+    enrollmentStatus: varchar("enrollment_status", { length: 20 }).notNull().default("aktif"), // 'aktif' | 'naik' | 'tinggal' | 'lulus' | 'pindah' | 'keluar'
+    notes: text("notes"),
+    createdAt: timestamp("created_at").defaultNow(),
+    updatedAt: timestamp("updated_at").defaultNow(),
+  },
+  (table) => ({
+    studentPeriodUnique: uniqueIndex("idx_enrollments_student_period").on(
+      table.studentId,
+      table.academicYearId,
+      table.semester
+    ),
+  })
+);
+
+// Class Homeroom Assignments / Wali Kelas Per Periode (Fase 3 Opsi A)
+export const classHomeroomAssignments = pgTable(
+  "class_homeroom_assignments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    classId: uuid("class_id")
+      .references(() => classes.id, { onDelete: "cascade" })
+      .notNull(),
+    employeeId: uuid("employee_id").references(() => employees.id, { onDelete: "set null" }),
+    academicYearId: uuid("academic_year_id")
+      .references(() => academicYears.id, { onDelete: "cascade" })
+      .notNull(),
+    semester: varchar("semester", { length: 10 }).notNull(), // 'ganjil' | 'genap'
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: timestamp("created_at").defaultNow(),
+    updatedAt: timestamp("updated_at").defaultNow(),
+  },
+  (table) => ({
+    classPeriodUnique: uniqueIndex("idx_homeroom_class_period").on(
+      table.classId,
+      table.academicYearId,
+      table.semester
+    ),
+  })
+);
+
 export const nisBatches = pgTable("nis_batches", {
   id: uuid("id").primaryKey().defaultRandom(),
   academicYearId: uuid("academic_year_id").references(() => academicYears.id).notNull(),
@@ -686,6 +766,8 @@ export const ujian = pgTable("ujian", {
   id: uuid("id").primaryKey().defaultRandom(),
   namaUjian: varchar("nama_ujian", { length: 255 }).notNull(),
   jenis: varchar("jenis", { length: 50 }).notNull(), // PTS, PAS, US, UMBK, or custom
+  academicYearId: uuid("academic_year_id").references(() => academicYears.id, { onDelete: "set null" }),
+  semesterId: uuid("semester_id").references(() => semesters.id, { onDelete: "set null" }),
   tahunAjaran: varchar("tahun_ajaran", { length: 20 }).notNull(),
   semester: varchar("semester", { length: 10 }).notNull(), // Ganjil, Genap
   tanggalMulai: date("tanggal_mulai").notNull(),

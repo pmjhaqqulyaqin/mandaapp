@@ -49,6 +49,7 @@ export const JurnalRecapTab = ({ onBack, defaultScope }: Props) => {
 
   // Master data untuk filter & batas semester
   const [academicYearsList, setAcademicYearsList] = useState<any[]>([]);
+  const [activePeriod, setActivePeriod] = useState<{ academicYearId?: string; semester?: string; tanggalMulai?: string; tanggalSelesai?: string } | null>(null);
   const [teachersList, setTeachersList] = useState<any[]>([]);
   const [classesList, setClassesList] = useState<any[]>([]);
   const [subjectsList, setSubjectsList] = useState<any[]>([]);
@@ -66,8 +67,9 @@ export const JurnalRecapTab = ({ onBack, defaultScope }: Props) => {
 
   // Fetch master data ringan untuk periode semester & dropdown filter
   useEffect(() => {
-    apiClient<any[]>('/nis/academic-years').then(rows => {
-      if (Array.isArray(rows)) setAcademicYearsList(rows);
+    apiClient<{ items?: any[]; activePeriod?: any }>('/academic-periods').then(res => {
+      if (Array.isArray(res?.items)) setAcademicYearsList(res.items);
+      if (res?.activePeriod) setActivePeriod(res.activePeriod);
     }).catch(() => {});
 
     apiClient<any[]>('/classes').then(rows => {
@@ -111,13 +113,18 @@ export const JurnalRecapTab = ({ onBack, defaultScope }: Props) => {
     if (mode === 'semester') {
       const month = d.getMonth() + 1;
       const year = d.getFullYear();
-      const isGanjil = month >= 7;
+      const activeSem = activePeriod?.semester || (month >= 7 ? 'ganjil' : 'genap');
+      const isGanjil = activeSem === 'ganjil';
       let semStart = isGanjil ? `${year}-07-01` : `${year}-01-01`;
       let semEnd = isGanjil ? `${year}-12-31` : `${year}-06-30`;
-      if (activeAY?.tanggalMulai && isGanjil) {
+      if (activePeriod?.tanggalMulai) {
+        semStart = String(activePeriod.tanggalMulai).split('T')[0];
+      } else if (activeAY?.tanggalMulai && isGanjil) {
         semStart = String(activeAY.tanggalMulai).split('T')[0];
       }
-      if (activeAY?.tanggalSelesai && !isGanjil) {
+      if (activePeriod?.tanggalSelesai) {
+        semEnd = String(activePeriod.tanggalSelesai).split('T')[0];
+      } else if (activeAY?.tanggalSelesai && !isGanjil) {
         semEnd = String(activeAY.tanggalSelesai).split('T')[0];
       }
       const boundedEnd = semEnd > todayStr ? todayStr : semEnd;
@@ -128,7 +135,7 @@ export const JurnalRecapTab = ({ onBack, defaultScope }: Props) => {
       dateFrom: customFrom <= customTo ? customFrom : customTo,
       dateTo: customTo >= customFrom ? customTo : customFrom,
     };
-  }, [mode, date, customFrom, customTo, activeAY, todayStr]);
+  }, [mode, date, customFrom, customTo, activeAY, activePeriod, todayStr]);
 
   const filters = useMemo(() => {
     const f: Record<string, string> = {
@@ -144,8 +151,9 @@ export const JurnalRecapTab = ({ onBack, defaultScope }: Props) => {
     if (selectedSubjectId) f.subjectId = selectedSubjectId;
     if (selectedStatus && selectedStatus !== 'all') f.status = selectedStatus;
     if (activeAY?.id) f.academicYearId = activeAY.id;
+    if (mode === 'semester' && activePeriod?.semester) f.semester = activePeriod.semester;
     return f;
-  }, [dateRange, scope, myEmployee?.id, selectedTeacherId, selectedClassId, selectedSubjectId, selectedStatus, activeAY?.id]);
+  }, [dateRange, scope, myEmployee?.id, selectedTeacherId, selectedClassId, selectedSubjectId, selectedStatus, activeAY?.id, activePeriod?.semester, mode]);
 
   const recap = useJurnalRecap(filters);
 

@@ -11,7 +11,7 @@ const MAX_JAM = 12;
 
 const DAYS = ['', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 
-export const JurnalSettingsTab = () => {
+export const JurnalSettingsTab = ({ readOnly = false }: { readOnly?: boolean }) => {
   const { query, createMut, updateMut, deleteMut, bulkMut, importMut } = useTeachingSubjects();
   const timeSlots = useTimeSlots();
   const [showForm, setShowForm] = useState(false);
@@ -161,12 +161,12 @@ export const JurnalSettingsTab = () => {
             className="flex items-center gap-1.5 px-3 py-1.5 border border-emerald-600 text-emerald-600 rounded-lg text-xs font-semibold hover:bg-emerald-50 dark:hover:bg-emerald-900/20 active:scale-95 transition-all">
             <Download size={14} /> Template Excel
           </button>
-          <label className={`flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-semibold hover:bg-blue-700 active:scale-95 cursor-pointer transition-all ${importing ? 'opacity-50 pointer-events-none' : ''}`}>
+          <label className={`flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-semibold hover:bg-blue-700 active:scale-95 cursor-pointer transition-all ${importing || readOnly ? 'opacity-50 pointer-events-none' : ''}`}>
             <Upload size={14} /> {importing ? 'Mengimpor...' : 'Import Excel'}
-            <input ref={fileInputRef} type="file" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" className="hidden" onChange={handleImport} disabled={importing} />
+            <input ref={fileInputRef} type="file" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" className="hidden" onChange={handleImport} disabled={importing || readOnly} />
           </label>
-          <button onClick={() => { resetForm(); setShowForm(true); }}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-semibold hover:bg-emerald-700 active:scale-95">
+          <button onClick={() => { if (!readOnly) { resetForm(); setShowForm(true); } }} disabled={readOnly}
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-semibold hover:bg-emerald-700 active:scale-95 disabled:opacity-50 disabled:pointer-events-none">
             <Plus size={14} /> Tambah
           </button>
         </div>
@@ -342,7 +342,9 @@ export const JurnalSettingsTab = () => {
           {
             header: 'Aksi',
             align: 'center',
-            render: (s) => (
+            render: (s) => readOnly ? (
+              <span className="text-[11px] text-amber-600 font-semibold">Arsip</span>
+            ) : (
               <div className="flex items-center justify-center gap-1">
                 <button
                   type="button"
@@ -385,24 +387,26 @@ export const JurnalSettingsTab = () => {
               <span className="text-xs font-mono text-[#4A6156] dark:text-[#9BB2A7] tabular-nums">
                 Jam ke-{s.jamKe || '-'} {(s.waktuMulai || s.waktuSelesai) ? `(${s.waktuMulai}–${s.waktuSelesai})` : ''}
               </span>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => handleEdit(s)}
-                  className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-blue-50 dark:hover:bg-blue-950/30 text-blue-600"
-                  aria-label="Edit Jadwal"
-                >
-                  <Pencil size={15} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleDelete(s.id)}
-                  className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-red-50 dark:hover:bg-red-950/30 text-red-600"
-                  aria-label="Hapus Jadwal"
-                >
-                  <Trash2 size={15} />
-                </button>
-              </div>
+              {!readOnly && (
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => handleEdit(s)}
+                    className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-blue-50 dark:hover:bg-blue-950/30 text-blue-600"
+                    aria-label="Edit Jadwal"
+                  >
+                    <Pencil size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(s.id)}
+                    className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-red-50 dark:hover:bg-red-950/30 text-red-600"
+                    aria-label="Hapus Jadwal"
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         )}

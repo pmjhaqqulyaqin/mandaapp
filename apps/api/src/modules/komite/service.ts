@@ -24,6 +24,7 @@ import {
   user,
 } from "../../db/schema";
 import { sendWhatsApp } from "../../lib/whatsapp";
+import { AcademicPeriodService } from "../academic-periods/service";
 import { KomiteAccessProfile } from "./permissions";
 
 export class KomiteError extends Error {
@@ -534,11 +535,23 @@ export class KomiteService {
   }
 
   static async createTarif(data: any) {
+    await AcademicPeriodService.assertAcademicYearWritable(data?.academicYearId);
     const [row] = await db.insert(komiteTarifMaster).values(data).returning();
     return row;
   }
 
   static async updateTarif(id: string, data: any) {
+    const [existing] = await db
+      .select({ academicYearId: komiteTarifMaster.academicYearId })
+      .from(komiteTarifMaster)
+      .where(eq(komiteTarifMaster.id, id))
+      .limit(1);
+    if (!existing) throw new KomiteError("Tarif master tidak ditemukan.", 404);
+    await AcademicPeriodService.assertAcademicYearWritable(existing.academicYearId);
+    if (data?.academicYearId && data.academicYearId !== existing.academicYearId) {
+      await AcademicPeriodService.assertAcademicYearWritable(data.academicYearId);
+    }
+
     const [row] = await db
       .update(komiteTarifMaster)
       .set({ ...data, updatedAt: new Date() })
@@ -549,6 +562,14 @@ export class KomiteService {
   }
 
   static async deleteTarif(id: string) {
+    const [existing] = await db
+      .select({ academicYearId: komiteTarifMaster.academicYearId })
+      .from(komiteTarifMaster)
+      .where(eq(komiteTarifMaster.id, id))
+      .limit(1);
+    if (!existing) throw new KomiteError("Tarif master tidak ditemukan.", 404);
+    await AcademicPeriodService.assertAcademicYearWritable(existing.academicYearId);
+
     const [row] = await db.delete(komiteTarifMaster).where(eq(komiteTarifMaster.id, id)).returning();
     if (!row) throw new KomiteError("Tarif master tidak ditemukan.", 404);
     return { success: true, id: row.id };
@@ -622,6 +643,7 @@ export class KomiteService {
     studentId?: string | null;
     tarifId?: string | null;
   }) {
+    await AcademicPeriodService.assertAcademicYearWritable(input.academicYearId);
     let targetStudents: Array<{ id: string; classId: string | null }> = [];
     if (input.studentId) {
       const [s] = await db
@@ -676,6 +698,9 @@ export class KomiteService {
       await lockRows(txDb, "komite_tagihan_siswa", [tagihanId]);
       const [cur] = await txDb.select().from(komiteTagihanSiswa).where(eq(komiteTagihanSiswa.id, tagihanId)).limit(1);
       if (!cur) throw new KomiteError("Tagihan tidak ditemukan.", 404);
+      if (patch?.status !== "nonaktif_mutasi") {
+        await AcademicPeriodService.assertAcademicYearWritable(cur.academicYearId);
+      }
 
       const newAwal = patch.nominalAwal !== undefined ? patch.nominalAwal : cur.nominalAwal;
       const newDiskon = patch.nominalDiskon !== undefined ? patch.nominalDiskon : cur.nominalDiskon;

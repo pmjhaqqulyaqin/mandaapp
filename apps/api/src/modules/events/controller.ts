@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import { EventService } from "./service";
+import { AcademicPeriodError } from "../academic-periods/service";
 
 export class EventController {
   static async getAll(req: Request, res: Response) {
@@ -51,6 +52,9 @@ export class EventController {
       });
       res.status(201).json(event);
     } catch (error) {
+      if (error instanceof AcademicPeriodError) {
+        return res.status(error.statusCode).json({ error: error.message });
+      }
       console.error("Failed to create event:", error);
       res.status(500).json({ error: "Failed to create event" });
     }
@@ -64,6 +68,9 @@ export class EventController {
       }
       res.json(event);
     } catch (error) {
+      if (error instanceof AcademicPeriodError) {
+        return res.status(error.statusCode).json({ error: error.message });
+      }
       console.error("Failed to update event:", error);
       res.status(500).json({ error: "Failed to update event" });
     }
@@ -77,6 +84,9 @@ export class EventController {
       }
       res.status(204).send();
     } catch (error) {
+      if (error instanceof AcademicPeriodError) {
+        return res.status(error.statusCode).json({ error: error.message });
+      }
       console.error("Failed to delete event:", error);
       res.status(500).json({ error: "Failed to delete event" });
     }

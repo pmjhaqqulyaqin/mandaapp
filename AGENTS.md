@@ -29,3 +29,27 @@ Setiap kali mengerjakan fitur, perbaikan bug, database migration, UI/UX, atau in
    - Fitur **Pratinjau / Generator Draf Surat + QR TTE** dibangun dalam bentuk **Mockup UI interaktif** (diberi label jelas Mockup) untuk pengembangan penuh tahap berikutnya.
 8. **Pemeliharaan Progres**:
    - Setiap kali ada progres pengerjaan E-Office, wajib memperbarui checklist `[ ]` -> `[x]` pada bagian akhir `docs/eoffice-pma12-2026-blueprint.md`.
+
+---
+
+## Aturan Khusus Sistem Periode Akademik (`Tahun Ajaran, Semester, Rombel & Transisi`)
+
+Setiap kali mengerjakan fitur, perbaikan bug, migrasi database, restrukturisasi menu, atau integrasi modul yang berkaitan dengan **Tahun Ajaran, Semester, Identitas Sekolah, Kelas & Rombel, Kenaikan Kelas/Kelulusan, Pembagian Tugas KBM, Rapor, Kartu Pelajar, Ujian, Ijazah, Absensi, Jurnal, Komite, BK, Guru Wali, dan Manajemen NIS**, Anda **WAJIB** terlebih dahulu membaca dan mematuhi dokumen acuan permanen:
+
+- `docs/academic-period-architecture-blueprint.md`
+
+### Ringkasan Ketentuan Wajib (Sudah Disetujui Pemilik Sistem — Jangan Ditanyakan Ulang)
+1. **Pola Eksekusi Bertahap**: Kerjakan bertahap per fase (**Fase 1 → Fase 2 → Fase 3 → Fase 4**) dengan verifikasi QA di setiap akhir fase sebelum lanjut ke fase berikutnya.
+2. **Restrukturisasi UI/UX Menu**:
+   - Menu **`Identitas Sekolah`** digabung ke dalam **`ADMINISTRATOR → Pengaturan Sistem`** sebagai tab/sub-menu pertama (`Identitas Madrasah`), dan field input manual `Tahun Ajaran Aktif` serta `Semester Aktif` **dihapus** dari form Identitas Madrasah (diganti kartu status read-only + tombol pintas ke Master Periode).
+   - Menu baru **`Tahun Ajaran & Semester`** (`/dashboard/academic-periods`) ditempatkan tersendiri di posisi paling atas kelompok **`DATA MASTER`** sebagai pusat kendali periode aktif, semester, kode NIS, kunci arsip, dan Wizard Transisi.
+3. **Strategi Rombel & Siswa (`Opsi A`)**:
+   - Master `classes` (`X-1`, `XI-IPA 1`, dst.) dipertahankan sebagai daftar rombel yang dapat dipakai ulang antar tahun ajaran, sedangkan keanggotaan siswa (`student_enrollments`) dan wali kelas (`class_homeroom_assignments`) dicatat terpisah per `(academicYearId, semester)`.
+   - `student_profiles.classId`, `student_profiles.className`, dan `classes.homeroomTeacherId` wajib tetap disinkronkan otomatis sebagai cache periode aktif berjalan agar kompatibel dengan QR Presensi, Portal Ortu, dan `roleSyncService.ts`.
+4. **Sinkronisasi Otomatis Kartu Pelajar & Ujian**:
+   - `card_settings.academicYear` dan default buat ujian di `ujian` wajib otomatis mengikuti Master Periode Aktif Global (dengan opsi override khusus bila diperlukan untuk cetak susulan/arsip).
+5. **Single Source of Truth & Keamanan Data Historis**:
+   - Dilarang menambah hardcode tahun/semester baru di frontend maupun backend; wajib membaca dari Master Periode Aktif Global.
+   - Dilarang mengubah/menghapus riwayat transaksi akademik periode sebelumnya saat pergantian semester atau tahun ajaran.
+6. **Pemeliharaan Progres**:
+   - Setiap kali ada progres pengerjaan pada fase mana pun, wajib memperbarui checklist `[ ]` -> `[x]` pada Bagian 6 `docs/academic-period-architecture-blueprint.md`.

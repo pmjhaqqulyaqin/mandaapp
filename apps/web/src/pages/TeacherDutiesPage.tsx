@@ -1,24 +1,61 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useTeacherDuties, useMasterDutyTypes, useCreateTeacherDuty, useUpdateTeacherDuty, useDeleteTeacherDuty, useCreateMasterDutyType, useDeleteMasterDutyType, TeacherDuty } from '../hooks/api/useTeacherDuties';
 import { useAuth } from '../contexts/AuthContext';
+import { useAcademicPeriod } from '../contexts/AcademicPeriodContext';
+import { ArchiveModeBanner } from '../components/ArchiveModeBanner';
+import { useSiteSettings } from '../hooks/api/useSettings';
+import { apiClient } from '../lib/api';
 import { Settings, Plus, X, Calendar, Edit2, Trash2 } from 'lucide-react';
 import { useEmployees } from '../hooks/api/useEmployeeProfile';
 import { ConfirmSheet } from '../components/mobile/ConfirmSheet';
 
 export const TeacherDutiesPage: React.FC = () => {
-  // Use current year as default or let the API handle it if we don't pass one, 
-  // but for now let's pass a default academicYear or fetch the active one.
-  // Actually let's assume it gets the active one from a global state, or pass a hardcoded '2026/2027' for now.
-  const academicYear = '2026/2027'; 
+  const { get: getSiteSetting } = useSiteSettings();
+  const {
+    viewingPeriod,
+    systemActivePeriod,
+    isYearFullyLocked,
+    isYearSystemActive,
+    resetToSystemActive,
+  } = useAcademicPeriod();
+  const settingYear = getSiteSetting('active_academic_year', '');
+  const [activePeriodYear, setActivePeriodYear] = useState('');
+
+  useEffect(() => {
+    if (viewingPeriod?.tahunAjaran) {
+      setActivePeriodYear(viewingPeriod.tahunAjaran);
+      return;
+    }
+    apiClient<{ tahunAjaran?: string }>('/academic-periods/active')
+      .then((res) => {
+        if (res?.tahunAjaran) setActivePeriodYear(res.tahunAjaran);
+      })
+      .catch(() => {});
+  }, [viewingPeriod?.tahunAjaran]);
+
+  const academicYear = viewingPeriod?.tahunAjaran || activePeriodYear || systemActivePeriod?.tahunAjaran || settingYear || `${new Date().getFullYear()}/${new Date().getFullYear() + 1}`;
   const { data: duties, isLoading } = useTeacherDuties({ academicYear });
   const { user } = useAuth();
-  const isAdmin = user?.role === 'admin' || user?.role === 'superadmin' || user?.role === 'kepsek';
-  
+  const isRoleAdmin = user?.role === 'admin' || user?.role === 'superadmin' || user?.role === 'kepsek';
+  const isYearLocked = isYearFullyLocked(academicYear);
+  const isYearArchive = !isYearSystemActive(academicYear);
+  const isReadOnlyArchive = isYearLocked || isYearArchive;
+  const isAdmin = isRoleAdmin && !isReadOnlyArchive;
+
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   return (
     <div className="flex-1">
       <div className="max-w-6xl mx-auto space-y-4">
+        {isReadOnlyArchive && (
+          <ArchiveModeBanner
+            isArchiveView={isYearArchive}
+            isLocked={isYearLocked}
+            tahunAjaran={academicYear}
+            semesterLabel=""
+            onResetToActive={resetToSystemActive}
+          />
+        )}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h1 className="text-xl font-bold text-text-primary dark:text-text-darkPrimary">Jadwal Tugas Guru</h1>

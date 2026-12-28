@@ -13,8 +13,22 @@ import {
 } from "../../db/schema";
 import logger from "../../lib/logger";
 import { resolveWaliHomeroomScope } from "../../utils/homeroomScope";
+import { getStudentsByClassAndPeriod } from "../academic-periods/enrollmentSync";
 
 export class IjazahController {
+
+  private static async fetchGrade12Roster(params: {
+    academicYearId?: string;
+    classId?: string;
+    allowedClassIds?: string[];
+  }) {
+    return getStudentsByClassAndPeriod({
+      academicYearId: params.academicYearId || null,
+      classId: params.classId && params.classId !== "global" ? params.classId : null,
+      classIds: params.allowedClassIds,
+      grade12Only: true,
+    });
+  }
   
   // Ambil daftar rombel (Kelas XII)
   static async getGrade12Classes(req: Request, res: Response) {
@@ -41,45 +55,37 @@ export class IjazahController {
     }
   }
 
-  // Ambil daftar siswa Kelas XII (Bisa difilter per Rombel atau Global)
+  // Ambil daftar siswa Kelas XII (Bisa difilter per Rombel atau Global & mendukung periode historis via academicYearId)
   static async getGrade12Students(req: Request, res: Response) {
     try {
-      const { classId } = req.query;
+      const { classId, academicYearId } = req.query;
       const scope = await resolveWaliHomeroomScope(req);
       if (scope.isWaliRole && scope.classIds.length === 0) {
         return res.json([]);
       }
-      
-      // Build dynamic conditions
-      const conditions: any[] = [like(classes.name, 'XII %')];
-      if (scope.isWaliRole) {
-        conditions.push(inArray(studentProfiles.classId, scope.classIds));
-      }
-      
-      // Jika difilter berdasarkan rombel tertentu
+
       if (classId && typeof classId === 'string' && classId !== 'global') {
         if (scope.isWaliRole && !scope.classIds.includes(classId)) {
           return res.json([]);
         }
-        conditions.push(eq(studentProfiles.classId, classId));
       }
 
-      const students = await db
-        .select({
-          id: studentProfiles.id,
-          nis: studentProfiles.nis,
-          nisn: studentProfiles.nisn,
-          fullName: studentProfiles.fullName,
-          gender: studentProfiles.gender,
-          classId: studentProfiles.classId,
-          className: classes.name
-        })
-        .from(studentProfiles)
-        .leftJoin(classes, eq(studentProfiles.classId, classes.id))
-        .where(and(...conditions))
-        .orderBy(asc(classes.name), asc(studentProfiles.fullName));
+      const roster = await IjazahController.fetchGrade12Roster({
+        academicYearId: academicYearId as string | undefined,
+        classId: classId as string | undefined,
+        allowedClassIds: scope.isWaliRole ? scope.classIds : undefined,
+      });
 
-      
+      const students = roster.map((s) => ({
+        id: s.id,
+        nis: s.nis,
+        nisn: s.nisn,
+        fullName: s.fullName,
+        gender: s.gender,
+        classId: s.classId,
+        className: s.className,
+      }));
+
       res.json(students);
     } catch (error: any) {
       logger.error({ err: error }, "Failed to fetch Grade 12 students");
@@ -727,28 +733,23 @@ export class IjazahController {
         return true;
       });
 
-      // 2. Get students
-      const conditions: any[] = [like(classes.name, 'XII %')];
-      if (scope.isWaliRole) {
-        conditions.push(
-          scope.classIds.length > 0 ? inArray(studentProfiles.classId, scope.classIds) : sql`1 = 0`
-        );
+      // 2. Get students (respects period enrollment snapshot when academicYearId passed or active)
+      const academicYearId = req.query.academicYearId as string | undefined;
+      if (scope.isWaliRole && scope.classIds.length === 0) {
+        return res.json({ students: [], subjects });
       }
-      if (type === 'rombel' && classId && typeof classId === 'string') {
-        conditions.push(eq(studentProfiles.classId, classId));
-      }
-
-      const students = await db.select({
-        id: studentProfiles.id,
-        nis: studentProfiles.nis,
-        nisn: studentProfiles.nisn,
-        fullName: studentProfiles.fullName,
-        className: classes.name,
-      })
-      .from(studentProfiles)
-      .leftJoin(classes, eq(studentProfiles.classId, classes.id))
-      .where(and(...conditions))
-      .orderBy(asc(classes.name), asc(studentProfiles.fullName));
+      const roster = await IjazahController.fetchGrade12Roster({
+        academicYearId,
+        classId: type === 'rombel' && typeof classId === 'string' ? classId : undefined,
+        allowedClassIds: scope.isWaliRole ? scope.classIds : undefined,
+      });
+      const students = roster.map((s) => ({
+        id: s.id,
+        nis: s.nis,
+        nisn: s.nisn,
+        fullName: s.fullName,
+        className: s.className,
+      }));
 
       // 3. Get all grades for these students
       const studentIds = students.map(s => s.id);
@@ -852,16 +853,16 @@ export class IjazahController {
       const uniqueSubjects = Array.from(subjectMap.values()).sort((a, b) => a.orderNum - b.orderNum);
 
       // 3. Get Students
-      const students = await db.select({
-          id: studentProfiles.id,
-          nis: studentProfiles.nis,
-          nisn: studentProfiles.nisn,
-          fullName: studentProfiles.fullName,
-        })
-        .from(studentProfiles)
-        .leftJoin(classes, eq(studentProfiles.classId, classes.id))
-        .where(and(like(classes.name, 'XII %'), eq(studentProfiles.classId, classId)))
-        .orderBy(asc(studentProfiles.fullName));
+      const roster = await IjazahController.fetchGrade12Roster({
+        academicYearId: req.query.academicYearId as string | undefined,
+        classId,
+      });
+      const students = roster.map((s) => ({
+        id: s.id,
+        nis: s.nis,
+        nisn: s.nisn,
+        fullName: s.fullName,
+      }));
 
       if (students.length === 0) {
         return res.json({ students: [], subjects: uniqueSubjects, reportWeight, examWeight });
@@ -1028,17 +1029,17 @@ export class IjazahController {
 
       const subjects = Array.from(subjectMap.values()).sort((a, b) => a.orderNum - b.orderNum);
 
-      const students = await db.select({
-          id: studentProfiles.id,
-          nis: studentProfiles.nis,
-          nisn: studentProfiles.nisn,
-          fullName: studentProfiles.fullName,
-          className: classes.name
-        })
-        .from(studentProfiles)
-        .leftJoin(classes, eq(studentProfiles.classId, classes.id))
-        .where(and(like(classes.name, 'XII %'), eq(studentProfiles.classId, classId)))
-        .orderBy(asc(studentProfiles.fullName));
+      const roster = await IjazahController.fetchGrade12Roster({
+        academicYearId: req.query.academicYearId as string | undefined,
+        classId,
+      });
+      const students = roster.map((s) => ({
+        id: s.id,
+        nis: s.nis,
+        nisn: s.nisn,
+        fullName: s.fullName,
+        className: s.className,
+      }));
 
       if (students.length === 0) return res.status(400).json({ error: "Tidak ada siswa di rombel ini" });
 
@@ -1314,11 +1315,10 @@ export class IjazahController {
       }
 
       // 1. Get student IDs for this class
-      const students = await db
-        .select({ id: studentProfiles.id })
-        .from(studentProfiles)
-        .leftJoin(classes, eq(studentProfiles.classId, classes.id))
-        .where(and(like(classes.name, 'XII %'), eq(studentProfiles.classId, classId)));
+      const students = await IjazahController.fetchGrade12Roster({
+        academicYearId: req.query.academicYearId as string | undefined,
+        classId,
+      });
 
       if (students.length === 0) {
         return res.json([]);

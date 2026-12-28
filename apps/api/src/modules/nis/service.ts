@@ -1,6 +1,7 @@
 import { db } from "../../db";
 import { academicYears, nisBatches, nisActivityLogs, studentProfiles, user } from "../../db/schema";
 import { eq, desc, sql, ilike, or, and, isNull, count, exists, inArray } from "drizzle-orm";
+import { AcademicPeriodService } from "../academic-periods/service";
 
 export class NISService {
   // ─── Dashboard Stats ───
@@ -27,9 +28,10 @@ export class NISService {
     };
   }
 
-  // ─── Academic Years ───
+  // ─── Academic Years (delegated to central AcademicPeriodService) ───
   static async getAcademicYears() {
-    return db.select().from(academicYears).orderBy(desc(academicYears.createdAt));
+    const data = await AcademicPeriodService.listAll();
+    return data.items;
   }
 
   static async createAcademicYear(data: {
@@ -39,22 +41,13 @@ export class NISService {
     tanggalSelesai: string;
     isActive?: boolean;
   }) {
-    // If setting as active, deactivate all others first
-    if (data.isActive) {
-      await db.update(academicYears).set({ isActive: false });
-    }
-    const results = await db.insert(academicYears).values(data).returning();
-    return results[0];
+    return AcademicPeriodService.createAcademicYear(data);
   }
 
   static async setActiveYear(id: string) {
-    // Deactivate all, then activate the selected one
-    await db.update(academicYears).set({ isActive: false });
-    const results = await db.update(academicYears)
-      .set({ isActive: true, updatedAt: new Date() })
-      .where(eq(academicYears.id, id))
-      .returning();
-    return results[0];
+    await AcademicPeriodService.activateAcademicYear(id);
+    const [year] = await db.select().from(academicYears).where(eq(academicYears.id, id)).limit(1);
+    return year;
   }
 
   static async getActiveYear() {
@@ -153,7 +146,7 @@ export class NISService {
       }
 
       await db.update(studentProfiles)
-        .set({ nis, createdSource: 'nis_module', updatedAt: new Date() })
+        .set({ nis, entryAcademicYearId: academicYearId, createdSource: 'nis_module', updatedAt: new Date() })
         .where(eq(studentProfiles.id, student.id));
 
       generated.push({ id: student.id, fullName: student.fullName, nis });
@@ -244,6 +237,7 @@ export class NISService {
           birthDate: data.birthDate || null,
           address: data.address || null,
           className: data.className || null,
+          entryAcademicYearId: data.academicYearId,
           status: 'mutasi',
           createdSource: 'nis_module',
           updatedAt: new Date()
@@ -262,6 +256,7 @@ export class NISService {
         birthDate: data.birthDate || null,
         address: data.address || null,
         className: data.className || null,
+        entryAcademicYearId: data.academicYearId,
         status: 'mutasi',
         createdSource: 'nis_module',
       }).returning();

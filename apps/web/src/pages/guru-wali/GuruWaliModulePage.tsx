@@ -5,6 +5,7 @@ import {
   Trophy, FileSpreadsheet, Settings as SettingsIcon,
 } from 'lucide-react';
 import { GuruWaliProvider, useGuruWali } from './GuruWaliContext';
+import { ArchiveModeBanner } from '../../components/ArchiveModeBanner';
 import { GuruWaliDashboardPage } from './GuruWaliDashboardPage';
 import { MuridDampinganPage } from './MuridDampinganPage';
 import { JurnalPendampinganPage } from './JurnalPendampinganPage';
@@ -31,6 +32,7 @@ const GuruWaliInner: React.FC = () => {
 
   return (
     <div className="max-w-7xl mx-auto space-y-4">
+      <ArchiveModeBanner />
       {/* Compact Horizontal Subnav for Mobile & Quick Jump */}
       <div className="flex gap-1.5 overflow-x-auto pb-1 lg:hidden">
         {navItems.map((item) => {

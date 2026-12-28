@@ -1,6 +1,11 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { db } from "../../db";
-import { classes, employees, masterRoles, user as userTable } from "../../db/schema";
+import { classes, classHomeroomAssignments, employees, masterRoles, user as userTable } from "../../db/schema";
+import {
+  computeEffectiveHomeroomClassesForEmployee,
+  normalizeSemesterKey,
+  resolveActiveHomeroomClassesForEmployee,
+} from "../academic-periods/enrollmentSync";
 import {
   MAX_TUGAS_TAMBAHAN,
   RoleExclusivityMode,
@@ -252,9 +257,14 @@ export function computeSwitchableRoles(
 }
 
 /**
- * Validates whether a given employee can be assigned as Wali Kelas in Kelas & Rombel.
+ * Validates whether a given employee can be assigned as Wali Kelas in Kelas & Rombel
+ * for a given period (defaults to current system active period).
  */
-export async function validateHomeroomCandidate(employeeId: string, excludingClassId?: string): Promise<void> {
+export async function validateHomeroomCandidate(
+  employeeId: string,
+  excludingClassId?: string,
+  targetPeriod?: { academicYearId: string; semester: string }
+): Promise<void> {
   const [emp] = await db.select().from(employees).where(eq(employees.id, employeeId)).limit(1);
   if (!emp) {
     throw new Error("Data pegawai Wali Kelas tidak ditemukan.");
@@ -280,10 +290,32 @@ export async function validateHomeroomCandidate(employeeId: string, excludingCla
   }
 
   const manualNonWali = currentTugas.filter((s) => s !== "wali_kelas" && s !== baseRole);
-  const existingClasses = await db
-    .select({ id: classes.id })
-    .from(classes)
-    .where(eq(classes.homeroomTeacherId, employeeId));
+  let existingClasses: Array<{ id: string; name: string }> = [];
+  if (targetPeriod?.academicYearId && targetPeriod?.semester) {
+    const [allClasses, periodAssignments] = await Promise.all([
+      db.select({ id: classes.id, name: classes.name, homeroomTeacherId: classes.homeroomTeacherId }).from(classes),
+      db
+        .select({
+          classId: classHomeroomAssignments.classId,
+          employeeId: classHomeroomAssignments.employeeId,
+          isActive: classHomeroomAssignments.isActive,
+        })
+        .from(classHomeroomAssignments)
+        .where(
+          and(
+            eq(classHomeroomAssignments.academicYearId, targetPeriod.academicYearId),
+            eq(classHomeroomAssignments.semester, normalizeSemesterKey(targetPeriod.semester))
+          )
+        ),
+    ]);
+    existingClasses = computeEffectiveHomeroomClassesForEmployee({
+      employeeId,
+      allClasses,
+      periodAssignments,
+    });
+  } else {
+    existingClasses = await resolveActiveHomeroomClassesForEmployee(employeeId);
+  }
   const alreadyWaliElsewhere = existingClasses.some((c) => c.id !== excludingClassId);
 
   if (!alreadyWaliElsewhere && manualNonWali.length >= MAX_TUGAS_TAMBAHAN) {
@@ -294,8 +326,8 @@ export async function validateHomeroomCandidate(employeeId: string, excludingCla
 }
 
 /**
- * Single Source of Truth: Synchronizes an employee's `tugasTambahan` with `classes.homeroomTeacherId`
- * and updates linked `user.role` cleanly (while never downgrading an `admin` account).
+ * Single Source of Truth: Synchronizes an employee's `tugasTambahan` with active period homeroom assignments
+ * (`class_homeroom_assignments`, fallback `classes.homeroomTeacherId`) and updates linked `user.role` cleanly.
  */
 export async function syncEmployeeAndUserRole(employeeId: string): Promise<{
   tugasTambahan: string[];
@@ -308,11 +340,7 @@ export async function syncEmployeeAndUserRole(employeeId: string): Promise<{
   }
 
   const roleMap = await getMasterRolesMap();
-  const homeroomRows = await db
-    .select({ id: classes.id })
-    .from(classes)
-    .where(eq(classes.homeroomTeacherId, emp.id))
-    .limit(1);
+  const homeroomRows = await resolveActiveHomeroomClassesForEmployee(emp.id);
   const isHomeroomTeacher = homeroomRows.length > 0;
 
   const { tugasTambahan } = await normalizeAndValidateTugasTambahan({

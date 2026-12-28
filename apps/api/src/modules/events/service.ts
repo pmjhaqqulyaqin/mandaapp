@@ -1,6 +1,7 @@
 import { db } from "../../db";
 import { schoolEvents } from "../../db/schema";
 import { eq, and, gte, lte, desc } from "drizzle-orm";
+import { AcademicPeriodService } from "../academic-periods/service";
 
 export class EventService {
   static async getByAcademicYear(academicYear: string) {
@@ -50,6 +51,7 @@ export class EventService {
     academicYear: string;
     createdBy?: string;
   }) {
+    await AcademicPeriodService.assertAcademicYearWritable(data.academicYear);
     // Sanitize: convert empty strings to null for optional fields
     const clean = {
       ...data,
@@ -74,6 +76,17 @@ export class EventService {
       academicYear: string;
     }>
   ) {
+    const [existing] = await db
+      .select({ academicYear: schoolEvents.academicYear })
+      .from(schoolEvents)
+      .where(eq(schoolEvents.id, id))
+      .limit(1);
+    if (!existing) return undefined;
+    await AcademicPeriodService.assertAcademicYearWritable(existing.academicYear);
+    if (data.academicYear && data.academicYear !== existing.academicYear) {
+      await AcademicPeriodService.assertAcademicYearWritable(data.academicYear);
+    }
+
     // Sanitize: convert empty strings to null for date/optional fields
     const clean: Record<string, any> = { ...data, updatedAt: new Date() };
     if (clean.endDate === '') clean.endDate = null;
@@ -88,6 +101,14 @@ export class EventService {
   }
 
   static async delete(id: string) {
+    const [existing] = await db
+      .select({ academicYear: schoolEvents.academicYear })
+      .from(schoolEvents)
+      .where(eq(schoolEvents.id, id))
+      .limit(1);
+    if (!existing) return undefined;
+    await AcademicPeriodService.assertAcademicYearWritable(existing.academicYear);
+
     const results = await db
       .delete(schoolEvents)
       .where(eq(schoolEvents.id, id))

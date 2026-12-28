@@ -4,6 +4,7 @@ import {
   Newspaper,
   Calendar,
   CalendarDays,
+  CalendarRange,
   CreditCard,
   Image as ImageIcon,
   MessageSquare,
@@ -159,13 +160,16 @@ export const ALL_MENU_ITEMS: MenuItemConfig[] = [
     group: 'main',
   },
   {
-    key: 'identity',
-    label: 'Identitas Sekolah',
-    desc: 'Profil madrasah, kepala madrasah, NPSN & NSM',
-    href: '/dashboard/settings',
-    exact: true,
-    icon: <Home size={16} />,
+    key: 'academic-periods',
+    label: 'Tahun Ajaran & Semester',
+    desc: 'Master periode aktif, semester, kode NIS & transisi tahun pelajaran',
+    href: '/dashboard/academic-periods',
+    icon: <CalendarRange size={16} />,
     group: 'master',
+    subItems: [
+      { key: 'periods', label: 'Periode & Semester', href: '/dashboard/academic-periods', exact: true, icon: <Calendar size={16} /> },
+      { key: 'transition', label: 'Transisi & Kenaikan Kelas', href: '/dashboard/academic-periods/transition', icon: <RefreshCw size={16} /> },
+    ],
   },
   {
     key: 'classes',
@@ -507,6 +511,7 @@ export const ALL_MENU_ITEMS: MenuItemConfig[] = [
     icon: <SettingsIcon size={16} />,
     group: 'system',
     subItems: [
+      { key: 'identity', label: 'Identitas Madrasah', href: '/dashboard/settings', exact: true, icon: <Home size={16} /> },
       { key: 'logo', label: 'Logo & Kop Dokumen', href: '/dashboard/settings/logo', icon: <ImageIcon size={16} /> },
       { key: 'social', label: 'Media Sosial', href: '/dashboard/settings/social', icon: <Globe size={16} /> },
       { key: 'map', label: 'Lokasi & Peta', href: '/dashboard/settings/map', icon: <MapPin size={16} /> },
@@ -586,7 +591,7 @@ export const MENU_ICON_COLORS: Record<string, { bg: string; text: string }> = {
   'alumni':        { bg: 'bg-gradient-to-br from-blue-400 to-indigo-500',     text: 'text-white' },
   'mutasi':        { bg: 'bg-gradient-to-br from-rose-400 to-red-500',        text: 'text-white' },
   // Data Master
-  'identity':      { bg: 'bg-gradient-to-br from-sky-400 to-blue-500',        text: 'text-white' },
+  'academic-periods': { bg: 'bg-gradient-to-br from-emerald-500 to-teal-600', text: 'text-white' },
   // System
   'pages':         { bg: 'bg-gradient-to-br from-slate-400 to-slate-500',     text: 'text-white' },
   'menus':         { bg: 'bg-gradient-to-br from-stone-400 to-stone-500',     text: 'text-white' },
@@ -624,6 +629,7 @@ export const ROUTE_TO_MENU_KEY: Record<string, string> = {
   'buku-induk': 'students',
   'ijazah': 'ijazah',
   'nis': 'nis',
+  'academic-periods': 'academic-periods',
   'subjects': 'subjects',
   'employees': 'employees',
   'attendance': 'attendance',
@@ -668,7 +674,7 @@ export const SIDEBAR_CATEGORIES: SidebarCategoryDef[] = [
 
 export const MENU_CATEGORY_MAP: Record<string, MenuCategory> = {
   'overview': 'app-master',
-  'identity': 'data-master',
+  'academic-periods': 'data-master',
   'classes': 'data-master',
   'news': 'app-dashboard',
   'gallery': 'app-dashboard',
@@ -843,7 +849,7 @@ export const BOTTOM_NAV_3D_STYLES: Record<string, BottomNav3DStyle> = {
 export const MOBILE_MENU_SECTIONS = [
   { title: 'App Master & Layanan', keys: ['overview', 'guru-wali', 'wali-kelas', 'guru-piket', 'bimbingan-konseling', 'kesiswaan-bk', 'komite', 'lkh-generator', 'ptsp', 'e-office', 'teacher-duties'] },
   { title: 'Akademik & Presensi', keys: ['jurnal', 'attendance', 'kbm', 'rapor', 'exams', 'subjects'] },
-  { title: 'Kesiswaan & Master Data', keys: ['students', 'classes', 'student-card', 'nis', 'employees', 'identity'] },
+  { title: 'Kesiswaan & Master Data', keys: ['academic-periods', 'students', 'classes', 'student-card', 'nis', 'employees'] },
   { title: 'Mutasi, PMB & Alumni', keys: ['ppdb', 'penilaian-pmb', 'mutasi', 'ijazah', 'alumni'] },
   { title: 'Portal & Publikasi', keys: ['news', 'announcements', 'calendar', 'gallery', 'downloads', 'contacts', 'pages', 'menus'] },
   { title: 'Sistem & Administrator', keys: ['users', 'settings', 'wa-settings', 'integrations', 'updates'] },

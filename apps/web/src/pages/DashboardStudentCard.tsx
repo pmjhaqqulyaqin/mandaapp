@@ -81,6 +81,8 @@ export const DashboardStudentCard = () => {
     schoolName: cardSettings.schoolName || defaultCardSettings.schoolName,
     schoolAddress: cardSettings.schoolAddress || defaultCardSettings.schoolAddress,
     schoolSubtitle: cardSettings.schoolSubtitle || defaultCardSettings.schoolSubtitle,
+    academicYear: cardSettings.academicYear || '',
+    useGlobalAcademicYear: cardSettings.useGlobalAcademicYear !== false,
     termsText: cardSettings.termsText || defaultCardSettings.termsText,
     headmasterSignatureUrl: cardSettings.headmasterSignatureUrl || '',
     kemenagLogoUrl: cardSettings.kemenagLogoUrl || '',
@@ -99,6 +101,8 @@ export const DashboardStudentCard = () => {
         schoolName: cardSettingsQuery.data.schoolName || defaultCardSettings.schoolName,
         schoolAddress: cardSettingsQuery.data.schoolAddress || defaultCardSettings.schoolAddress,
         schoolSubtitle: cardSettingsQuery.data.schoolSubtitle || defaultCardSettings.schoolSubtitle,
+        academicYear: cardSettingsQuery.data.academicYear || '',
+        useGlobalAcademicYear: cardSettingsQuery.data.useGlobalAcademicYear !== false,
         termsText: cardSettingsQuery.data.termsText || defaultCardSettings.termsText,
         headmasterSignatureUrl: cardSettingsQuery.data.headmasterSignatureUrl || '',
         kemenagLogoUrl: cardSettingsQuery.data.kemenagLogoUrl || '',
@@ -469,7 +473,10 @@ export const DashboardStudentCard = () => {
         schoolName: finalSettings.schoolName || cardSettings.schoolName,
         schoolSubtitle: finalSettings.schoolSubtitle || cardSettings.schoolSubtitle,
         schoolLogoUrl: finalSettings.schoolLogoUrl || '',
-        academicYear: cardSettings.academicYear || '2025/2026',
+        useGlobalAcademicYear: finalSettings.useGlobalAcademicYear !== false,
+        academicYear: finalSettings.useGlobalAcademicYear !== false
+          ? (cardSettings.globalAcademicYear || cardSettings.academicYear || '')
+          : (finalSettings.academicYear || cardSettings.academicYear || ''),
         selectedTemplate,
         orientation,
         showQrCode: cardSettings.showQrCode ?? true,
@@ -852,6 +859,31 @@ export const DashboardStudentCard = () => {
                         onChange={e => setEditingSettings({...editingSettings, schoolSubtitle: e.target.value})}
                         className="w-full px-3 py-2 text-sm rounded-lg border border-border-light dark:border-border-dark bg-white dark:bg-[#111] focus:border-primary outline-none"
                       />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-text-secondary mb-1">Tahun Ajaran Kartu</label>
+                      <div className="space-y-2">
+                        <label className="flex items-center gap-2 text-xs font-medium text-text-primary dark:text-text-darkPrimary cursor-pointer min-h-[36px]">
+                          <input
+                            type="checkbox"
+                            className="accent-primary w-4 h-4 rounded"
+                            checked={editingSettings.useGlobalAcademicYear !== false}
+                            onChange={(e) => setEditingSettings({ ...editingSettings, useGlobalAcademicYear: e.target.checked })}
+                          />
+                          <span>
+                            Ikuti Tahun Ajaran Aktif Sekolah ({cardSettings.globalAcademicYear || cardSettings.academicYear || '-'})
+                          </span>
+                        </label>
+                        {editingSettings.useGlobalAcademicYear === false && (
+                          <input
+                            type="text"
+                            placeholder="Contoh: 2026/2027"
+                            value={editingSettings.academicYear || ''}
+                            onChange={e => setEditingSettings({ ...editingSettings, academicYear: e.target.value })}
+                            className="w-full px-3 py-2 text-sm rounded-lg border border-border-light dark:border-border-dark bg-white dark:bg-[#111] focus:border-primary outline-none"
+                          />
+                        )}
+                      </div>
                     </div>
                     <div className="md:col-span-2">
                       <label className="block text-xs font-semibold text-text-secondary mb-1">Teks Bagian Belakang (Ketentuan Penggunaan)</label>

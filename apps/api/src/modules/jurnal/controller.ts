@@ -4,7 +4,15 @@ import * as xlsx from "xlsx";
 import { db } from "../../db";
 import { employees, classes, masterSubjects, academicYears } from "../../db/schema";
 import { eq } from "drizzle-orm";
+import { AcademicPeriodError, AcademicPeriodService } from "../academic-periods/service";
 import { AuditLogger } from "../../utils/auditLogger";
+
+function sendJurnalErr(res: Response, err: any) {
+  if (err instanceof AcademicPeriodError) {
+    return res.status(err.statusCode).json({ error: err.message });
+  }
+  return res.status(500).json({ error: err?.message || "Internal server error" });
+}
 import { escapeHtml, renderHtmlToPdfBuffer, sanitizeFilename, sendBinaryAttachment } from "../../utils/exportHelpers";
 import { buildJurnalRecapExcelBuffer, buildJurnalRecapFilename, buildJurnalRecapPdfBuffer } from "./recapExport";
 
@@ -59,7 +67,7 @@ export class JurnalController {
       if (!ctx.isSupervisor) return res.status(403).json({ error: "Hanya Admin / Pimpinan Madrasah yang dapat mengelola jadwal" });
       const result = await JurnalService.createTeachingSubject(req.body);
       res.status(201).json(result);
-    } catch (err: any) { res.status(500).json({ error: err.message }); }
+    } catch (err: any) { return sendJurnalErr(res, err); }
   }
 
   static async updateTeachingSubject(req: Request, res: Response) {
@@ -69,7 +77,7 @@ export class JurnalController {
       const result = await JurnalService.updateTeachingSubject(req.params.id, req.body);
       if (!result) return res.status(404).json({ error: "Not found" });
       res.json(result);
-    } catch (err: any) { res.status(500).json({ error: err.message }); }
+    } catch (err: any) { return sendJurnalErr(res, err); }
   }
 
   static async deleteTeachingSubject(req: Request, res: Response) {
@@ -79,7 +87,7 @@ export class JurnalController {
       const result = await JurnalService.deleteTeachingSubject(req.params.id);
       if (!result) return res.status(404).json({ error: "Not found" });
       res.json(result);
-    } catch (err: any) { res.status(500).json({ error: err.message }); }
+    } catch (err: any) { return sendJurnalErr(res, err); }
   }
 
   static async bulkCreateTeachingSubjects(req: Request, res: Response) {
@@ -90,7 +98,7 @@ export class JurnalController {
       if (!Array.isArray(records)) return res.status(400).json({ error: "records array required" });
       const results = await JurnalService.bulkCreateTeachingSubjects(records);
       res.status(201).json({ count: results.length, results });
-    } catch (err: any) { res.status(500).json({ error: err.message }); }
+    } catch (err: any) { return sendJurnalErr(res, err); }
   }
 
   // ─── Teacher Code Management ──────────────────────────────────────────
@@ -292,7 +300,11 @@ export class JurnalController {
       const subjectIdByKode = new Map(allSubjects.map(s => [s.kode.trim().toUpperCase(), s.id]));
       const subjectIdByName = new Map(allSubjects.map(s => [s.nama.trim().toLowerCase(), s.id]));
 
-      const [activeAY] = await db.select({ tahunAjaran: academicYears.tahunAjaran }).from(academicYears).where(eq(academicYears.isActive, true)).limit(1);
+      const activePeriod = await AcademicPeriodService.getActivePeriod();
+      await AcademicPeriodService.assertSemesterUnlocked({
+        academicYearId: activePeriod.academicYearId,
+        semester: activePeriod.semester,
+      });
       const classList = await db.select({ id: classes.id, name: classes.name }).from(classes);
       const classMap = new Map(classList.map(c => [c.name?.trim(), c.id]));
 
@@ -363,7 +375,8 @@ export class JurnalController {
               subjectId,
               dayOfWeek: dayIdx + 1,
               jamKe: String(jam),
-              tahunAjaran: activeAY?.tahunAjaran || null,
+              semester: activePeriod.semester,
+              tahunAjaran: activePeriod.tahunAjaran || null,
               isActive: true,
             });
           }
@@ -383,7 +396,7 @@ export class JurnalController {
         total: records.length + errors.length,
         message: `${imported} jadwal berhasil diimpor${errors.length > 0 ? `, ${errors.length} error` : ''}`
       });
-    } catch (err: any) { res.status(500).json({ error: err.message }); }
+    } catch (err: any) { return sendJurnalErr(res, err); }
   }
 
   // ─── Jurnal Entries ───────────────────────────────────────────────────
@@ -437,7 +450,7 @@ export class JurnalController {
       }
 
       res.status(201).json(result);
-    } catch (err: any) { res.status(500).json({ error: err.message }); }
+    } catch (err: any) { return sendJurnalErr(res, err); }
   }
 
   static async getJurnalById(req: Request, res: Response) {
@@ -473,7 +486,7 @@ export class JurnalController {
       }
 
       res.json(result);
-    } catch (err: any) { res.status(500).json({ error: err.message }); }
+    } catch (err: any) { return sendJurnalErr(res, err); }
   }
 
   static async deleteJurnalEntry(req: Request, res: Response) {
@@ -489,7 +502,7 @@ export class JurnalController {
       if (!result) return res.status(404).json({ error: "Not found" });
       if ("error" in result) return res.status(400).json(result);
       res.json(result);
-    } catch (err: any) { res.status(500).json({ error: err.message }); }
+    } catch (err: any) { return sendJurnalErr(res, err); }
   }
 
   static async submitJurnal(req: Request, res: Response) {
@@ -507,7 +520,7 @@ export class JurnalController {
       const result = await JurnalService.submitJurnal(req.params.id);
       if (!result) return res.status(404).json({ error: "Not found" });
       res.json(result);
-    } catch (err: any) { res.status(500).json({ error: err.message }); }
+    } catch (err: any) { return sendJurnalErr(res, err); }
   }
 
   static async approveJurnal(req: Request, res: Response) {
@@ -520,7 +533,7 @@ export class JurnalController {
       if (!result) return res.status(404).json({ error: "Not found" });
       await AuditLogger.log(req, "JURNAL_APPROVE", "jurnal_entry", req.params.id);
       res.json(result);
-    } catch (err: any) { res.status(500).json({ error: err.message }); }
+    } catch (err: any) { return sendJurnalErr(res, err); }
   }
 
   static async rejectJurnal(req: Request, res: Response) {
@@ -534,7 +547,7 @@ export class JurnalController {
       if (!result) return res.status(404).json({ error: "Not found" });
       await AuditLogger.log(req, "JURNAL_REJECT", "jurnal_entry", req.params.id, { note });
       res.json(result);
-    } catch (err: any) { res.status(500).json({ error: err.message }); }
+    } catch (err: any) { return sendJurnalErr(res, err); }
   }
 
   // ─── Student Attendance ───────────────────────────────────────────────
@@ -543,7 +556,14 @@ export class JurnalController {
     try {
       const { classId } = req.params;
       const date = (req.query.date as string) || new Date().toISOString().split("T")[0];
-      const results = await JurnalService.getClassStudentsWithDailyAttendance(classId, date);
+      const teachingSubjectId = req.query.teachingSubjectId as string | undefined;
+      const academicYearId = req.query.academicYearId as string | undefined;
+      const semester = req.query.semester as string | undefined;
+      const results = await JurnalService.getClassStudentsWithDailyAttendance(classId, date, {
+        teachingSubjectId,
+        academicYearId,
+        semester,
+      });
       res.json(results);
     } catch (err: any) { res.status(500).json({ error: err.message }); }
   }

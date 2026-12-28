@@ -4,6 +4,7 @@ import { Capacitor } from '@capacitor/core';
 
 // Core contexts and components that shouldn't be lazy loaded
 import { AuthProvider, useAuth } from './contexts/AuthContext';
+import { AcademicPeriodProvider } from './contexts/AcademicPeriodContext';
 import { WebsiteViewerProvider, useWebsiteViewer } from './contexts/WebsiteViewerContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -164,6 +165,7 @@ const DashboardMutasiLayout = lazyWithRetry(() => import('./pages/mutasi/Dashboa
 const StudentDetailPage = lazyWithRetry(() => import('./pages/students/StudentDetailPage'));
 const DashboardIjazah = lazyWithRetry(() => import('./pages/ijazah/DashboardIjazah').then(m => ({ default: m.DashboardIjazah })));
 const DashboardNIS = lazyWithRetry(() => import('./pages/DashboardNIS').then(m => ({ default: m.DashboardNIS })));
+const DashboardAcademicPeriods = lazyWithRetry(() => import('./pages/DashboardAcademicPeriods').then(m => ({ default: m.DashboardAcademicPeriods })));
 const DashboardEmployees = lazyWithRetry(() => import('./pages/DashboardEmployees').then(m => ({ default: m.DashboardEmployees })));
 const SelectRolePage = lazyWithRetry(() => import('./pages/SelectRolePage').then(m => ({ default: m.SelectRolePage })));
 const ServicePageRoute = lazyWithRetry(() => import('./pages/layanan/ServicePageRoute').then(m => ({ default: m.ServicePageRoute })));
@@ -422,6 +424,7 @@ function App() {
               <Route path="buku-induk" element={<DashboardStudents />} />
               <Route path="ijazah/*" element={<DashboardIjazah />} />
               <Route path="nis/*" element={<DashboardNIS />} />
+              <Route path="academic-periods/*" element={<DashboardAcademicPeriods />} />
               <Route path="employees" element={<DashboardEmployees />} />
               <Route path="pages" element={<DashboardPages />} />
               <Route path="menus" element={<DashboardMenus />} />
@@ -473,17 +476,19 @@ function App() {
   return (
     <ErrorBoundary>
       <AuthProvider>
-        <WebsiteViewerProvider>
-          {isNative ? (
-            <MemoryRouter initialEntries={[initialEntry]}>
-              {routerContent}
-            </MemoryRouter>
-          ) : (
-            <BrowserRouter>
-              {routerContent}
-            </BrowserRouter>
-          )}
-        </WebsiteViewerProvider>
+        <AcademicPeriodProvider>
+          <WebsiteViewerProvider>
+            {isNative ? (
+              <MemoryRouter initialEntries={[initialEntry]}>
+                {routerContent}
+              </MemoryRouter>
+            ) : (
+              <BrowserRouter>
+                {routerContent}
+              </BrowserRouter>
+            )}
+          </WebsiteViewerProvider>
+        </AcademicPeriodProvider>
       </AuthProvider>
     </ErrorBoundary>
   );

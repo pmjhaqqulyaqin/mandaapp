@@ -2,6 +2,7 @@ import { db } from "../../db";
 import {
   attendanceRecords,
   attendanceSettings,
+  studentEnrollments,
   studentProfiles,
   classes,
   siteSettings,
@@ -12,6 +13,7 @@ import {
   kbkPerizinan,
 } from "../../db/schema";
 import { eq, and, or, sql, desc, count, isNotNull, isNull, inArray, exists } from "drizzle-orm";
+import { normalizeSemesterKey } from "../academic-periods/enrollmentSync";
 import { sendParentAttendanceEmail } from "../../lib/mailer";
 import { ParentPortalService } from "../parent-portal/service";
 import { notifyParentsViaWA } from "./wa-notifier";
@@ -507,6 +509,7 @@ export class AttendanceService {
     classId?: string;
     studentId?: string;
     academicYearId?: string;
+    semester?: string;
   }): Promise<{
     rows: ReconciledRecapRow[];
     meta: RecapCalendarMeta;
@@ -519,7 +522,69 @@ export class AttendanceService {
       tanggalSelesai: string;
     } | null;
   }> {
-    const { rangeStart, rangeEnd, classId, studentId, academicYearId } = params;
+    const { rangeStart, rangeEnd, classId, studentId, academicYearId, semester } = params;
+
+    // Check if period enrollment snapshot exists when academicYearId/semester is known
+    let enrolledStudentRows: Array<{
+      id: string;
+      fullName: string | null;
+      nis: string | null;
+      classId: string | null;
+      className: string | null;
+      status: string | null;
+      createdAt: Date | null;
+    }> | null = null;
+
+    if (academicYearId) {
+      const targetSem = semester ? normalizeSemesterKey(semester) : undefined;
+      const semCond = targetSem ? eq(studentEnrollments.semester, targetSem) : undefined;
+      const [hasSnapshot] = await db
+        .select({ id: studentEnrollments.id })
+        .from(studentEnrollments)
+        .where(semCond ? and(eq(studentEnrollments.academicYearId, academicYearId), semCond) : eq(studentEnrollments.academicYearId, academicYearId))
+        .limit(1);
+
+      if (hasSnapshot) {
+        const snapConds: any[] = [eq(studentEnrollments.academicYearId, academicYearId)];
+        if (targetSem) snapConds.push(eq(studentEnrollments.semester, targetSem));
+        if (classId) snapConds.push(eq(studentEnrollments.classId, classId));
+        if (studentId) snapConds.push(eq(studentEnrollments.studentId, studentId));
+
+        const rows = await db
+          .select({
+            id: studentProfiles.id,
+            fullName: studentProfiles.fullName,
+            nis: studentProfiles.nis,
+            classId: studentEnrollments.classId,
+            className: sql<string | null>`COALESCE(${classes.name}, ${studentProfiles.className})`.as("resolvedClassName"),
+            status: studentProfiles.status,
+            createdAt: studentProfiles.createdAt,
+            semester: studentEnrollments.semester,
+          })
+          .from(studentEnrollments)
+          .innerJoin(studentProfiles, eq(studentEnrollments.studentId, studentProfiles.id))
+          .leftJoin(classes, eq(studentEnrollments.classId, classes.id))
+          .where(and(...snapConds))
+          .orderBy(studentProfiles.fullName);
+
+        // Deduplicate if student had both ganjil & genap when semester omitted (prefer latest/genap)
+        const deduped = new Map<string, any>();
+        for (const r of rows) {
+          if (!deduped.has(r.id) || r.semester === "genap") {
+            deduped.set(r.id, {
+              id: r.id,
+              fullName: r.fullName,
+              nis: r.nis,
+              classId: r.classId,
+              className: r.className,
+              status: r.status,
+              createdAt: r.createdAt,
+            });
+          }
+        }
+        enrolledStudentRows = Array.from(deduped.values());
+      }
+    }
 
     const studentConditions: any[] = [
       isNotNull(studentProfiles.classId),
@@ -567,20 +632,22 @@ export class AttendanceService {
       izinActivityRows,
       classRow,
     ] = await Promise.all([
-      db
-        .select({
-          id: studentProfiles.id,
-          fullName: studentProfiles.fullName,
-          nis: studentProfiles.nis,
-          classId: studentProfiles.classId,
-          className: sql<string | null>`COALESCE(${classes.name}, ${studentProfiles.className})`.as("resolvedClassName"),
-          status: studentProfiles.status,
-          createdAt: studentProfiles.createdAt,
-        })
-        .from(studentProfiles)
-        .leftJoin(classes, eq(studentProfiles.classId, classes.id))
-        .where(and(...studentConditions))
-        .orderBy(studentProfiles.fullName),
+      enrolledStudentRows !== null
+        ? Promise.resolve(enrolledStudentRows)
+        : db
+            .select({
+              id: studentProfiles.id,
+              fullName: studentProfiles.fullName,
+              nis: studentProfiles.nis,
+              classId: studentProfiles.classId,
+              className: sql<string | null>`COALESCE(${classes.name}, ${studentProfiles.className})`.as("resolvedClassName"),
+              status: studentProfiles.status,
+              createdAt: studentProfiles.createdAt,
+            })
+            .from(studentProfiles)
+            .leftJoin(classes, eq(studentProfiles.classId, classes.id))
+            .where(and(...studentConditions))
+            .orderBy(studentProfiles.fullName),
       this.getActiveSettings(),
       db
         .select({ value: siteSettings.value })
@@ -885,6 +952,7 @@ export class AttendanceService {
       rangeEnd: windowInfo.effectiveEnd,
       classId: params.classId && params.classId !== "all" ? params.classId : undefined,
       academicYearId: ay.id,
+      semester: windowInfo.semester,
     });
 
     const students = aggregateSemesterStudents({

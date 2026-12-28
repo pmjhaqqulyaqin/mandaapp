@@ -68,6 +68,19 @@ export const KomiteDashboardView: React.FC<Props> = ({
 
   return (
     <div className="space-y-5">
+      {(isFilterArchive || isFilterLocked || isArchiveView) && (
+        <ArchiveModeBanner
+          isArchiveView={isFilterArchive || isArchiveView}
+          isLocked={isFilterLocked}
+          tahunAjaran={yearObj?.tahunAjaran || viewingPeriod?.tahunAjaran}
+          semesterLabel=""
+          customMessage="Menampilkan ringkasan Komite pada tahun pelajaran arsip. Penerimaan pembayaran tunggakan siswa tetap diperbolehkan melalui menu Kasir & Wali Kelas."
+          onResetToActive={() => {
+            resetToSystemActive();
+            setYearFilter('');
+          }}
+        />
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg sm:text-xl font-extrabold text-gray-900 dark:text-white">

@@ -1,11 +1,17 @@
 import { db } from "../../db";
-import { classes, employees, classSlotAvailability } from "../../db/schema";
-import { eq } from "drizzle-orm";
+import { academicYears, classes, classHomeroomAssignments, employees, classSlotAvailability } from "../../db/schema";
+import { and, eq } from "drizzle-orm";
 import { syncEmployeeAndUserRole, validateHomeroomCandidate } from "../users/roleSyncService";
+import {
+  getSystemActivePeriodKey,
+  normalizeSemesterKey,
+  upsertClassHomeroomForPeriod,
+} from "../academic-periods/enrollmentSync";
+import { AcademicPeriodService } from "../academic-periods/service";
 
 export class ClassService {
-  static async getAllClasses() {
-    const results = await db
+  static async getAllClasses(periodFilter?: { academicYearId?: string; semester?: string }) {
+    const baseRows = await db
       .select({
         id: classes.id,
         name: classes.name,
@@ -21,7 +27,44 @@ export class ClassService {
       })
       .from(classes)
       .leftJoin(employees, eq(classes.homeroomTeacherId, employees.id));
-    return results;
+
+    const active = await getSystemActivePeriodKey();
+    const targetAyId = periodFilter?.academicYearId || active?.academicYearId;
+    const targetSem = periodFilter?.semester ? normalizeSemesterKey(periodFilter.semester) : active?.semester;
+    if (!targetAyId || !targetSem) {
+      return baseRows;
+    }
+
+    const periodRows = await db
+      .select({
+        classId: classHomeroomAssignments.classId,
+        employeeId: classHomeroomAssignments.employeeId,
+        employeeName: employees.name,
+        isActive: classHomeroomAssignments.isActive,
+      })
+      .from(classHomeroomAssignments)
+      .leftJoin(employees, eq(classHomeroomAssignments.employeeId, employees.id))
+      .where(
+        and(
+          eq(classHomeroomAssignments.academicYearId, targetAyId),
+          eq(classHomeroomAssignments.semester, targetSem)
+        )
+      );
+
+    if (periodRows.length === 0) {
+      return baseRows;
+    }
+
+    const periodMap = new Map(periodRows.map((r) => [r.classId, r]));
+    return baseRows.map((cls) => {
+      const assigned = periodMap.get(cls.id);
+      if (!assigned) return cls;
+      return {
+        ...cls,
+        homeroomTeacherId: assigned.isActive ? assigned.employeeId : null,
+        homeroomTeacherName: assigned.isActive ? assigned.employeeName : null,
+      };
+    });
   }
 
   static async getClassById(id: string) {
@@ -29,15 +72,38 @@ export class ClassService {
     return results[0] || null;
   }
 
-  static async createClass(data: { name: string; homeroomTeacherId?: string | null }) {
+  static async createClass(data: { name: string; homeroomTeacherId?: string | null; academicYearId?: string; semester?: string }) {
     const teacherId = data.homeroomTeacherId || null;
-    if (teacherId) {
-      await validateHomeroomCandidate(teacherId);
+    const active = await getSystemActivePeriodKey();
+    const targetAyId = data.academicYearId || active?.academicYearId;
+    const targetSem = data.semester ? normalizeSemesterKey(data.semester) : active?.semester;
+    const isTargetingActivePeriod =
+      !active || !targetAyId || (targetAyId === active.academicYearId && targetSem === active.semester);
+
+    if (targetAyId && targetSem) {
+      await AcademicPeriodService.assertSemesterUnlocked({ academicYearId: targetAyId, semester: targetSem });
     }
-    const results = await db.insert(classes).values({ ...data, homeroomTeacherId: teacherId }).returning();
+    if (teacherId) {
+      await validateHomeroomCandidate(teacherId, undefined, targetAyId && targetSem ? { academicYearId: targetAyId, semester: targetSem } : undefined);
+    }
+
+    const { academicYearId: _ay, semester: _sem, ...insertPayload } = data;
+    const results = await db
+      .insert(classes)
+      .values({ ...insertPayload, homeroomTeacherId: isTargetingActivePeriod ? teacherId : null })
+      .returning();
     const created = results[0];
-    if (created?.homeroomTeacherId) {
-      await syncEmployeeAndUserRole(created.homeroomTeacherId);
+
+    if (created && targetAyId && targetSem && teacherId) {
+      await upsertClassHomeroomForPeriod({
+        classId: created.id,
+        employeeId: teacherId,
+        academicYearId: targetAyId,
+        semester: targetSem,
+      });
+    }
+    if (created && isTargetingActivePeriod && teacherId) {
+      await syncEmployeeAndUserRole(teacherId);
     }
     return created;
   }
@@ -46,33 +112,83 @@ export class ClassService {
     const existing = await this.getClassById(id);
     if (!existing) return null;
 
-    const payload: any = { ...data, updatedAt: new Date() };
+    const active = await getSystemActivePeriodKey();
+    const targetAyId = data.academicYearId || active?.academicYearId;
+    const targetSem = data.semester ? normalizeSemesterKey(data.semester) : active?.semester;
+    const isTargetingActivePeriod =
+      !active || !targetAyId || (targetAyId === active.academicYearId && targetSem === active.semester);
+
+    if ("homeroomTeacherId" in data && targetAyId && targetSem) {
+      await AcademicPeriodService.assertSemesterUnlocked({ academicYearId: targetAyId, semester: targetSem });
+    }
+
+    const { academicYearId: _ay, semester: _sem, ...rest } = data;
+    const payload: any = { ...rest, updatedAt: new Date() };
+    let nextTeacherId: string | null | undefined = undefined;
+    let prevTeacherId: string | null = existing.homeroomTeacherId;
+
     if ("homeroomTeacherId" in data) {
-      const nextTeacherId = data.homeroomTeacherId || null;
-      payload.homeroomTeacherId = nextTeacherId;
-      if (nextTeacherId && nextTeacherId !== existing.homeroomTeacherId) {
-        await validateHomeroomCandidate(nextTeacherId, id);
+      nextTeacherId = data.homeroomTeacherId || null;
+      if (targetAyId && targetSem) {
+        const [curAssign] = await db
+          .select({ employeeId: classHomeroomAssignments.employeeId })
+          .from(classHomeroomAssignments)
+          .where(
+            and(
+              eq(classHomeroomAssignments.classId, id),
+              eq(classHomeroomAssignments.academicYearId, targetAyId),
+              eq(classHomeroomAssignments.semester, targetSem)
+            )
+          )
+          .limit(1);
+        if (curAssign) prevTeacherId = curAssign.employeeId;
+      }
+
+      if (nextTeacherId && nextTeacherId !== prevTeacherId) {
+        await validateHomeroomCandidate(
+          nextTeacherId,
+          id,
+          targetAyId && targetSem ? { academicYearId: targetAyId, semester: targetSem } : undefined
+        );
+      }
+      if (!isTargetingActivePeriod) {
+        delete payload.homeroomTeacherId;
+      } else {
+        payload.homeroomTeacherId = nextTeacherId;
       }
     }
 
     const results = await db.update(classes).set(payload).where(eq(classes.id, id)).returning();
     const updated = results[0];
 
-    const idsToSync = new Set<string>();
-    if (existing.homeroomTeacherId) idsToSync.add(existing.homeroomTeacherId);
-    if (updated?.homeroomTeacherId) idsToSync.add(updated.homeroomTeacherId);
-    for (const empId of idsToSync) {
-      await syncEmployeeAndUserRole(empId);
+    if ("homeroomTeacherId" in data && targetAyId && targetSem) {
+      await upsertClassHomeroomForPeriod({
+        classId: id,
+        employeeId: nextTeacherId ?? null,
+        academicYearId: targetAyId,
+        semester: targetSem,
+      });
+    }
+
+    if (isTargetingActivePeriod && "homeroomTeacherId" in data) {
+      const idsToSync = new Set<string>();
+      if (existing.homeroomTeacherId) idsToSync.add(existing.homeroomTeacherId);
+      if (prevTeacherId) idsToSync.add(prevTeacherId);
+      if (nextTeacherId) idsToSync.add(nextTeacherId);
+      for (const empId of idsToSync) {
+        await syncEmployeeAndUserRole(empId);
+      }
     }
 
     return updated;
   }
 
   static async deleteClass(id: string) {
+    const existing = await this.getClassById(id);
     const results = await db.delete(classes).where(eq(classes.id, id)).returning();
     const deleted = results[0];
-    if (deleted?.homeroomTeacherId) {
-      await syncEmployeeAndUserRole(deleted.homeroomTeacherId);
+    if (existing?.homeroomTeacherId) {
+      await syncEmployeeAndUserRole(existing.homeroomTeacherId);
     }
     return deleted;
   }

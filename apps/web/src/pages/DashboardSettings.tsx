@@ -6,7 +6,7 @@ import { apiClient, API_BASE_URL } from '../lib/api';
 import { toast } from 'sonner';
 import {
   Home, Image as ImageIcon, Globe, MapPin, Link as LinkIcon,
-  Settings as SettingsIcon, Wrench
+  Settings as SettingsIcon, Wrench, CalendarRange, ArrowRight, Lock
 } from 'lucide-react';
 import { ModuleHeaderChips } from '../components/mobile/ModuleHeaderChips';
 
@@ -21,7 +21,7 @@ interface TabConfig {
 const tabs: TabConfig[] = [
   {
     id: 'identity',
-    label: 'Identitas Sekolah',
+    label: 'Identitas Madrasah',
     icon: (
       <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
     ),
@@ -79,8 +79,6 @@ const identityFields = [
   { key: 'year_established', label: 'Tahun Berdiri', placeholder: '1990' },
   { key: 'principal_name', label: 'Nama Kepala Sekolah', placeholder: 'Drs. H. ...' },
   { key: 'principal_nip', label: 'NIP Kepala Sekolah', placeholder: '19xxxxxxxxxx' },
-  { key: 'active_academic_year', label: 'Tahun Ajaran Aktif', placeholder: '2025/2026' },
-  { key: 'active_semester', label: 'Semester Aktif', placeholder: 'Ganjil', type: 'select', options: ['Ganjil', 'Genap'] },
 ];
 
 const socialFields = [
@@ -344,6 +342,22 @@ export const DashboardSettings = () => {
   const [parentNotifWa, setParentNotifWa] = useState(false);
   const [parentNotifSaving, setParentNotifSaving] = useState(false);
   const [parentNotifLoaded, setParentNotifLoaded] = useState(false);
+  const [activePeriod, setActivePeriod] = useState<{
+    tahunAjaran: string;
+    semesterLabel: string;
+    kodeTahun: string;
+    tanggalMulai: string | null;
+    tanggalSelesai: string | null;
+    isLocked: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    apiClient<any>('/academic-periods/active')
+      .then((res) => {
+        if (res?.tahunAjaran) setActivePeriod(res);
+      })
+      .catch(() => {});
+  }, []);
 
   // Load settings into form data
   useEffect(() => {
@@ -593,11 +607,46 @@ export const DashboardSettings = () => {
       {/* Tab Content */}
       <div className="min-w-0">
         <div className="bg-white dark:bg-[#0a0a0a] rounded-xl border border-border-light dark:border-border-dark" style={{ animation: 'fadeIn 0.2s ease-out' }}>
-            {/* Tab: Identitas Sekolah */}
+            {/* Tab: Identitas Madrasah */}
             {activeTab === 'identity' && (
               <div className="p-6">
-                <h2 className="text-lg font-bold text-text-primary dark:text-text-darkPrimary mb-1">🏫 Identitas Sekolah</h2>
-                <p className="text-sm text-text-secondary mb-6">Informasi dasar tentang sekolah yang ditampilkan di website.</p>
+                <h2 className="text-lg font-bold text-text-primary dark:text-text-darkPrimary mb-1">🏫 Identitas Madrasah</h2>
+                <p className="text-sm text-text-secondary mb-6">Informasi dasar madrasah yang ditampilkan pada website publik, dokumen resmi, dan header aplikasi.</p>
+
+                {/* Read-Only Active Academic Period Notice + Direct Link to Data Master */}
+                <div className="mb-6 p-4 rounded-xl border border-emerald-200 dark:border-emerald-900/50 bg-[#EAF4EF] dark:bg-[#14231C] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+                      <CalendarRange size={18} />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+                          Periode Akademik Aktif Sistem
+                        </span>
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-600 text-white">
+                          TA {activePeriod?.tahunAjaran || getValue('active_academic_year') || '2026/2027'} • {activePeriod?.semesterLabel || getValue('active_semester') || 'Ganjil'}
+                        </span>
+                        {activePeriod?.isLocked && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                            <Lock size={11} /> Dikunci
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-[#335144] dark:text-[#A3C0B2] mt-1">
+                        Pengaturan Tahun Ajaran, Semester aktif, Kode NIS, dan Transisi Rombel kini dikelola terpusat di kelompok <strong>Data Master</strong> agar seluruh modul tetap sinkron.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/dashboard/academic-periods')}
+                    className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-all shrink-0 shadow-sm"
+                  >
+                    Kelola Tahun Ajaran &amp; Semester <ArrowRight size={14} />
+                  </button>
+                </div>
+
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                   {identityFields.map((field) => (
                     <InputField
@@ -607,6 +656,7 @@ export const DashboardSettings = () => {
                       onChange={(val) => setValue(field.key, val)}
                       placeholder={field.placeholder}
                       type={(field as any).type || 'text'}
+                      options={(field as any).options}
                     />
                   ))}
                 </div>

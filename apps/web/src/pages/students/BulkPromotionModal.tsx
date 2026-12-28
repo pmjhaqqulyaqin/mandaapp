@@ -1,8 +1,9 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Button } from '@mandaapp/ui/src/components/Button';
 import { Modal } from '@mandaapp/ui/src/components/Modal';
 import { GraduationCap, ArrowUpRight, Loader2, Info } from 'lucide-react';
 import { toast } from 'sonner';
+import { useAcademicPeriod } from '../../contexts/AcademicPeriodContext';
 import type { ClassItem } from './types';
 
 interface Props {
@@ -23,9 +24,19 @@ const getGradeLevel = (name: string): string => {
 };
 
 export const BulkPromotionModal: React.FC<Props> = ({ isOpen, onClose, selectedStudents, classes, apiClient, onSuccess }) => {
+  const { systemActivePeriod } = useAcademicPeriod();
+  const derivedGradYear = useMemo(() => {
+    const m = String(systemActivePeriod?.tahunAjaran || '').match(/(\d{4})\s*\/\s*(\d{4})/);
+    return m ? m[2] : String(new Date().getFullYear());
+  }, [systemActivePeriod?.tahunAjaran]);
   const [targetClassId, setTargetClassId] = useState('');
   const [targetStatus, setTargetStatus] = useState('Lulus');
+  const [graduationYear, setGraduationYear] = useState(derivedGradYear);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setGraduationYear(derivedGradYear);
+  }, [derivedGradYear]);
 
   // Determine mode: if ALL selected students are from Grade XII, mode is 'graduate', else 'promote'
   const mode = useMemo(() => {
@@ -55,12 +66,20 @@ export const BulkPromotionModal: React.FC<Props> = ({ isOpen, onClose, selectedS
       
       if (mode === 'graduate') {
         payload.status = targetStatus;
+        if (targetStatus === 'Lulus' && graduationYear.trim()) {
+          payload.graduationYear = graduationYear.trim();
+        }
       } else {
         if (!targetClassId) throw new Error("Silakan pilih kelas tujuan terlebih dahulu.");
         payload.classId = targetClassId;
       }
 
       await apiClient('/students/bulk-update', { method: 'PUT', data: payload });
+      toast.success(
+        mode === 'graduate'
+          ? `${selectedStudents.length} siswa diproses & riwayat anggota rombel periode aktif disinkronkan.`
+          : `${selectedStudents.length} siswa dipindahkan & riwayat rombel periode aktif tercatat.`
+      );
       onSuccess();
       onClose();
     } catch (err: any) {
@@ -93,6 +112,21 @@ export const BulkPromotionModal: React.FC<Props> = ({ isOpen, onClose, selectedS
                 <option value="Lulus">Lulus (Pindah ke Alumni)</option>
                 <option value="Tidak Lulus">Tidak Lulus (Tetap Aktif/Tertinggal)</option>
               </select>
+              {targetStatus === 'Lulus' && (
+                <div className="pt-2">
+                  <label className="text-xs font-semibold text-text-secondary dark:text-text-darkSecondary block mb-1">
+                    Tahun Lulus (Alumni &amp; Tracer Study)
+                  </label>
+                  <input
+                    type="text"
+                    value={graduationYear}
+                    onChange={e => setGraduationYear(e.target.value)}
+                    placeholder="Contoh: 2027"
+                    maxLength={10}
+                    className="w-full h-10 rounded-lg border border-gray-200 dark:border-[#333] bg-white dark:bg-[#1a1a1a] px-3 text-sm outline-none focus:ring-2 focus:ring-primary/30"
+                  />
+                </div>
+              )}
               {targetStatus === 'Tidak Lulus' && (
                 <p className="text-xs text-text-secondary flex items-center gap-1 mt-1">
                   <Info size={12} /> Siswa "Tidak Lulus" akan tetap berstatus Aktif di dashboard.

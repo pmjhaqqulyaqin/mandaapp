@@ -3,6 +3,8 @@ import { useEvents } from '../hooks/api/useEvents';
 import { useSiteSettings } from '../hooks/api/useSettings';
 import { SchoolEvent } from '../lib/services/events';
 import { useAuth } from '../contexts/AuthContext';
+import { useAcademicPeriod } from '../contexts/AcademicPeriodContext';
+import { ArchiveModeBanner } from '../components/ArchiveModeBanner';
 import { toast } from 'sonner';
 import { Calendar } from 'lucide-react';
 import { TeacherDutiesWidget } from './components/TeacherDutiesWidget';
@@ -59,15 +61,32 @@ function parseDate(s: string) {
 export const DashboardCalendar = () => {
   const { get } = useSiteSettings();
   const { user } = useAuth();
-  const isAdmin = user?.role === 'admin';
+  const {
+    periods: globalPeriods,
+    systemActivePeriod,
+    viewingPeriod,
+    isYearFullyLocked,
+    isYearSystemActive,
+    resetToSystemActive,
+  } = useAcademicPeriod();
+  const isRoleAdmin = user?.role === 'admin';
 
-  // Academic year from settings
-  const activeAcademicYear = get('active_academic_year', '2025/2026');
-  const [selectedYear, setSelectedYear] = useState(activeAcademicYear);
+  // Academic year from global period context / settings
+  const activeAcademicYear = systemActivePeriod?.tahunAjaran || get('active_academic_year', '2025/2026');
+  const [selectedYear, setSelectedYear] = useState(viewingPeriod?.tahunAjaran || activeAcademicYear);
 
   useEffect(() => {
-    if (activeAcademicYear) setSelectedYear(activeAcademicYear);
-  }, [activeAcademicYear]);
+    if (viewingPeriod?.tahunAjaran) {
+      setSelectedYear(viewingPeriod.tahunAjaran);
+    } else if (activeAcademicYear) {
+      setSelectedYear(activeAcademicYear);
+    }
+  }, [viewingPeriod?.tahunAjaran, activeAcademicYear]);
+
+  const isSelectedYearLocked = isYearFullyLocked(selectedYear);
+  const isSelectedYearArchive = !isYearSystemActive(selectedYear);
+  const isCalendarReadOnly = isSelectedYearLocked || isSelectedYearArchive;
+  const isAdmin = isRoleAdmin && !isCalendarReadOnly;
 
   const { queryAll, queryYears, createMutation, updateMutation, deleteMutation } = useEvents(selectedYear);
   const events: SchoolEvent[] = queryAll.data || [];
@@ -75,7 +94,8 @@ export const DashboardCalendar = () => {
   // Generate year options
   const yearOptions = useMemo(() => {
     const fromDb = queryYears.data || [];
-    const base = new Set([activeAcademicYear, ...fromDb]);
+    const fromPeriods = globalPeriods.map((p) => p.tahunAjaran);
+    const base = new Set([activeAcademicYear, ...fromPeriods, ...fromDb]);
     // Also add a couple surrounding years
     const [startY] = activeAcademicYear.split('/').map(Number);
     if (startY) {
@@ -83,7 +103,7 @@ export const DashboardCalendar = () => {
       base.add(`${startY + 1}/${startY + 2}`);
     }
     return Array.from(base).filter(Boolean).sort();
-  }, [activeAcademicYear, queryYears.data]);
+  }, [activeAcademicYear, queryYears.data, globalPeriods]);
 
   // Calendar state
   const today = new Date();
@@ -307,6 +327,18 @@ export const DashboardCalendar = () => {
 
   return (
     <div className="space-y-4">
+      {isCalendarReadOnly && (
+        <ArchiveModeBanner
+          isArchiveView={isSelectedYearArchive}
+          isLocked={isSelectedYearLocked}
+          tahunAjaran={selectedYear}
+          semesterLabel=""
+          onResetToActive={() => {
+            resetToSystemActive();
+            setSelectedYear(activeAcademicYear);
+          }}
+        />
+      )}
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
@@ -329,7 +361,7 @@ export const DashboardCalendar = () => {
             ))}
           </select>
           {/* Print Button - Admin Only */}
-          {isAdmin && (
+          {isRoleAdmin && (
           <div className="relative" ref={printRef}>
             <button
               onClick={() => setPrintDropdownOpen(!printDropdownOpen)}
@@ -697,8 +729,8 @@ export const DashboardCalendar = () => {
                   return (
                     <button
                       key={ev.id}
-                      onClick={() => openEditModal(ev)}
-                      className="w-full text-left flex items-start gap-3 hover:bg-gray-50 dark:hover:bg-white/5 p-2 rounded-lg transition-colors -mx-2"
+                      onClick={() => isAdmin && openEditModal(ev)}
+                      className={`w-full text-left flex items-start gap-3 ${isAdmin ? 'hover:bg-gray-50 dark:hover:bg-white/5 cursor-pointer' : 'cursor-default'} p-2 rounded-lg transition-colors -mx-2`}
                     >
                       <div className="text-center shrink-0 w-10">
                         <div className="text-[9px] font-bold uppercase tracking-wider" style={{ color: cat.color }}>

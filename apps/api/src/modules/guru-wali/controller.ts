@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { db } from "../../db";
 import { kbkPrivateAttachments, kbmSubjects } from "../../db/schema";
 import { GuruWaliCoreService } from "./coreService";
+import { AcademicPeriodError } from "../academic-periods/service";
 import { GuruWaliStudiService } from "./studiService";
 import {
   assertAssignedStudent,
@@ -24,6 +25,9 @@ function getAccess(req: Request): GuruWaliAccessProfile {
 }
 
 function handleError(res: Response, err: any, fallback = "Terjadi kesalahan pada modul Guru Wali.") {
+  if (err instanceof AcademicPeriodError) {
+    return res.status(err.statusCode).json({ error: err.message });
+  }
   if (err instanceof GwAccessError) {
     return res.status(err.statusCode).json({ error: err.message });
   }

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../../contexts/AuthContext';
+import { useAcademicPeriod } from '../../../contexts/AcademicPeriodContext';
 import { apiClient } from '../../../lib/api';
 import { toast } from 'sonner';
 import { Users, Loader2, Search, Filter } from 'lucide-react';
@@ -22,6 +23,7 @@ interface ClassOption {
 
 export const StudentDataTab = () => {
   const { user } = useAuth();
+  const { viewingPeriod } = useAcademicPeriod();
   const isWaliKelasScope = user?.role === 'wali_kelas';
   const [students, setStudents] = useState<StudentRow[]>([]);
   const [classes, setClasses] = useState<ClassOption[]>([]);
@@ -37,7 +39,7 @@ export const StudentDataTab = () => {
 
   useEffect(() => {
     fetchStudents();
-  }, [selectedClassId]);
+  }, [selectedClassId, viewingPeriod?.academicYearId]);
 
   const fetchClasses = async () => {
     try {
@@ -56,9 +58,10 @@ export const StudentDataTab = () => {
   const fetchStudents = async () => {
     setLoading(true);
     try {
-      const endpoint = selectedClassId === 'global'
-        ? '/ijazah/students'
-        : `/ijazah/students?classId=${selectedClassId}`;
+      const qs = new URLSearchParams();
+      if (selectedClassId !== 'global') qs.set('classId', selectedClassId);
+      if (viewingPeriod?.academicYearId) qs.set('academicYearId', viewingPeriod.academicYearId);
+      const endpoint = qs.toString() ? `/ijazah/students?${qs.toString()}` : '/ijazah/students';
       const res = await apiClient<StudentRow[]>(endpoint);
       setStudents(res);
     } catch (err) {

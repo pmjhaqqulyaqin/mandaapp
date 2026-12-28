@@ -18,6 +18,7 @@ interface Props {
   subjectList: any[];
   classList: any[];
   onOpenConfig?: () => void;
+  readOnly?: boolean;
 }
 
 interface TpDef {
@@ -52,12 +53,13 @@ interface RaporConfig {
 }
 
 export const InputNilaiTab = ({
-  academicYearId, semester, classId, subjectId, subjectList, classList, onOpenConfig
+  academicYearId, semester, classId, subjectId, subjectList, classList, onOpenConfig, readOnly = false
 }: Props) => {
   const [students, setStudents] = useState<StudentRow[]>([]);
   const [tpList, setTpList] = useState<TpDef[]>([]);
   const [config, setConfig] = useState<RaporConfig>({ bobotTp: 60, bobotSas: 40, kktp: 75 });
   const [isClassLocked, setIsClassLocked] = useState(false);
+  const isLockedView = isClassLocked || readOnly;
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [locking, setLocking] = useState(false);
@@ -383,19 +385,21 @@ export const InputNilaiTab = ({
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200">
           <div className="flex items-center gap-2">
             <Lock size={15} className="shrink-0" />
-            <span><strong>Nilai Terkunci:</strong> Nilai untuk kelas &amp; mata pelajaran ini telah dikunci. Buka kunci terlebih dahulu jika ingin mengedit.</span>
+            <span><strong>Nilai Terkunci:</strong> Nilai untuk kelas &amp; mata pelajaran ini telah dikunci.{!readOnly && ' Buka kunci terlebih dahulu jika ingin mengedit.'}</span>
           </div>
-          <button
-            type="button"
-            onClick={() => setConfirmLockOpen(true)}
-            className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold text-[11px] flex items-center gap-1"
-          >
-            <Unlock size={12} /> Buka Kunci Nilai
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={() => setConfirmLockOpen(true)}
+              className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold text-[11px] flex items-center gap-1"
+            >
+              <Unlock size={12} /> Buka Kunci Nilai
+            </button>
+          )}
         </div>
       )}
 
-      {isDirty && !isClassLocked && (
+      {isDirty && !isLockedView && (
         <div className="flex items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 text-xs text-blue-700 dark:text-blue-300">
           <span className="flex items-center gap-2 font-medium">
             <AlertCircle size={15} />
@@ -553,7 +557,7 @@ export const InputNilaiTab = ({
         <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={handleSave}
-            disabled={saving || isClassLocked}
+            disabled={saving || isLockedView}
             className="flex items-center gap-1.5 px-3.5 py-2 text-[11px] font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition whitespace-nowrap disabled:opacity-50"
           >
             {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
@@ -562,7 +566,7 @@ export const InputNilaiTab = ({
 
           <button
             onClick={handleGenerateDesc}
-            disabled={saving || isClassLocked}
+            disabled={saving || isLockedView}
             className="flex items-center gap-1.5 px-3 py-2 text-[11px] font-semibold rounded-lg bg-amber-500 hover:bg-amber-600 text-white shadow-sm transition whitespace-nowrap disabled:opacity-50"
           >
             <Sparkles size={14} />
@@ -572,8 +576,8 @@ export const InputNilaiTab = ({
           <button
             type="button"
             onClick={() => setConfirmLockOpen(true)}
-            disabled={locking}
-            className={`flex items-center gap-1.5 px-3 py-2 text-[11px] font-semibold rounded-lg border transition whitespace-nowrap ${
+            disabled={locking || readOnly}
+            className={`flex items-center gap-1.5 px-3 py-2 text-[11px] font-semibold rounded-lg border transition whitespace-nowrap disabled:opacity-50 ${
               isClassLocked
                 ? 'bg-amber-50 dark:bg-amber-900/20 border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-300'
                 : 'bg-gray-50 dark:bg-[#1a1a1a] border-gray-200 dark:border-[#333] text-gray-700 dark:text-gray-300 hover:bg-gray-100'
@@ -652,7 +656,7 @@ export const InputNilaiTab = ({
                           placeholder="—"
                           value={val}
                           onChange={e => updateScore(realIdx, `tp-${tp.nomorTp}`, e.target.value)}
-                          disabled={isClassLocked}
+                          disabled={isLockedView}
                           className={`w-full h-9 text-center text-xs font-semibold rounded-lg border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#0d0d0d] disabled:opacity-60 ${
                             isLow ? 'text-red-600 dark:text-red-400' : 'text-gray-800 dark:text-gray-200'
                           }`}
@@ -670,7 +674,7 @@ export const InputNilaiTab = ({
                       placeholder="—"
                       value={student.nilaiSas ?? ''}
                       onChange={e => updateScore(realIdx, 'sas', e.target.value)}
-                      disabled={isClassLocked}
+                      disabled={isLockedView}
                       className={`w-full h-9 text-center text-xs font-semibold rounded-lg border border-amber-200 dark:border-amber-800/50 bg-amber-50/40 dark:bg-[#0d0d0d] disabled:opacity-60 ${
                         student.nilaiSas !== null && student.nilaiSas < config.kktp ? 'text-red-600' : 'text-gray-800 dark:text-gray-200'
                       }`}
@@ -753,7 +757,7 @@ export const InputNilaiTab = ({
                               className={`w-12 h-8 text-center text-xs rounded border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#0d0d0d] focus:bg-white dark:focus:bg-[#111] focus:outline-none focus:ring-1 focus:ring-emerald-500 disabled:opacity-60 ${
                                 isLow ? 'text-red-600 dark:text-red-400 font-bold' : 'text-gray-700 dark:text-gray-300'
                               }`}
-                              disabled={isClassLocked}
+                              disabled={isLockedView}
                             />
                           </td>
                         );
@@ -774,7 +778,7 @@ export const InputNilaiTab = ({
                           className={`w-12 h-8 text-center text-xs rounded border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#0d0d0d] focus:bg-white dark:focus:bg-[#111] focus:outline-none focus:ring-1 focus:ring-emerald-500 disabled:opacity-60 ${
                             student.nilaiSas !== null && student.nilaiSas < config.kktp ? 'text-red-600 font-bold' : 'text-gray-700 dark:text-gray-300'
                           }`}
-                          disabled={isClassLocked}
+                          disabled={isLockedView}
                         />
                       </td>
 
@@ -835,6 +839,7 @@ export const InputNilaiTab = ({
           student={drawerStudent}
           tpList={tpList}
           config={config}
+          readOnly={readOnly}
           onClose={closeDrawer}
           onSave={saveDrawerData}
         />

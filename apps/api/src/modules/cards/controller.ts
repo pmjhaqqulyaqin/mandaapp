@@ -2,11 +2,12 @@ import { Request, Response } from "express";
 import { CardSettingsService } from "./settingsService";
 import { CardPrintHistoryService } from "./service";
 import { resolveWaliHomeroomScope } from "../../utils/homeroomScope";
+import { AcademicPeriodService } from "../academic-periods/service";
 
 // Whitelist of columns that exist in the card_settings table.
 // Any other field sent by the frontend will be stripped to prevent Drizzle errors.
 const ALLOWED_FIELDS = [
-  'schoolName', 'schoolSubtitle', 'schoolLogoUrl', 'academicYear',
+  'schoolName', 'schoolSubtitle', 'schoolLogoUrl', 'academicYear', 'useGlobalAcademicYear',
   'selectedTemplate', 'orientation', 'showQrCode', 'qrCodeContent',
   'termsText', 'headmasterSignatureUrl', 'kemenagLogoUrl', 'schoolStampUrl',
   'customTemplateHorizontalFrontUrl', 'customTemplateHorizontalBackUrl',
@@ -27,7 +28,20 @@ export class CardSettingsController {
   static async get(req: Request, res: Response) {
     try {
       const settings = await CardSettingsService.getSettings();
-      res.json(settings || {});
+      const activePeriod = await AcademicPeriodService.getActivePeriod();
+      if (!settings) {
+        return res.json({
+          academicYear: activePeriod.tahunAjaran,
+          useGlobalAcademicYear: true,
+        });
+      }
+      const useGlobal = settings.useGlobalAcademicYear !== false;
+      res.json({
+        ...settings,
+        useGlobalAcademicYear: useGlobal,
+        academicYear: useGlobal ? activePeriod.tahunAjaran : settings.academicYear,
+        globalAcademicYear: activePeriod.tahunAjaran,
+      });
     } catch (error) {
       res.status(500).json({ error: "Failed to fetch card settings" });
     }
@@ -40,21 +54,38 @@ export class CardSettingsController {
       }
       const sanitized = sanitizeCardSettings(req.body);
       const current = await CardSettingsService.getSettings();
+      const activePeriod = await AcademicPeriodService.getActivePeriod();
+
+      const useGlobal = sanitized.useGlobalAcademicYear !== undefined
+        ? Boolean(sanitized.useGlobalAcademicYear)
+        : (current?.useGlobalAcademicYear !== false);
+
+      sanitized.useGlobalAcademicYear = useGlobal;
+      if (useGlobal) {
+        sanitized.academicYear = activePeriod.tahunAjaran;
+      }
 
       if (current?.id) {
         // UPDATE existing row
         const updated = await CardSettingsService.updateSettings(current.id, sanitized);
-        res.json(updated);
+        res.json({
+          ...updated,
+          globalAcademicYear: activePeriod.tahunAjaran,
+        });
       } else {
         // INSERT new row — ensure NOT NULL columns have defaults
         const insertData = {
           schoolName: sanitized.schoolName || 'Sekolah',
           schoolSubtitle: sanitized.schoolSubtitle || '-',
-          academicYear: sanitized.academicYear || new Date().getFullYear() + '/' + (new Date().getFullYear() + 1),
+          academicYear: sanitized.academicYear || activePeriod.tahunAjaran,
+          useGlobalAcademicYear: useGlobal,
           ...sanitized,
         };
         const created = await CardSettingsService.updateSettings('', insertData);
-        res.json(created);
+        res.json({
+          ...created,
+          globalAcademicYear: activePeriod.tahunAjaran,
+        });
       }
     } catch (error: any) {
       console.error("Card settings update error:", error?.message || error, error?.stack);

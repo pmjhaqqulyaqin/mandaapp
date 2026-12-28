@@ -1,6 +1,7 @@
 import { db } from "../../db";
 import { masterDutyTypes, teacherDuties, employees } from "../../db/schema";
 import { eq, desc, and, gte, lte } from "drizzle-orm";
+import { AcademicPeriodService } from "../academic-periods/service";
 
 // ─── MASTER DUTY TYPES ───
 
@@ -64,6 +65,7 @@ export async function getTeacherDuties(filters?: { startDate?: string; endDate?:
 }
 
 export async function createTeacherDuty(data: { dutyDate: string; teacherId: string; dutyTypeId: string; notes?: string; academicYear?: string }) {
+  await AcademicPeriodService.assertAcademicYearWritable(data.academicYear);
   const result = await db.insert(teacherDuties).values({
     dutyDate: data.dutyDate,
     teacherId: data.teacherId,
@@ -75,6 +77,17 @@ export async function createTeacherDuty(data: { dutyDate: string; teacherId: str
 }
 
 export async function updateTeacherDuty(id: string, data: Partial<{ dutyDate: string; teacherId: string; dutyTypeId: string; notes: string; academicYear: string }>) {
+  const [existing] = await db
+    .select({ academicYear: teacherDuties.academicYear })
+    .from(teacherDuties)
+    .where(eq(teacherDuties.id, id))
+    .limit(1);
+  if (existing) {
+    await AcademicPeriodService.assertAcademicYearWritable(existing.academicYear);
+  }
+  if (data.academicYear && data.academicYear !== existing?.academicYear) {
+    await AcademicPeriodService.assertAcademicYearWritable(data.academicYear);
+  }
   const result = await db.update(teacherDuties).set({
     ...data,
     updatedAt: new Date()
@@ -83,6 +96,14 @@ export async function updateTeacherDuty(id: string, data: Partial<{ dutyDate: st
 }
 
 export async function deleteTeacherDuty(id: string) {
+  const [existing] = await db
+    .select({ academicYear: teacherDuties.academicYear })
+    .from(teacherDuties)
+    .where(eq(teacherDuties.id, id))
+    .limit(1);
+  if (existing) {
+    await AcademicPeriodService.assertAcademicYearWritable(existing.academicYear);
+  }
   await db.delete(teacherDuties).where(eq(teacherDuties.id, id));
   return { success: true };
 }

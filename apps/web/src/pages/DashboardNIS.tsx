@@ -326,9 +326,14 @@ export const DashboardNIS = () => {
           </h1>
           <p className="text-xs text-text-secondary mt-0.5">Kelola penerbitan dan alokasi Nomor Induk Siswa</p>
         </div>
-        <Button className="flex items-center gap-1.5 text-xs px-3 py-1.5 h-auto" onClick={() => setYearModal(true)}>
-          <Calendar size={13} /> Kelola Tahun Ajaran
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" className="flex items-center gap-1.5 text-xs px-3 py-1.5 h-auto" onClick={() => navigate('/dashboard/academic-periods')}>
+            <ArrowUpRight size={13} /> Master Tahun Ajaran &amp; Semester
+          </Button>
+          <Button className="flex items-center gap-1.5 text-xs px-3 py-1.5 h-auto" onClick={() => setYearModal(true)}>
+            <Calendar size={13} /> Kelola Cepat
+          </Button>
+        </div>
       </div>
 
       {/* Stat Cards */}
@@ -756,6 +761,18 @@ export const DashboardNIS = () => {
       {/* ─── Academic Year Modal ─── */}
       <Modal isOpen={yearModal} onClose={() => setYearModal(false)} title="Kelola Tahun Ajaran">
         <div className="space-y-4">
+          <div className="p-3 rounded-xl border border-emerald-200 dark:border-emerald-900/40 bg-[#EAF4EF]/60 dark:bg-emerald-950/20 flex items-center justify-between gap-2 text-xs">
+            <span className="text-[#065F46] dark:text-emerald-300">
+              Pengaturan semester &amp; arsip lengkap ada di menu <strong>Data Master → Tahun Ajaran &amp; Semester</strong>.
+            </span>
+            <button
+              type="button"
+              onClick={() => { setYearModal(false); navigate('/dashboard/academic-periods'); }}
+              className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold shrink-0 hover:bg-emerald-700"
+            >
+              Buka →
+            </button>
+          </div>
           {academicYears.length > 0 && (
             <div className="space-y-2 mb-4">
               <p className="text-xs font-semibold text-text-secondary uppercase">Daftar Tahun Ajaran</p>

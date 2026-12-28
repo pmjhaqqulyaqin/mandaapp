@@ -36,11 +36,13 @@ interface Props {
   student: StudentRow;
   tpList: TpDef[];
   config: RaporConfig;
+  readOnly?: boolean;
   onClose: () => void;
   onSave: (updated: StudentRow) => void;
 }
 
-export const StudentDrawer = ({ student, tpList, config, onClose, onSave }: Props) => {
+export const StudentDrawer = ({ student, tpList, config, readOnly = false, onClose, onSave }: Props) => {
+  const effectiveLocked = student.isLocked || readOnly;
   const [narasi, setNarasi] = useState(student.deskripsiCapaian || '');
   const [catFormatif, setCatFormatif] = useState(student.catatanFormatif || '');
 
@@ -184,7 +186,7 @@ export const StudentDrawer = ({ student, tpList, config, onClose, onSave }: Prop
             <textarea
               value={catFormatif}
               onChange={e => setCatFormatif(e.target.value)}
-              disabled={student.isLocked}
+              disabled={effectiveLocked}
               rows={3}
               placeholder="Catatan observasi guru: keaktifan diskusi, kesiapan tugas, adab belajar..."
               className="w-full bg-gray-50 dark:bg-[#0d0d0d] rounded-lg p-2.5 text-xs text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-[#222] focus:bg-white dark:focus:bg-[#111] focus:outline-none focus:ring-1 focus:ring-emerald-500 resize-none disabled:opacity-60"
@@ -195,7 +197,7 @@ export const StudentDrawer = ({ student, tpList, config, onClose, onSave }: Prop
           <div className="bg-white dark:bg-[#111] p-4 rounded-xl border border-gray-200 dark:border-[#222] space-y-2.5">
             <div className="flex items-center justify-between">
               <label className="text-xs font-semibold text-gray-700 dark:text-gray-300">Naskah Deskripsi Capaian Rapor</label>
-              {!student.isLocked && (
+              {!effectiveLocked && (
                 <button
                   onClick={regenerateNarasi}
                   className="text-[11px] text-amber-600 dark:text-amber-400 hover:underline flex items-center gap-1"
@@ -208,15 +210,17 @@ export const StudentDrawer = ({ student, tpList, config, onClose, onSave }: Prop
             <textarea
               value={narasi}
               onChange={e => setNarasi(e.target.value)}
-              disabled={student.isLocked}
+              disabled={effectiveLocked}
               rows={5}
               placeholder="Deskripsi naratif capaian kompetensi siswa..."
               className="w-full bg-gray-50 dark:bg-[#0d0d0d] rounded-lg p-2.5 text-xs text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-[#222] focus:bg-white dark:focus:bg-[#111] focus:outline-none focus:ring-1 focus:ring-emerald-500 resize-none disabled:opacity-60"
             />
             <p className="text-[10px] text-gray-400">
-              {student.isLocked
-                ? 'Nilai sedang terkunci. Buka kunci nilai di toolbar jika ingin mengedit narasi.'
-                : 'Klik "Terapkan Perubahan" lalu klik "Simpan Nilai" pada halaman utama agar tersimpan ke server.'}
+              {readOnly
+                ? 'Mode arsip (Read-Only): Perubahan narasi dinonaktifkan.'
+                : student.isLocked
+                  ? 'Nilai sedang terkunci. Buka kunci nilai di toolbar jika ingin mengedit narasi.'
+                  : 'Klik "Terapkan Perubahan" lalu klik "Simpan Nilai" pada halaman utama agar tersimpan ke server.'}
             </p>
           </div>
         </div>
@@ -227,11 +231,11 @@ export const StudentDrawer = ({ student, tpList, config, onClose, onSave }: Prop
             onClick={onClose}
             className="px-3 py-2 rounded-lg bg-gray-100 dark:bg-[#1a1a1a] hover:bg-gray-200 dark:hover:bg-[#222] text-xs font-medium text-gray-700 dark:text-gray-300 transition"
           >
-            {student.isLocked ? 'Tutup' : 'Batal'}
+            {effectiveLocked ? 'Tutup' : 'Batal'}
           </button>
-          {student.isLocked ? (
+          {effectiveLocked ? (
             <span className="px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-300 text-xs font-semibold flex items-center gap-1.5">
-              <Lock size={13} /> Terkunci
+              <Lock size={13} /> {readOnly ? 'Mode Arsip' : 'Terkunci'}
             </span>
           ) : (
             <button

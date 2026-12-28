@@ -3,6 +3,7 @@ import { and, asc, eq, ilike, inArray, or } from "drizzle-orm";
 import { db } from "../../db";
 import { classes, employees, jenisSurats, kbkPetugasAkses, masterKkas, studentProfiles, user } from "../../db/schema";
 import { resolveKbkAccess, type KbkAccessProfile } from "./permissions";
+import { AcademicPeriodError } from "../academic-periods/service";
 import { KesiswaanBkService } from "./service";
 import { KbkWorkspaceService } from "./workspaceService";
 
@@ -239,6 +240,9 @@ export class KesiswaanBkController {
       const updated = await KesiswaanBkService.updateSettings(req.authUser!.id, req.body);
       return res.json(updated);
     } catch (e: any) {
+      if (e instanceof AcademicPeriodError) {
+        return res.status(e.statusCode).json({ error: e.message });
+      }
       return res.status(400).json({ error: e.message });
     }
   }

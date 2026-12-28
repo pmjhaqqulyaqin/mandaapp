@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import { Breadcrumbs } from '@mandaapp/ui/src/components/Breadcrumbs';
 import { Activity, ArrowLeft, BarChart3, Settings, Clock, Save } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
+import { useAcademicPeriod } from '../../contexts/AcademicPeriodContext';
+import { ArchiveModeBanner } from '../../components/ArchiveModeBanner';
 import { apiClient } from '../../lib/api';
 import { toast } from 'sonner';
 import { JurnalHome } from './JurnalHome';
@@ -147,7 +149,7 @@ const JurnalDeadlineSettings = () => {
 };
 
 // ── Guru Mobile-First View ──────────────────────────────────────
-const JurnalGuruView = ({ isAdmin }: { isAdmin: boolean }) => {
+const JurnalGuruView = ({ isAdmin, readOnly }: { isAdmin: boolean; readOnly: boolean }) => {
   const [view, setView] = useState<GuruView>('home');
   const [selectedSchedule, setSelectedSchedule] = useState<any>(null);
   const [editEntryId, setEditEntryId] = useState<string | undefined>(undefined);
@@ -176,7 +178,8 @@ const JurnalGuruView = ({ isAdmin }: { isAdmin: boolean }) => {
   };
 
   return (
-    <div className="min-h-[60vh]">
+    <div className="min-h-[60vh] space-y-3">
+      {readOnly && <ArchiveModeBanner />}
       {view === 'home' && (
         <JurnalHome
           onNavigate={handleNavigate}
@@ -189,6 +192,7 @@ const JurnalGuruView = ({ isAdmin }: { isAdmin: boolean }) => {
           onBack={handleBack}
           selectedSchedule={selectedSchedule}
           editEntryId={editEntryId}
+          readOnly={readOnly}
         />
       )}
       {view === 'history' && (
@@ -214,7 +218,7 @@ const JurnalGuruView = ({ isAdmin }: { isAdmin: boolean }) => {
             </div>
           </div>
           <div className="px-4 py-4">
-            <JurnalSettingsTab />
+            <JurnalSettingsTab readOnly={readOnly} />
           </div>
         </div>
       )}
@@ -223,7 +227,7 @@ const JurnalGuruView = ({ isAdmin }: { isAdmin: boolean }) => {
 };
 
 // ── Admin/Leadership Tab View ────────────────────────────────────
-const JurnalAdminView = () => {
+const JurnalAdminView = ({ readOnly }: { readOnly: boolean }) => {
   const [activeTab, setActiveTab] = useState<AdminTab>('monitoring');
 
   const tabs: { key: AdminTab; icon: React.ReactNode; label: string }[] = [
@@ -251,6 +255,11 @@ const JurnalAdminView = () => {
       </div>
 
       <div className="bg-white dark:bg-[#111] border border-gray-200 dark:border-[#222] rounded-xl overflow-hidden shadow-sm">
+        {readOnly && (
+          <div className="p-3 md:px-4 md:pt-3 pb-0">
+            <ArchiveModeBanner />
+          </div>
+        )}
         <div className="p-2 md:p-3 border-b border-gray-100 dark:border-[#222] bg-gray-50/80 dark:bg-[#0d0d0d]">
           <div className="flex overflow-x-auto no-scrollbar">
             <div className="inline-flex w-full md:w-auto gap-1 p-0.5 bg-gray-200/70 dark:bg-[#1a1a1a] rounded-xl">
@@ -275,7 +284,7 @@ const JurnalAdminView = () => {
         <div className="p-3 md:p-4 bg-white dark:bg-[#111] min-h-[400px]">
           {activeTab === 'monitoring' && <JurnalMonitoringTab />}
           {activeTab === 'rekap' && <JurnalRecapTab onBack={() => setActiveTab('monitoring')} defaultScope="all" />}
-          {activeTab === 'settings' && <JurnalSettingsTab />}
+          {activeTab === 'settings' && <JurnalSettingsTab readOnly={readOnly} />}
           {activeTab === 'pengaturan' && <JurnalDeadlineSettings />}
         </div>
       </div>
@@ -286,6 +295,7 @@ const JurnalAdminView = () => {
 // ── Main Entry Point ─────────────────────────────────────────────
 export const DashboardJurnal = () => {
   const { user } = useAuth();
+  const { isReadOnlyArchive } = useAcademicPeriod();
   const role = user?.role || '';
   const isAdmin = role === 'admin';
   const isLeadership = ['kepala_madrasah', 'wakil_kepala'].includes(role);
@@ -296,7 +306,7 @@ export const DashboardJurnal = () => {
       <>
         {/* Mobile: show guru view for admin/leadership (they can also teach) */}
         <div className="md:hidden">
-          <JurnalGuruView isAdmin={isAdmin} />
+          <JurnalGuruView isAdmin={isAdmin} readOnly={isReadOnlyArchive} />
         </div>
         {/* Desktop: switchable between Sekolah Monitoring & Jurnal Mengajar Pribadi */}
         <div className="hidden md:block space-y-3">
@@ -327,11 +337,11 @@ export const DashboardJurnal = () => {
             </div>
           </div>
 
-          {desktopMode === 'admin' ? <JurnalAdminView /> : <JurnalGuruView isAdmin={isAdmin} />}
+          {desktopMode === 'admin' ? <JurnalAdminView readOnly={isReadOnlyArchive} /> : <JurnalGuruView isAdmin={isAdmin} readOnly={isReadOnlyArchive} />}
         </div>
       </>
     );
   }
 
-  return <JurnalGuruView isAdmin={false} />;
+  return <JurnalGuruView isAdmin={false} readOnly={isReadOnlyArchive} />;
 };

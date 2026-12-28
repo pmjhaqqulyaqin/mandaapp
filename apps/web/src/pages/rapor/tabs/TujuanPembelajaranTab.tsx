@@ -11,6 +11,7 @@ interface Props {
   classId?: string;
   subjectList: any[];
   classList?: any[];
+  readOnly?: boolean;
 }
 
 interface TpItem {
@@ -28,7 +29,7 @@ function extractTingkatFromName(className?: string): string {
   return 'ALL';
 }
 
-export const TujuanPembelajaranTab = ({ academicYearId, semester, subjectId, classId, subjectList, classList = [] }: Props) => {
+export const TujuanPembelajaranTab = ({ academicYearId, semester, subjectId, classId, subjectList, classList = [], readOnly = false }: Props) => {
   const selectedClassName = classList.find(c => c.id === classId)?.name || '';
   const [tingkat, setTingkat] = useState<string>(() => extractTingkatFromName(selectedClassName));
   const [items, setItems] = useState<TpItem[]>([]);
@@ -184,7 +185,8 @@ export const TujuanPembelajaranTab = ({ academicYearId, semester, subjectId, cla
 
           <button
             onClick={addItem}
-            className="flex items-center gap-1.5 px-3 py-2 text-[11px] font-medium rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition"
+            disabled={readOnly}
+            className="flex items-center gap-1.5 px-3 py-2 text-[11px] font-medium rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition disabled:opacity-50 disabled:pointer-events-none"
           >
             <Plus size={14} />
             Tambah TP
@@ -205,7 +207,7 @@ export const TujuanPembelajaranTab = ({ academicYearId, semester, subjectId, cla
                   <button
                     type="button"
                     onClick={() => moveItem(idx, -1)}
-                    disabled={idx === 0}
+                    disabled={readOnly || idx === 0}
                     className="p-0.5 rounded hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-400 disabled:opacity-30"
                     title="Geser Naik"
                   >
@@ -217,7 +219,7 @@ export const TujuanPembelajaranTab = ({ academicYearId, semester, subjectId, cla
                   <button
                     type="button"
                     onClick={() => moveItem(idx, 1)}
-                    disabled={idx === items.length - 1}
+                    disabled={readOnly || idx === items.length - 1}
                     className="p-0.5 rounded hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-400 disabled:opacity-30"
                     title="Geser Turun"
                   >
@@ -228,21 +230,24 @@ export const TujuanPembelajaranTab = ({ academicYearId, semester, subjectId, cla
                   <input
                     type="text"
                     value={item.judul}
+                    disabled={readOnly}
                     onChange={e => updateItem(idx, 'judul', e.target.value)}
                     placeholder={`Judul Tujuan Pembelajaran ${idx + 1}`}
-                    className="w-full px-3 py-2 text-xs font-medium text-gray-800 dark:text-gray-200 bg-gray-50 dark:bg-[#0d0d0d] rounded-lg border border-gray-200 dark:border-[#333] focus:bg-white dark:focus:bg-[#111] focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                    className="w-full px-3 py-2 text-xs font-medium text-gray-800 dark:text-gray-200 bg-gray-50 dark:bg-[#0d0d0d] rounded-lg border border-gray-200 dark:border-[#333] focus:bg-white dark:focus:bg-[#111] focus:outline-none focus:ring-1 focus:ring-emerald-500 disabled:opacity-60"
                   />
                   <textarea
                     value={item.deskripsi}
+                    disabled={readOnly}
                     onChange={e => updateItem(idx, 'deskripsi', e.target.value)}
                     placeholder="Deskripsi / Cakupan Materi (opsional)"
                     rows={2}
-                    className="w-full px-3 py-2 text-xs text-gray-600 dark:text-gray-400 bg-gray-50 dark:bg-[#0d0d0d] rounded-lg border border-gray-200 dark:border-[#333] focus:bg-white dark:focus:bg-[#111] focus:outline-none focus:ring-1 focus:ring-emerald-500 resize-none"
+                    className="w-full px-3 py-2 text-xs text-gray-600 dark:text-gray-400 bg-gray-50 dark:bg-[#0d0d0d] rounded-lg border border-gray-200 dark:border-[#333] focus:bg-white dark:focus:bg-[#111] focus:outline-none focus:ring-1 focus:ring-emerald-500 resize-none disabled:opacity-60"
                   />
                 </div>
                 <button
                   onClick={() => setDeleteTargetIndex(idx)}
-                  className="p-2 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 text-gray-400 hover:text-red-500 transition"
+                  disabled={readOnly}
+                  className="p-2 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 text-gray-400 hover:text-red-500 transition disabled:opacity-40 disabled:pointer-events-none"
                   title="Hapus TP"
                 >
                   <Trash2 size={14} />
@@ -257,7 +262,7 @@ export const TujuanPembelajaranTab = ({ academicYearId, semester, subjectId, cla
         <div className="flex justify-end pt-2">
           <button
             onClick={handleSave}
-            disabled={saving}
+            disabled={saving || readOnly}
             className="flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition disabled:opacity-50"
           >
             {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}

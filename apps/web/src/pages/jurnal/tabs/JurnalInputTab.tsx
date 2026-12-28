@@ -158,9 +158,10 @@ interface Props {
   onBack: () => void;
   selectedSchedule?: any;
   editEntryId?: string;
+  readOnly?: boolean;
 }
 
-export const JurnalInputTab = ({ onBack, selectedSchedule, editEntryId }: Props) => {
+export const JurnalInputTab = ({ onBack, selectedSchedule, editEntryId, readOnly = false }: Props) => {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [form, setForm] = useState<FormData>(INITIAL);
@@ -869,11 +870,11 @@ export const JurnalInputTab = ({ onBack, selectedSchedule, editEntryId }: Props)
            Action Buttons
            ══════════════════════════════════════════════════ */}
         <div className="grid grid-cols-2 gap-3 sm:gap-4 pt-3 sm:pt-4 pb-4">
-          <button type="button" onClick={() => handleSave(false)} disabled={saving || !form.classId}
+          <button type="button" onClick={() => !readOnly && handleSave(false)} disabled={saving || !form.classId || readOnly}
             className="h-14 rounded-full border-2 border-[#059669] text-[#059669] dark:border-[#34D399] dark:text-[#34D399] text-sm sm:text-base md:text-lg font-bold disabled:opacity-40 active:scale-95 transition-all">
             Simpan Draft
           </button>
-          <button type="button" onClick={() => handleSave(true)} disabled={saving || !form.classId}
+          <button type="button" onClick={() => !readOnly && handleSave(true)} disabled={saving || !form.classId || readOnly}
             className="h-14 rounded-full bg-[#059669] hover:bg-[#047857] text-white text-sm sm:text-base md:text-lg font-bold shadow-lg shadow-emerald-200/50 dark:shadow-emerald-900/30 disabled:opacity-40 active:scale-95 transition-all">
             {saving ? 'Menyimpan...' : 'Simpan Jurnal'}
           </button>

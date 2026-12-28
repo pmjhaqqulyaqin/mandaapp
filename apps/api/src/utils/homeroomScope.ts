@@ -1,7 +1,8 @@
 import { Request } from "express";
 import { eq } from "drizzle-orm";
 import { db } from "../db";
-import { classes, employees } from "../db/schema";
+import { employees } from "../db/schema";
+import { resolveActiveHomeroomClassesForEmployee } from "../modules/academic-periods/enrollmentSync";
 
 export interface WaliHomeroomScope {
   isWaliRole: boolean;
@@ -12,7 +13,7 @@ export interface WaliHomeroomScope {
 
 /**
  * Resolves the active homeroom scope when the authenticated user's active role is `wali_kelas`.
- * Only returns classes explicitly assigned to the employee via `classes.homeroomTeacherId`.
+ * Follows the active period `class_homeroom_assignments` (Fase 3 Opsi A) with safe fallback to `classes.homeroomTeacherId`.
  */
 export async function resolveWaliHomeroomScope(req: Request): Promise<WaliHomeroomScope> {
   const role = req.authUser?.role || "";
@@ -30,10 +31,7 @@ export async function resolveWaliHomeroomScope(req: Request): Promise<WaliHomero
     return { isWaliRole: true, employeeId: null, classIds: [], classNames: [] };
   }
 
-  const classRows = await db
-    .select({ id: classes.id, name: classes.name })
-    .from(classes)
-    .where(eq(classes.homeroomTeacherId, emp.id));
+  const classRows = await resolveActiveHomeroomClassesForEmployee(emp.id);
 
   return {
     isWaliRole: true,

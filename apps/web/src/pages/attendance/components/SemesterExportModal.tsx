@@ -28,9 +28,7 @@ export const SemesterExportModal = ({
   const currentMonth = new Date().getMonth() + 1;
   const [academicYears, setAcademicYears] = useState<AcademicYearOption[]>([]);
   const [academicYearId, setAcademicYearId] = useState<string>('');
-  const [semester, setSemester] = useState<'ganjil' | 'genap'>(
-    currentMonth >= 7 ? 'ganjil' : 'genap'
-  );
+  const [semester, setSemester] = useState<'ganjil' | 'genap'>('ganjil');
   const [classId, setClassId] = useState<string>(defaultClassId || 'all');
   const [loadingYears, setLoadingYears] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -44,14 +42,19 @@ export const SemesterExportModal = ({
     if (!isOpen) return;
     let mounted = true;
     setLoadingYears(true);
-    apiClient<AcademicYearOption[]>('/nis/academic-years')
-      .then((rows) => {
+    apiClient<{ items?: AcademicYearOption[]; activePeriod?: { academicYearId?: string; semester?: string } }>('/academic-periods')
+      .then((res) => {
         if (!mounted) return;
-        const list = Array.isArray(rows) ? rows : [];
+        const list = Array.isArray(res?.items) ? res.items : [];
         setAcademicYears(list);
-        const active = list.find((item) => item.isActive) || list[0];
+        const active = list.find((item) => item.id === res?.activePeriod?.academicYearId)
+          || list.find((item) => item.isActive)
+          || list[0];
         if (active) {
           setAcademicYearId((prev) => prev || active.id);
+        }
+        if (res?.activePeriod?.semester === 'genap' || res?.activePeriod?.semester === 'ganjil') {
+          setSemester(res.activePeriod.semester);
         }
       })
       .catch(() => {

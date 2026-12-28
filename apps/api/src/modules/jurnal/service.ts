@@ -6,6 +6,23 @@ import {
   academicYears, schoolEvents, lkhAgendas
 } from "../../db/schema";
 import { eq, and, desc, count, sql, inArray, or, ilike, isNull } from "drizzle-orm";
+import { AcademicPeriodService } from "../academic-periods/service";
+import { getStudentsByClassAndPeriod } from "../academic-periods/enrollmentSync";
+
+async function assertTeachingSubjectUnlocked(teachingSubjectId?: string | null) {
+  if (!teachingSubjectId) return;
+  const [ts] = await db
+    .select({ tahunAjaran: teachingSubjects.tahunAjaran, semester: teachingSubjects.semester })
+    .from(teachingSubjects)
+    .where(eq(teachingSubjects.id, teachingSubjectId))
+    .limit(1);
+  if (ts?.tahunAjaran || ts?.semester) {
+    await AcademicPeriodService.assertSemesterUnlocked({
+      tahunAjaran: ts.tahunAjaran,
+      semester: ts.semester,
+    });
+  }
+}
 
 const DAY_LABELS_ID = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
 const ISO_DAY_ORDER = [1, 2, 3, 4, 5, 6, 0]; // Senin .. Minggu
@@ -102,11 +119,8 @@ export class JurnalService {
     const jsDay = new Date(y, m - 1, d).getDay(); // 0=Sunday, 1=Monday...
     if (jsDay === 0) return { schedule: [], deadlineMode: 'waktu_tertentu', deadlineTime: '17:00' };
 
-    // Get active academic year to filter only current schedules
-    const [activeAY] = await db.select({ tahunAjaran: academicYears.tahunAjaran })
-      .from(academicYears)
-      .where(eq(academicYears.isActive, true))
-      .limit(1);
+    // Get active academic period (tahunAjaran + semester) to filter current schedules cleanly
+    const activePeriod = await AcademicPeriodService.getActivePeriod();
 
     const conditions: any[] = [
       eq(teachingSubjects.employeeId, employeeId),
@@ -114,8 +128,25 @@ export class JurnalService {
       eq(teachingSubjects.isActive, true),
     ];
     // Filter by active academic year's tahunAjaran
-    if (activeAY?.tahunAjaran) {
-      conditions.push(eq(teachingSubjects.tahunAjaran, activeAY.tahunAjaran));
+    if (activePeriod.tahunAjaran) {
+      conditions.push(eq(teachingSubjects.tahunAjaran, activePeriod.tahunAjaran));
+      // Filter by active semester only when semester-tagged rows already exist for this year
+      const hasSemesterTagged = await db
+        .select({ id: teachingSubjects.id })
+        .from(teachingSubjects)
+        .where(
+          and(
+            eq(teachingSubjects.isActive, true),
+            eq(teachingSubjects.tahunAjaran, activePeriod.tahunAjaran),
+            sql`LOWER(${teachingSubjects.semester}) = LOWER(${activePeriod.semester})`
+          )
+        )
+        .limit(1);
+      if (hasSemesterTagged.length > 0) {
+        conditions.push(
+          sql`(${teachingSubjects.semester} IS NULL OR LOWER(${teachingSubjects.semester}) = LOWER(${activePeriod.semester}))`
+        );
+      }
     }
 
     const results = await db.select({
@@ -216,6 +247,18 @@ export class JurnalService {
   }
 
   static async createTeachingSubject(data: any) {
+    if (data?.tahunAjaran && data?.semester) {
+      await AcademicPeriodService.assertSemesterUnlocked({
+        tahunAjaran: data.tahunAjaran,
+        semester: data.semester,
+      });
+    } else {
+      const active = await AcademicPeriodService.getActivePeriod();
+      await AcademicPeriodService.assertSemesterUnlocked({
+        academicYearId: active.academicYearId,
+        semester: active.semester,
+      });
+    }
     // Sanitize empty strings to null for time columns
     if (data.waktuMulai === '') data.waktuMulai = null;
     if (data.waktuSelesai === '') data.waktuSelesai = null;
@@ -224,6 +267,18 @@ export class JurnalService {
   }
 
   static async updateTeachingSubject(id: string, data: any) {
+    await assertTeachingSubjectUnlocked(id);
+    if (data?.tahunAjaran || data?.semester) {
+      const [cur] = await db
+        .select({ tahunAjaran: teachingSubjects.tahunAjaran, semester: teachingSubjects.semester })
+        .from(teachingSubjects)
+        .where(eq(teachingSubjects.id, id))
+        .limit(1);
+      await AcademicPeriodService.assertSemesterUnlocked({
+        tahunAjaran: data.tahunAjaran ?? cur?.tahunAjaran,
+        semester: data.semester ?? cur?.semester,
+      });
+    }
     // Sanitize empty strings to null for time columns
     if (data.waktuMulai === '') data.waktuMulai = null;
     if (data.waktuSelesai === '') data.waktuSelesai = null;
@@ -232,6 +287,7 @@ export class JurnalService {
   }
 
   static async deleteTeachingSubject(id: string) {
+    await assertTeachingSubjectUnlocked(id);
     // Jika masih direferensikan riwayat jurnal, arsipkan agar riwayat & rekap tidak putus
     const [refEntry] = await db.select({ id: jurnalEntries.id })
       .from(jurnalEntries)
@@ -252,6 +308,19 @@ export class JurnalService {
 
   static async bulkCreateTeachingSubjects(data: any[]) {
     if (!data.length) return [];
+    const checked = new Set<string>();
+    for (const d of data) {
+      if (d?.tahunAjaran && d?.semester) {
+        const key = `${d.tahunAjaran}::${d.semester}`;
+        if (!checked.has(key)) {
+          checked.add(key);
+          await AcademicPeriodService.assertSemesterUnlocked({
+            tahunAjaran: d.tahunAjaran,
+            semester: d.semester,
+          });
+        }
+      }
+    }
     // Sanitize empty strings to null for time columns
     for (const d of data) {
       if (d.waktuMulai === '') d.waktuMulai = null;
@@ -276,6 +345,10 @@ export class JurnalService {
     if (teachingSubjectId) {
       const [ts] = await db.select().from(teachingSubjects).where(eq(teachingSubjects.id, teachingSubjectId)).limit(1);
       if (ts) {
+        await AcademicPeriodService.assertSemesterUnlocked({
+          tahunAjaran: ts.tahunAjaran,
+          semester: ts.semester,
+        });
         if (!subjectId && ts.subjectId) subjectId = ts.subjectId;
         if (!classId) classId = ts.classId;
         if (!teacherId) teacherId = ts.employeeId;
@@ -346,6 +419,14 @@ export class JurnalService {
   }
 
   static async updateJurnalEntry(id: string, data: any) {
+    const [existingEntry] = await db
+      .select({ teachingSubjectId: jurnalEntries.teachingSubjectId })
+      .from(jurnalEntries)
+      .where(eq(jurnalEntries.id, id))
+      .limit(1);
+    if (existingEntry?.teachingSubjectId) {
+      await assertTeachingSubjectUnlocked(existingEntry.teachingSubjectId);
+    }
     const updatePayload: Record<string, any> = { updatedAt: new Date() };
     const editableKeys = [
       "jamKe", "waktuMulai", "waktuSelesai", "linkRpp",
@@ -384,6 +465,9 @@ export class JurnalService {
   static async deleteJurnalEntry(id: string, isAdmin = false) {
     const entry = await db.select().from(jurnalEntries).where(eq(jurnalEntries.id, id)).limit(1);
     if (!entry.length) return null;
+    if (entry[0].teachingSubjectId) {
+      await assertTeachingSubjectUnlocked(entry[0].teachingSubjectId);
+    }
     if (!isAdmin && entry[0].status !== "draft" && entry[0].status !== "rejected") {
       return { error: "Hanya jurnal draft atau ditolak yang bisa dihapus" };
     }
@@ -391,14 +475,20 @@ export class JurnalService {
   }
 
   static async submitJurnal(id: string) {
+    const [existing] = await db.select({ teachingSubjectId: jurnalEntries.teachingSubjectId }).from(jurnalEntries).where(eq(jurnalEntries.id, id)).limit(1);
+    if (existing?.teachingSubjectId) await assertTeachingSubjectUnlocked(existing.teachingSubjectId);
     return (await db.update(jurnalEntries).set({ status: "submitted", rejectionNote: null, updatedAt: new Date() }).where(eq(jurnalEntries.id, id)).returning())[0];
   }
 
   static async approveJurnal(id: string, approvedById: string) {
+    const [existing] = await db.select({ teachingSubjectId: jurnalEntries.teachingSubjectId }).from(jurnalEntries).where(eq(jurnalEntries.id, id)).limit(1);
+    if (existing?.teachingSubjectId) await assertTeachingSubjectUnlocked(existing.teachingSubjectId);
     return (await db.update(jurnalEntries).set({ status: "approved", approvedBy: approvedById, approvedAt: new Date(), rejectionNote: null, updatedAt: new Date() }).where(eq(jurnalEntries.id, id)).returning())[0];
   }
 
   static async rejectJurnal(id: string, note: string) {
+    const [existing] = await db.select({ teachingSubjectId: jurnalEntries.teachingSubjectId }).from(jurnalEntries).where(eq(jurnalEntries.id, id)).limit(1);
+    if (existing?.teachingSubjectId) await assertTeachingSubjectUnlocked(existing.teachingSubjectId);
     return (await db.update(jurnalEntries).set({ status: "rejected", rejectionNote: note, updatedAt: new Date() }).where(eq(jurnalEntries.id, id)).returning())[0];
   }
 
@@ -500,11 +590,43 @@ export class JurnalService {
 
   // ─── Student Attendance per Mapel ─────────────────────────────────────
 
-  static async getClassStudentsWithDailyAttendance(classId: string, date: string) {
-    const students = await db.select({ id: studentProfiles.id, fullName: studentProfiles.fullName, nis: studentProfiles.nis })
-      .from(studentProfiles)
-      .where(and(eq(studentProfiles.classId, classId), eq(studentProfiles.status, "active")))
-      .orderBy(studentProfiles.fullName);
+  static async getClassStudentsWithDailyAttendance(
+    classId: string,
+    date: string,
+    periodParams?: { teachingSubjectId?: string; academicYearId?: string; semester?: string }
+  ) {
+    let targetAyId = periodParams?.academicYearId || null;
+    let targetSem = periodParams?.semester || null;
+
+    if ((!targetAyId || !targetSem) && periodParams?.teachingSubjectId) {
+      const [ts] = await db
+        .select({ tahunAjaran: teachingSubjects.tahunAjaran, semester: teachingSubjects.semester })
+        .from(teachingSubjects)
+        .where(eq(teachingSubjects.id, periodParams.teachingSubjectId))
+        .limit(1);
+      if (ts) {
+        if (ts.semester) targetSem = targetSem || ts.semester;
+        if (ts.tahunAjaran && !targetAyId) {
+          const [ay] = await db
+            .select({ id: academicYears.id })
+            .from(academicYears)
+            .where(eq(academicYears.tahunAjaran, ts.tahunAjaran))
+            .limit(1);
+          targetAyId = ay?.id || null;
+        }
+      }
+    }
+
+    const periodRoster = await getStudentsByClassAndPeriod({
+      academicYearId: targetAyId,
+      semester: targetSem,
+      classId,
+    });
+    const students = periodRoster.map((s) => ({
+      id: s.id,
+      fullName: s.fullName,
+      nis: s.nis,
+    }));
 
     const daily = await db.select({ studentId: attendanceRecords.studentId, status: attendanceRecords.status, checkIn: attendanceRecords.checkIn })
       .from(attendanceRecords)
@@ -1015,11 +1137,11 @@ export class JurnalService {
     }
     const avgAttendancePct = totalSiswaSum > 0 ? Math.round((totalHadir / totalSiswaSum) * 1000) / 10 : null;
 
-    // Tentukan semester label jika belum dikirim eksplisit
-    const derivedMonth = Number(dateFromStr.split("-")[1] || "7");
+    // Tentukan semester label dari filter eksplisit atau Master Periode Aktif Global
+    const activePeriodForRecap = await AcademicPeriodService.getActivePeriod();
     const semesterLabel = filters.semester
       ? (filters.semester.toLowerCase() === "genap" ? "Genap" : "Ganjil")
-      : (derivedMonth >= 7 ? "Ganjil" : "Genap");
+      : activePeriodForRecap.semesterLabel;
 
     return {
       entries: filteredEntries,
@@ -1207,20 +1329,10 @@ export class JurnalService {
       .limit(1);
     const schoolName = schoolSetting?.value || 'MAN 2 LOTIM';
 
-    // 6. Get active academic year
-    const [activeAY] = await db.select({
-      tahunAjaran: academicYears.tahunAjaran,
-      tanggalMulai: academicYears.tanggalMulai,
-    })
-      .from(academicYears)
-      .where(eq(academicYears.isActive, true))
-      .limit(1);
-
-    // Determine semester from date
-    const tahunAjaran = activeAY?.tahunAjaran || '-';
-    // Simple heuristic: Jul-Dec = Ganjil, Jan-Jun = Genap
-    const month = parseInt(date.split('-')[1]);
-    const semester = month >= 7 ? 'GANJIL' : 'GENAP';
+    // 6. Get active academic period (Single Source of Truth)
+    const activePeriod = await AcademicPeriodService.getActivePeriod();
+    const tahunAjaran = activePeriod.tahunAjaran || '-';
+    const semester = activePeriod.semesterLabel.toUpperCase();
 
     return {
       classInfo,

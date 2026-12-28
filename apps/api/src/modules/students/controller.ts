@@ -64,6 +64,8 @@ export class StudentController {
       const classFilter = req.query.class as string;
       const classIdFilter = req.query.classId as string;
       const statusFilter = req.query.status as string;
+      const academicYearId = req.query.academicYearId as string | undefined;
+      const semester = req.query.semester as string | undefined;
       const homeroomOnly = req.query.homeroomOnly === "1" || req.query.homeroomOnly === "true";
       // PERF-04: Optional pagination — backward compatible (no params = return all)
       const page = req.query.page ? parseInt(req.query.page as string) : undefined;
@@ -75,7 +77,15 @@ export class StudentController {
           allowedClassIds = scope.classIds;
         }
       }
-      const students = await StudentService.getAllStudents(classFilter, classIdFilter, statusFilter, page, limit, allowedClassIds);
+      const students = await StudentService.getAllStudents(
+        classFilter,
+        classIdFilter,
+        statusFilter,
+        page,
+        limit,
+        allowedClassIds,
+        academicYearId ? { academicYearId, semester } : undefined
+      );
       res.json(students);
     } catch (error) {
       res.status(500).json({ error: "Failed to fetch students" });
@@ -87,7 +97,7 @@ export class StudentController {
       if (req.authUser?.role === "wali_kelas") {
         return res.status(403).json({ error: "Wali Kelas tidak berwenang melakukan pembaruan massal / mutasi siswa." });
       }
-      const { studentIds, classId, status } = req.body;
+      const { studentIds, classId, status, graduationYear } = req.body;
       if (!studentIds || !Array.isArray(studentIds) || studentIds.length === 0) {
         return res.status(400).json({ error: "studentIds array is required" });
       }
@@ -95,6 +105,7 @@ export class StudentController {
       const updateData: any = {};
       if (classId !== undefined) updateData.classId = classId;
       if (status !== undefined) updateData.status = status;
+      if (graduationYear !== undefined) updateData.graduationYear = graduationYear;
 
       const results = await StudentService.bulkUpdateStudents(studentIds, updateData);
       res.json({ message: "Bulk update successful", count: results.length, data: results });
@@ -503,7 +514,7 @@ export class StudentController {
         nis: student.nis,
         className: student.className,
         photoUrl: student.photoUrl,
-        gradYear: student.gradYear || new Date().getFullYear().toString(),
+        gradYear: student.graduationYear || student.gradYear || new Date().getFullYear().toString(),
         major: student.major || 'Umum',
         status: student.status
       });

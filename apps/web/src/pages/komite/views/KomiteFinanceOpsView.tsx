@@ -3,6 +3,7 @@ import * as XLSX from 'xlsx';
 import { toast } from 'sonner';
 import { Check, Clock, Download, ExternalLink, Pencil, Plus, Printer, RotateCcw, Trash2, Upload, X } from 'lucide-react';
 import { apiClient, API_BASE_URL } from '../../../lib/api';
+import { useAcademicPeriod } from '../../../contexts/AcademicPeriodContext';
 import {
   formatDateTime,
   formatRp,
@@ -53,9 +54,16 @@ export const KomiteFinanceOpsView: React.FC<Props> = ({
   const [arusKat, setArusKat] = useState('ALL');
   const [showKasModal, setShowKasModal] = useState<'pemasukan' | 'pengeluaran' | null>(null);
   const [kasForm, setKasForm] = useState({ akunKas: 'kas_bendahara_tunai', snpKode: 'SNP-5', nominal: '', keterangan: '', lampiranUrl: '' });
+  const { viewingPeriod } = useAcademicPeriod();
   const [reports, setReports] = useState<any>(null);
   const [lapTab, setLapTab] = useState<'BKU' | 'WALI' | 'SNP'>(access.hasGlobalScope ? 'BKU' : 'WALI');
-  const [lapAyFilter, setLapAyFilter] = useState('');
+  const [lapAyFilter, setLapAyFilter] = useState(viewingPeriod?.academicYearId || '');
+
+  useEffect(() => {
+    if (viewingPeriod?.academicYearId) {
+      setLapAyFilter(viewingPeriod.academicYearId);
+    }
+  }, [viewingPeriod?.academicYearId]);
 
   useEffect(() => {
     if (!access.hasGlobalScope && lapTab !== 'WALI') {

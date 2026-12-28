@@ -58,7 +58,7 @@ export const CreateUjianModal = ({ isOpen, onClose, onSuccess, editData }: Props
           namaUjian: '',
           jenis: '',
           jenisCustom: '',
-          tahunAjaran: '2025/2026',
+          tahunAjaran: '',
           semester: 'Ganjil',
           tanggalMulai: '',
           tanggalSelesai: '',
@@ -67,6 +67,17 @@ export const CreateUjianModal = ({ isOpen, onClose, onSuccess, editData }: Props
           pengaturan: { kelasPeserta: [] }
         });
         setUseCustomJenis(false);
+        apiClient<{ tahunAjaran?: string; semesterLabel?: string }>('/academic-periods/active')
+          .then((period) => {
+            if (period?.tahunAjaran) {
+              setForm((prev) => ({
+                ...prev,
+                tahunAjaran: prev.tahunAjaran || period.tahunAjaran || '',
+                semester: period.semesterLabel || prev.semester || 'Ganjil',
+              }));
+            }
+          })
+          .catch(() => {});
       }
     }
   }, [isOpen, editData]);
@@ -142,8 +153,9 @@ export const CreateUjianModal = ({ isOpen, onClose, onSuccess, editData }: Props
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className={labelClass}>Tahun Ajaran *</label>
-            <input className={inputClass} placeholder="2025/2026"
+            <input className={inputClass} placeholder="Otomatis dari periode aktif..."
               value={form.tahunAjaran} onChange={e => setForm({...form, tahunAjaran: e.target.value})} />
+            <p className="text-[10px] text-text-secondary mt-1">Mengikuti Tahun Ajaran Aktif Global (bisa diubah manual bila perlu)</p>
           </div>
           <div>
             <label className={labelClass}>Semester *</label>

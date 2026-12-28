@@ -36,6 +36,7 @@ import {
   studentProfiles,
 } from "../../db/schema";
 import { getActiveAcademicYear, isClassTwelveName, todayWitaStr } from "./helpers";
+import { AcademicPeriodService } from "../academic-periods/service";
 import {
   assertAssignedStudent,
   GuruWaliAccessProfile,
@@ -1111,6 +1112,11 @@ export class GuruWaliCoreService {
     if (jurnalId) {
       const [existing] = await db.select().from(gwJurnalPendampingan).where(eq(gwJurnalPendampingan.id, jurnalId)).limit(1);
       if (!existing) throw new GwAccessError("Jurnal tidak ditemukan.", 404);
+      const targetAyId = payload.academicYearId || ay?.id;
+      const targetSem = payload.semester || existing.semester || ay?.semester;
+      if (targetAyId && targetSem) {
+        await AcademicPeriodService.assertSemesterUnlocked({ academicYearId: targetAyId, semester: targetSem });
+      }
       const [upd] = await db
         .update(gwJurnalPendampingan)
         .set({
@@ -1431,6 +1437,7 @@ export class GuruWaliCoreService {
     const academicYearId = payload.academicYearId || ay?.id;
     if (!academicYearId) throw new GwAccessError("Tahun pelajaran aktif belum diatur.", 400);
     const semester = payload.semester || ay?.semester || "Ganjil";
+    await AcademicPeriodService.assertSemesterUnlocked({ academicYearId, semester });
 
     const [penugasan] = await db
       .select({ guruEmployeeId: gwPenugasanGuruWali.guruEmployeeId })

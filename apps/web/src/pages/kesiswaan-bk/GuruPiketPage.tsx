@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { apiClient } from '../../lib/api';
+import { ArchiveModeBanner } from '../../components/ArchiveModeBanner';
 import { ScannerEngine } from '../attendance/components/ScannerEngine';
 import {
   ShieldAlert, QrCode, DoorOpen, Monitor, BookUser, FileCheck2,
@@ -320,6 +321,7 @@ export const GuruPiketPage: React.FC = () => {
 
   return (
     <div className="space-y-4">
+      <ArchiveModeBanner />
       {/* Header Pos Piket Mobile-First */}
       <div className="p-5 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 text-white shadow-lg flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>

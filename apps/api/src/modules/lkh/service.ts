@@ -27,6 +27,7 @@ import {
 } from "../../db/schema";
 import { and, desc, eq, gte, isNull, lte, or, sql } from "drizzle-orm";
 import { randomUUID } from "crypto";
+import { AcademicPeriodService } from "../academic-periods/service";
 
 const DEFAULT_GLOBAL_TEMPLATES = [
   {
@@ -203,11 +204,7 @@ export class LkhService {
       if (r.key && r.value !== null) map[r.key] = r.value;
     }
 
-    const [activeAY] = await db
-      .select()
-      .from(academicYears)
-      .where(eq(academicYears.isActive, true))
-      .limit(1);
+    const activePeriod = await AcademicPeriodService.getActivePeriod();
 
     const parseJsonList = (raw: string | undefined, fallback: string[]) => {
       if (!raw) return fallback;
@@ -228,9 +225,10 @@ export class LkhService {
         principalNip: map["principal_nip"] || "",
       },
       academicContext: {
-        academicYearId: activeAY?.id || null,
-        tahunAjaran: activeAY?.tahunAjaran || map["active_academic_year"] || null,
-        semester: (map["active_semester"] || "ganjil").toLowerCase(),
+        academicYearId: activePeriod.academicYearId,
+        semesterId: activePeriod.semesterId,
+        tahunAjaran: activePeriod.tahunAjaran || map["active_academic_year"] || null,
+        semester: activePeriod.semester || (map["active_semester"] || "ganjil").toLowerCase(),
       },
       globalLkhConfig: {
         workingDaysMode: (map["lkh_working_days_mode"] === "mon_fri" ? "mon_fri" : "mon_sat") as

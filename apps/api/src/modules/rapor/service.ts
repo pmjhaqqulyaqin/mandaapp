@@ -2,6 +2,8 @@ import { db } from "../../db";
 import * as schema from "../../db/schema";
 import { eq, and, sql, asc, inArray, or, isNull } from "drizzle-orm";
 import { sanitizeCsvCell } from "../../utils/exportHelpers";
+import { AcademicPeriodService } from "../academic-periods/service";
+import { getStudentsByClassAndPeriod } from "../academic-periods/enrollmentSync";
 import { RaporExportPayload } from "./raporExport";
 
 export class RaporHttpError extends Error {
@@ -398,6 +400,10 @@ export async function upsertTujuanPembelajaran(data: {
 export async function deleteTujuanPembelajaran(id: string) {
   const [tp] = await db.select().from(schema.raporTp).where(eq(schema.raporTp.id, id)).limit(1);
   if (!tp) return;
+  await AcademicPeriodService.assertSemesterUnlocked({
+    academicYearId: tp.academicYearId,
+    semester: tp.semester,
+  });
 
   // Cek apakah TP ini sudah memiliki skor pada rapor_nilai
   const existingGrades = await db.select({ id: schema.raporNilai.id, nilaiTp: schema.raporNilai.nilaiTp })
@@ -440,19 +446,11 @@ export async function getNilai(params: {
     .limit(1);
   const tingkat = extractTingkatFromClassName(clsInfo?.name);
 
-  const students = await db.select({
-    id: schema.studentProfiles.id,
-    fullName: schema.studentProfiles.fullName,
-    nisn: schema.studentProfiles.nisn,
-    nis: schema.studentProfiles.nis,
-    className: schema.studentProfiles.className,
-  })
-    .from(schema.studentProfiles)
-    .where(and(
-      eq(schema.studentProfiles.classId, params.classId),
-      eq(schema.studentProfiles.status, 'active'),
-    ))
-    .orderBy(asc(schema.studentProfiles.fullName));
+  const enrolledRoster = await getStudentsByClassAndPeriod({
+    academicYearId: params.academicYearId,
+    semester: params.semester,
+    classId: params.classId,
+  });
 
   const grades = await db.select().from(schema.raporNilai)
     .where(and(
@@ -461,6 +459,35 @@ export async function getNilai(params: {
       eq(schema.raporNilai.classId, params.classId),
       eq(schema.raporNilai.subjectId, params.subjectId),
     ));
+
+  // Merge any student who already has recorded grade rows for this historical (period, class, subject)
+  const rosterIds = new Set(enrolledRoster.map((s) => s.id));
+  const missingGradeStudentIds = grades
+    .map((g) => g.studentId)
+    .filter((sid) => !rosterIds.has(sid));
+
+  let extraStudents: typeof enrolledRoster = [];
+  if (missingGradeStudentIds.length > 0) {
+    const extraRows = await db.select({
+      id: schema.studentProfiles.id,
+      fullName: schema.studentProfiles.fullName,
+      nisn: schema.studentProfiles.nisn,
+      nis: schema.studentProfiles.nis,
+      gender: schema.studentProfiles.gender,
+      status: schema.studentProfiles.status,
+      graduationYear: schema.studentProfiles.graduationYear,
+      createdAt: schema.studentProfiles.createdAt,
+      classId: schema.studentProfiles.classId,
+      className: schema.studentProfiles.className,
+    })
+      .from(schema.studentProfiles)
+      .where(inArray(schema.studentProfiles.id, missingGradeStudentIds));
+    extraStudents = extraRows.map((r) => ({ ...r, className: clsInfo?.name || r.className || null, enrollmentStatus: "aktif" }));
+  }
+
+  const students = [...enrolledRoster, ...extraStudents].sort((a, b) =>
+    (a.fullName || "").localeCompare(b.fullName || "", "id")
+  );
 
   const tpList = await getTujuanPembelajaran(params.academicYearId, params.semester, params.subjectId, tingkat);
   const config: any = await getConfig(params.academicYearId, params.semester, params.classId, params.subjectId);

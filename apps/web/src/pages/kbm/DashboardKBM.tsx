@@ -3,6 +3,8 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { Breadcrumbs } from '@mandaapp/ui/src/components/Breadcrumbs';
 import { ArrowLeft, BarChart3, BookOpen, Calendar, Settings, Users } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
+import { useAcademicPeriod } from '../../contexts/AcademicPeriodContext';
+import { ArchiveModeBanner } from '../../components/ArchiveModeBanner';
 import { apiClient } from '../../lib/api';
 import { SemesterSelector } from './components/SemesterSelector';
 import { KBMDashboardTab } from './tabs/KBMDashboardTab';
@@ -15,12 +17,19 @@ type TabKey = 'dashboard' | 'distribusi' | 'tugas' | 'jadwal' | 'settings';
 
 export const DashboardKBM = () => {
   const { user } = useAuth();
+  const {
+    periods: globalPeriods,
+    systemActivePeriod,
+    viewingPeriod,
+    isSemesterLocked,
+    resetToSystemActive,
+  } = useAcademicPeriod();
   const location = useLocation();
   const navigate = useNavigate();
   const role = user?.role || '';
   const isAdmin = role === 'admin';
   const isLeadership = ['kepala_madrasah', 'wakil_kepala'].includes(role);
-  const canEdit = isAdmin || isLeadership || role === 'kepala_tu' || role === 'pegawai_tu';
+  const roleCanEdit = isAdmin || isLeadership || role === 'kepala_tu' || role === 'pegawai_tu';
 
   // Derive active tab from URL path segment (like DashboardSettings pattern)
   const tabSegment = location.pathname.split('/').filter(Boolean).pop();
@@ -33,21 +42,36 @@ export const DashboardKBM = () => {
   };
 
   const [academicYearId, setAcademicYearId] = useState('');
-  const [semester, setSemester] = useState('genap');
+  const [semester, setSemester] = useState('ganjil');
   const [academicYears, setAcademicYears] = useState<any[]>([]);
   const [semesterLabel, setSemesterLabel] = useState('');
 
-  // Load academic years
+  // Load academic periods (Single Source of Truth)
   useEffect(() => {
-    apiClient<any[]>('/nis/academic-years').then(data => {
-      setAcademicYears(data);
-      const active = data.find((a: any) => a.isActive);
-      if (active) {
-        setAcademicYearId(active.id);
-        setSemesterLabel(`${semester === 'ganjil' ? 'Ganjil' : 'Genap'} ${active.tahunAjaran}`);
+    if (globalPeriods.length > 0) {
+      setAcademicYears(globalPeriods);
+      return;
+    }
+    apiClient<{ items?: any[]; activePeriod?: any }>('/academic-periods').then(res => {
+      const list = Array.isArray(res?.items) ? res.items : (Array.isArray(res) ? res : []);
+      setAcademicYears(list);
+      const activeSem = res?.activePeriod?.semester === 'genap' ? 'genap' : 'ganjil';
+      const activeYear = list.find((a: any) => a.id === res?.activePeriod?.academicYearId) || list.find((a: any) => a.isActive) || list[0];
+      if (activeYear) {
+        setAcademicYearId(prev => prev || activeYear.id);
+        setSemester(prev => prev || activeSem);
+        setSemesterLabel(prev => prev || `${activeSem === 'genap' ? 'Genap' : 'Ganjil'} ${activeYear.tahunAjaran}`);
       }
     }).catch(() => {});
-  }, []);
+  }, [globalPeriods]);
+
+  // Follow Header Period Switcher selection automatically
+  useEffect(() => {
+    if (!viewingPeriod?.academicYearId) return;
+    setAcademicYearId(viewingPeriod.academicYearId);
+    setSemester(viewingPeriod.semester);
+    setSemesterLabel(`${viewingPeriod.semesterLabel} ${viewingPeriod.tahunAjaran}`);
+  }, [viewingPeriod?.academicYearId, viewingPeriod?.semester, viewingPeriod?.semesterLabel, viewingPeriod?.tahunAjaran]);
 
   const handleSemesterChange = (ayId: string, sem: string) => {
     setAcademicYearId(ayId);
@@ -56,12 +80,23 @@ export const DashboardKBM = () => {
     setSemesterLabel(`${sem === 'ganjil' ? 'Ganjil' : 'Genap'} ${ay?.tahunAjaran || ''}`);
   };
 
+  const selectedYearObj = academicYears.find((a: any) => a.id === academicYearId);
+  const isSelectedDifferentFromSystemActive = Boolean(
+    systemActivePeriod?.academicYearId &&
+      academicYearId &&
+      (academicYearId !== systemActivePeriod.academicYearId ||
+        semester !== systemActivePeriod.semester)
+  );
+  const isSelectedLocked = isSemesterLocked(academicYearId, semester);
+  const isArchiveReadOnly = isSelectedDifferentFromSystemActive || isSelectedLocked;
+  const canEdit = roleCanEdit && !isArchiveReadOnly;
+
   const tabs: { key: TabKey; icon: React.ReactNode; label: string }[] = [
     { key: 'dashboard', icon: <BarChart3 size={15} />, label: 'Dashboard' },
     { key: 'distribusi', icon: <BookOpen size={15} />, label: 'Distribusi Jam' },
     { key: 'tugas', icon: <Users size={15} />, label: 'Tugas Tambahan' },
     { key: 'jadwal', icon: <Calendar size={15} />, label: 'Jadwal' },
-    ...(canEdit ? [{ key: 'settings' as TabKey, icon: <Settings size={15} />, label: 'Pengaturan' }] : []),
+    ...(roleCanEdit ? [{ key: 'settings' as TabKey, icon: <Settings size={15} />, label: 'Pengaturan' }] : []),
   ];
 
   return (
@@ -153,6 +188,24 @@ export const DashboardKBM = () => {
       </div>
 
       <div className="bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl md:rounded-2xl overflow-hidden shadow-sm">
+        {isArchiveReadOnly && academicYearId && (
+          <div className="p-3 md:px-4 md:pt-3 pb-0">
+            <ArchiveModeBanner
+              isArchiveView={isSelectedDifferentFromSystemActive}
+              isLocked={isSelectedLocked}
+              tahunAjaran={selectedYearObj?.tahunAjaran}
+              semesterLabel={semester === 'genap' ? 'Genap' : 'Ganjil'}
+              onResetToActive={() => {
+                resetToSystemActive();
+                if (systemActivePeriod?.academicYearId) {
+                  setAcademicYearId(systemActivePeriod.academicYearId);
+                  setSemester(systemActivePeriod.semester);
+                  setSemesterLabel(`${systemActivePeriod.semesterLabel} ${systemActivePeriod.tahunAjaran}`);
+                }
+              }}
+            />
+          </div>
+        )}
         {/* Desktop Pill Tabs inside Card Header */}
         <div className="hidden md:flex items-center gap-1.5 px-4 py-2.5 border-b border-[#DCE5E0]/70 dark:border-[#273B31] bg-[#F8FAF9] dark:bg-[#15221D]" role="tablist">
           {tabs.map((tab) => {
@@ -207,11 +260,12 @@ export const DashboardKBM = () => {
               canEdit={canEdit}
             />
           )}
-          {activeTab === 'settings' && canEdit && (
+          {activeTab === 'settings' && roleCanEdit && (
             <KBMSettingsTab
               academicYearId={academicYearId}
               semester={semester}
               academicYears={academicYears}
+              canEdit={canEdit}
             />
           )}
         </div>

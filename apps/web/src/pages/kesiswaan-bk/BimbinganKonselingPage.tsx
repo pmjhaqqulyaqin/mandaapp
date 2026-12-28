@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { apiClient, API_BASE_URL } from '../../lib/api';
+import { ArchiveModeBanner } from '../../components/ArchiveModeBanner';
 import {
   HeartHandshake, Lock, Inbox, Home, Users2, Brain, GraduationCap,
   Settings2, Plus, Trash2, Upload, Eye, ShieldCheck, Calendar, FileText, Copy,
@@ -423,6 +424,7 @@ export const BimbinganKonselingPage: React.FC = () => {
 
   return (
     <div className="space-y-4">
+      <ArchiveModeBanner />
       {/* Calm Indigo/Teal Header Banner */}
       <div className="p-5 rounded-2xl bg-gradient-to-br from-slate-800 via-teal-900 to-indigo-900 text-white shadow-lg flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>

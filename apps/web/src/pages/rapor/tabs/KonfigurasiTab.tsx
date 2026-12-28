@@ -8,9 +8,10 @@ interface Props {
   semester: string;
   classId: string;
   subjectId: string;
+  readOnly?: boolean;
 }
 
-export const KonfigurasiTab = ({ academicYearId, semester, classId, subjectId }: Props) => {
+export const KonfigurasiTab = ({ academicYearId, semester, classId, subjectId, readOnly = false }: Props) => {
   const [bobotTp, setBobotTp] = useState(60);
   const [bobotSas, setBobotSas] = useState(40);
   const [kktp, setKktp] = useState(75);
@@ -112,8 +113,9 @@ export const KonfigurasiTab = ({ academicYearId, semester, classId, subjectId }:
             max={90}
             step={5}
             value={bobotTp}
+            disabled={readOnly}
             onChange={e => handleBobotChange(parseInt(e.target.value))}
-            className="w-full accent-emerald-600 cursor-pointer h-2"
+            className="w-full accent-emerald-600 cursor-pointer h-2 disabled:opacity-50 disabled:cursor-not-allowed"
           />
           <div className="flex justify-between text-[10px] text-gray-400 mt-1">
             <span>30%</span>
@@ -154,13 +156,14 @@ export const KonfigurasiTab = ({ academicYearId, semester, classId, subjectId }:
             min={50}
             max={95}
             value={kktp}
+            disabled={readOnly}
             onChange={e => {
               const raw = e.target.value;
               if (raw === '') { setKktp('' as any); return; }
               setKktp(parseInt(raw) || 75);
             }}
             onBlur={() => setKktp(Math.min(95, Math.max(50, kktp || 75)))}
-            className="w-20 px-3 py-2.5 text-center text-sm font-bold text-gray-800 dark:text-gray-200 bg-gray-50 dark:bg-[#0d0d0d] rounded-lg border border-gray-200 dark:border-[#333] focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            className="w-20 px-3 py-2.5 text-center text-sm font-bold text-gray-800 dark:text-gray-200 bg-gray-50 dark:bg-[#0d0d0d] rounded-lg border border-gray-200 dark:border-[#333] focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:opacity-60"
           />
           <div className="text-xs text-gray-500 dark:text-gray-400">
             <p>Siswa dengan NA ≥ <strong className="text-gray-700 dark:text-gray-300">{kktp}</strong> dinyatakan <span className="text-emerald-600 font-semibold">Tuntas</span></p>
@@ -173,7 +176,7 @@ export const KonfigurasiTab = ({ academicYearId, semester, classId, subjectId }:
       <div className="flex justify-end">
         <button
           onClick={handleSave}
-          disabled={saving}
+          disabled={saving || readOnly}
           className="flex items-center gap-1.5 px-4 py-2.5 text-xs font-medium rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition disabled:opacity-50"
         >
           {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
