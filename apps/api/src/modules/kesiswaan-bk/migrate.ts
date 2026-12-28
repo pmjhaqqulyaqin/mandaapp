@@ -31,6 +31,8 @@ export async function ensureKbkTables() {
   await db.execute(sql`ALTER TABLE "kbk_pengaturan" ADD COLUMN IF NOT EXISTS "koreksi_batas_hari" integer NOT NULL DEFAULT 3;`);
   await db.execute(sql`ALTER TABLE "kbk_pengaturan" ADD COLUMN IF NOT EXISTS "buku_tamu_retensi_hari" integer NOT NULL DEFAULT 90;`);
   await db.execute(sql`ALTER TABLE "kbk_pengaturan" ADD COLUMN IF NOT EXISTS "eoffice_jenis_surat_id" uuid REFERENCES "jenis_surats"("id") ON DELETE SET NULL;`);
+  await db.execute(sql`ALTER TABLE "kbk_pengaturan" ADD COLUMN IF NOT EXISTS "eoffice_kka_kode" varchar(50) DEFAULT 'KS.05';`);
+  await db.execute(sql`ALTER TABLE "kbk_pengaturan" ADD COLUMN IF NOT EXISTS "eoffice_derajat_kode" varchar(20) DEFAULT 'B';`);
 
   await db.execute(sql`
     CREATE TABLE IF NOT EXISTS "kbk_petugas_akses" (

@@ -19,6 +19,7 @@ import {
   kbkBkSesiKonseling,
   kbkBkTopik,
   kbkImportBatch,
+  masterKkas,
   kbkPelanggaranKategori,
   kbkPelanggaranSiswa,
   kbkPenerimaanPt,
@@ -110,6 +111,8 @@ export class KesiswaanBkService {
         koreksiBatasHari: body.koreksiBatasHari ?? current.koreksiBatasHari,
         bukuTamuRetensiHari: body.bukuTamuRetensiHari ?? current.bukuTamuRetensiHari,
         eofficeJenisSuratId: body.eofficeJenisSuratId !== undefined ? body.eofficeJenisSuratId || null : current.eofficeJenisSuratId,
+        eofficeKkaKode: body.eofficeKkaKode !== undefined ? (body.eofficeKkaKode ? String(body.eofficeKkaKode).trim() : 'KS.05') : current.eofficeKkaKode,
+        eofficeDerajatKode: body.eofficeDerajatKode !== undefined ? (body.eofficeDerajatKode ? String(body.eofficeDerajatKode).trim().toUpperCase() : 'B') : current.eofficeDerajatKode,
         izinkanWaliLihatMinatPsikotes: body.izinkanWaliLihatMinatPsikotes ?? current.izinkanWaliLihatMinatPsikotes,
         izinkanOrtuLihatMinatPsikotes: body.izinkanOrtuLihatMinatPsikotes ?? current.izinkanOrtuLihatMinatPsikotes,
         ortuTampilKehadiran: body.ortuTampilKehadiran ?? current.ortuTampilKehadiran,
@@ -970,8 +973,19 @@ export class KesiswaanBkService {
           targetJenisId = matched?.id || null;
         }
         if (targetJenisId) {
+          const eofficeCfg = await EOfficeService.getSettings();
+          let kkaKode = (cfg as any).eofficeKkaKode || eofficeCfg?.kkaKesiswaanDefault || "";
+          if (!kkaKode) {
+            const kkaRows = await db.select().from(masterKkas).where(eq(masterKkas.isKesiswaan, true)).limit(1);
+            kkaKode = kkaRows[0]?.kode || "KS.05";
+          }
           const generated = await EOfficeService.generateNomor({
             jenisSuratId: targetJenisId,
+            derajatKode: (cfg as any).eofficeDerajatKode || "B",
+            kodeSatker: eofficeCfg?.kodeJabatanDefault || "MA.18.07",
+            mandatJenis: "langsung",
+            kkaKode,
+            sifat: "Segera",
             perihal: `${jenisSp} - ${studentName} (${stu.className || "-"})`,
             tujuan: `Orang Tua / Wali ${studentName}`,
             userId,

@@ -61,6 +61,7 @@ router.get("/ref/classes", KesiswaanBkController.listRefClasses);
 router.get("/ref/students", KesiswaanBkController.listRefStudents);
 router.get("/ref/signers", KesiswaanBkController.listRefSigners);
 router.get("/ref/eoffice-jenis-surat", KesiswaanBkController.listRefEofficeJenisSurat);
+router.get("/ref/eoffice-kka", KesiswaanBkController.listRefEofficeKka);
 
 // 1. Profil Siswa 360° & Private Attachments
 router.get("/student/:studentId/profile-360", KesiswaanBkController.getStudentProfile360);

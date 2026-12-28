@@ -21,6 +21,7 @@ export const KesiswaanBkPage: React.FC = () => {
   const [officersList, setOfficersList] = useState<any[]>([]);
   const [employeesRef, setEmployeesRef] = useState<any[]>([]);
   const [eofficeJenis, setEofficeJenis] = useState<any[]>([]);
+  const [eofficeKkas, setEofficeKkas] = useState<any[]>([]);
   const [settings, setSettings] = useState<any>(null);
   const [auditList, setAuditList] = useState<any[]>([]);
   const [signers, setSigners] = useState<any>(null);
@@ -40,7 +41,7 @@ export const KesiswaanBkPage: React.FC = () => {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [acc, dash, sp, kor, kamus, cfg, emps, jenis, signerRes] = await Promise.all([
+      const [acc, dash, sp, kor, kamus, cfg, emps, jenis, kkas, signerRes] = await Promise.all([
         apiClient<any>('/kesiswaan-bk/access'),
         apiClient<any>('/kesiswaan-bk/dashboard'),
         apiClient<any[]>('/kesiswaan-bk/sp'),
@@ -49,6 +50,7 @@ export const KesiswaanBkPage: React.FC = () => {
         apiClient<any>('/kesiswaan-bk/settings'),
         apiClient<any[]>('/kesiswaan-bk/ref/employees'),
         apiClient<any[]>('/kesiswaan-bk/ref/eoffice-jenis-surat').catch(() => []),
+        apiClient<any[]>('/kesiswaan-bk/ref/eoffice-kka').catch(() => []),
         apiClient<any>('/kesiswaan-bk/ref/signers').catch(() => null),
       ]);
       setAccess(acc);
@@ -59,6 +61,7 @@ export const KesiswaanBkPage: React.FC = () => {
       setSettings(cfg);
       setEmployeesRef(emps || []);
       setEofficeJenis(jenis || []);
+      setEofficeKkas(kkas || []);
       setSigners(signerRes);
 
       if (acc?.canManageSettings) {
@@ -507,7 +510,7 @@ export const KesiswaanBkPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <div>
                 <label className="block text-[11px] font-bold text-gray-500 mb-1">Jenis Surat E-Office untuk Penomoran Resmi SP</label>
                 <select
@@ -517,6 +520,33 @@ export const KesiswaanBkPage: React.FC = () => {
                 >
                   <option value="">Otomatis deteksi kode SP / Surat Keluar E-Office...</option>
                   {eofficeJenis.map((j) => <option key={j.id} value={j.id}>{j.kode} — {j.nama}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-gray-500 mb-1">KKA Kesiswaan Default (PMA 12/2026)</label>
+                <select
+                  value={settings.eofficeKkaKode || 'KS.05'}
+                  onChange={(e) => setSettings({ ...settings, eofficeKkaKode: e.target.value || 'KS.05' })}
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#181818]"
+                >
+                  {eofficeKkas.length === 0 && <option value="KS.05">KS.05 — Kesiswaan (Pembinaan &amp; Kasus Siswa)</option>}
+                  {eofficeKkas.map((k) => (
+                    <option key={k.id} value={k.kode}>
+                      {k.isKesiswaan ? '★ ' : ''}{k.kode} — {k.keterangan}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-gray-500 mb-1">Derajat Keamanan Default SP</label>
+                <select
+                  value={settings.eofficeDerajatKode || 'B'}
+                  onChange={(e) => setSettings({ ...settings, eofficeDerajatKode: e.target.value || 'B' })}
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#181818]"
+                >
+                  <option value="B">B — Biasa</option>
+                  <option value="T">T — Terbatas (Internal Pimpinan/Wali)</option>
+                  <option value="R">R — Rahasia</option>
                 </select>
               </div>
             </div>

@@ -163,7 +163,7 @@ export function PwaInstallPrompt() {
       `}</style>
 
       <div
-        className={animateIn ? 'pwa-banner-enter' : 'pwa-banner-exit'}
+        className={`${animateIn ? 'pwa-banner-enter' : 'pwa-banner-exit'} print:hidden`}
         style={{
           position: 'fixed',
           bottom: 0,

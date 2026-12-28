@@ -307,6 +307,7 @@ app.get('/health', (req, res) => {
 import { db } from './db';
 import { ensureKomiteTables } from './db/komiteMigration';
 import { ensureJurnalAndRaporIntegrity } from './db/jurnalRaporMigration';
+import { ensureEofficePma12Tables } from './db/eofficeMigration';
 import { sql } from 'drizzle-orm';
 
 async function runAutoMigration() {
@@ -1174,6 +1175,7 @@ async function runAutoMigration() {
     await ensureGuruWaliTables();
     await ensureRoleAndEmployeeSyncMigration();
     await ensureJurnalAndRaporIntegrity();
+    await ensureEofficePma12Tables();
     logger.info("Database indexes verified.");
 
   } catch (err) {

@@ -479,14 +479,20 @@ export const menus = pgTable("menus", {
   updatedAt: timestamp("updated_at").defaultNow()
 });
 
-// E-Office (Surat Menyurat)
+// E-Office (Surat Menyurat — PMA Nomor 12 Tahun 2026)
 export const jenisSurats = pgTable("jenis_surats", {
   id: uuid("id").primaryKey().defaultRandom(),
-  namaJenis: varchar("nama_jenis", { length: 150 }).notNull(), // e.g., Surat Dinas, SK, Surat Tugas
-  kodeJenis: varchar("kode_jenis", { length: 50 }).notNull(), // e.g., SD, SK
-  formatPenomoran: text("format_penomoran").notNull(), // e.g. "Nomor {{nomor_urut}} Tahun {{tahun}}"
+  namaJenis: varchar("nama_jenis", { length: 150 }).notNull(), // e.g., Surat Dinas, SK, Surat Tugas, SKet, BA
+  kodeJenis: varchar("kode_jenis", { length: 50 }).notNull(), // e.g., SD, SK, ST, ND, SKet, BA
+  kategoriPma: varchar("kategori_pma", { length: 60 }).default("korespondensi_eksternal"), // arahan_pengaturan | arahan_penetapan | arahan_penugasan | korespondensi_internal | korespondensi_eksternal | khusus | lainnya
+  kodeNaskah: varchar("kode_naskah", { length: 30 }), // Kode resmi Tabel Hal 52-53 PMA 12/2026 (SKu, BA, SKet, SPen, Peng, STTPP, Sert, PiP, Rek, SPTJM, SPer)
+  formatPenomoran: text("format_penomoran").notNull(), // e.g. "{{derajat}}/{{nomor_urut}}/{{kode_satker}}/{{kka_kode}}/{{bulan}}/{{tahun}}"
   butuhKka: boolean("butuh_kka").default(true),
   butuhDerajat: boolean("butuh_derajat").default(true),
+  butuhMandat: boolean("butuh_mandat").default(true),
+  digitUrutMode: varchar("digit_urut_mode", { length: 30 }).default("global_setting"), // global_setting | pma_natural | pad_2 | pad_3
+  kodeKkaDefault: varchar("kode_kka_default", { length: 50 }),
+  keterangan: text("keterangan"),
   aktif: boolean("aktif").default(true),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow()
@@ -497,15 +503,24 @@ export const suratKeluars = pgTable("surat_keluars", {
   jenisSuratId: uuid("jenis_surat_id").references(() => jenisSurats.id).notNull(),
   nomorUrut: integer("nomor_urut").notNull(),
   nomorLengkap: varchar("nomor_lengkap", { length: 255 }).unique().notNull(),
-  derajatKode: varchar("derajat_kode", { length: 20 }), // SR, R, B
+  derajatKode: varchar("derajat_kode", { length: 20 }), // SR, R, T, B
   kodeSatker: varchar("kode_satker", { length: 50 }),
+  mandatJenis: varchar("mandat_jenis", { length: 20 }).default("langsung"), // langsung | an | ub | plt | plh
+  kodeJabatanMandat: varchar("kode_jabatan_mandat", { length: 60 }),
   kkaKode: varchar("kka_kode", { length: 50 }),
   bulan: varchar("bulan", { length: 2 }),
   tahun: varchar("tahun", { length: 4 }).notNull(),
   perihal: text("perihal").notNull(),
   tujuan: varchar("tujuan", { length: 255 }),
+  sifat: varchar("sifat", { length: 30 }).default("Biasa"), // Sangat Segera | Segera | Biasa
+  jumlahLampiran: integer("jumlah_lampiran").default(0),
+  satuanLampiran: varchar("satuan_lampiran", { length: 30 }).default("lembar"), // lembar | dokumen | berkas | bundel
+  nomorSalinan: varchar("nomor_salinan", { length: 50 }), // SALINAN / SALINAN 1 untuk R/SR
+  keteranganAkses: text("keterangan_akses"),
+  parafLogsJson: jsonb("paraf_logs_json").$type<Array<{ jabatan: string; nama: string; status: string; timestamp?: string }>>().default([]),
   fileUrl: varchar("file_url"),
   tanggalGenerate: timestamp("tanggal_generate").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
   userIdPengambil: text("user_id_pengambil").references(() => user.id)
 });
 
@@ -519,9 +534,20 @@ export const suratMasuks = pgTable("surat_masuk", {
   tahun: varchar("tahun", { length: 4 }), // Annual reset support
   pengirim: varchar("pengirim", { length: 255 }).notNull(),
   perihal: text("perihal").notNull(),
+  statusDokumen: varchar("status_dokumen", { length: 20 }).default("Asli"), // Asli | Tembusan
+  lampiranText: varchar("lampiran_text", { length: 120 }),
+  kkaKode: varchar("kka_kode", { length: 50 }),
+  unitTujuan: varchar("unit_tujuan", { length: 150 }),
+  sumberMedia: varchar("sumber_media", { length: 30 }).default("fisik"), // fisik | elektronik_wa | elektronik_email
   sifat: varchar("sifat", { length: 50 }), // Sangat Segera, Segera, Biasa
-  derajat: varchar("derajat", { length: 20 }), // SR, R, B
+  derajat: varchar("derajat", { length: 20 }), // SR, R, T, B
+  statusDisposisi: varchar("status_disposisi", { length: 30 }).default("menunggu"), // menunggu | didisposisikan | diproses | selesai
+  catatanPimpinan: text("catatan_pimpinan"),
+  tanggalPenyelesaian: date("tanggal_penyelesaian"),
+  tanggalDiajukanKembali: date("tanggal_diajukan_kembali"),
+  penerimaEkspedisi: varchar("penerima_ekspedisi", { length: 150 }),
   fileUrl: varchar("file_url"),
+  updatedAt: timestamp("updated_at").defaultNow(),
   userIdPenerima: text("user_id_penerima").references(() => user.id)
 });
 
@@ -529,7 +555,57 @@ export const masterKkas = pgTable("master_kka", {
   id: uuid("id").primaryKey().defaultRandom(),
   kode: varchar("kode", { length: 50 }).unique().notNull(),
   keterangan: varchar("keterangan", { length: 255 }).notNull(),
+  bidang: varchar("bidang", { length: 80 }).default("Umum"),
+  isKesiswaan: boolean("is_kesiswaan").default(false),
   aktif: boolean("aktif").default(true),
+  createdAt: timestamp("created_at").defaultNow()
+});
+
+export const eofficeSettings = pgTable("eoffice_settings", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  kodeJabatanDefault: varchar("kode_jabatan_default", { length: 60 }).notNull().default("MA.18.07"),
+  barisKankemenag: varchar("baris_kankemenag", { length: 255 }).notNull().default("KANTOR KEMENTERIAN AGAMA KABUPATEN LOMBOK TIMUR"),
+  namaMadrasahResmi: varchar("nama_madrasah_resmi", { length: 255 }).notNull().default("MADRASAH ALIYAH NEGERI 2 LOMBOK TIMUR"),
+  alamatKop: text("alamat_kop").notNull().default("Jalan TGKH. Zainuddin Abdul Majid No. 192 Pancor, Selong, Lombok Timur 83611"),
+  teleponKop: varchar("telepon_kop", { length: 100 }).default("(0376) 21xxx"),
+  websiteKop: varchar("website_kop", { length: 150 }).default("www.mandualotim.sch.id"),
+  namaKamadTanpaGelar: varchar("nama_kamad_tanpa_gelar", { length: 150 }),
+  nipKamad: varchar("nip_kamad", { length: 60 }),
+  namaKaurTuTanpaGelar: varchar("nama_kaur_tu_tanpa_gelar", { length: 150 }),
+  nipKaurTu: varchar("nip_kaur_tu", { length: 60 }),
+  useLeadingZero: boolean("use_leading_zero").notNull().default(false),
+  leadingZeroLength: integer("leading_zero_length").notNull().default(3),
+  kkaKesiswaanDefault: varchar("kka_kesiswaan_default", { length: 50 }).notNull().default("KS.05"),
+  updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
+  updatedAt: timestamp("updated_at").defaultNow()
+});
+
+export const eofficeKodeJabatans = pgTable("eoffice_kode_jabatans", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  kode: varchar("kode", { length: 60 }).unique().notNull(),
+  namaJabatan: varchar("nama_jabatan", { length: 180 }).notNull(),
+  jabatanTampil: varchar("jabatan_tampil", { length: 180 }).notNull(),
+  isMandatDefault: boolean("is_mandat_default").notNull().default(false),
+  isDefault: boolean("is_default").notNull().default(false),
+  aktif: boolean("aktif").notNull().default(true),
+  urutan: integer("urutan").notNull().default(1),
+  createdAt: timestamp("created_at").defaultNow()
+});
+
+export const eofficeDisposisiLogs = pgTable("eoffice_disposisi_logs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  suratMasukId: uuid("surat_masuk_id").references(() => suratMasuks.id, { onDelete: "cascade" }).notNull(),
+  dariUserId: text("dari_user_id").references(() => user.id, { onDelete: "set null" }),
+  dariJabatan: varchar("dari_jabatan", { length: 120 }).notNull(),
+  kepadaUnitList: jsonb("kepada_unit_list").$type<string[]>().notNull().default([]),
+  kepadaUserIds: jsonb("kepada_user_ids").$type<string[]>().notNull().default([]),
+  petunjukList: jsonb("petunjuk_list").$type<string[]>().notNull().default([]),
+  catatan: text("catatan"),
+  statusTindakLanjut: varchar("status_tindak_lanjut", { length: 30 }).notNull().default("terkirim"), // terkirim | dibaca | diproses | selesai
+  batasWaktu: date("batas_waktu"),
+  catatanPenyelesaian: text("catatan_penyelesaian"),
+  diselesaikanOlehUserId: text("diselesaikan_oleh_user_id").references(() => user.id, { onDelete: "set null" }),
+  diselesaikanAt: timestamp("diselesaikan_at"),
   createdAt: timestamp("created_at").defaultNow()
 });
 
@@ -1810,6 +1886,8 @@ export const kbkPengaturan = pgTable("kbk_pengaturan", {
   koreksiBatasHari: integer("koreksi_batas_hari").notNull().default(3),
   bukuTamuRetensiHari: integer("buku_tamu_retensi_hari").notNull().default(90),
   eofficeJenisSuratId: uuid("eoffice_jenis_surat_id").references(() => jenisSurats.id, { onDelete: "set null" }),
+  eofficeKkaKode: varchar("eoffice_kka_kode", { length: 50 }).default("KS.05"),
+  eofficeDerajatKode: varchar("eoffice_derajat_kode", { length: 20 }).default("B"),
   izinkanWaliLihatMinatPsikotes: boolean("izinkan_wali_lihat_minat_psikotes").notNull().default(true),
   izinkanOrtuLihatMinatPsikotes: boolean("izinkan_ortu_lihat_minat_psikotes").notNull().default(false),
   ortuTampilKehadiran: boolean("ortu_tampil_kehadiran").notNull().default(true),

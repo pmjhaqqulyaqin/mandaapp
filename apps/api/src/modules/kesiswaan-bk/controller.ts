@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import { and, asc, eq, ilike, inArray, or } from "drizzle-orm";
 import { db } from "../../db";
-import { classes, employees, jenisSurats, kbkPetugasAkses, studentProfiles, user } from "../../db/schema";
+import { classes, employees, jenisSurats, kbkPetugasAkses, masterKkas, studentProfiles, user } from "../../db/schema";
 import { resolveKbkAccess, type KbkAccessProfile } from "./permissions";
 import { KesiswaanBkService } from "./service";
 import { KbkWorkspaceService } from "./workspaceService";
@@ -150,6 +150,25 @@ export class KesiswaanBkController {
         .select({ id: jenisSurats.id, nama: jenisSurats.namaJenis, kode: jenisSurats.kodeJenis })
         .from(jenisSurats)
         .orderBy(asc(jenisSurats.namaJenis));
+      return res.json(rows);
+    } catch (e: any) {
+      return res.status(500).json({ error: e.message });
+    }
+  }
+
+  static async listRefEofficeKka(_req: Request, res: Response) {
+    try {
+      const rows = await db
+        .select({
+          id: masterKkas.id,
+          kode: masterKkas.kode,
+          keterangan: masterKkas.keterangan,
+          bidang: masterKkas.bidang,
+          isKesiswaan: masterKkas.isKesiswaan,
+        })
+        .from(masterKkas)
+        .where(eq(masterKkas.aktif, true))
+        .orderBy(asc(masterKkas.kode));
       return res.json(rows);
     } catch (e: any) {
       return res.status(500).json({ error: e.message });

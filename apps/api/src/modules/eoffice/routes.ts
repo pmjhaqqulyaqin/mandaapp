@@ -1,12 +1,16 @@
 import { Router } from 'express';
 import { EOfficeController } from './controller';
-import { requireStaff } from '../auth/middleware';
+import { EOFFICE_DISPOSISI_CREATOR_ROLES, EOFFICE_TU_ADMIN_ROLES } from './service';
+import { requireAuth, requireStaff } from '../auth/middleware';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
 import { randomUUID } from 'crypto';
 
 const router = Router();
+
+const requireTuAdmin = requireAuth(EOFFICE_TU_ADMIN_ROLES);
+const requireDisposisiCreator = requireAuth(EOFFICE_DISPOSISI_CREATOR_ROLES);
 
 // Configure storage for E-Office uploads
 const ALLOWED_EOFFICE_EXT = /\.(pdf|doc|docx|xls|xlsx|jpg|jpeg|png|webp)$/i;
@@ -37,28 +41,46 @@ const upload = multer({
   },
 });
 
-// All E-Office routes require staff auth
-router.get('/jenis-surat', requireStaff, EOfficeController.getJenisSurat);
-router.post('/jenis-surat', requireStaff, EOfficeController.createJenisSurat);
-router.delete('/jenis-surat/:id', requireStaff, EOfficeController.deleteJenisSurat);
-router.post('/jenis-surat/seed', requireStaff, EOfficeController.seedTemplates);
+// Pengaturan, Kode Jabatan & Summary
+router.get('/settings', requireStaff, EOfficeController.getSettings);
+router.put('/settings', requireTuAdmin, EOfficeController.updateSettings);
+router.get('/kode-jabatan', requireStaff, EOfficeController.listKodeJabatans);
+router.post('/kode-jabatan', requireTuAdmin, EOfficeController.createKodeJabatan);
+router.put('/kode-jabatan/:id', requireTuAdmin, EOfficeController.updateKodeJabatan);
+router.delete('/kode-jabatan/:id', requireTuAdmin, EOfficeController.deleteKodeJabatan);
+router.get('/summary', requireStaff, EOfficeController.getSummary);
+router.get('/ref/penerima-disposisi', requireStaff, EOfficeController.listDisposisiRecipients);
 
+// Jenis Surat & Preset PMA 12/2026
+router.get('/jenis-surat', requireStaff, EOfficeController.getJenisSurat);
+router.post('/jenis-surat', requireTuAdmin, EOfficeController.createJenisSurat);
+router.put('/jenis-surat/:id', requireTuAdmin, EOfficeController.updateJenisSurat);
+router.delete('/jenis-surat/:id', requireTuAdmin, EOfficeController.deleteJenisSurat);
+router.post('/jenis-surat/seed', requireTuAdmin, EOfficeController.seedTemplates);
+
+// Surat Keluar (generate dibuka untuk staf; mutasi arsip lain dicek kepemilikan/TU di service)
 router.get('/surat-keluar', requireStaff, EOfficeController.getSuratKeluar);
+router.post('/surat-keluar/preview', requireStaff, EOfficeController.previewNomorKeluar);
 router.post('/surat-keluar/generate', requireStaff, EOfficeController.generateNomorKeluar);
 router.get('/surat-keluar/export', requireStaff, EOfficeController.exportSuratKeluar);
 router.delete('/surat-keluar/:id', requireStaff, EOfficeController.deleteSuratKeluar);
 router.put('/surat-keluar/:id', requireStaff, EOfficeController.updateSuratKeluar);
 router.put('/surat-keluar/:id/upload', requireStaff, upload.single('file'), EOfficeController.uploadSuratKeluar);
 
+// Surat Masuk & Disposisi Digital (pencatatan/edit/hapus khusus TU/Admin, disposisi oleh Kamad/Ka.TU/Admin)
 router.get('/surat-masuk', requireStaff, EOfficeController.getSuratMasuk);
-router.post('/surat-masuk', requireStaff, EOfficeController.createSuratMasuk);
+router.post('/surat-masuk', requireTuAdmin, EOfficeController.createSuratMasuk);
 router.get('/surat-masuk/export', requireStaff, EOfficeController.exportSuratMasuk);
-router.delete('/surat-masuk/:id', requireStaff, EOfficeController.deleteSuratMasuk);
-router.put('/surat-masuk/:id', requireStaff, EOfficeController.updateSuratMasuk);
-router.put('/surat-masuk/:id/upload', requireStaff, upload.single('file'), EOfficeController.uploadSuratMasuk);
+router.delete('/surat-masuk/:id', requireTuAdmin, EOfficeController.deleteSuratMasuk);
+router.put('/surat-masuk/:id', requireTuAdmin, EOfficeController.updateSuratMasuk);
+router.put('/surat-masuk/:id/upload', requireTuAdmin, upload.single('file'), EOfficeController.uploadSuratMasuk);
+router.post('/surat-masuk/:id/disposisi', requireDisposisiCreator, EOfficeController.createDisposisi);
+router.put('/disposisi/:logId/status', requireStaff, EOfficeController.updateDisposisiStatus);
 
+// Master KKA
 router.get('/kka', requireStaff, EOfficeController.getKka);
-router.post('/kka', requireStaff, EOfficeController.createKka);
-router.delete('/kka/:id', requireStaff, EOfficeController.deleteKka);
+router.post('/kka', requireTuAdmin, EOfficeController.createKka);
+router.put('/kka/:id', requireTuAdmin, EOfficeController.updateKka);
+router.delete('/kka/:id', requireTuAdmin, EOfficeController.deleteKka);
 
 export const eofficeRouter = router;
