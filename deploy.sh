@@ -7,10 +7,16 @@
 #
 # Cara pakai:
 #   chmod +x deploy.sh    (pertama kali saja)
-#   ./deploy.sh           (setiap kali deploy)
+#   ./deploy.sh           (deploy standar memakai layer cache aman & build berurutan)
+#   ./deploy.sh --no-cache (opsional: rebuild penuh tanpa cache)
 # ============================================================
 
 set -e
+
+BUILD_FLAGS=""
+if [ "${1:-}" = "--no-cache" ] || [ "${NO_CACHE:-0}" = "1" ]; then
+  BUILD_FLAGS="--no-cache"
+fi
 
 echo ""
 echo "╔══════════════════════════════════════════════╗"
@@ -41,9 +47,15 @@ echo ""
 # 3. Build API + App Web (SKIP database!)
 # Website Publik (mandualotim.sch.id) sudah dipindah ke repo mandiri /root/mandaweb
 echo "🔨 [3/6] Rebuild image API dan App Web..."
-echo "    -> Membersihkan cache builder (mencegah error dist not found)..."
-docker builder prune -f
-docker compose build api web
+echo "    -> Membersihkan cache builder kadaluarsa (> 7 hari) agar I/O cepat & bebas lock..."
+docker builder prune --filter "until=168h" -f >/dev/null 2>&1 || true
+docker image prune -f --filter "until=168h" >/dev/null 2>&1 || true
+
+# Build berurutan (api lalu web) untuk mencegah containerd mount lock contention & lonjakan I/O VPS
+echo "    -> Building image API..."
+docker compose build $BUILD_FLAGS api
+echo "    -> Building image App Web..."
+docker compose build $BUILD_FLAGS web
 echo ""
 
 # 4. Restart API + App Web (database tetap jalan!)
