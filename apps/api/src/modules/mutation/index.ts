@@ -8,6 +8,7 @@ import {
   classes,
   educationHistory,
   mutationRecords,
+  semesters,
   studentEnrollments,
   studentProfiles,
 } from "../../db/schema";
@@ -114,18 +115,109 @@ router.get("/reason-codes", async (_req, res) => {
   }
 });
 
+function buildActiveMutationConds(periodFilter: { academicYearId: string; semester: string } | null) {
+  const conds: any[] = [
+    sql`COALESCE(${mutationRecords.status}, 'aktif') <> 'batal'`,
+    isNull(mutationRecords.deletedAt),
+  ];
+  if (periodFilter) {
+    conds.push(eq(mutationRecords.academicYearId, periodFilter.academicYearId));
+    conds.push(sql`LOWER(TRIM(COALESCE(${mutationRecords.semester}, ''))) = ${periodFilter.semester.toLowerCase()}`);
+  }
+  return conds;
+}
+
+async function fetchEnrollmentExitFallbacks(
+  periodFilter: { academicYearId: string; semester: string } | null,
+  seenExitStudentIds: Set<string>
+) {
+  if (!periodFilter) return [];
+
+  const enrollRows = await db
+    .select({
+      studentId: studentEnrollments.studentId,
+      classId: studentEnrollments.classId,
+      className: classes.name,
+      enrollmentStatus: studentEnrollments.enrollmentStatus,
+      isActive: studentEnrollments.isActive,
+      tanggalKeluar: studentEnrollments.tanggalKeluar,
+      transferReason: studentEnrollments.transferReason,
+      fullName: studentProfiles.fullName,
+      nis: studentProfiles.nis,
+      nisn: studentProfiles.nisn,
+      gender: studentProfiles.gender,
+      religion: studentProfiles.agama,
+      studentStatus: studentProfiles.status,
+      updatedAt: studentProfiles.updatedAt,
+    })
+    .from(studentEnrollments)
+    .innerJoin(studentProfiles, eq(studentEnrollments.studentId, studentProfiles.id))
+    .leftJoin(classes, eq(studentEnrollments.classId, classes.id))
+    .where(
+      and(
+        eq(studentEnrollments.academicYearId, periodFilter.academicYearId),
+        sql`LOWER(TRIM(COALESCE(${studentEnrollments.semester}, ''))) = ${periodFilter.semester.toLowerCase()}`
+      )
+    );
+
+  const activeEnrolledStudentIds = new Set(enrollRows.filter((e) => e.isActive).map((e) => e.studentId));
+  const items: any[] = [];
+
+  for (const e of enrollRows) {
+    const es = String(e.enrollmentStatus || "").trim().toLowerCase();
+    const isDepartedInEnrollment =
+      es === "keluar" ||
+      (es === "pindah" && !activeEnrolledStudentIds.has(e.studentId)) ||
+      (!e.isActive && isStudentStatusMutatedOut(e.studentStatus) && !activeEnrolledStudentIds.has(e.studentId));
+    if (!isDepartedInEnrollment) continue;
+    if (seenExitStudentIds.has(e.studentId)) continue;
+    seenExitStudentIds.add(e.studentId);
+
+    const statusDisplay = isStudentStatusMutatedOut(e.studentStatus)
+      ? e.studentStatus
+      : es === "pindah"
+        ? "Mutasi"
+        : "Keluar";
+    const effDate =
+      e.tanggalKeluar ||
+      (e.updatedAt ? new Date(e.updatedAt).toISOString().slice(0, 10) : null);
+
+    items.push({
+      id: `enroll-${e.studentId}`,
+      mutationRecordId: null,
+      studentId: e.studentId,
+      fullName: e.fullName,
+      nis: e.nis,
+      nisn: e.nisn,
+      gender: e.gender,
+      religion: e.religion,
+      type: "keluar",
+      reasonCode: es === "pindah" ? "MUTASI" : "DIKELUARKAN_DO",
+      status: statusDisplay,
+      studentStatus: e.studentStatus,
+      className: e.className || "-",
+      fromClass: e.className || "-",
+      toClass: "-",
+      fromSchool: null,
+      toSchool: null,
+      reason: e.transferReason || `Status ${statusDisplay}`,
+      suratNumber: null,
+      effectiveDate: effDate,
+      academicYearId: periodFilter.academicYearId,
+      semester: periodFilter.semester,
+    });
+  }
+
+  return items;
+}
+
 // GET /api/mutations - List mutasi scoped to Academic Year & Semester (soft-deleted excluded)
 router.get("/", async (req, res) => {
   try {
     const { type, search, startDate, endDate } = req.query;
     const periodFilter = await resolveTargetPeriodFilter(req.query);
 
-    const conditions: any[] = [ne(mutationRecords.status, "batal"), isNull(mutationRecords.deletedAt)];
-
-    if (periodFilter) {
-      conditions.push(eq(mutationRecords.academicYearId, periodFilter.academicYearId));
-      conditions.push(eq(mutationRecords.semester, periodFilter.semester));
-    }
+    const conditions = buildActiveMutationConds(periodFilter);
 
     if (type) {
       conditions.push(eq(mutationRecords.type, String(type)));
@@ -185,6 +277,53 @@ router.get("/", async (req, res) => {
       .where(and(...conditions))
       .orderBy(desc(mutationRecords.effectiveDate), desc(mutationRecords.createdAt));
 
+    const reqType = type ? String(type).toLowerCase() : "";
+    if (!reqType || reqType === "keluar") {
+      const seenExit = new Set(records.filter((r) => r.type === "keluar").map((r) => r.studentId));
+      const fallbacks = await fetchEnrollmentExitFallbacks(periodFilter, seenExit);
+      const qSearch = search ? String(search).trim().toLowerCase() : "";
+      for (const fb of fallbacks) {
+        if (startDate && fb.effectiveDate && fb.effectiveDate < String(startDate)) continue;
+        if (endDate && fb.effectiveDate && fb.effectiveDate > String(endDate)) continue;
+        if (qSearch) {
+          const matchesSearch =
+            String(fb.fullName || "").toLowerCase().includes(qSearch) ||
+            String(fb.nisn || "").toLowerCase().includes(qSearch) ||
+            String(fb.nis || "").toLowerCase().includes(qSearch);
+          if (!matchesSearch) continue;
+        }
+        records.push({
+          id: fb.id,
+          studentId: fb.studentId,
+          type: "keluar",
+          reasonCode: fb.reasonCode,
+          reason: fb.reason,
+          fromSchool: null,
+          toSchool: null,
+          destinationAddress: null,
+          destinationNpsn: null,
+          emisMutationCode: null,
+          fromClass: fb.fromClass,
+          toClass: null,
+          suratNumber: null,
+          eofficeSuratKeluarId: null,
+          effectiveDate: fb.effectiveDate,
+          status: "aktif",
+          academicYearId: fb.academicYearId,
+          semester: fb.semester,
+          createdAt: null,
+          student: {
+            id: fb.studentId,
+            fullName: fb.fullName,
+            nisn: fb.nisn,
+            nis: fb.nis,
+            className: fb.fromClass,
+            status: fb.studentStatus,
+          },
+        } as any);
+      }
+    }
+
     res.json(records);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
@@ -202,83 +341,52 @@ router.get("/directory", async (req, res) => {
       return res.json([]);
     }
 
-    const recordConds: any[] = [
-      ne(mutationRecords.status, "batal"),
-      isNull(mutationRecords.deletedAt),
-      eq(mutationRecords.academicYearId, periodFilter.academicYearId),
-      eq(mutationRecords.semester, periodFilter.semester),
-    ];
+    const recordConds = buildActiveMutationConds(periodFilter);
     if (typeFilter && typeFilter !== "all") {
       recordConds.push(eq(mutationRecords.type, typeFilter));
     }
 
-    const [recRows, enrollRows] = await Promise.all([
-      db
-        .select({
-          recordId: mutationRecords.id,
-          studentId: mutationRecords.studentId,
-          type: mutationRecords.type,
-          reasonCode: mutationRecords.reasonCode,
-          reason: mutationRecords.reason,
-          fromSchool: mutationRecords.fromSchool,
-          toSchool: mutationRecords.toSchool,
-          destinationAddress: mutationRecords.destinationAddress,
-          destinationNpsn: mutationRecords.destinationNpsn,
-          emisMutationCode: mutationRecords.emisMutationCode,
-          fromClass: mutationRecords.fromClass,
-          toClass: mutationRecords.toClass,
-          suratNumber: mutationRecords.suratNumber,
-          eofficeSuratKeluarId: mutationRecords.eofficeSuratKeluarId,
-          effectiveDate: mutationRecords.effectiveDate,
-          recordStatus: mutationRecords.status,
-          createdAt: mutationRecords.createdAt,
-          fullName: studentProfiles.fullName,
-          nis: studentProfiles.nis,
-          nisn: studentProfiles.nisn,
-          gender: studentProfiles.gender,
-          religion: studentProfiles.agama,
-          studentStatus: studentProfiles.status,
-          profileClassName: studentProfiles.className,
-        })
-        .from(mutationRecords)
-        .innerJoin(studentProfiles, eq(mutationRecords.studentId, studentProfiles.id))
-        .where(and(...recordConds))
-        .orderBy(desc(mutationRecords.effectiveDate), desc(mutationRecords.createdAt)),
-      db
-        .select({
-          studentId: studentEnrollments.studentId,
-          classId: studentEnrollments.classId,
-          className: classes.name,
-          enrollmentStatus: studentEnrollments.enrollmentStatus,
-          isActive: studentEnrollments.isActive,
-          tanggalKeluar: studentEnrollments.tanggalKeluar,
-          transferReason: studentEnrollments.transferReason,
-          fullName: studentProfiles.fullName,
-          nis: studentProfiles.nis,
-          nisn: studentProfiles.nisn,
-          gender: studentProfiles.gender,
-          religion: studentProfiles.agama,
-          studentStatus: studentProfiles.status,
-          createdSource: studentProfiles.createdSource,
-        })
-        .from(studentEnrollments)
-        .innerJoin(studentProfiles, eq(studentEnrollments.studentId, studentProfiles.id))
-        .leftJoin(classes, eq(studentEnrollments.classId, classes.id))
-        .where(
-          and(
-            eq(studentEnrollments.academicYearId, periodFilter.academicYearId),
-            eq(studentEnrollments.semester, periodFilter.semester)
-          )
-        ),
-    ]);
+    const recRows = await db
+      .select({
+        recordId: mutationRecords.id,
+        studentId: mutationRecords.studentId,
+        type: mutationRecords.type,
+        reasonCode: mutationRecords.reasonCode,
+        reason: mutationRecords.reason,
+        fromSchool: mutationRecords.fromSchool,
+        toSchool: mutationRecords.toSchool,
+        destinationAddress: mutationRecords.destinationAddress,
+        destinationNpsn: mutationRecords.destinationNpsn,
+        emisMutationCode: mutationRecords.emisMutationCode,
+        fromClass: mutationRecords.fromClass,
+        toClass: mutationRecords.toClass,
+        suratNumber: mutationRecords.suratNumber,
+        eofficeSuratKeluarId: mutationRecords.eofficeSuratKeluarId,
+        effectiveDate: mutationRecords.effectiveDate,
+        recordStatus: mutationRecords.status,
+        createdAt: mutationRecords.createdAt,
+        fullName: studentProfiles.fullName,
+        nis: studentProfiles.nis,
+        nisn: studentProfiles.nisn,
+        gender: studentProfiles.gender,
+        religion: studentProfiles.agama,
+        studentStatus: studentProfiles.status,
+        profileClassName: studentProfiles.className,
+      })
+      .from(mutationRecords)
+      .innerJoin(studentProfiles, eq(mutationRecords.studentId, studentProfiles.id))
+      .where(and(...recordConds))
+      .orderBy(desc(mutationRecords.effectiveDate), desc(mutationRecords.createdAt));
 
     const seenKeys = new Set<string>();
+    const seenExitStudentIds = new Set<string>();
     const items: any[] = [];
 
     for (const r of recRows) {
       const dedupeKey = `${r.studentId}::${r.type}`;
       if (seenKeys.has(dedupeKey)) continue;
       seenKeys.add(dedupeKey);
+      if (r.type === "keluar") seenExitStudentIds.add(r.studentId);
 
       const statusDisplay =
         r.type === "keluar"
@@ -319,48 +427,10 @@ router.get("/directory", async (req, res) => {
       });
     }
 
-    const activeEnrolledStudentIds = new Set(enrollRows.filter((e) => e.isActive).map((e) => e.studentId));
-
     if (typeFilter === "all" || typeFilter === "keluar") {
-      for (const e of enrollRows) {
-        const es = String(e.enrollmentStatus || "").toLowerCase();
-        const isDepartedInEnrollment =
-          es === "keluar" || (es === "pindah" && !activeEnrolledStudentIds.has(e.studentId));
-        if (!isDepartedInEnrollment) continue;
-
-        const dedupeKey = `${e.studentId}::keluar`;
-        if (seenKeys.has(dedupeKey)) continue;
-        seenKeys.add(dedupeKey);
-
-        const statusDisplay = isStudentStatusMutatedOut(e.studentStatus)
-          ? e.studentStatus
-          : es === "pindah"
-            ? "Mutasi"
-            : "Keluar";
-        items.push({
-          id: `enroll-${e.studentId}`,
-          mutationRecordId: null,
-          studentId: e.studentId,
-          fullName: e.fullName,
-          nis: e.nis,
-          nisn: e.nisn,
-          gender: e.gender,
-          religion: e.religion,
-          type: "keluar",
-          reasonCode: es === "pindah" ? "MUTASI" : "DIKELUARKAN_DO",
-          status: statusDisplay,
-          studentStatus: e.studentStatus,
-          className: e.className || "-",
-          fromClass: e.className || "-",
-          toClass: "-",
-          fromSchool: null,
-          toSchool: null,
-          reason: e.transferReason || `Status ${statusDisplay}`,
-          suratNumber: null,
-          effectiveDate: e.tanggalKeluar || null,
-          academicYearId: periodFilter.academicYearId,
-          semester: periodFilter.semester,
-        });
+      const fallbackItems = await fetchEnrollmentExitFallbacks(periodFilter, seenExitStudentIds);
+      for (const fb of fallbackItems) {
+        items.push(fb);
       }
     }
 
@@ -384,38 +454,84 @@ router.get("/directory", async (req, res) => {
 router.get("/stats", async (req, res) => {
   try {
     const periodFilter = await resolveTargetPeriodFilter(req.query);
+    const baseConds = buildActiveMutationConds(periodFilter);
 
-    const today = new Date();
-    const firstDayOfMonth = new Date(today.getFullYear(), today.getMonth(), 1).toISOString().split("T")[0];
-
-    const baseConds: any[] = [ne(mutationRecords.status, "batal"), isNull(mutationRecords.deletedAt)];
-    if (periodFilter) {
-      baseConds.push(eq(mutationRecords.academicYearId, periodFilter.academicYearId));
-      baseConds.push(eq(mutationRecords.semester, periodFilter.semester));
-    }
-
-    const [counts, thisMonth] = await Promise.all([
+    const [rows, semMeta] = await Promise.all([
       db
         .select({
+          studentId: mutationRecords.studentId,
           type: mutationRecords.type,
-          count: sql<number>`count(*)::int`,
+          effectiveDate: mutationRecords.effectiveDate,
         })
         .from(mutationRecords)
-        .where(and(...baseConds))
-        .groupBy(mutationRecords.type),
-      db
-        .select({
-          count: sql<number>`count(*)::int`,
-        })
-        .from(mutationRecords)
-        .where(and(...baseConds, gte(mutationRecords.effectiveDate, firstDayOfMonth))),
+        .where(and(...baseConds)),
+      periodFilter
+        ? db
+            .select({
+              isActive: semesters.isActive,
+              tanggalMulai: semesters.tanggalMulai,
+              tanggalSelesai: semesters.tanggalSelesai,
+            })
+            .from(semesters)
+            .where(
+              and(
+                eq(semesters.academicYearId, periodFilter.academicYearId),
+                sql`LOWER(TRIM(${semesters.semester})) = ${periodFilter.semester.toLowerCase()}`
+              )
+            )
+            .limit(1)
+        : Promise.resolve([]),
     ]);
 
+    const seenExit = new Set(rows.filter((r) => r.type === "keluar").map((r) => r.studentId));
+    const fallbackExits = await fetchEnrollmentExitFallbacks(periodFilter, seenExit);
+
+    const allEvents = [
+      ...rows.map((r) => ({ type: r.type, effectiveDate: r.effectiveDate ? String(r.effectiveDate).slice(0, 10) : "" })),
+      ...fallbackExits.map((fb) => ({ type: "keluar", effectiveDate: fb.effectiveDate ? String(fb.effectiveDate).slice(0, 10) : "" })),
+    ];
+
+    let totalMasuk = 0;
+    let totalKeluar = 0;
+    let totalInternal = 0;
+    for (const ev of allEvents) {
+      if (ev.type === "masuk") totalMasuk++;
+      else if (ev.type === "keluar") totalKeluar++;
+      else if (ev.type === "internal") totalInternal++;
+    }
+
+    const witaToday = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Makassar",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+    const currentMonthKey = witaToday.slice(0, 7);
+
+    const semRow = semMeta[0];
+    let targetMonthKey = currentMonthKey;
+    if (semRow && !semRow.isActive) {
+      const latestEventDate = allEvents
+        .map((e) => e.effectiveDate)
+        .filter(Boolean)
+        .sort()
+        .pop();
+      if (semRow.tanggalMulai && semRow.tanggalSelesai && witaToday >= semRow.tanggalMulai && witaToday <= semRow.tanggalSelesai) {
+        targetMonthKey = currentMonthKey;
+      } else if (latestEventDate) {
+        targetMonthKey = latestEventDate.slice(0, 7);
+      } else if (semRow.tanggalSelesai) {
+        targetMonthKey = String(semRow.tanggalSelesai).slice(0, 7);
+      }
+    }
+
+    const totalBulanIni = allEvents.filter((e) => e.effectiveDate.slice(0, 7) === targetMonthKey).length;
+
     res.json({
-      totalMasuk: Number(counts.find((c) => c.type === "masuk")?.count || 0),
-      totalKeluar: Number(counts.find((c) => c.type === "keluar")?.count || 0),
-      totalInternal: Number(counts.find((c) => c.type === "internal")?.count || 0),
-      totalBulanIni: Number(thisMonth[0]?.count || 0),
+      totalMasuk,
+      totalKeluar,
+      totalInternal,
+      totalBulanIni,
     });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
@@ -426,15 +542,12 @@ router.get("/stats", async (req, res) => {
 router.get("/recent", async (req, res) => {
   try {
     const periodFilter = await resolveTargetPeriodFilter(req.query);
-    const conds: any[] = [ne(mutationRecords.status, "batal"), isNull(mutationRecords.deletedAt)];
-    if (periodFilter) {
-      conds.push(eq(mutationRecords.academicYearId, periodFilter.academicYearId));
-      conds.push(eq(mutationRecords.semester, periodFilter.semester));
-    }
+    const conds = buildActiveMutationConds(periodFilter);
 
     const records = await db
       .select({
         id: mutationRecords.id,
+        studentId: mutationRecords.studentId,
         type: mutationRecords.type,
         reasonCode: mutationRecords.reasonCode,
         effectiveDate: mutationRecords.effectiveDate,
@@ -448,8 +561,29 @@ router.get("/recent", async (req, res) => {
       .from(mutationRecords)
       .leftJoin(studentProfiles, eq(mutationRecords.studentId, studentProfiles.id))
       .where(and(...conds))
-      .orderBy(desc(mutationRecords.createdAt))
+      .orderBy(desc(mutationRecords.effectiveDate), desc(mutationRecords.createdAt))
       .limit(10);
+
+    if (records.length < 10) {
+      const seenExit = new Set(records.filter((r) => r.type === "keluar").map((r) => r.studentId));
+      const fallbacks = await fetchEnrollmentExitFallbacks(periodFilter, seenExit);
+      for (const fb of fallbacks) {
+        if (records.length >= 10) break;
+        records.push({
+          id: fb.id,
+          studentId: fb.studentId,
+          type: "keluar",
+          reasonCode: fb.reasonCode,
+          effectiveDate: fb.effectiveDate,
+          status: "aktif",
+          student: {
+            id: fb.studentId,
+            fullName: fb.fullName,
+            nisn: fb.nisn,
+          },
+        } as any);
+      }
+    }
 
     res.json(records);
   } catch (error: any) {

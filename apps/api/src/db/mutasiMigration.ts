@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { db } from "./index";
 import {
+  bukuIndukFinalStatus,
   classes,
   employeeMutationRecords,
   employees,
@@ -11,6 +12,7 @@ import {
   studentProfiles,
 } from "./schema";
 import { mapStudentStatusToEnrollmentStatus } from "./academicPeriodMigration";
+import { normalizeSemesterKey } from "../modules/academic-periods/enrollmentSync";
 import { isStudentStatusMutatedOut } from "../modules/classes/rombelHelpers";
 import {
   resolveExitReasonMetadata,
@@ -117,29 +119,137 @@ export async function ensureMutasiSchemaColumns() {
 }
 
 /**
- * Auto-migration & Reconciliation v2 (`mutasi_period_reconciled_v2`):
- * 1. Menjamin kolom baru Dapodik/EMIS & soft-delete tersedia pada `mutation_records` & `employees`,
- *    serta membentuk tabel `employee_mutation_records`.
- * 2. Memperbaiki bug v1 ketika `reconcileMutasiPeriodData()` berjalan setelah semester berpindah ke Genap:
- *    memindahkan catatan mutasi `Ganjil` (berdasarkan `effectiveDate` & status pre-Genap) dari `Genap` ke `Ganjil`,
- *    mengupdate `student_enrollments` di `Ganjil` menjadi `pindah`/`keluar` (`is_active = false`),
- *    dan membersihkan enrollment aktif/non-aktif nyasar di `Genap` untuk siswa yang sudah mutasi di `Ganjil`.
- * 3. Mengisi `reason_code` default & `academic_year_id`/`semester` pada mutasi `internal` yang belum terisi.
+ * Pure helper (unit-testable): decides which effectiveDate (clamped to Ganjil bounds if needed)
+ * should be stamped when reconciling a Ganjil departure record.
  */
-export async function ensureMutasiArchitectureAndReconcileV2() {
+export function resolveClampedGanjilExitDate(params: {
+  explicitLeaveDate?: string | null;
+  recordEffectiveDate?: string | null;
+  enrollmentExitDate?: string | null;
+  studentUpdatedAt?: Date | string | null;
+  ganjilStart?: string | null;
+  ganjilEnd?: string | null;
+}): string {
+  const clean = (v?: Date | string | null) => {
+    if (!v) return "";
+    const s = v instanceof Date ? v.toISOString().slice(0, 10) : String(v).slice(0, 10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : "";
+  };
+  const gStart = clean(params.ganjilStart) || "2026-07-01";
+  const gEnd = clean(params.ganjilEnd) || "2026-12-31";
+  const candidates = [
+    clean(params.explicitLeaveDate),
+    clean(params.recordEffectiveDate),
+    clean(params.enrollmentExitDate),
+    clean(params.studentUpdatedAt),
+  ].filter(Boolean);
+
+  for (const d of candidates) {
+    if (d >= gStart && d <= gEnd) return d;
+  }
+  return candidates[0] && candidates[0] < gStart ? gStart : gEnd;
+}
+
+/**
+ * Pure helper (unit-testable): checks whether a student profile + enrollment history represents a
+ * real departed/mutated student (excluding Alumni 'Lulus' and unassigned 'nis_module' drafts).
+ */
+export function isDepartedStudentCandidate(params: {
+  studentStatus?: string | null;
+  createdSource?: string | null;
+  classId?: string | null;
+  hasFinalLeaveRecord?: boolean;
+  enrollments: Array<{
+    academicYearId: string;
+    semester: string;
+    enrollmentStatus?: string | null;
+    isActive?: boolean | null;
+  }>;
+  activeAcademicYearId?: string | null;
+}): boolean {
+  const st = String(params.studentStatus || "active").trim().toLowerCase();
+  if (st === "lulus" || st === "graduated") return false;
+
+  const isMutOut = isStudentStatusMutatedOut(st);
+  const isLegacyNonAktif =
+    (st === "nonaktif" || st === "tidak aktif") &&
+    (Boolean(params.hasFinalLeaveRecord) ||
+      params.enrollments.some((e) => !params.activeAcademicYearId || e.academicYearId === params.activeAcademicYearId));
+  const hasDepartedEnroll = params.enrollments.some(
+    (e) =>
+      ["keluar", "pindah", "do", "mutasi"].includes(String(e.enrollmentStatus || "").trim().toLowerCase()) &&
+      e.isActive === false
+  );
+
+  if (!isMutOut && !isLegacyNonAktif && !hasDepartedEnroll) return false;
+
+  // Exclude pure NIS incoming placeholders with no class assignment, no enrollment history, and no exit form
+  if (
+    st === "mutasi" &&
+    params.createdSource === "nis_module" &&
+    !params.classId &&
+    params.enrollments.length === 0 &&
+    !params.hasFinalLeaveRecord
+  ) {
+    return false;
+  }
+
+  return true;
+}
+
+async function upsertSystemMarker(tx: any, key: string, value = "true") {
+  const [existing] = await tx
+    .select({ key: siteSettings.key })
+    .from(siteSettings)
+    .where(eq(siteSettings.key, key))
+    .limit(1);
+  if (existing) {
+    await tx
+      .update(siteSettings)
+      .set({ value, updatedAt: new Date() })
+      .where(eq(siteSettings.key, key));
+  } else {
+    await tx
+      .insert(siteSettings)
+      .values({ key, value, group: "system", updatedAt: new Date() });
+  }
+}
+
+/**
+ * Auto-migration & Reconciliation v3 (`mutasi_period_reconciled_v3`):
+ * Dijalankan langsung dari startup migration agar tidak pernah ter-skip oleh early-return `kelasRombelMigration`.
+ * 1. Menjamin kolom Dapodik/EMIS & soft-delete + `employee_mutation_records` tersedia.
+ * 2. Menormalkan `mutation_records` (`status IS NULL` -> `'aktif'`, `semester` huruf kecil).
+ * 3. Mengembalikan mutasi keluar Ganjil yang tercatat nyasar di `Genap` (atau belum memiliki record di `mutation_records`),
+ *    memperbaiki `student_enrollments` Ganjil menjadi `pindah`/`keluar` (`is_active = false`),
+ *    dan membersihkan enrollment nyasar di `Genap` agar daftar siswa aktif `Genap` tetap akurat.
+ */
+export async function ensureMutasiArchitectureAndReconcileV3() {
   await ensureMutasiSchemaColumns();
 
-  const [v2Marker] = await db
+  const [v3Marker] = await db
     .select({ value: siteSettings.value })
     .from(siteSettings)
-    .where(eq(siteSettings.key, "mutasi_period_reconciled_v2"))
+    .where(eq(siteSettings.key, "mutasi_period_reconciled_v3"))
     .limit(1);
 
-  if (v2Marker?.value === "true") {
+  if (v3Marker?.value === "true") {
     return;
   }
 
   await db.transaction(async (tx) => {
+    // 0. Normalize existing status/semester values on mutation_records
+    await tx.execute(sql`
+      UPDATE "mutation_records"
+      SET "status" = 'aktif', "updated_at" = now()
+      WHERE "status" IS NULL;
+    `);
+    await tx.execute(sql`
+      UPDATE "mutation_records"
+      SET "semester" = LOWER(TRIM("semester")), "updated_at" = now()
+      WHERE "semester" IS NOT NULL AND "semester" <> LOWER(TRIM("semester"));
+    `);
+
     const [activeSem] = await tx
       .select({
         academicYearId: semesters.academicYearId,
@@ -151,81 +261,195 @@ export async function ensureMutasiArchitectureAndReconcileV2() {
       .where(eq(semesters.isActive, true))
       .limit(1);
 
-    // 1. Backfill period metadata for internal/masuk records missing academicYearId/semester
+    const ganjilSem = activeSem
+      ? (
+          await tx
+            .select({
+              academicYearId: semesters.academicYearId,
+              semester: semesters.semester,
+              tanggalMulai: semesters.tanggalMulai,
+              tanggalSelesai: semesters.tanggalSelesai,
+            })
+            .from(semesters)
+            .where(
+              and(
+                eq(semesters.academicYearId, activeSem.academicYearId),
+                sql`LOWER(TRIM(${semesters.semester})) = 'ganjil'`
+              )
+            )
+            .limit(1)
+        )[0]
+      : undefined;
+
+    const activeSemKey = activeSem ? normalizeSemesterKey(activeSem.semester) : "ganjil";
+
+    const [allEnrollments, allFinalStatuses, allStudents, classRows] = await Promise.all([
+      tx
+        .select({
+          id: studentEnrollments.id,
+          studentId: studentEnrollments.studentId,
+          classId: studentEnrollments.classId,
+          academicYearId: studentEnrollments.academicYearId,
+          semester: studentEnrollments.semester,
+          enrollmentStatus: studentEnrollments.enrollmentStatus,
+          isActive: studentEnrollments.isActive,
+          tanggalMasuk: studentEnrollments.tanggalMasuk,
+          tanggalKeluar: studentEnrollments.tanggalKeluar,
+        })
+        .from(studentEnrollments),
+      tx
+        .select({
+          studentId: bukuIndukFinalStatus.studentId,
+          statusType: bukuIndukFinalStatus.statusType,
+          leaveClass: bukuIndukFinalStatus.leaveClass,
+          destinationSchool: bukuIndukFinalStatus.destinationSchool,
+          leaveReason: bukuIndukFinalStatus.leaveReason,
+          leaveDate: bukuIndukFinalStatus.leaveDate,
+        })
+        .from(bukuIndukFinalStatus),
+      tx.select().from(studentProfiles),
+      tx.select({ id: classes.id, name: classes.name }).from(classes),
+    ]);
+
+    const clsMap = new Map(classRows.map((c) => [c.id, c.name]));
+    const enrollsByStudent = new Map<string, typeof allEnrollments>();
+    for (const e of allEnrollments) {
+      const list = enrollsByStudent.get(e.studentId) || [];
+      list.push(e);
+      enrollsByStudent.set(e.studentId, list);
+    }
+    const finalStatusByStudent = new Map<string, (typeof allFinalStatuses)[number]>();
+    for (const fsRow of allFinalStatuses) {
+      finalStatusByStudent.set(fsRow.studentId, fsRow);
+    }
+
+    // 1. Backfill period metadata for records missing academicYearId/semester
     const nullPeriodRecords = await tx
       .select()
       .from(mutationRecords)
       .where(sql`${mutationRecords.academicYearId} IS NULL OR ${mutationRecords.semester} IS NULL`);
 
     for (const rec of nullPeriodRecords) {
-      const resolved = await resolveMutationPeriodForDate({
+      const stuEnrolls = enrollsByStudent.get(rec.studentId) || [];
+      const hasGanjilEnroll = Boolean(
+        ganjilSem &&
+          stuEnrolls.some(
+            (e) => e.academicYearId === ganjilSem.academicYearId && normalizeSemesterKey(e.semester) === "ganjil"
+          )
+      );
+      const hasActiveGenapEnroll = Boolean(
+        activeSem &&
+          activeSemKey === "genap" &&
+          stuEnrolls.some(
+            (e) =>
+              e.academicYearId === activeSem.academicYearId &&
+              normalizeSemesterKey(e.semester) === "genap" &&
+              e.isActive
+          )
+      );
+
+      let resolved = await resolveMutationPeriodForDate({
         effectiveDate: rec.effectiveDate,
         txDb: tx,
       });
+      if (rec.type === "keluar" && activeSemKey === "genap" && ganjilSem && hasGanjilEnroll && !hasActiveGenapEnroll) {
+        resolved = { academicYearId: ganjilSem.academicYearId, semester: "ganjil" };
+      }
       if (resolved) {
         await tx
           .update(mutationRecords)
           .set({
             academicYearId: rec.academicYearId || resolved.academicYearId,
-            semester: rec.semester || resolved.semester,
+            semester: rec.semester ? normalizeSemesterKey(rec.semester) : resolved.semester,
             updatedAt: new Date(),
           })
           .where(eq(mutationRecords.id, rec.id));
       }
     }
 
-    // 2. Fix misassigned `keluar` mutation records created when server booted on Genap while effectiveDate falls in Ganjil
+    // 2. Fix misassigned `keluar` mutation records created on Genap while originating in Ganjil
     const allKeluar = await tx
       .select({
         rec: mutationRecords,
         studentStatus: studentProfiles.status,
-        classId: studentProfiles.classId,
-        className: studentProfiles.className,
-        createdSource: studentProfiles.createdSource,
       })
       .from(mutationRecords)
       .innerJoin(studentProfiles, eq(mutationRecords.studentId, studentProfiles.id))
-      .where(and(eq(mutationRecords.type, "keluar"), ne(mutationRecords.status, "batal")));
+      .where(
+        and(
+          eq(mutationRecords.type, "keluar"),
+          sql`COALESCE(${mutationRecords.status}, 'aktif') <> 'batal'`,
+          isNull(mutationRecords.deletedAt)
+        )
+      );
 
     let fixedArchiveCount = 0;
+    const studentsWithKeluarRecord = new Set<string>();
+
     for (const row of allKeluar) {
       const { rec } = row;
+      studentsWithKeluarRecord.add(rec.studentId);
+
+      const stuEnrolls = enrollsByStudent.get(rec.studentId) || [];
+      const ganjilEnroll = ganjilSem
+        ? stuEnrolls.find(
+            (e) => e.academicYearId === ganjilSem.academicYearId && normalizeSemesterKey(e.semester) === "ganjil"
+          )
+        : undefined;
+      const genapEnroll =
+        activeSem && activeSemKey === "genap"
+          ? stuEnrolls.find(
+              (e) => e.academicYearId === activeSem.academicYearId && normalizeSemesterKey(e.semester) === "genap"
+            )
+          : undefined;
+
       const resolvedByDate = rec.effectiveDate
         ? await resolveMutationPeriodForDate({ effectiveDate: rec.effectiveDate, txDb: tx })
         : null;
 
-      let targetAyId = rec.academicYearId;
-      let targetSem = rec.semester;
+      const isReconciliationReason = /rekonsiliasi/i.test(String(rec.reason || ""));
+      const shouldMoveGenapToGanjil =
+        Boolean(activeSem && activeSemKey === "genap" && ganjilSem) &&
+        rec.academicYearId === activeSem!.academicYearId &&
+        normalizeSemesterKey(rec.semester) === "genap" &&
+        (resolvedByDate?.semester === "ganjil" ||
+          (Boolean(ganjilEnroll) && (!genapEnroll || isReconciliationReason)));
 
-      if (
-        resolvedByDate &&
-        activeSem &&
-        activeSem.semester === "genap" &&
-        rec.academicYearId === activeSem.academicYearId &&
-        rec.semester === "genap" &&
-        resolvedByDate.semester === "ganjil"
-      ) {
-        // Record was wrongly stamped into Genap while its effectiveDate falls in Ganjil!
-        targetAyId = resolvedByDate.academicYearId;
-        targetSem = resolvedByDate.semester;
+      let targetAyId = rec.academicYearId;
+      let targetSem = normalizeSemesterKey(rec.semester);
+
+      if (shouldMoveGenapToGanjil && ganjilSem) {
+        targetAyId = ganjilSem.academicYearId;
+        targetSem = "ganjil";
+
+        const finalRec = finalStatusByStudent.get(rec.studentId);
+        const clampedDate = resolveClampedGanjilExitDate({
+          explicitLeaveDate: finalRec?.leaveDate ? String(finalRec.leaveDate) : null,
+          recordEffectiveDate: rec.effectiveDate ? String(rec.effectiveDate) : null,
+          enrollmentExitDate: ganjilEnroll?.tanggalKeluar ? String(ganjilEnroll.tanggalKeluar) : null,
+          ganjilStart: ganjilSem.tanggalMulai,
+          ganjilEnd: ganjilSem.tanggalSelesai,
+        });
 
         await tx
           .update(mutationRecords)
           .set({
             academicYearId: targetAyId,
-            semester: targetSem,
+            semester: "ganjil",
+            effectiveDate: clampedDate,
+            fromClass: rec.fromClass || (ganjilEnroll?.classId ? clsMap.get(ganjilEnroll.classId) || null : null),
             updatedAt: new Date(),
           })
           .where(eq(mutationRecords.id, rec.id));
 
-        // Ensure Ganjil enrollment is marked inactive/pindah|keluar
         const mappedStatus = mapStudentStatusToEnrollmentStatus(row.studentStatus);
+        const enrollExitStatus = mappedStatus === "pindah" || mappedStatus === "keluar" ? mappedStatus : "keluar";
         await tx
           .update(studentEnrollments)
           .set({
-            enrollmentStatus: mappedStatus,
+            enrollmentStatus: enrollExitStatus,
             isActive: false,
-            tanggalKeluar: sql`COALESCE(${studentEnrollments.tanggalKeluar}, ${rec.effectiveDate || new Date().toISOString().slice(0, 10)})`,
+            tanggalKeluar: sql`COALESCE(${studentEnrollments.tanggalKeluar}, ${clampedDate})`,
             transferReason: sql`COALESCE(${studentEnrollments.transferReason}, ${rec.reason || `Status ${row.studentStatus}`})`,
             updatedAt: new Date(),
           })
@@ -233,24 +457,24 @@ export async function ensureMutasiArchitectureAndReconcileV2() {
             and(
               eq(studentEnrollments.studentId, rec.studentId),
               eq(studentEnrollments.academicYearId, targetAyId),
-              eq(studentEnrollments.semester, "ganjil")
+              sql`LOWER(TRIM(${studentEnrollments.semester})) = 'ganjil'`
             )
           );
 
-        // Clean up any spurious Genap enrollment copied during pre-fix transition (only if auto-reconciled or active)
-        await tx
-          .delete(studentEnrollments)
-          .where(
-            and(
-              eq(studentEnrollments.studentId, rec.studentId),
-              eq(studentEnrollments.academicYearId, activeSem.academicYearId),
-              eq(studentEnrollments.semester, "genap")
-            )
-          );
+        if (activeSem) {
+          await tx
+            .delete(studentEnrollments)
+            .where(
+              and(
+                eq(studentEnrollments.studentId, rec.studentId),
+                eq(studentEnrollments.academicYearId, activeSem.academicYearId),
+                sql`LOWER(TRIM(${studentEnrollments.semester})) = 'genap'`
+              )
+            );
+        }
 
         fixedArchiveCount++;
       } else if (targetAyId && targetSem) {
-        // Make sure enrollment in that record's own period also reflects departure if still marked 'aktif'
         const mappedStatus = mapStudentStatusToEnrollmentStatus(row.studentStatus);
         if (mappedStatus === "pindah" || mappedStatus === "keluar") {
           await tx
@@ -265,7 +489,7 @@ export async function ensureMutasiArchitectureAndReconcileV2() {
               and(
                 eq(studentEnrollments.studentId, rec.studentId),
                 eq(studentEnrollments.academicYearId, targetAyId),
-                eq(studentEnrollments.semester, targetSem),
+                sql`LOWER(TRIM(${studentEnrollments.semester})) = ${targetSem}`,
                 eq(studentEnrollments.isActive, true)
               )
             );
@@ -273,58 +497,125 @@ export async function ensureMutasiArchitectureAndReconcileV2() {
       }
     }
 
-    // 3. Also ensure any student who currently holds Mutasi/DO status and only has an enrollment in Ganjil (no Genap active, no mutation record yet) gets synced to Ganjil
+    // 3. Ensure ALL departed students missing from `mutation_records` (including the 13 Ganjil students) are synced
     if (activeSem) {
-      const [ganjilSem] = await tx
-        .select({ academicYearId: semesters.academicYearId, semester: semesters.semester })
-        .from(semesters)
-        .where(and(eq(semesters.academicYearId, activeSem.academicYearId), eq(semesters.semester, "ganjil")))
-        .limit(1);
+      const fallbackPeriod = activeSemKey === "genap" && ganjilSem ? ganjilSem : activeSem;
 
-      const fallbackPeriod = activeSem.semester === "genap" && ganjilSem ? ganjilSem : activeSem;
-      const mutatedStudents = await tx.select().from(studentProfiles);
-      const classRows = await tx.select({ id: classes.id, name: classes.name }).from(classes);
-      const clsMap = new Map(classRows.map((c) => [c.id, c.name]));
+      for (const stu of allStudents) {
+        if (studentsWithKeluarRecord.has(stu.id)) continue;
 
-      for (const stu of mutatedStudents) {
-        if (!isStudentStatusMutatedOut(stu.status)) continue;
-        if (String(stu.status || "").toLowerCase() === "mutasi" && stu.createdSource === "nis_module" && !stu.classId) continue;
+        const stuEnrolls = enrollsByStudent.get(stu.id) || [];
+        const finalRec = finalStatusByStudent.get(stu.id);
+        const hasFinalLeaveRecord = Boolean(
+          finalRec && ["pindah", "keluar"].includes(String(finalRec.statusType || "").trim().toLowerCase())
+        );
 
-        const existingRecs = await tx
-          .select({ id: mutationRecords.id })
-          .from(mutationRecords)
+        if (
+          !isDepartedStudentCandidate({
+            studentStatus: stu.status,
+            createdSource: stu.createdSource,
+            classId: stu.classId,
+            hasFinalLeaveRecord,
+            enrollments: stuEnrolls,
+            activeAcademicYearId: activeSem.academicYearId,
+          })
+        ) {
+          continue;
+        }
+
+        const ganjilEnroll = ganjilSem
+          ? stuEnrolls.find(
+              (e) => e.academicYearId === ganjilSem.academicYearId && normalizeSemesterKey(e.semester) === "ganjil"
+            )
+          : undefined;
+        const genapEnroll =
+          activeSemKey === "genap"
+            ? stuEnrolls.find(
+                (e) => e.academicYearId === activeSem.academicYearId && normalizeSemesterKey(e.semester) === "genap"
+              )
+            : undefined;
+
+        let targetPeriod = {
+          academicYearId: fallbackPeriod.academicYearId,
+          semester: normalizeSemesterKey(fallbackPeriod.semester),
+        };
+        let effDate: string;
+
+        if (activeSemKey === "genap" && ganjilSem && (ganjilEnroll || !genapEnroll?.isActive)) {
+          targetPeriod = { academicYearId: ganjilSem.academicYearId, semester: "ganjil" };
+          effDate = resolveClampedGanjilExitDate({
+            explicitLeaveDate: finalRec?.leaveDate ? String(finalRec.leaveDate) : null,
+            enrollmentExitDate: ganjilEnroll?.tanggalKeluar ? String(ganjilEnroll.tanggalKeluar) : null,
+            studentUpdatedAt: stu.updatedAt,
+            ganjilStart: ganjilSem.tanggalMulai,
+            ganjilEnd: ganjilSem.tanggalSelesai,
+          });
+        } else {
+          const rawExitDate =
+            (finalRec?.leaveDate && String(finalRec.leaveDate).slice(0, 10)) ||
+            (stu.updatedAt ? new Date(stu.updatedAt).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10));
+          const resolved = await resolveMutationPeriodForDate({ effectiveDate: rawExitDate, txDb: tx });
+          if (resolved) targetPeriod = resolved;
+          effDate = rawExitDate;
+        }
+
+        const meta = resolveExitReasonMetadata({
+          keluarStatus: hasFinalLeaveRecord ? finalRec?.statusType : stu.status,
+          reasonText: finalRec?.leaveReason || null,
+        });
+        const fromClassName =
+          (ganjilEnroll?.classId && clsMap.get(ganjilEnroll.classId)) ||
+          finalRec?.leaveClass ||
+          (stu.classId && clsMap.get(stu.classId)) ||
+          stu.className ||
+          null;
+
+        await tx.insert(mutationRecords).values({
+          studentId: stu.id,
+          type: "keluar",
+          reasonCode: meta.reasonCode,
+          fromClass: fromClassName,
+          toSchool: finalRec?.destinationSchool || null,
+          reason: finalRec?.leaveReason || `Status ${stu.status || meta.studentStatus} (rekonsiliasi arsip)`,
+          effectiveDate: effDate,
+          status: "aktif",
+          academicYearId: targetPeriod.academicYearId,
+          semester: targetPeriod.semester,
+        });
+
+        const enrollExitStatus =
+          mapStudentStatusToEnrollmentStatus(stu.status) === "pindah" ? "pindah" : "keluar";
+        await tx
+          .update(studentEnrollments)
+          .set({
+            enrollmentStatus: enrollExitStatus,
+            isActive: false,
+            tanggalKeluar: sql`COALESCE(${studentEnrollments.tanggalKeluar}, ${effDate})`,
+            transferReason: sql`COALESCE(${studentEnrollments.transferReason}, ${finalRec?.leaveReason || `Status ${stu.status || "Mutasi"}`})`,
+            updatedAt: new Date(),
+          })
           .where(
             and(
-              eq(mutationRecords.studentId, stu.id),
-              eq(mutationRecords.type, "keluar"),
-              ne(mutationRecords.status, "batal"),
-              isNull(mutationRecords.deletedAt)
+              eq(studentEnrollments.studentId, stu.id),
+              eq(studentEnrollments.academicYearId, targetPeriod.academicYearId),
+              sql`LOWER(TRIM(${studentEnrollments.semester})) = ${targetPeriod.semester}`
             )
-          )
-          .limit(1);
+          );
 
-        if (existingRecs.length === 0) {
-          const exitDate = stu.updatedAt
-            ? new Date(stu.updatedAt).toISOString().slice(0, 10)
-            : new Date().toISOString().slice(0, 10);
-          const resolved = (await resolveMutationPeriodForDate({ effectiveDate: exitDate, txDb: tx })) || {
-            academicYearId: fallbackPeriod.academicYearId,
-            semester: fallbackPeriod.semester as "ganjil" | "genap",
-          };
-          const meta = resolveExitReasonMetadata({ keluarStatus: stu.status });
-          await tx.insert(mutationRecords).values({
-            studentId: stu.id,
-            type: "keluar",
-            reasonCode: meta.reasonCode,
-            fromClass: (stu.classId && clsMap.get(stu.classId)) || stu.className || null,
-            reason: `Status ${stu.status} (rekonsiliasi arsip)`,
-            effectiveDate: exitDate,
-            status: "aktif",
-            academicYearId: resolved.academicYearId,
-            semester: resolved.semester,
-          });
-          fixedArchiveCount++;
+        if (activeSemKey === "genap" && targetPeriod.semester === "ganjil") {
+          await tx
+            .delete(studentEnrollments)
+            .where(
+              and(
+                eq(studentEnrollments.studentId, stu.id),
+                eq(studentEnrollments.academicYearId, activeSem.academicYearId),
+                sql`LOWER(TRIM(${studentEnrollments.semester})) = 'genap'`
+              )
+            );
         }
+
+        studentsWithKeluarRecord.add(stu.id);
+        fixedArchiveCount++;
       }
     }
 
@@ -356,24 +647,13 @@ export async function ensureMutasiArchitectureAndReconcileV2() {
         .where(eq(mutationRecords.id, r.id));
     }
 
-    // Mark v2 reconciled
-    const [existingMarker] = await tx
-      .select({ key: siteSettings.key })
-      .from(siteSettings)
-      .where(eq(siteSettings.key, "mutasi_period_reconciled_v2"))
-      .limit(1);
+    await upsertSystemMarker(tx, "mutasi_period_reconciled_v1", "true");
+    await upsertSystemMarker(tx, "mutasi_period_reconciled_v2", "true");
+    await upsertSystemMarker(tx, "mutasi_period_reconciled_v3", "true");
 
-    if (existingMarker) {
-      await tx
-        .update(siteSettings)
-        .set({ value: "true", updatedAt: new Date() })
-        .where(eq(siteSettings.key, "mutasi_period_reconciled_v2"));
-    } else {
-      await tx
-        .insert(siteSettings)
-        .values({ key: "mutasi_period_reconciled_v2", value: "true", group: "system", updatedAt: new Date() });
-    }
-
-    logger.info(`Mutasi reconciliation v2 complete (${fixedArchiveCount} historical records restored/synced).`);
+    logger.info(`Mutasi reconciliation v3 complete (${fixedArchiveCount} historical records restored/synced).`);
   });
 }
+
+// Backward-compatible export alias
+export const ensureMutasiArchitectureAndReconcileV2 = ensureMutasiArchitectureAndReconcileV3;

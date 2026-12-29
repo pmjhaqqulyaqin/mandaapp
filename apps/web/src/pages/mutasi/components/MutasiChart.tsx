@@ -8,17 +8,36 @@ interface MutasiChartProps {
 }
 
 export const MutasiChart: React.FC<MutasiChartProps> = ({ data, isLoading, anchorDate }) => {
-  // Process data to group by month for 6 months anchored to selected period end (or today)
+  // Process data to group by month for 6 months anchored to selected period end (or latest record)
   const chartData = useMemo(() => {
     if (!data) return [];
-    
+
+    const parseYmdLocal = (raw?: string | null) => {
+      if (!raw) return null;
+      const clean = String(raw).slice(0, 10);
+      const d = /^\d{4}-\d{2}-\d{2}$/.test(clean) ? new Date(`${clean}T00:00:00`) : new Date(raw);
+      return Number.isNaN(d.getTime()) ? null : d;
+    };
+
     const months = [];
-    const parsedAnchor = anchorDate ? new Date(`${String(anchorDate).slice(0, 10)}T00:00:00`) : new Date();
-    const today = Number.isNaN(parsedAnchor.getTime()) ? new Date() : parsedAnchor;
-    
+    const parsedAnchor = parseYmdLocal(anchorDate);
+    let anchor = parsedAnchor || new Date();
+
+    // If all records fall outside the initial 6-month window ending at anchor, snap anchor to latest event date
+    const validDates = data.map((r) => parseYmdLocal(r.effectiveDate)).filter((d): d is Date => Boolean(d));
+    if (validDates.length > 0) {
+      const windowStart = new Date(anchor.getFullYear(), anchor.getMonth() - 5, 1);
+      const windowEnd = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0, 23, 59, 59);
+      const anyInside = validDates.some((d) => d >= windowStart && d <= windowEnd);
+      if (!anyInside) {
+        validDates.sort((a, b) => a.getTime() - b.getTime());
+        anchor = validDates[validDates.length - 1];
+      }
+    }
+
     // Generate 6 months ending at anchor month
     for (let i = 5; i >= 0; i--) {
-      const d = new Date(today.getFullYear(), today.getMonth() - i, 1);
+      const d = new Date(anchor.getFullYear(), anchor.getMonth() - i, 1);
       months.push({
         name: d.toLocaleString('id-ID', { month: 'short' }),
         month: d.getMonth(),
@@ -31,10 +50,10 @@ export const MutasiChart: React.FC<MutasiChartProps> = ({ data, isLoading, ancho
 
     // Populate data
     data.forEach(record => {
-      if (!record.effectiveDate) return;
-      const date = new Date(record.effectiveDate);
+      const date = parseYmdLocal(record.effectiveDate);
+      if (!date) return;
       const monthIdx = months.findIndex(m => m.month === date.getMonth() && m.year === date.getFullYear());
-      
+
       if (monthIdx !== -1) {
         if (record.type === 'masuk') months[monthIdx].masuk++;
         else if (record.type === 'keluar') months[monthIdx].keluar++;
@@ -43,7 +62,7 @@ export const MutasiChart: React.FC<MutasiChartProps> = ({ data, isLoading, ancho
     });
 
     return months;
-  }, [data]);
+  }, [data, anchorDate]);
 
   if (isLoading) {
     return (

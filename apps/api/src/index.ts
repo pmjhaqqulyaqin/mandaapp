@@ -312,7 +312,8 @@ import { db } from './db';
 import { ensureKomiteTables } from './db/komiteMigration';
 import { ensureJurnalAndRaporIntegrity } from './db/jurnalRaporMigration';
 import { ensureEofficePma12Tables } from './db/eofficeMigration';
-import { ensureMutasiSchemaColumns } from './db/mutasiMigration';
+import { ensureMutasiArchitectureAndReconcileV3, ensureMutasiSchemaColumns } from './db/mutasiMigration';
+import { reconcileMutasiPeriodData } from './db/kelasRombelMigration';
 import { sql } from 'drizzle-orm';
 
 async function runMigrationStep(name: string, fn: () => Promise<void>) {
@@ -1189,6 +1190,8 @@ async function runAutoMigration() {
     await runMigrationStep("ensureGuruWaliTables", ensureGuruWaliTables);
     await runMigrationStep("ensureRoleAndEmployeeSyncMigration", ensureRoleAndEmployeeSyncMigration);
     await runMigrationStep("ensureAcademicPeriodsMaster", ensureAcademicPeriodsMaster);
+    await runMigrationStep("reconcileMutasiPeriodData", reconcileMutasiPeriodData);
+    await runMigrationStep("ensureMutasiArchitectureAndReconcileV3", ensureMutasiArchitectureAndReconcileV3);
     await runMigrationStep("ensureJurnalAndRaporIntegrity", ensureJurnalAndRaporIntegrity);
     await runMigrationStep("ensureEofficePma12Tables", ensureEofficePma12Tables);
     logger.info("Database indexes and module migrations verified.");

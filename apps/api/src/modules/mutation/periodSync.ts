@@ -138,19 +138,40 @@ export async function resolveMutationPeriodForDate(params?: {
 
   const cleanDate = params?.effectiveDate ? String(params.effectiveDate).slice(0, 10) : "";
   if (/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
-    const [matchedSem] = await executor
+    const matchedSems = await executor
       .select({
         academicYearId: semesters.academicYearId,
         semester: semesters.semester,
+        tanggalMulai: semesters.tanggalMulai,
+        tanggalSelesai: semesters.tanggalSelesai,
+        isActive: semesters.isActive,
       })
       .from(semesters)
-      .where(and(lte(semesters.tanggalMulai, cleanDate), gte(semesters.tanggalSelesai, cleanDate)))
-      .orderBy(desc(semesters.isActive))
-      .limit(1);
-    if (matchedSem) {
+      .where(and(lte(semesters.tanggalMulai, cleanDate), gte(semesters.tanggalSelesai, cleanDate)));
+
+    if (matchedSems.length > 0) {
+      // If overlapping ranges exist (e.g. Ganjil ends Dec 31 and Genap was edited to start earlier),
+      // prefer the semester whose span is narrower or whose natural calendar side matches the month (Jul-Dec -> ganjil, Jan-Jun -> genap).
+      const m = Number(cleanDate.slice(5, 7));
+      const naturalSem = m >= 7 ? "ganjil" : "genap";
+      const sorted = [...matchedSems].sort((a: any, b: any) => {
+        const aNat = normalizeSemesterKey(a.semester) === naturalSem ? 0 : 1;
+        const bNat = normalizeSemesterKey(b.semester) === naturalSem ? 0 : 1;
+        if (aNat !== bNat) return aNat - bNat;
+        const aSpan =
+          a.tanggalMulai && a.tanggalSelesai
+            ? Math.abs(new Date(a.tanggalSelesai).getTime() - new Date(a.tanggalMulai).getTime())
+            : Number.MAX_SAFE_INTEGER;
+        const bSpan =
+          b.tanggalMulai && b.tanggalSelesai
+            ? Math.abs(new Date(b.tanggalSelesai).getTime() - new Date(b.tanggalMulai).getTime())
+            : Number.MAX_SAFE_INTEGER;
+        if (aSpan !== bSpan) return aSpan - bSpan;
+        return Number(Boolean(b.isActive)) - Number(Boolean(a.isActive));
+      });
       return {
-        academicYearId: matchedSem.academicYearId,
-        semester: normalizeSemesterKey(matchedSem.semester),
+        academicYearId: sorted[0].academicYearId,
+        semester: normalizeSemesterKey(sorted[0].semester),
       };
     }
 
