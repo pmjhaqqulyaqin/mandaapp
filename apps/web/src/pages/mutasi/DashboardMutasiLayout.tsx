@@ -3,6 +3,8 @@ import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-
 import { LayoutDashboard, Users, ArrowDownToLine, ArrowUpFromLine, RefreshCw, FileText } from 'lucide-react';
 import { lazyWithRetry } from '../../lib/lazyWithRetry';
 import { ModuleHeaderChips } from '../../components/mobile/ModuleHeaderChips';
+import { useAcademicPeriod } from '../../contexts/AcademicPeriodContext';
+import { ArchiveModeBanner } from '../../components/ArchiveModeBanner';
 
 // Lazy loading views
 const MutasiOverview = lazyWithRetry(() => import('./views/MutasiOverview').then(m => ({ default: m.MutasiOverview })));
@@ -25,6 +27,8 @@ const TAB_CONFIG = [
 export const DashboardMutasiLayout = () => {
   const location = useLocation();
   const navigate = useNavigate();
+  const { viewingPeriod } = useAcademicPeriod();
+  const periodLabel = viewingPeriod ? `TA ${viewingPeriod.tahunAjaran} • ${viewingPeriod.semesterLabel}` : '';
 
   // Derive active tab from URL
   const segments = location.pathname.replace('/dashboard/mutasi', '').split('/').filter(Boolean);
@@ -43,6 +47,16 @@ export const DashboardMutasiLayout = () => {
           onSelect={(path) => navigate(path ? `/dashboard/mutasi/${path}` : '/dashboard/mutasi')}
         />
       </div>
+
+      {/* Period Info & Archive Guard */}
+      {periodLabel && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+          <p className="text-xs font-medium text-[#4A6156] dark:text-[#9BB2A7]">
+            Menampilkan data mutasi periode: <strong className="text-[#059669] dark:text-[#34D399]">{periodLabel}</strong>
+          </p>
+        </div>
+      )}
+      <ArchiveModeBanner />
 
       {/* Content Area */}
       <div className="flex-1 min-h-0 relative">

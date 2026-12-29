@@ -7,12 +7,15 @@ import {
   classes,
   masterJurusan,
   masterTingkat,
+  mutationRecords,
   semesters,
   siteSettings,
   studentEnrollments,
   studentProfiles,
 } from "./schema";
 import { deriveAcademicYearDefaults, mapStudentStatusToEnrollmentStatus } from "./academicPeriodMigration";
+import { isStudentStatusMutatedOut } from "../modules/classes/rombelHelpers";
+import { resolveMutationPeriodForDate, syncMutationRecordFromStudentStatus } from "../modules/mutation/periodSync";
 import logger from "../lib/logger";
 
 export function inferTingkatAndJurusanFromClassName(className?: string | null): {
@@ -155,6 +158,17 @@ export async function ensureKelasRombelArchitecture() {
   await db.execute(sql`
     CREATE INDEX IF NOT EXISTS "idx_enrollments_class_period_active"
       ON "student_enrollments" ("class_id", "academic_year_id", "semester", "is_active");
+  `);
+
+  await db.execute(sql`
+    ALTER TABLE "mutation_records" ADD COLUMN IF NOT EXISTS "academic_year_id" uuid REFERENCES "academic_years"("id") ON DELETE SET NULL;
+  `);
+  await db.execute(sql`
+    ALTER TABLE "mutation_records" ADD COLUMN IF NOT EXISTS "semester" varchar(10);
+  `);
+  await db.execute(sql`
+    CREATE INDEX IF NOT EXISTS "idx_mutation_records_period"
+      ON "mutation_records" ("academic_year_id", "semester");
   `);
 
   // Seed Master Tingkat & Jurusan + Backfill existing classes
@@ -555,6 +569,149 @@ export async function reconcileAcademicPeriodRombels() {
       await tx
         .insert(siteSettings)
         .values({ key: "period_rombel_reconciled_v1", value: "true", group: "system", updatedAt: new Date() });
+    }
+  });
+
+  await reconcileMutasiPeriodData();
+}
+
+/**
+ * Migrasi Idempoten Satu-Kali (`mutasi_period_reconciled_v1`):
+ * 1. Mengisi kolom `academic_year_id` & `semester` pada `mutation_records` lama yang masih NULL.
+ * 2. Menurunkan status keanggotaan rombel siswa berstatus Mutasi/DO/Pindah/Keluar pada semester aktif
+ *    (`enrollment_status = 'pindah'|'keluar'`, `is_active = false`) agar TIDAK ikut ditransisikan,
+ *    serta menyinkronkan catatan resminya ke `mutation_records` pada periode aktif (`2026/2027 Ganjil`).
+ */
+export async function reconcileMutasiPeriodData() {
+  const [marker] = await db
+    .select({ value: siteSettings.value })
+    .from(siteSettings)
+    .where(eq(siteSettings.key, "mutasi_period_reconciled_v1"))
+    .limit(1);
+
+  if (marker?.value === "true") {
+    return;
+  }
+
+  await db.transaction(async (tx) => {
+    const [activeSem] = await tx
+      .select({
+        academicYearId: semesters.academicYearId,
+        semester: semesters.semester,
+        tanggalMulai: semesters.tanggalMulai,
+      })
+      .from(semesters)
+      .where(eq(semesters.isActive, true))
+      .limit(1);
+
+    const activeSemKey = activeSem?.semester === "genap" ? "genap" : "ganjil";
+
+    // 1. Backfill period metadata on existing mutation_records
+    const unlinkedRecords = await tx
+      .select({
+        id: mutationRecords.id,
+        effectiveDate: mutationRecords.effectiveDate,
+        academicYearId: mutationRecords.academicYearId,
+        semester: mutationRecords.semester,
+      })
+      .from(mutationRecords)
+      .where(sql`${mutationRecords.academicYearId} IS NULL OR ${mutationRecords.semester} IS NULL`);
+
+    for (const rec of unlinkedRecords) {
+      const resolved = await resolveMutationPeriodForDate({
+        effectiveDate: rec.effectiveDate,
+        txDb: tx,
+      });
+      if (resolved) {
+        await tx
+          .update(mutationRecords)
+          .set({
+            academicYearId: rec.academicYearId || resolved.academicYearId,
+            semester: rec.semester || resolved.semester,
+            updatedAt: new Date(),
+          })
+          .where(eq(mutationRecords.id, rec.id));
+      }
+    }
+
+    // 2. Reconcile active-period enrollments & mutation_records for mutated-out/DO students
+    if (activeSem) {
+      const mutatedStudents = await tx
+        .select({
+          id: studentProfiles.id,
+          status: studentProfiles.status,
+          classId: studentProfiles.classId,
+          className: studentProfiles.className,
+          createdSource: studentProfiles.createdSource,
+          updatedAt: studentProfiles.updatedAt,
+        })
+        .from(studentProfiles);
+
+      const allClassRows = await tx.select({ id: classes.id, name: classes.name }).from(classes);
+      const classNameMap = new Map(allClassRows.map((c) => [c.id, c.name]));
+
+      let reconciledCount = 0;
+      for (const stu of mutatedStudents) {
+        if (!isStudentStatusMutatedOut(stu.status)) continue;
+        // Guard: keep unassigned incoming NIS entry candidates out of departure reconciliation
+        if (String(stu.status || "").trim().toLowerCase() === "mutasi" && stu.createdSource === "nis_module" && !stu.classId) {
+          continue;
+        }
+
+        const mappedEnrollStatus = mapStudentStatusToEnrollmentStatus(stu.status);
+        const exitDate = stu.updatedAt
+          ? new Date(stu.updatedAt).toISOString().slice(0, 10)
+          : new Date().toISOString().slice(0, 10);
+
+        await tx
+          .update(studentEnrollments)
+          .set({
+            enrollmentStatus: mappedEnrollStatus,
+            isActive: false,
+            tanggalKeluar: sql`COALESCE(${studentEnrollments.tanggalKeluar}, ${exitDate})`,
+            transferReason: sql`COALESCE(${studentEnrollments.transferReason}, ${`Status ${stu.status || "Mutasi"} (rekonsiliasi periode)`})`,
+            updatedAt: new Date(),
+          })
+          .where(
+            and(
+              eq(studentEnrollments.studentId, stu.id),
+              eq(studentEnrollments.academicYearId, activeSem.academicYearId),
+              eq(studentEnrollments.semester, activeSemKey),
+              eq(studentEnrollments.isActive, true)
+            )
+          );
+
+        const resolvedClsName = (stu.classId && classNameMap.get(stu.classId)) || stu.className || null;
+        await syncMutationRecordFromStudentStatus({
+          studentId: stu.id,
+          nextStatus: stu.status,
+          classId: stu.classId,
+          className: resolvedClsName,
+          createdSource: stu.createdSource,
+          effectiveDate: exitDate,
+          txDb: tx,
+        });
+        reconciledCount++;
+      }
+
+      logger.info(`Mutasi period reconciliation complete: ${reconciledCount} mutated/DO students synced to ${activeSemKey}.`);
+    }
+
+    const [existingMutMarker] = await tx
+      .select({ key: siteSettings.key })
+      .from(siteSettings)
+      .where(eq(siteSettings.key, "mutasi_period_reconciled_v1"))
+      .limit(1);
+
+    if (existingMutMarker) {
+      await tx
+        .update(siteSettings)
+        .set({ value: "true", updatedAt: new Date() })
+        .where(eq(siteSettings.key, "mutasi_period_reconciled_v1"));
+    } else {
+      await tx
+        .insert(siteSettings)
+        .values({ key: "mutasi_period_reconciled_v1", value: "true", group: "system", updatedAt: new Date() });
     }
   });
 }

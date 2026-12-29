@@ -1,6 +1,7 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '../../../lib/api';
+import { useAcademicPeriod } from '../../../contexts/AcademicPeriodContext';
 import { MutasiStatsCards } from '../components/MutasiStatsCards';
 import { MutasiChart } from '../components/MutasiChart';
 import { RecentActivityTable } from '../components/RecentActivityTable';
@@ -9,23 +10,30 @@ import { useNavigate } from 'react-router-dom';
 
 export const MutasiOverview = () => {
   const navigate = useNavigate();
+  const { viewingPeriod } = useAcademicPeriod();
+  const ayId = viewingPeriod?.academicYearId || '';
+  const sem = viewingPeriod?.semester || '';
+  const pParams = new URLSearchParams();
+  if (ayId) pParams.set('academicYearId', ayId);
+  if (sem) pParams.set('semester', sem);
+  const pQs = pParams.toString() ? `?${pParams.toString()}` : '';
 
   // Fetch Stats
   const { data: statsData, isLoading: isStatsLoading } = useQuery({
-    queryKey: ['mutations-stats'],
-    queryFn: () => apiClient<any>('/mutations/stats').then(res => res),
+    queryKey: ['mutations-stats', ayId, sem],
+    queryFn: () => apiClient<any>(`/mutations/stats${pQs}`).then(res => res),
   });
 
   // Fetch Recent Activities
   const { data: recentData, isLoading: isRecentLoading } = useQuery({
-    queryKey: ['mutations-recent'],
-    queryFn: () => apiClient<any[]>('/mutations/recent').then(res => res),
+    queryKey: ['mutations-recent', ayId, sem],
+    queryFn: () => apiClient<any[]>(`/mutations/recent${pQs}`).then(res => res),
   });
 
   // Fetch all mutations for chart
   const { data: allMutationsData, isLoading: isMutationsLoading } = useQuery({
-    queryKey: ['mutations-all'],
-    queryFn: () => apiClient<any[]>('/mutations').then(res => res),
+    queryKey: ['mutations-all', ayId, sem],
+    queryFn: () => apiClient<any[]>(`/mutations${pQs}`).then(res => res),
   });
 
   const defaultStats = { totalMasuk: 0, totalKeluar: 0, totalInternal: 0, totalBulanIni: 0 };

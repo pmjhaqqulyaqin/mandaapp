@@ -444,7 +444,8 @@ export class NISService {
       .where(
         and(
           eq(studentProfiles.createdSource, 'nis_module'),
-          or(isNull(studentProfiles.classId), eq(studentProfiles.status, 'mutasi'), eq(studentProfiles.status, 'pending'))
+          isNull(studentProfiles.classId),
+          inArray(sql`LOWER(COALESCE(${studentProfiles.status}, 'active'))`, ['active', 'aktif', 'mutasi', 'pending'])
         )
       )
       .orderBy(studentProfiles.fullName);

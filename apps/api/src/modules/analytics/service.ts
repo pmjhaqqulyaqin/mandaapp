@@ -30,7 +30,7 @@ export class AnalyticsService {
 
     // PERF-05: Use Promise.allSettled so one failing query doesn't crash all analytics
     const results = await Promise.allSettled([
-      db.select({ count: count() }).from(studentProfiles).where(eq(studentProfiles.status, "active")),
+      db.select({ count: count() }).from(studentProfiles).where(inArray(studentProfiles.status, ["active", "Aktif", "aktif"])),
       db.select({ count: count() }).from(employees),
       // Count only Hadir + Terlambat for attendance percentage (not Alpa/Sakit/Izin/Bolos)
       db.select({ count: count() }).from(attendanceRecords).where(

@@ -395,6 +395,8 @@ export const mutationRecords = pgTable("mutation_records", {
   effectiveDate: date("effective_date"),                   // Tanggal efektif mutasi
   status: varchar("status", { length: 20 }).default("aktif"), // aktif | draft | batal
   documentUrl: varchar("document_url", { length: 500 }),   // File scan surat
+  academicYearId: uuid("academic_year_id").references((): AnyPgColumn => academicYears.id, { onDelete: "set null" }),
+  semester: varchar("semester", { length: 10 }), // 'ganjil' | 'genap'
   createdBy: text("created_by").references(() => user.id),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow()

@@ -2,9 +2,10 @@ import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '../../../lib/api';
+import { useAcademicPeriod } from '../../../contexts/AcademicPeriodContext';
 import { Button } from '@mandaapp/ui/src/components/Button';
 import { 
-  Search, Download, Eye, Loader2, User, Users, ArrowDownToLine, ArrowUpFromLine, GraduationCap, School
+  Search, Download, Eye, Loader2, User, Users, ArrowDownToLine, ArrowUpFromLine, Calendar, School, RefreshCw
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { DataTableToolbar } from '../../../components/DataTableToolbar';
@@ -25,25 +26,35 @@ const DEFAULT_ITEMS = 12;
 
 export const DaftarSiswaMutasi = () => {
   const navigate = useNavigate();
+  const { viewingPeriod } = useAcademicPeriod();
+  const ayId = viewingPeriod?.academicYearId || '';
+  const sem = viewingPeriod?.semester || '';
+  const periodLabel = viewingPeriod ? `TA ${viewingPeriod.tahunAjaran} • ${viewingPeriod.semesterLabel}` : '';
   
   const [searchQuery, setSearchQuery] = useState('');
   const [filterType, setFilterType] = useState('');
+  const [filterMutasiKind, setFilterMutasiKind] = useState<'all' | 'keluar' | 'masuk' | 'internal'>('all');
   const [page, setPage] = useState(1);
   const [entriesPerPage, setEntriesPerPage] = useState(DEFAULT_ITEMS);
 
-  // Fetch only students who are mutasi/keluar/pindah/do
+  // Fetch period-scoped mutated students (records + enrollments for active/archive period)
   const { data: allStudents = [], isLoading } = useQuery({
-    queryKey: ['students-mutasi-directory'],
-    queryFn: () => apiClient<any[]>('/students?includeAll=1').then(res => 
-      res.filter(s => ['keluar', 'pindah', 'do', 'mutasi'].includes((s.status || '').toLowerCase()))
-    )
+    queryKey: ['mutations-directory', ayId, sem, filterMutasiKind],
+    queryFn: () => {
+      const p = new URLSearchParams();
+      if (ayId) p.set('academicYearId', ayId);
+      if (sem) p.set('semester', sem);
+      if (filterMutasiKind !== 'all') p.set('type', filterMutasiKind);
+      return apiClient<any[]>(`/mutations/directory?${p.toString()}`);
+    }
   });
 
   const uniqueStatus = useMemo(() => Array.from(new Set(allStudents.map(s => s.status))).filter(Boolean).sort(), [allStudents]);
 
   const filtered = useMemo(() => {
     return allStudents.filter(s => {
-      const matchSearch = !searchQuery || (s.fullName || '').toLowerCase().includes(searchQuery.toLowerCase()) || (s.nis || '').includes(searchQuery);
+      const q = searchQuery.toLowerCase();
+      const matchSearch = !q || (s.fullName || '').toLowerCase().includes(q) || (s.nis || '').includes(q) || (s.nisn || '').includes(q) || (s.className || '').toLowerCase().includes(q);
       const matchType = !filterType || s.status === filterType;
       return matchSearch && matchType;
     });
@@ -57,10 +68,12 @@ export const DaftarSiswaMutasi = () => {
       'No': idx + 1,
       'Nama Lengkap': s.fullName || '-',
       'NIS/NISN': `${s.nis || '-'}/${s.nisn || '-'}`,
-      'Kelas Terakhir': s.className || '-',
+      'Kelas Terakhir': s.fromClass || s.className || '-',
+      'Tujuan': s.toSchool || s.toClass || '-',
+      'Jenis': s.type === 'masuk' ? 'Mutasi Masuk' : s.type === 'internal' ? 'Pindah Rombel' : 'Mutasi Keluar',
       'Status': s.status || '-',
-      'Agama': s.religion || '-',
-      'Gender': s.gender || '-'
+      'Tanggal Efektif': s.effectiveDate ? new Date(s.effectiveDate).toLocaleDateString('id-ID') : '-',
+      'Alasan': s.reason || '-'
     }));
     const ws = XLSX.utils.json_to_sheet(data);
     const wb = XLSX.utils.book_new();
@@ -70,17 +83,21 @@ export const DaftarSiswaMutasi = () => {
     import('@/lib/mobileUtils').then(m => m.downloadOrShareBlob(blob, `Siswa_Mutasi_${new Date().toISOString().split('T')[0]}.xlsx`));
   };
 
-  const getStatusBadge = (status: string) => {
+  const getStatusBadge = (status: string, type?: string) => {
+    if (type === 'masuk') return 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400';
+    if (type === 'internal') return 'bg-blue-50 text-blue-600 dark:bg-blue-500/10 dark:text-blue-400';
     const s = (status || '').toLowerCase();
     if (s.includes('keluar') || s === 'do') return 'bg-rose-50 text-rose-600 dark:bg-rose-500/10 dark:text-rose-400';
     if (s.includes('pindah') || s.includes('mutasi')) return 'bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400';
     return 'bg-gray-50 text-gray-600 dark:bg-[#222] dark:text-gray-300';
   };
 
-  const getStatusIcon = (status: string) => {
+  const getStatusIcon = (status: string, type?: string) => {
+    if (type === 'masuk') return <ArrowDownToLine size={12} />;
+    if (type === 'internal') return <RefreshCw size={12} />;
     const s = (status || '').toLowerCase();
     if (s.includes('keluar') || s === 'do') return <ArrowUpFromLine size={12} />;
-    return <ArrowDownToLine size={12} />;
+    return <ArrowUpFromLine size={12} />;
   };
 
   if (isLoading) {
@@ -110,6 +127,16 @@ export const DaftarSiswaMutasi = () => {
         <div className="flex flex-wrap gap-2">
           <select 
             className="h-10 rounded-xl border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#0a0a0a] px-3 text-sm outline-none focus:ring-2 focus:ring-primary/30"
+            value={filterMutasiKind} onChange={e => { setFilterMutasiKind(e.target.value as any); setPage(1); }}
+          >
+            <option value="all">Semua Jenis</option>
+            <option value="keluar">Keluar / Mutasi / DO</option>
+            <option value="masuk">Mutasi Masuk</option>
+            <option value="internal">Pindah Rombel</option>
+          </select>
+
+          <select 
+            className="h-10 rounded-xl border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#0a0a0a] px-3 text-sm outline-none focus:ring-2 focus:ring-primary/30"
             value={filterType} onChange={e => { setFilterType(e.target.value); setPage(1); }}
           >
             <option value="">Semua Status</option>
@@ -123,7 +150,7 @@ export const DaftarSiswaMutasi = () => {
       </div>
 
       <div className="text-sm font-semibold text-text-secondary px-1">
-        Menampilkan {filtered.length} siswa mutasi
+        Menampilkan {filtered.length} siswa mutasi {periodLabel ? `pada ${periodLabel}` : ''}
       </div>
 
       {/* DataTable Toolbar */}
@@ -149,7 +176,7 @@ export const DaftarSiswaMutasi = () => {
         {paginated.map(s => (
           <div 
             key={s.id} 
-            onClick={() => navigate(`/dashboard/mutasi/profile/${s.id}`)}
+            onClick={() => navigate(`/dashboard/mutasi/profile/${s.studentId || s.id}`)}
             className="bg-white dark:bg-[#111] rounded-2xl border border-gray-100 dark:border-[#222] p-4 shadow-sm flex flex-col gap-3 relative overflow-hidden group cursor-pointer hover:border-primary/30 active:scale-[0.98] transition-all"
           >
             <div className="flex items-center gap-3">
@@ -163,17 +190,17 @@ export const DaftarSiswaMutasi = () => {
             </div>
             
             <div className="flex flex-wrap gap-2 mt-1">
-              <span className={`text-[10px] px-2 py-1 rounded-md font-semibold flex items-center gap-1 ${getStatusBadge(s.status)}`}>
-                {getStatusIcon(s.status)} {s.status}
+              <span className={`text-[10px] px-2 py-1 rounded-md font-semibold flex items-center gap-1 ${getStatusBadge(s.status, s.type)}`}>
+                {getStatusIcon(s.status, s.type)} {s.status}
               </span>
               <span className="bg-gray-100 dark:bg-[#222] text-gray-600 dark:text-gray-300 text-[10px] px-2 py-1 rounded-md font-semibold flex items-center gap-1">
-                <School size={12} /> {s.className || 'Tidak ada kelas'}
+                <School size={12} /> {s.fromClass || s.className || 'Tidak ada kelas'}
               </span>
             </div>
 
             <div className="border-t border-gray-50 dark:border-[#222] pt-3 mt-1 flex justify-between items-center">
               <span className="text-[10px] text-text-secondary flex items-center gap-1">
-                <GraduationCap size={10} /> Angkatan {s.gradYear || '-'}
+                <Calendar size={10} /> {s.effectiveDate ? new Date(s.effectiveDate).toLocaleDateString('id-ID') : '-'}
               </span>
               <div className="text-xs font-semibold text-primary flex items-center gap-1 hover:underline bg-primary/5 px-2 py-1 rounded-lg">
                 Lihat Detail <Eye size={12} />
@@ -200,7 +227,7 @@ export const DaftarSiswaMutasi = () => {
                 <td className="py-3 px-4">
                   <div 
                     className="flex items-center gap-3 cursor-pointer"
-                    onClick={() => navigate(`/dashboard/mutasi/profile/${s.id}`)}
+                    onClick={() => navigate(`/dashboard/mutasi/profile/${s.studentId || s.id}`)}
                   >
                     <div className={`w-10 h-10 rounded-full ${avatarColor(s.fullName || '')} flex items-center justify-center text-white font-bold text-sm shadow-inner shrink-0`}>
                       {initials(s.fullName || '')}
@@ -215,19 +242,19 @@ export const DaftarSiswaMutasi = () => {
                 </td>
                 <td className="py-3 px-4">
                   <span className="text-xs font-semibold text-text-primary dark:text-text-darkPrimary flex items-center gap-1.5">
-                    <School size={14} className="text-gray-400" /> {s.className || '-'}
+                    <School size={14} className="text-gray-400" /> {s.fromClass || s.className || '-'}
                   </span>
                 </td>
                 <td className="py-3 px-4">
-                  <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full inline-flex items-center gap-1.5 ${getStatusBadge(s.status)}`}>
-                    {getStatusIcon(s.status)}
+                  <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full inline-flex items-center gap-1.5 ${getStatusBadge(s.status, s.type)}`}>
+                    {getStatusIcon(s.status, s.type)}
                     {s.status}
                   </span>
                 </td>
                 <td className="py-3 px-4 text-center">
                   <Button
                     variant="outline" size="sm"
-                    onClick={() => navigate(`/dashboard/mutasi/profile/${s.id}`)}
+                    onClick={() => navigate(`/dashboard/mutasi/profile/${s.studentId || s.id}`)}
                     className="flex items-center gap-1.5 mx-auto min-h-[36px] text-xs rounded-xl"
                   >
                     <User size={14} /> Profil Lengkap

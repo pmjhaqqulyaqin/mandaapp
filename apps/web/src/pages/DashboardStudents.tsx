@@ -89,12 +89,16 @@ export const DashboardStudents = () => {
   const [students, setStudents] = useState<any[]>([]);
   const [classesList, setClassesList] = useState<any[]>([]);
   const [teachers, setTeachers] = useState<any[]>([]);
+  const [periodMutasiCount, setPeriodMutasiCount] = useState<number>(0);
   const [loading, setLoading] = useState(true);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState(() => sessionStorage.getItem('sm_search') || '');
   const [filterClass, setFilterClass] = useState(() => sessionStorage.getItem('sm_class') || '');
-  const [filterStatus, setFilterStatus] = useState(() => sessionStorage.getItem('sm_status') || 'Aktif');
+  const [filterStatus, setFilterStatus] = useState(() => {
+    const saved = sessionStorage.getItem('sm_status') || 'Aktif';
+    return saved.toLowerCase() === 'mutasi' ? 'Aktif' : saved;
+  });
   const [page, setPage] = useState(1);
   const [entriesPerPage, setEntriesPerPage] = useState(DEFAULT_ITEMS_PER_PAGE);
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
@@ -140,10 +144,11 @@ export const DashboardStudents = () => {
       classParams.set('includeInactive', '1');
       const classQStr = `?${classParams.toString()}`;
 
-      const [s, c, t] = await Promise.all([
+      const [s, c, t, mutStats] = await Promise.all([
         apiClient<any[]>(`/students${classQStr}`),
         apiClient<any[]>(`/classes${classQStr}`),
         isWaliKelasScope ? Promise.resolve([]) : apiClient<any[]>('/employees?type=Guru').catch(() => []),
+        apiClient<{ totalKeluar?: number }>(`/mutations/stats${qStr}`).catch(() => ({ totalKeluar: 0 })),
       ]);
       const scopedStudents = isWaliKelasScope
         ? (Array.isArray(s) ? s.filter((row: any) => row.classId && ownedClassIdSet.has(row.classId)) : [])
@@ -152,6 +157,7 @@ export const DashboardStudents = () => {
         ? (Array.isArray(c) ? c.filter((cls: any) => ownedClassIdSet.has(cls.id)) : [])
         : (Array.isArray(c) ? c : []);
       setStudents(scopedStudents); setClassesList(scopedClasses); setTeachers(t);
+      setPeriodMutasiCount(Number(mutStats?.totalKeluar || 0));
     } catch (err) { console.error(err); }
     finally { setLoading(false); }
   };
@@ -187,12 +193,20 @@ export const DashboardStudents = () => {
   useEffect(() => { setPage(1); }, [searchQuery, filterClass, filterStatus, entriesPerPage]);
 
   // Stats
-  const stats = useMemo(() => ({
-    total: students.length,
-    aktif: filtered.length,
-    lulus: students.filter(s => (s.status || '').toLowerCase() === 'lulus').length,
-    mutasi: students.filter(s => ['pindah','keluar','do','mutasi'].includes((s.status || '').toLowerCase())).length,
-  }), [students, filtered]);
+  const stats = useMemo(() => {
+    const activeCount = students.filter(s => {
+      const st = String(s.status || 'active').toLowerCase();
+      return st === 'aktif' || st === 'active';
+    }).length;
+    const lulusCount = students.filter(s => String(s.status || '').toLowerCase() === 'lulus').length;
+    const mutasiInRoster = students.filter(s => ['pindah', 'keluar', 'do', 'mutasi'].includes(String(s.status || '').toLowerCase())).length;
+    return {
+      total: students.length,
+      aktif: activeCount,
+      lulus: lulusCount,
+      mutasi: Math.max(periodMutasiCount, mutasiInRoster),
+    };
+  }, [students, periodMutasiCount]);
 
   // Handlers
   const handleDelete = (id: string, name: string) => {
@@ -391,17 +405,24 @@ export const DashboardStudents = () => {
           {/* Stat / Quick Status Filter Cards */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             {[
-              { icon: <Users size={18} className="text-blue-600 dark:text-blue-400" />, label: 'Total Siswa', value: stats.total, bg: 'bg-blue-500/10', mode: '' },
-              { icon: <CheckCircle2 size={18} className="text-[#059669] dark:text-[#34D399]" />, label: 'Aktif', value: stats.aktif, bg: 'bg-emerald-500/10', mode: 'Aktif' },
-              { icon: <GraduationCap size={18} className="text-amber-600 dark:text-amber-400" />, label: 'Lulus', value: stats.lulus, bg: 'bg-amber-500/10', mode: 'Lulus' },
-              { icon: <AlertCircle size={18} className="text-red-600 dark:text-red-400" />, label: 'Mutasi', value: stats.mutasi, bg: 'bg-red-500/10', mode: 'Mutasi' },
+              { icon: <Users size={18} className="text-blue-600 dark:text-blue-400" />, label: 'Total Siswa', value: stats.total, bg: 'bg-blue-500/10', mode: '', isMutasiLink: false },
+              { icon: <CheckCircle2 size={18} className="text-[#059669] dark:text-[#34D399]" />, label: 'Aktif', value: stats.aktif, bg: 'bg-emerald-500/10', mode: 'Aktif', isMutasiLink: false },
+              { icon: <GraduationCap size={18} className="text-amber-600 dark:text-amber-400" />, label: 'Lulus', value: stats.lulus, bg: 'bg-amber-500/10', mode: 'Lulus', isMutasiLink: false },
+              { icon: <AlertCircle size={18} className="text-red-600 dark:text-red-400" />, label: 'Mutasi', value: stats.mutasi, bg: 'bg-red-500/10', mode: 'Mutasi', isMutasiLink: true },
             ].map(card => {
-              const isSelected = filterStatus === card.mode || (card.mode === '' && filterStatus === 'Semua');
+              const isSelected = !card.isMutasiLink && (filterStatus === card.mode || (card.mode === '' && filterStatus === 'Semua'));
               return (
                 <button
                   key={card.label}
                   type="button"
-                  onClick={() => setFilterStatus(card.mode)}
+                  onClick={() => {
+                    if (card.isMutasiLink) {
+                      navigate('/dashboard/mutasi/directory');
+                      return;
+                    }
+                    setFilterStatus(card.mode);
+                  }}
+                  title={card.isMutasiLink ? 'Buka Menu Data Mutasi untuk melihat daftar & riwayat siswa mutasi' : undefined}
                   className={`text-left bg-white dark:bg-[#121D18] rounded-2xl border p-3.5 flex items-center gap-3 transition-all active:scale-[0.98] min-h-[60px] ${
                     isSelected
                       ? 'border-[#059669] bg-[#D1FAE5]/35 dark:bg-[#182921] ring-1 ring-[#059669]/40 shadow-sm'
@@ -411,10 +432,13 @@ export const DashboardStudents = () => {
                   <div className={`w-10 h-10 rounded-xl ${card.bg} flex items-center justify-center shrink-0`}>
                     {card.icon}
                   </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-[#4A6156] dark:text-[#9BB2A7] truncate">
-                      {card.label}
-                    </p>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-[#4A6156] dark:text-[#9BB2A7] truncate">
+                        {card.label}
+                      </p>
+                      {card.isMutasiLink && <ArrowUpRight size={13} className="text-red-500 shrink-0" />}
+                    </div>
                     <p className="text-lg font-bold text-[#0F1F18] dark:text-[#EDF4F0] leading-tight tabular-nums">
                       {card.value.toLocaleString('id-ID')}
                     </p>

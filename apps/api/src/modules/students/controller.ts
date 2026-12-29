@@ -110,7 +110,7 @@ export class StudentController {
       if (status !== undefined) updateData.status = status;
       if (graduationYear !== undefined) updateData.graduationYear = graduationYear;
 
-      const results = await StudentService.bulkUpdateStudents(studentIds, updateData);
+      const results = await StudentService.bulkUpdateStudents(studentIds, updateData, req.authUser?.id);
       res.json({ message: "Bulk update successful", count: results.length, data: results });
     } catch (error: any) {
       const status = error instanceof ClassRombelValidationError ? error.statusCode : 500;
@@ -382,14 +382,14 @@ export class StudentController {
       }
       if (req.body.student || req.body.parents || req.body.education || req.body.physical || req.body.grades || req.body.attendance || req.body.extracurriculars || req.body.p5) {
         // Complete Data Update
-        const updated = await StudentService.saveStudentCompleteData(req.params.id, req.body);
+        const updated = await StudentService.saveStudentCompleteData(req.params.id, req.body, req.authUser?.id);
         
         await AuditLogger.log(req, "UPDATE_STUDENT", "student", req.params.id, { complete: true });
         
         res.json(updated);
       } else {
         // Legacy simple update
-        const updated = await StudentService.updateStudent(req.params.id, req.body);
+        const updated = await StudentService.updateStudent(req.params.id, req.body, req.authUser?.id);
         
         await AuditLogger.log(req, "UPDATE_STUDENT", "student", req.params.id, { partial: true });
         

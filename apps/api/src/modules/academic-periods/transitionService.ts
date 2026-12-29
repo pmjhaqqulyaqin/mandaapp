@@ -18,6 +18,8 @@ import { KomiteService } from "../komite/service";
 import { syncAllEmployeesRoles, validateHomeroomCandidate } from "../users/roleSyncService";
 import {
   evaluateClassQuotaHardLimit,
+  isEnrollmentEligibleForSemesterCopy,
+  isStudentStatusActive,
   resolveEffectiveClassQuota,
 } from "../classes/rombelHelpers";
 import {
@@ -28,15 +30,6 @@ import {
 } from "./enrollmentSync";
 import { AcademicPeriodError, AcademicPeriodService } from "./service";
 
-const NON_PROMOTABLE_STATUSES = new Set([
-  "lulus",
-  "graduated",
-  "pindah",
-  "keluar",
-  "nonaktif",
-  "tidak aktif",
-]);
-
 function classifyGradeLevel(className?: string | null): "X" | "XI" | "XII" | "OTHER" {
   const upper = String(className || "").trim().toUpperCase();
   if (/^XII(\b|[-_\s.])/.test(upper) || upper === "XII") return "XII";
@@ -46,8 +39,7 @@ function classifyGradeLevel(className?: string | null): "X" | "XI" | "XII" | "OT
 }
 
 function isStudentEligibleActive(status?: string | null): boolean {
-  const s = String(status || "active").trim().toLowerCase();
-  return !NON_PROMOTABLE_STATUSES.has(s);
+  return isStudentStatusActive(status);
 }
 
 export class AcademicTransitionService {
@@ -273,11 +265,15 @@ export class AcademicTransitionService {
       }
 
       if (copyEnrollments) {
+        const hasSrcCfg = srcPeriodCfgs.length > 0;
+        const activeSrcClassSet = new Set(srcPeriodCfgs.filter((c) => c.isActive).map((c) => c.classId));
+
         const srcRows = await tx
           .select({
             studentId: studentEnrollments.studentId,
             classId: studentEnrollments.classId,
             enrollmentStatus: studentEnrollments.enrollmentStatus,
+            isActive: studentEnrollments.isActive,
             studentStatus: studentProfiles.status,
           })
           .from(studentEnrollments)
@@ -293,7 +289,14 @@ export class AcademicTransitionService {
         const sourceRecords =
           srcRows.length > 0
             ? srcRows
-                .filter((r) => isStudentEligibleActive(r.studentStatus))
+                .filter((r) =>
+                  isEnrollmentEligibleForSemesterCopy({
+                    enrollmentStatus: r.enrollmentStatus,
+                    studentStatus: r.studentStatus,
+                    isActive: r.isActive,
+                    classIsActiveInPeriod: !hasSrcCfg || (r.classId ? activeSrcClassSet.has(r.classId) : false),
+                  })
+                )
                 .map((r) => ({
                   studentId: r.studentId,
                   classId: r.classId,
@@ -309,7 +312,14 @@ export class AcademicTransitionService {
                   .from(studentProfiles)
                   .where(sql`${studentProfiles.classId} IS NOT NULL`)
               )
-                .filter((s) => isStudentEligibleActive(s.status))
+                .filter((s) =>
+                  isEnrollmentEligibleForSemesterCopy({
+                    enrollmentStatus: mapStudentStatusToEnrollmentStatus(s.status),
+                    studentStatus: s.status,
+                    isActive: true,
+                    classIsActiveInPeriod: !hasSrcCfg || (s.classId ? activeSrcClassSet.has(s.classId) : false),
+                  })
+                )
                 .map((s) => ({
                   studentId: s.id,
                   classId: s.classId,
@@ -610,8 +620,20 @@ export class AcademicTransitionService {
       }
     >();
 
+    const srcCfgActiveSet = new Set(srcPeriodCfgs.filter((c) => c.isActive).map((c) => c.classId));
+    const hasSrcCfg = srcPeriodCfgs.length > 0;
+
     for (const stu of roster) {
-      if (!isStudentEligibleActive(stu.status)) continue;
+      if (
+        !isEnrollmentEligibleForSemesterCopy({
+          enrollmentStatus: stu.enrollmentStatus,
+          studentStatus: stu.status,
+          isActive: true,
+          classIsActiveInPeriod: !hasSrcCfg || (stu.classId ? srcCfgActiveSet.has(stu.classId) : false),
+        })
+      ) {
+        continue;
+      }
       if (!stu.classId) continue;
       const lvl = classifyGradeLevel(stu.className);
       if (lvl === "XII") {
@@ -694,8 +716,6 @@ export class AcademicTransitionService {
       }
     }
 
-    const srcCfgActiveSet = new Set(srcPeriodCfgs.filter((c) => c.isActive).map((c) => c.classId));
-    const hasSrcCfg = srcPeriodCfgs.length > 0;
     const effectiveSourceClasses = hasSrcCfg
       ? allClasses.filter((c) => srcCfgActiveSet.has(c.id))
       : allClasses;
@@ -923,7 +943,14 @@ export class AcademicTransitionService {
       }
       const excludeSet = new Set(mapping.excludeStudentIds || []);
       const promotedFromClass = srcRoster.filter(
-        (s) => s.classId === mapping.sourceClassId && isStudentEligibleActive(s.status) && !excludeSet.has(s.id)
+        (s) =>
+          s.classId === mapping.sourceClassId &&
+          isEnrollmentEligibleForSemesterCopy({
+            enrollmentStatus: s.enrollmentStatus,
+            studentStatus: s.status,
+            isActive: true,
+          }) &&
+          !excludeSet.has(s.id)
       );
       if (promotedFromClass.length > 0) {
         const occupiedSet = dstCountByClass.get(mapping.targetClassId) || new Set<string>();
@@ -962,7 +989,13 @@ export class AcademicTransitionService {
         const excludeSet = new Set(mapping.excludeStudentIds || []);
 
         const classStudents = srcRoster.filter(
-          (s) => s.classId === mapping.sourceClassId && isStudentEligibleActive(s.status)
+          (s) =>
+            s.classId === mapping.sourceClassId &&
+            isEnrollmentEligibleForSemesterCopy({
+              enrollmentStatus: s.enrollmentStatus,
+              studentStatus: s.status,
+              isActive: true,
+            })
         );
 
         for (const stu of classStudents) {

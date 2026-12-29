@@ -252,8 +252,8 @@ export async function ensureAcademicPeriodsMaster() {
 export function mapStudentStatusToEnrollmentStatus(studentStatus?: string | null): string {
   const s = String(studentStatus || '').trim().toLowerCase();
   if (s === 'lulus' || s === 'graduated') return 'lulus';
-  if (s === 'pindah') return 'pindah';
-  if (s === 'keluar' || s === 'nonaktif' || s === 'tidak aktif') return 'keluar';
+  if (s === 'pindah' || s === 'mutasi') return 'pindah';
+  if (s === 'keluar' || s === 'do' || s === 'nonaktif' || s === 'tidak aktif') return 'keluar';
   return 'aktif';
 }
 

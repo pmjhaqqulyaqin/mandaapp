@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../../lib/api';
+import { useAcademicPeriod } from '../../../contexts/AcademicPeriodContext';
 import { Button } from '@mandaapp/ui/src/components/Button';
 import { Search, Plus, Trash2, Edit, Loader2, RefreshCw } from 'lucide-react';
 import { MutasiFormModal } from '../components/MutasiFormModal';
@@ -9,6 +10,9 @@ import { ConfirmSheet } from '../../../components/mobile/ConfirmSheet';
 
 export const MutasiInternal = () => {
   const queryClient = useQueryClient();
+  const { viewingPeriod, isReadOnlyArchive } = useAcademicPeriod();
+  const ayId = viewingPeriod?.academicYearId || '';
+  const sem = viewingPeriod?.semester || '';
   const [searchQuery, setSearchQuery] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editData, setEditData] = useState<any>(null);
@@ -17,8 +21,14 @@ export const MutasiInternal = () => {
   const [deleteId, setDeleteId] = useState<string | null>(null);
 
   const { data: records = [], isLoading } = useQuery({
-    queryKey: ['mutations-internal', searchQuery],
-    queryFn: () => apiClient<any[]>(`/mutations?type=internal${searchQuery ? `&search=${searchQuery}` : ''}`).then(res => res),
+    queryKey: ['mutations-internal', ayId, sem, searchQuery],
+    queryFn: () => {
+      const p = new URLSearchParams({ type: 'internal' });
+      if (ayId) p.set('academicYearId', ayId);
+      if (sem) p.set('semester', sem);
+      if (searchQuery) p.set('search', searchQuery);
+      return apiClient<any[]>(`/mutations?${p.toString()}`).then(res => res);
+    },
   });
 
   const deleteMutation = useMutation({
@@ -28,6 +38,7 @@ export const MutasiInternal = () => {
       queryClient.invalidateQueries({ queryKey: ['mutations-all'] });
       queryClient.invalidateQueries({ queryKey: ['mutations-stats'] });
       queryClient.invalidateQueries({ queryKey: ['mutations-recent'] });
+      queryClient.invalidateQueries({ queryKey: ['mutations-directory'] });
       setDeleteId(null);
     }
   });
@@ -48,7 +59,7 @@ export const MutasiInternal = () => {
             onChange={e => setSearchQuery(e.target.value)} 
           />
         </div>
-        <Button onClick={() => { setEditData(null); setIsModalOpen(true); }} className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white">
+        <Button disabled={isReadOnlyArchive} onClick={() => { setEditData(null); setIsModalOpen(true); }} className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white">
           <Plus size={16} /> Tambah Data Internal
         </Button>
       </div>
@@ -103,8 +114,8 @@ export const MutasiInternal = () => {
                     <td className="py-3 px-4 text-sm max-w-[200px] truncate" title={r.reason}>{r.reason || '-'}</td>
                     <td className="py-3 px-4 text-center">
                       <div className="flex items-center justify-center gap-2">
-                        <button onClick={() => { setEditData(r); setIsModalOpen(true); }} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg"><Edit size={16} /></button>
-                        <button onClick={() => handleDelete(r.id)} className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg"><Trash2 size={16} /></button>
+                        <button disabled={isReadOnlyArchive} onClick={() => { setEditData(r); setIsModalOpen(true); }} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg disabled:opacity-40"><Edit size={16} /></button>
+                        <button disabled={isReadOnlyArchive} onClick={() => handleDelete(r.id)} className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg disabled:opacity-40"><Trash2 size={16} /></button>
                       </div>
                     </td>
                   </tr>

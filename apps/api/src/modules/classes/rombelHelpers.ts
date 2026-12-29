@@ -11,8 +11,41 @@ export const NON_ACTIVE_STUDENT_STATUSES = new Set([
   "do",
 ]);
 
+export const MUTATED_OUT_STUDENT_STATUSES = new Set([
+  "keluar",
+  "pindah",
+  "mutasi",
+  "do",
+]);
+
 export function isStudentStatusActive(status?: string | null): boolean {
   return !NON_ACTIVE_STUDENT_STATUSES.has(String(status || "active").trim().toLowerCase());
+}
+
+/**
+ * Pure helper (unit-testable): determines whether a student status represents a departure/mutation out
+ * (e.g. 'Mutasi', 'DO', 'Pindah', 'Keluar') as opposed to active or graduated ('Lulus').
+ */
+export function isStudentStatusMutatedOut(status?: string | null): boolean {
+  return MUTATED_OUT_STUDENT_STATUSES.has(String(status || "").trim().toLowerCase());
+}
+
+/**
+ * Pure helper (unit-testable): checks whether a source semester enrollment row is eligible
+ * to be carried over into the next semester (excludes Mutasi/DO/Pindah/Keluar/Lulus & archived classes).
+ */
+export function isEnrollmentEligibleForSemesterCopy(params: {
+  enrollmentStatus?: string | null;
+  studentStatus?: string | null;
+  isActive?: boolean | null;
+  classIsActiveInPeriod?: boolean | null;
+}): boolean {
+  if (params.isActive === false) return false;
+  if (!isStudentStatusActive(params.studentStatus)) return false;
+  const es = String(params.enrollmentStatus || "aktif").trim().toLowerCase();
+  if (["pindah", "keluar", "lulus", "mutasi", "do"].includes(es)) return false;
+  if (params.classIsActiveInPeriod === false) return false;
+  return true;
 }
 
 /**

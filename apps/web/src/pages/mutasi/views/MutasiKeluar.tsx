@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../../lib/api';
+import { useAcademicPeriod } from '../../../contexts/AcademicPeriodContext';
 import { Button } from '@mandaapp/ui/src/components/Button';
 import { Search, Plus, Trash2, Edit, Loader2, ArrowUpFromLine } from 'lucide-react';
 import { MutasiFormModal } from '../components/MutasiFormModal';
@@ -9,6 +10,9 @@ import { ConfirmSheet } from '../../../components/mobile/ConfirmSheet';
 
 export const MutasiKeluar = () => {
   const queryClient = useQueryClient();
+  const { viewingPeriod, isReadOnlyArchive } = useAcademicPeriod();
+  const ayId = viewingPeriod?.academicYearId || '';
+  const sem = viewingPeriod?.semester || '';
   const [searchQuery, setSearchQuery] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editData, setEditData] = useState<any>(null);
@@ -17,8 +21,14 @@ export const MutasiKeluar = () => {
   const [deleteId, setDeleteId] = useState<string | null>(null);
 
   const { data: records = [], isLoading } = useQuery({
-    queryKey: ['mutations-keluar', searchQuery],
-    queryFn: () => apiClient<any[]>(`/mutations?type=keluar${searchQuery ? `&search=${searchQuery}` : ''}`).then(res => res),
+    queryKey: ['mutations-keluar', ayId, sem, searchQuery],
+    queryFn: () => {
+      const p = new URLSearchParams({ type: 'keluar' });
+      if (ayId) p.set('academicYearId', ayId);
+      if (sem) p.set('semester', sem);
+      if (searchQuery) p.set('search', searchQuery);
+      return apiClient<any[]>(`/mutations?${p.toString()}`).then(res => res);
+    },
   });
 
   const deleteMutation = useMutation({
@@ -28,6 +38,7 @@ export const MutasiKeluar = () => {
       queryClient.invalidateQueries({ queryKey: ['mutations-all'] });
       queryClient.invalidateQueries({ queryKey: ['mutations-stats'] });
       queryClient.invalidateQueries({ queryKey: ['mutations-recent'] });
+      queryClient.invalidateQueries({ queryKey: ['mutations-directory'] });
       setDeleteId(null);
     }
   });
@@ -48,7 +59,7 @@ export const MutasiKeluar = () => {
             onChange={e => setSearchQuery(e.target.value)} 
           />
         </div>
-        <Button onClick={() => { setEditData(null); setIsModalOpen(true); }} className="flex items-center gap-2 bg-rose-600 hover:bg-rose-700">
+        <Button disabled={isReadOnlyArchive} onClick={() => { setEditData(null); setIsModalOpen(true); }} className="flex items-center gap-2 bg-rose-600 hover:bg-rose-700">
           <Plus size={16} /> Tambah Data Keluar
         </Button>
       </div>
@@ -103,8 +114,8 @@ export const MutasiKeluar = () => {
                     <td className="py-3 px-4 text-sm">{r.effectiveDate ? new Date(r.effectiveDate).toLocaleDateString('id-ID') : '-'}</td>
                     <td className="py-3 px-4 text-center">
                       <div className="flex items-center justify-center gap-2">
-                        <button onClick={() => { setEditData(r); setIsModalOpen(true); }} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg"><Edit size={16} /></button>
-                        <button onClick={() => handleDelete(r.id)} className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg"><Trash2 size={16} /></button>
+                        <button disabled={isReadOnlyArchive} onClick={() => { setEditData(r); setIsModalOpen(true); }} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg disabled:opacity-40"><Edit size={16} /></button>
+                        <button disabled={isReadOnlyArchive} onClick={() => handleDelete(r.id)} className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg disabled:opacity-40"><Trash2 size={16} /></button>
                       </div>
                     </td>
                   </tr>

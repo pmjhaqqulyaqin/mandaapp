@@ -22,6 +22,7 @@ export const MutasiFormModal: React.FC<MutasiFormModalProps> = ({ isOpen, onClos
     toSchool: '',
     fromClass: '',
     toClass: '',
+    keluarStatus: 'Mutasi',
     suratNumber: '',
     effectiveDate: new Date().toISOString().split('T')[0],
   });
@@ -45,6 +46,7 @@ export const MutasiFormModal: React.FC<MutasiFormModalProps> = ({ isOpen, onClos
           toSchool: '',
           fromClass: '',
           toClass: '',
+          keluarStatus: 'Mutasi',
           suratNumber: '',
           effectiveDate: new Date().toISOString().split('T')[0],
         });
@@ -75,7 +77,12 @@ export const MutasiFormModal: React.FC<MutasiFormModalProps> = ({ isOpen, onClos
 
   const mutation = useMutation({
     mutationFn: (formInput: any) => {
-      const payload = { ...formInput, type };
+      const payload = {
+        ...formInput,
+        type,
+        ...(viewingPeriod?.academicYearId ? { academicYearId: viewingPeriod.academicYearId } : {}),
+        ...(viewingPeriod?.semester ? { semester: viewingPeriod.semester } : {}),
+      };
       if (initialData?.id) {
         return apiClient(`/mutations/${initialData.id}`, {
           method: 'PUT',
@@ -91,7 +98,12 @@ export const MutasiFormModal: React.FC<MutasiFormModalProps> = ({ isOpen, onClos
       queryClient.invalidateQueries({ queryKey: ['mutations-all'] });
       queryClient.invalidateQueries({ queryKey: ['mutations-recent'] });
       queryClient.invalidateQueries({ queryKey: ['mutations-stats'] });
-      queryClient.invalidateQueries({ queryKey: ['students-mutasi-directory'] });
+      queryClient.invalidateQueries({ queryKey: ['mutations-directory'] });
+      queryClient.invalidateQueries({ queryKey: ['mutations-keluar'] });
+      queryClient.invalidateQueries({ queryKey: ['mutations-masuk'] });
+      queryClient.invalidateQueries({ queryKey: ['mutations-internal'] });
+      queryClient.invalidateQueries({ queryKey: ['mutations-laporan'] });
+      queryClient.invalidateQueries({ queryKey: ['students'] });
       onClose();
     }
   });
@@ -213,14 +225,28 @@ export const MutasiFormModal: React.FC<MutasiFormModalProps> = ({ isOpen, onClos
           )}
 
           {type === 'keluar' && (
-            <div className="flex flex-col gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {!initialData && (
+                <div className="flex flex-col gap-2">
+                  <label className="text-sm font-semibold text-text-primary dark:text-text-darkPrimary">Jenis Status Keluar</label>
+                  <select
+                    value={formData.keluarStatus || 'Mutasi'}
+                    onChange={e => setFormData({ ...formData, keluarStatus: e.target.value })}
+                    className="w-full h-11 px-4 rounded-xl border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#0a0a0a] text-sm outline-none focus:ring-2 focus:ring-primary/30"
+                  >
+                    <option value="Mutasi">Mutasi (Pindah Sekolah)</option>
+                    <option value="Keluar">Keluar / Mengundurkan Diri</option>
+                    <option value="DO">Drop Out (DO)</option>
+                  </select>
+                </div>
+              )}
               <div className="flex flex-col gap-2">
                 <label className="text-sm font-semibold text-text-primary dark:text-text-darkPrimary">Sekolah Tujuan</label>
                 <input 
                   type="text" 
                   value={formData.toSchool}
                   onChange={e => setFormData({ ...formData, toSchool: e.target.value })}
-                  placeholder="Nama sekolah tujuan pindah..."
+                  placeholder="Nama sekolah tujuan pindah (opsional)..."
                   className="w-full h-11 px-4 rounded-xl border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#0a0a0a] text-sm outline-none focus:ring-2 focus:ring-primary/30"
                 />
               </div>

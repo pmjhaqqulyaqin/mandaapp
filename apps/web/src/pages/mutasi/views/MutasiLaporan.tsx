@@ -1,12 +1,16 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '../../../lib/api';
+import { useAcademicPeriod } from '../../../contexts/AcademicPeriodContext';
 import { Button } from '@mandaapp/ui/src/components/Button';
 import { Download, FileText, Filter, Loader2 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { DataTableToolbar } from '../../../components/DataTableToolbar';
 
 export const MutasiLaporan = () => {
+  const { viewingPeriod } = useAcademicPeriod();
+  const ayId = viewingPeriod?.academicYearId || '';
+  const sem = viewingPeriod?.semester || '';
   const [filterType, setFilterType] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
@@ -14,13 +18,15 @@ export const MutasiLaporan = () => {
   const [page, setPage] = useState(1);
 
   const { data: records = [], isLoading } = useQuery({
-    queryKey: ['mutations-laporan', filterType, startDate, endDate],
+    queryKey: ['mutations-laporan', ayId, sem, filterType, startDate, endDate],
     queryFn: () => {
-      let query = '';
-      if (filterType) query += `type=${filterType}&`;
-      if (startDate) query += `startDate=${startDate}&`;
-      if (endDate) query += `endDate=${endDate}&`;
-      return apiClient<any[]>(`/mutations?${query}`).then(res => res);
+      const p = new URLSearchParams();
+      if (ayId) p.set('academicYearId', ayId);
+      if (sem) p.set('semester', sem);
+      if (filterType) p.set('type', filterType);
+      if (startDate) p.set('startDate', startDate);
+      if (endDate) p.set('endDate', endDate);
+      return apiClient<any[]>(`/mutations?${p.toString()}`).then(res => res);
     },
   });
 

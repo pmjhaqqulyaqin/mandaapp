@@ -11,6 +11,7 @@ import {
   shouldDefaultStudentQueryToActivePeriod,
   shouldIncludeEnrollmentRowForPeriod,
 } from "../classes/rombelHelpers";
+import { syncMutationRecordFromStudentStatus } from "../mutation/periodSync";
 import {
   deriveGraduationYearFromAcademicYear,
   getSystemActivePeriodKey,
@@ -355,15 +356,25 @@ export class StudentService {
     return results;
   }
 
-  static async updateStudent(id: string, data: any) {
-    const payload = { ...data };
+  static async updateStudent(id: string, data: any, actorUserId?: string | null) {
+    const {
+      mutationReason,
+      mutationToSchool,
+      mutationEffectiveDate,
+      mutationSuratNumber,
+      ...restData
+    } = data || {};
+    const payload: any = { ...restData };
+    if (payload.birthDate === "") payload.birthDate = null;
+    if (payload.classId === "") payload.classId = null;
+
     if (payload.classId !== undefined) {
       if (payload.classId) {
         const [cls] = await db.select({ name: classes.name }).from(classes).where(eq(classes.id, payload.classId)).limit(1);
         if (cls && payload.className === undefined) payload.className = cls.name;
         const [curStu] = await db.select({ status: studentProfiles.status }).from(studentProfiles).where(eq(studentProfiles.id, id)).limit(1);
         const effStatus = payload.status !== undefined ? payload.status : curStu?.status;
-        if (!NON_ACTIVE_MUTASI_STATUSES.includes(String(effStatus || "active").toLowerCase())) {
+        if (isStudentStatusActive(effStatus)) {
           await assertTargetClassQuotaForStudents(payload.classId, [id], 0);
         }
       } else if (payload.className === undefined) {
@@ -384,21 +395,35 @@ export class StudentService {
         enrollmentStatus: mapStudentStatusToEnrollmentStatus(updated.status),
       }).catch(() => {});
     }
-    if (payload.status && NON_ACTIVE_MUTASI_STATUSES.includes(String(payload.status).toLowerCase())) {
+    if (updated && payload.status !== undefined) {
+      await syncMutationRecordFromStudentStatus({
+        studentId: id,
+        nextStatus: updated.status,
+        classId: updated.classId,
+        className: updated.className,
+        createdSource: updated.createdSource,
+        reason: mutationReason || undefined,
+        toSchool: mutationToSchool || undefined,
+        effectiveDate: mutationEffectiveDate || undefined,
+        suratNumber: mutationSuratNumber || undefined,
+        userId: actorUserId || null,
+      }).catch(() => {});
+    }
+    if (payload.status && !isStudentStatusActive(payload.status)) {
       await KomiteService.deactivateBillsOnStudentMutation(id, `Status siswa diubah ke ${payload.status}`).catch(() => {});
     }
     return updated;
   }
 
   /** Bulk update multiple students with the same data in a single query */
-  static async bulkUpdateStudents(ids: string[], data: any) {
+  static async bulkUpdateStudents(ids: string[], data: any, actorUserId?: string | null) {
     if (!ids.length) return [];
     const updateData: any = { ...data, updatedAt: new Date() };
     if (updateData.classId !== undefined) {
       if (updateData.classId) {
         const [cls] = await db.select({ name: classes.name }).from(classes).where(eq(classes.id, updateData.classId)).limit(1);
         if (cls && updateData.className === undefined) updateData.className = cls.name;
-        if (!updateData.status || !NON_ACTIVE_MUTASI_STATUSES.includes(String(updateData.status).toLowerCase())) {
+        if (!updateData.status || isStudentStatusActive(updateData.status)) {
           await assertTargetClassQuotaForStudents(updateData.classId, ids, 0);
         }
       } else if (updateData.className === undefined) {
@@ -422,9 +447,19 @@ export class StudentService {
           classId: row.classId ?? null,
           enrollmentStatus: mapStudentStatusToEnrollmentStatus(row.status),
         }).catch(() => {});
+        if (updateData.status !== undefined) {
+          await syncMutationRecordFromStudentStatus({
+            studentId: row.id,
+            nextStatus: row.status,
+            classId: row.classId,
+            className: row.className,
+            createdSource: row.createdSource,
+            userId: actorUserId || null,
+          }).catch(() => {});
+        }
       }
     }
-    if (updateData.status && NON_ACTIVE_MUTASI_STATUSES.includes(String(updateData.status).toLowerCase())) {
+    if (updateData.status && !isStudentStatusActive(updateData.status)) {
       for (const sid of ids) {
         await KomiteService.deactivateBillsOnStudentMutation(sid, `Status massal diubah ke ${updateData.status}`).catch(() => {});
       }
@@ -432,8 +467,9 @@ export class StudentService {
     return rows;
   }
 
-  static async saveStudentCompleteData(id: string, payload: any) {
+  static async saveStudentCompleteData(id: string, payload: any, actorUserId?: string | null) {
     let deactivationReason: string | null = null;
+    let finalStatusMeta: { reason?: string | null; toSchool?: string | null; effectiveDate?: string | null } = {};
     const updatedStudent = await db.transaction(async (tx) => {
       // 1. Update Student Profile (only known columns)
       const raw = payload.student || {};
@@ -581,7 +617,12 @@ export class StudentService {
           };
           const newStatus = newStatusMap[statusToInsert.statusType] || 'Tidak Aktif';
           await tx.update(studentProfiles).set({ status: newStatus }).where(eq(studentProfiles.id, id));
-          if (NON_ACTIVE_MUTASI_STATUSES.includes(String(newStatus).toLowerCase())) {
+          finalStatusMeta = {
+            reason: recordToInsert.leaveReason || null,
+            toSchool: recordToInsert.destinationSchool || null,
+            effectiveDate: recordToInsert.leaveDate ? String(recordToInsert.leaveDate).slice(0, 10) : null,
+          };
+          if (!isStudentStatusActive(newStatus)) {
             deactivationReason = `Status akhir siswa (${newStatus})`;
           }
         } else {
@@ -592,9 +633,14 @@ export class StudentService {
 
       return updatedStudent;
     });
-    if (updatedStudent && (payload.student?.classId !== undefined || payload.student?.status !== undefined || payload.finalStatus)) {
+    if (updatedStudent !== undefined && (payload.student?.classId !== undefined || payload.student?.status !== undefined || payload.finalStatus)) {
       const [curStu] = await db
-        .select({ classId: studentProfiles.classId, status: studentProfiles.status })
+        .select({
+          classId: studentProfiles.classId,
+          className: studentProfiles.className,
+          status: studentProfiles.status,
+          createdSource: studentProfiles.createdSource,
+        })
         .from(studentProfiles)
         .where(eq(studentProfiles.id, id))
         .limit(1);
@@ -604,6 +650,19 @@ export class StudentService {
           classId: curStu.classId ?? null,
           enrollmentStatus: mapStudentStatusToEnrollmentStatus(curStu.status),
         }).catch(() => {});
+        if (payload.student?.status !== undefined || payload.finalStatus) {
+          await syncMutationRecordFromStudentStatus({
+            studentId: id,
+            nextStatus: curStu.status,
+            classId: curStu.classId,
+            className: curStu.className,
+            createdSource: curStu.createdSource,
+            reason: finalStatusMeta.reason,
+            toSchool: finalStatusMeta.toSchool,
+            effectiveDate: finalStatusMeta.effectiveDate,
+            userId: actorUserId || null,
+          }).catch(() => {});
+        }
       }
     }
     if (deactivationReason) {
