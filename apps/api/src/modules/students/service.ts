@@ -1,5 +1,5 @@
 import { db } from "../../db";
-import { academicYears, classes, studentEnrollments, studentProfiles, identityRevisions, parentProfiles, educationHistory, physicalData, bukuIndukGrades, bukuIndukAttendance, bukuIndukExtracurriculars, bukuIndukP5, bukuIndukFinalStatus, bukuIndukClassMapels } from "../../db/schema";
+import { academicYears, attendanceRecords, classes, jurnalStudentAttendance, komiteTagihanSiswa, mutationRecords, raporNilai, studentEnrollments, studentProfiles, identityRevisions, parentProfiles, educationHistory, physicalData, bukuIndukGrades, bukuIndukAttendance, bukuIndukExtracurriculars, bukuIndukP5, bukuIndukFinalStatus, bukuIndukClassMapels } from "../../db/schema";
 import { eq, ilike, or, and, inArray, count, desc } from "drizzle-orm";
 import { KomiteService } from "../komite/service";
 import { mapStudentStatusToEnrollmentStatus } from "../../db/academicPeriodMigration";
@@ -358,6 +358,7 @@ export class StudentService {
 
   static async updateStudent(id: string, data: any, actorUserId?: string | null) {
     const {
+      reasonCode,
       mutationReason,
       mutationToSchool,
       mutationEffectiveDate,
@@ -402,10 +403,12 @@ export class StudentService {
         classId: updated.classId,
         className: updated.className,
         createdSource: updated.createdSource,
+        reasonCode: reasonCode || undefined,
         reason: mutationReason || undefined,
         toSchool: mutationToSchool || undefined,
         effectiveDate: mutationEffectiveDate || undefined,
         suratNumber: mutationSuratNumber || undefined,
+        preferEffectiveDatePeriod: Boolean(mutationEffectiveDate),
         userId: actorUserId || null,
       }).catch(() => {});
     }
@@ -672,10 +675,47 @@ export class StudentService {
   }
 
   static async deleteStudent(id: string) {
-    // Cascade delete any identity revisions first
+    const [existing] = await db.select().from(studentProfiles).where(eq(studentProfiles.id, id)).limit(1);
+    if (!existing) return null;
+
+    // Anti Hard-Delete: lindungi siswa yang sudah memiliki riwayat rombel/presensi/rapor/mutasi/komite
+    const [hasEnroll, hasAtt, hasJurnalAtt, hasNilai, hasMut, hasKomite] = await Promise.all([
+      db.select({ id: studentEnrollments.id }).from(studentEnrollments).where(eq(studentEnrollments.studentId, id)).limit(1),
+      db.select({ id: attendanceRecords.id }).from(attendanceRecords).where(eq(attendanceRecords.studentId, id)).limit(1),
+      db.select({ id: jurnalStudentAttendance.id }).from(jurnalStudentAttendance).where(eq(jurnalStudentAttendance.studentId, id)).limit(1),
+      db.select({ id: raporNilai.id }).from(raporNilai).where(eq(raporNilai.studentId, id)).limit(1),
+      db.select({ id: mutationRecords.id }).from(mutationRecords).where(eq(mutationRecords.studentId, id)).limit(1),
+      db.select({ id: komiteTagihanSiswa.id }).from(komiteTagihanSiswa).where(eq(komiteTagihanSiswa.studentId, id)).limit(1),
+    ]);
+
+    const hasHistory =
+      hasEnroll.length > 0 ||
+      hasAtt.length > 0 ||
+      hasJurnalAtt.length > 0 ||
+      hasNilai.length > 0 ||
+      hasMut.length > 0 ||
+      hasKomite.length > 0;
+
+    if (hasHistory) {
+      const [archived] = await db
+        .update(studentProfiles)
+        .set({ status: "Nonaktif", updatedAt: new Date() })
+        .where(eq(studentProfiles.id, id))
+        .returning();
+      await upsertStudentEnrollmentForActivePeriod({
+        studentId: id,
+        classId: existing.classId ?? null,
+        enrollmentStatus: "keluar",
+        notes: "Dinonaktifkan (soft-archive) dari Manajemen Siswa",
+      }).catch(() => {});
+      await KomiteService.deactivateBillsOnStudentMutation(id, "Siswa dinonaktifkan (soft-archive)").catch(() => {});
+      return { ...archived, softArchived: true };
+    }
+
+    // Cascade delete any identity revisions first (hanya untuk entri baru tanpa riwayat transaksi)
     await db.delete(identityRevisions).where(eq(identityRevisions.studentProfileId, id));
     const results = await db.delete(studentProfiles).where(eq(studentProfiles.id, id)).returning();
-    return results[0];
+    return results[0] ? { ...results[0], softArchived: false } : null;
   }
 
   static async createRevisionRequest(data: any) {

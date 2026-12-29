@@ -1,5 +1,16 @@
 import { db } from "../../db";
-import { classes, employees, user as userTable } from "../../db/schema";
+import {
+  classHomeroomAssignments,
+  classes,
+  distribusiJam,
+  employeeMutationRecords,
+  employees,
+  gwPenugasanGuruWali,
+  jurnalEntries,
+  lkhEntries,
+  teachingSubjects,
+  user as userTable,
+} from "../../db/schema";
 import { eq, sql, ilike, and, isNull, ne, inArray } from "drizzle-orm";
 import {
   computeSwitchableRoles,
@@ -17,12 +28,22 @@ function normalizeNip(nip: string | null | undefined): string {
 }
 
 export class EmployeeService {
-  static async getAllEmployees(filters?: { type?: string }) {
-    const rows = filters?.type
-      ? filters.type === "Guru"
-        ? await db.select().from(employees).where(inArray(employees.type, ["Guru", "Guru BK", "BK"]))
-        : await db.select().from(employees).where(eq(employees.type, filters.type))
-      : await db.select().from(employees);
+  static async getAllEmployees(filters?: { type?: string; includeArchived?: boolean }) {
+    const conds: any[] = [];
+    if (!filters?.includeArchived) {
+      conds.push(isNull(employees.deletedAt));
+    }
+    if (filters?.type) {
+      if (filters.type === "Guru") {
+        conds.push(inArray(employees.type, ["Guru", "Guru BK", "BK"]));
+      } else {
+        conds.push(eq(employees.type, filters.type));
+      }
+    }
+    const rows =
+      conds.length > 0
+        ? await db.select().from(employees).where(and(...conds))
+        : await db.select().from(employees);
 
     const [allClasses, roleMap] = await Promise.all([
       db.select({ id: classes.id, name: classes.name, homeroomTeacherId: classes.homeroomTeacherId }).from(classes),
@@ -276,7 +297,43 @@ export class EmployeeService {
   }
 
   static async deleteEmployee(id: string) {
+    const [existing] = await db.select().from(employees).where(eq(employees.id, id)).limit(1);
+    if (!existing) return null;
+
+    // Anti Hard-Delete: periksa jejak transaksi GTK sebelum menghapus fisik
+    const [hasDist, hasTs, hasLkh, hasJurnal, hasHom, hasGw, hasMut] = await Promise.all([
+      db.select({ id: distribusiJam.id }).from(distribusiJam).where(eq(distribusiJam.guruId, id)).limit(1),
+      db.select({ id: teachingSubjects.id }).from(teachingSubjects).where(eq(teachingSubjects.employeeId, id)).limit(1),
+      db.select({ id: lkhEntries.id }).from(lkhEntries).where(eq(lkhEntries.employeeId, id)).limit(1),
+      db.select({ id: jurnalEntries.id }).from(jurnalEntries).where(eq(jurnalEntries.teacherId, id)).limit(1),
+      db.select({ id: classHomeroomAssignments.id }).from(classHomeroomAssignments).where(eq(classHomeroomAssignments.employeeId, id)).limit(1),
+      db.select({ id: gwPenugasanGuruWali.id }).from(gwPenugasanGuruWali).where(eq(gwPenugasanGuruWali.guruEmployeeId, id)).limit(1),
+      db.select({ id: employeeMutationRecords.id }).from(employeeMutationRecords).where(eq(employeeMutationRecords.employeeId, id)).limit(1),
+    ]);
+
+    const hasHistory =
+      hasDist.length > 0 ||
+      hasTs.length > 0 ||
+      hasLkh.length > 0 ||
+      hasJurnal.length > 0 ||
+      hasHom.length > 0 ||
+      hasGw.length > 0 ||
+      hasMut.length > 0;
+
+    if (hasHistory) {
+      const [archived] = await db
+        .update(employees)
+        .set({
+          status: "non_aktif",
+          deletedAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .where(eq(employees.id, id))
+        .returning();
+      return { ...archived, softArchived: true };
+    }
+
     const results = await db.delete(employees).where(eq(employees.id, id)).returning();
-    return results[0];
+    return results[0] ? { ...results[0], softArchived: false } : null;
   }
 }

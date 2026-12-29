@@ -16,6 +16,7 @@ import {
 import { deriveAcademicYearDefaults, mapStudentStatusToEnrollmentStatus } from "./academicPeriodMigration";
 import { isStudentStatusMutatedOut } from "../modules/classes/rombelHelpers";
 import { resolveMutationPeriodForDate, syncMutationRecordFromStudentStatus } from "../modules/mutation/periodSync";
+import { ensureMutasiArchitectureAndReconcileV2 } from "./mutasiMigration";
 import logger from "../lib/logger";
 
 export function inferTingkatAndJurusanFromClassName(className?: string | null): {
@@ -573,6 +574,7 @@ export async function reconcileAcademicPeriodRombels() {
   });
 
   await reconcileMutasiPeriodData();
+  await ensureMutasiArchitectureAndReconcileV2();
 }
 
 /**
@@ -689,6 +691,7 @@ export async function reconcileMutasiPeriodData() {
           className: resolvedClsName,
           createdSource: stu.createdSource,
           effectiveDate: exitDate,
+          preferEffectiveDatePeriod: true,
           txDb: tx,
         });
         reconciledCount++;

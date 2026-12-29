@@ -1,11 +1,10 @@
-import { and, desc, eq, inArray, isNull, lte, gte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, lte, ne } from "drizzle-orm";
 import { db } from "../../db";
 import {
   academicYears,
   classes,
   mutationRecords,
   semesters,
-  studentEnrollments,
   studentProfiles,
 } from "../../db/schema";
 import {
@@ -14,6 +13,110 @@ import {
   resolvePeriodByYearOrActive,
 } from "../academic-periods/enrollmentSync";
 import { isStudentStatusActive, isStudentStatusMutatedOut } from "../classes/rombelHelpers";
+import { ensureEofficeSuratPindahNumber } from "./suratPindahGenerator";
+
+export const DAPODIK_EXIT_REASON_OPTIONS = [
+  {
+    code: "MUTASI",
+    studentStatus: "Mutasi",
+    label: "Pindah Sekolah / Mutasi",
+    description: "Peserta didik pindah ke sekolah/madrasah lain (dapat diterbitkan Surat Keterangan Pindah).",
+    requiresSuratPindah: true,
+  },
+  {
+    code: "MENGUNDURKAN_DIRI",
+    studentStatus: "Keluar",
+    label: "Mengundurkan Diri",
+    description: "Peserta didik berhenti atas permohonan orang tua/wali.",
+    requiresSuratPindah: false,
+  },
+  {
+    code: "DIKELUARKAN_DO",
+    studentStatus: "DO",
+    label: "Dikeluarkan (Drop Out / DO)",
+    description: "Peserta didik dikeluarkan oleh satuan pendidikan sesuai tata tertib.",
+    requiresSuratPindah: false,
+  },
+  {
+    code: "PUTUS_SEKOLAH",
+    studentStatus: "DO",
+    label: "Putus Sekolah",
+    description: "Peserta didik berhenti belajar di tengah semester tanpa keterangan pindah resmi.",
+    requiresSuratPindah: false,
+  },
+  {
+    code: "WAFAT",
+    studentStatus: "Keluar",
+    label: "Wafat / Meninggal Dunia",
+    description: "Peserta didik meninggal dunia.",
+    requiresSuratPindah: false,
+  },
+  {
+    code: "HILANG",
+    studentStatus: "Keluar",
+    label: "Hilang / Tidak Diketahui Keberadaannya",
+    description: "Peserta didik tidak aktif dan tidak dapat dihubungi dalam waktu lama.",
+    requiresSuratPindah: false,
+  },
+] as const;
+
+export type DapodikExitReasonCode = (typeof DAPODIK_EXIT_REASON_OPTIONS)[number]["code"];
+
+const VALID_EXIT_CODES = new Set<string>(DAPODIK_EXIT_REASON_OPTIONS.map((o) => o.code));
+
+/**
+ * Pure helper (unit-testable): resolves standardized Dapodik/EMIS exit reason code
+ * and compatible student_profiles.status string.
+ */
+export function resolveExitReasonMetadata(params: {
+  reasonCode?: string | null;
+  keluarStatus?: string | null;
+  reasonText?: string | null;
+}): {
+  reasonCode: string;
+  studentStatus: string;
+  label: string;
+  requiresSuratPindah: boolean;
+} {
+  const rawCode = String(params.reasonCode || "").trim().toUpperCase();
+  if (VALID_EXIT_CODES.has(rawCode)) {
+    const found = DAPODIK_EXIT_REASON_OPTIONS.find((o) => o.code === rawCode)!;
+    return {
+      reasonCode: found.code,
+      studentStatus:
+        params.keluarStatus && isStudentStatusMutatedOut(params.keluarStatus)
+          ? params.keluarStatus.trim()
+          : found.studentStatus,
+      label: found.label,
+      requiresSuratPindah: found.requiresSuratPindah,
+    };
+  }
+
+  const st = String(params.keluarStatus || "").trim().toLowerCase();
+  const rText = String(params.reasonText || "").toLowerCase();
+
+  if (/wafat|meninggal/.test(rText)) {
+    return { reasonCode: "WAFAT", studentStatus: "Keluar", label: "Wafat / Meninggal Dunia", requiresSuratPindah: false };
+  }
+  if (/hilang/.test(rText)) {
+    return { reasonCode: "HILANG", studentStatus: "Keluar", label: "Hilang", requiresSuratPindah: false };
+  }
+  if (/putus/.test(rText)) {
+    return { reasonCode: "PUTUS_SEKOLAH", studentStatus: "DO", label: "Putus Sekolah", requiresSuratPindah: false };
+  }
+  if (st === "do" || /drop\s*out|dikeluarkan/.test(rText)) {
+    return { reasonCode: "DIKELUARKAN_DO", studentStatus: "DO", label: "Dikeluarkan (Drop Out / DO)", requiresSuratPindah: false };
+  }
+  if (st === "keluar" && !/pindah|mutasi/.test(rText)) {
+    return { reasonCode: "MENGUNDURKAN_DIRI", studentStatus: "Keluar", label: "Mengundurkan Diri", requiresSuratPindah: false };
+  }
+  return {
+    reasonCode: "MUTASI",
+    studentStatus: st === "pindah" ? "Pindah" : "Mutasi",
+    label: "Pindah Sekolah / Mutasi",
+    requiresSuratPindah: true,
+  };
+}
 
 export async function resolveMutationPeriodForDate(params?: {
   effectiveDate?: string | null;
@@ -72,7 +175,7 @@ export async function resolveMutationPeriodForDate(params?: {
 /**
  * Menjaga sinkronisasi otomatis dua arah antara perubahan status di Menu Data Siswa
  * (`UpdateStatusModal`, `AddStudentModal`, `bulkUpdateStudents`, `StudentDetailPage`)
- * dan Menu Data Mutasi (`mutation_records` pada periode aktif).
+ * dan Menu Data Mutasi (`mutation_records`).
  */
 export async function syncMutationRecordFromStudentStatus(params: {
   studentId: string;
@@ -80,16 +183,38 @@ export async function syncMutationRecordFromStudentStatus(params: {
   classId?: string | null;
   className?: string | null;
   createdSource?: string | null;
+  reasonCode?: string | null;
   reason?: string | null;
   toSchool?: string | null;
   effectiveDate?: string | null;
   suratNumber?: string | null;
+  academicYearId?: string | null;
+  semester?: string | null;
+  preferEffectiveDatePeriod?: boolean;
   userId?: string | null;
   txDb?: any;
 }) {
   const executor = params.txDb || db;
-  const active = await getSystemActivePeriodKey(executor);
-  if (!active) return;
+
+  let targetPeriod: { academicYearId: string; semester: "ganjil" | "genap" } | null = null;
+  if (params.academicYearId) {
+    targetPeriod = await resolveMutationPeriodForDate({
+      academicYearId: params.academicYearId,
+      semester: params.semester,
+      effectiveDate: params.effectiveDate,
+      txDb: executor,
+    });
+  } else if (params.preferEffectiveDatePeriod) {
+    targetPeriod = await resolveMutationPeriodForDate({
+      effectiveDate: params.effectiveDate,
+      txDb: executor,
+    });
+  } else {
+    const active = await getSystemActivePeriodKey(executor);
+    targetPeriod = active ? { academicYearId: active.academicYearId, semester: active.semester } : null;
+  }
+
+  if (!targetPeriod) return;
 
   const normalizedNext = String(params.nextStatus || "active").trim().toLowerCase();
 
@@ -100,15 +225,21 @@ export async function syncMutationRecordFromStudentStatus(params: {
 
   if (isStudentStatusMutatedOut(normalizedNext)) {
     const [existingRecord] = await executor
-      .select({ id: mutationRecords.id, reason: mutationRecords.reason, toSchool: mutationRecords.toSchool })
+      .select({
+        id: mutationRecords.id,
+        reason: mutationRecords.reason,
+        toSchool: mutationRecords.toSchool,
+        reasonCode: mutationRecords.reasonCode,
+      })
       .from(mutationRecords)
       .where(
         and(
           eq(mutationRecords.studentId, params.studentId),
           eq(mutationRecords.type, "keluar"),
-          eq(mutationRecords.academicYearId, active.academicYearId),
-          eq(mutationRecords.semester, active.semester),
-          eq(mutationRecords.status, "aktif")
+          eq(mutationRecords.academicYearId, targetPeriod.academicYearId),
+          eq(mutationRecords.semester, targetPeriod.semester),
+          eq(mutationRecords.status, "aktif"),
+          isNull(mutationRecords.deletedAt)
         )
       )
       .limit(1);
@@ -124,16 +255,28 @@ export async function syncMutationRecordFromStudentStatus(params: {
     }
 
     const effectiveDate = (params.effectiveDate || new Date().toISOString().slice(0, 10)).slice(0, 10);
+    const meta = resolveExitReasonMetadata({
+      reasonCode: params.reasonCode,
+      keluarStatus: params.nextStatus,
+      reasonText: params.reason,
+    });
     const defaultReason =
-      normalizedNext === "do"
-        ? "Berhenti / Drop Out"
-        : normalizedNext === "pindah"
-          ? "Pindah Sekolah (Mutasi Keluar)"
-          : `Mutasi (${params.nextStatus || "Keluar"})`;
+      meta.reasonCode === "DIKELUARKAN_DO"
+        ? "Dikeluarkan / Drop Out"
+        : meta.reasonCode === "PUTUS_SEKOLAH"
+          ? "Putus Sekolah"
+          : meta.reasonCode === "WAFAT"
+            ? "Wafat / Meninggal Dunia"
+            : meta.reasonCode === "HILANG"
+              ? "Hilang"
+              : meta.reasonCode === "MENGUNDURKAN_DIRI"
+                ? "Mengundurkan Diri"
+                : "Pindah Sekolah (Mutasi Keluar)";
 
     if (existingRecord) {
       const updates: Record<string, any> = { updatedAt: new Date() };
       if (params.reason) updates.reason = params.reason;
+      if (!existingRecord.reasonCode || params.reasonCode) updates.reasonCode = meta.reasonCode;
       if (params.toSchool !== undefined) updates.toSchool = params.toSchool || null;
       if (params.effectiveDate) updates.effectiveDate = effectiveDate;
       if (params.suratNumber !== undefined) updates.suratNumber = params.suratNumber || null;
@@ -143,31 +286,53 @@ export async function syncMutationRecordFromStudentStatus(params: {
       return;
     }
 
-    await executor.insert(mutationRecords).values({
-      studentId: params.studentId,
-      type: "keluar",
-      fromClass: resolvedClassName,
-      toSchool: params.toSchool || null,
-      reason: params.reason || defaultReason,
-      suratNumber: params.suratNumber || null,
-      effectiveDate,
-      status: "aktif",
-      academicYearId: active.academicYearId,
-      semester: active.semester,
-      createdBy: params.userId || null,
-    });
+    const [inserted] = await executor
+      .insert(mutationRecords)
+      .values({
+        studentId: params.studentId,
+        type: "keluar",
+        reasonCode: meta.reasonCode,
+        fromClass: resolvedClassName,
+        toSchool: params.toSchool || null,
+        reason: params.reason || defaultReason,
+        suratNumber: params.suratNumber || null,
+        effectiveDate,
+        status: "aktif",
+        academicYearId: targetPeriod.academicYearId,
+        semester: targetPeriod.semester,
+        createdBy: params.userId || null,
+      })
+      .returning();
+
+    if (inserted && meta.requiresSuratPindah && !params.suratNumber && params.userId && !params.txDb) {
+      const [stuMeta] = await db
+        .select({ fullName: studentProfiles.fullName, nisn: studentProfiles.nisn, className: studentProfiles.className })
+        .from(studentProfiles)
+        .where(eq(studentProfiles.id, params.studentId))
+        .limit(1);
+      await ensureEofficeSuratPindahNumber({
+        mutationRecordId: inserted.id,
+        student: {
+          fullName: stuMeta?.fullName,
+          nisn: stuMeta?.nisn,
+          className: resolvedClassName || stuMeta?.className,
+        },
+        toSchool: params.toSchool,
+        userId: params.userId,
+      }).catch(() => {});
+    }
   } else if (isStudentStatusActive(normalizedNext)) {
-    // If student was re-activated within the current active semester, mark active-semester keluar logs as 'batal'
     await executor
       .update(mutationRecords)
-      .set({ status: "batal", updatedAt: new Date() })
+      .set({ status: "batal", deletedAt: new Date(), updatedAt: new Date() })
       .where(
         and(
           eq(mutationRecords.studentId, params.studentId),
           eq(mutationRecords.type, "keluar"),
-          eq(mutationRecords.academicYearId, active.academicYearId),
-          eq(mutationRecords.semester, active.semester),
-          eq(mutationRecords.status, "aktif")
+          eq(mutationRecords.academicYearId, targetPeriod.academicYearId),
+          eq(mutationRecords.semester, targetPeriod.semester),
+          eq(mutationRecords.status, "aktif"),
+          isNull(mutationRecords.deletedAt)
         )
       );
   }
@@ -188,4 +353,8 @@ export function doesMutationRecordMatchPeriod(params: {
     return normalizeSemesterKey(params.recordSemester) === normalizeSemesterKey(params.filterSemester);
   }
   return true;
+}
+
+export function isSoftDeletedMutationRow(row: { status?: string | null; deletedAt?: Date | string | null }): boolean {
+  return Boolean(row.deletedAt) || String(row.status || "").toLowerCase() === "batal";
 }

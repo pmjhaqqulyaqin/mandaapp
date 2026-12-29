@@ -1,14 +1,16 @@
 import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { apiClient } from '../../../lib/api';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { API_BASE_URL, apiClient } from '../../../lib/api';
+import { downloadBinaryFromApi, downloadOrShareBlob } from '../../../lib/mobileUtils';
 import { useAcademicPeriod } from '../../../contexts/AcademicPeriodContext';
 import { Button } from '@mandaapp/ui/src/components/Button';
-import { 
-  Search, Download, Eye, Loader2, User, Users, ArrowDownToLine, ArrowUpFromLine, Calendar, School, RefreshCw
+import {
+  Search, Download, Eye, Loader2, User, Users, ArrowDownToLine, ArrowUpFromLine, Calendar, School, RefreshCw, FileText, FileDown
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { DataTableToolbar } from '../../../components/DataTableToolbar';
+import { toast } from 'sonner';
 
 const avatarColor = (name: string) => {
   const colors = ['bg-blue-500','bg-emerald-500','bg-amber-500','bg-rose-500','bg-violet-500','bg-cyan-500','bg-orange-500','bg-teal-500'];
@@ -26,7 +28,9 @@ const DEFAULT_ITEMS = 12;
 
 export const DaftarSiswaMutasi = () => {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { viewingPeriod } = useAcademicPeriod();
+  const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
   const ayId = viewingPeriod?.academicYearId || '';
   const sem = viewingPeriod?.semester || '';
   const periodLabel = viewingPeriod ? `TA ${viewingPeriod.tahunAjaran} • ${viewingPeriod.semesterLabel}` : '';
@@ -63,6 +67,27 @@ export const DaftarSiswaMutasi = () => {
   const totalPages = Math.max(1, Math.ceil(filtered.length / entriesPerPage));
   const paginated = filtered.slice((page - 1) * entriesPerPage, page * entriesPerPage);
 
+  const handleDownloadSurat = async (s: any, format: 'pdf' | 'docx') => {
+    if (!s.mutationRecordId) {
+      toast.info('Gunakan tab Mutasi Keluar untuk mencetak surat bagi entri tanpa rekam mutasi.');
+      return;
+    }
+    const key = `${s.mutationRecordId}-${format}`;
+    setDownloadingKey(key);
+    try {
+      const url = `${API_BASE_URL}/mutations/${s.mutationRecordId}/surat-pindah?format=${format}`;
+      const fallback = `Surat_Pindah_${(s.fullName || 'Siswa').replace(/\s+/g, '_')}.${format}`;
+      await downloadBinaryFromApi(url, fallback);
+      queryClient.invalidateQueries({ queryKey: ['mutations-directory'] });
+      queryClient.invalidateQueries({ queryKey: ['mutations-keluar'] });
+      toast.success(`Surat Keterangan Pindah (${format.toUpperCase()}) siap diunduh.`);
+    } catch (e: any) {
+      toast.error(e?.message || 'Gagal membuat Surat Keterangan Pindah.');
+    } finally {
+      setDownloadingKey(null);
+    }
+  };
+
   const handleExportExcel = () => {
     const data = filtered.map((s, idx) => ({
       'No': idx + 1,
@@ -71,6 +96,8 @@ export const DaftarSiswaMutasi = () => {
       'Kelas Terakhir': s.fromClass || s.className || '-',
       'Tujuan': s.toSchool || s.toClass || '-',
       'Jenis': s.type === 'masuk' ? 'Mutasi Masuk' : s.type === 'internal' ? 'Pindah Rombel' : 'Mutasi Keluar',
+      'Kode Alasan Dapodik/EMIS': s.reasonCode || '-',
+      'No Surat E-Office': s.suratNumber || '-',
       'Status': s.status || '-',
       'Tanggal Efektif': s.effectiveDate ? new Date(s.effectiveDate).toLocaleDateString('id-ID') : '-',
       'Alasan': s.reason || '-'
@@ -80,7 +107,7 @@ export const DaftarSiswaMutasi = () => {
     XLSX.utils.book_append_sheet(wb, ws, 'Daftar Siswa Mutasi');
     const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
     const blob = new Blob([wbout], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-    import('@/lib/mobileUtils').then(m => m.downloadOrShareBlob(blob, `Siswa_Mutasi_${new Date().toISOString().split('T')[0]}.xlsx`));
+    downloadOrShareBlob(blob, `Siswa_Mutasi_${new Date().toISOString().split('T')[0]}.xlsx`);
   };
 
   const getStatusBadge = (status: string, type?: string) => {
@@ -198,12 +225,38 @@ export const DaftarSiswaMutasi = () => {
               </span>
             </div>
 
-            <div className="border-t border-gray-50 dark:border-[#222] pt-3 mt-1 flex justify-between items-center">
+            <div className="border-t border-gray-50 dark:border-[#222] pt-3 mt-1 flex flex-wrap justify-between items-center gap-2">
               <span className="text-[10px] text-text-secondary flex items-center gap-1">
                 <Calendar size={10} /> {s.effectiveDate ? new Date(s.effectiveDate).toLocaleDateString('id-ID') : '-'}
               </span>
-              <div className="text-xs font-semibold text-primary flex items-center gap-1 hover:underline bg-primary/5 px-2 py-1 rounded-lg">
-                Lihat Detail <Eye size={12} />
+              <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                {s.type === 'keluar' && s.mutationRecordId && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={downloadingKey === `${s.mutationRecordId}-pdf`}
+                      onClick={() => handleDownloadSurat(s, 'pdf')}
+                      className="text-[11px] font-semibold bg-[#059669] text-white px-2.5 py-1 rounded-lg flex items-center gap-1"
+                    >
+                      <FileText size={11} /> PDF
+                    </button>
+                    <button
+                      type="button"
+                      disabled={downloadingKey === `${s.mutationRecordId}-docx`}
+                      onClick={() => handleDownloadSurat(s, 'docx')}
+                      className="text-[11px] font-semibold bg-[#D1FAE5] dark:bg-[#182921] text-[#065F46] dark:text-[#A7F3D0] px-2.5 py-1 rounded-lg flex items-center gap-1"
+                    >
+                      <FileDown size={11} /> DOCX
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  onClick={() => navigate(`/dashboard/mutasi/profile/${s.studentId || s.id}`)}
+                  className="text-xs font-semibold text-primary flex items-center gap-1 bg-primary/5 px-2.5 py-1 rounded-lg"
+                >
+                  Detail <Eye size={12} />
+                </button>
               </div>
             </div>
           </div>
@@ -252,13 +305,37 @@ export const DaftarSiswaMutasi = () => {
                   </span>
                 </td>
                 <td className="py-3 px-4 text-center">
-                  <Button
-                    variant="outline" size="sm"
-                    onClick={() => navigate(`/dashboard/mutasi/profile/${s.studentId || s.id}`)}
-                    className="flex items-center gap-1.5 mx-auto min-h-[36px] text-xs rounded-xl"
-                  >
-                    <User size={14} /> Profil Lengkap
-                  </Button>
+                  <div className="flex items-center justify-center gap-1.5">
+                    {s.type === 'keluar' && s.mutationRecordId && (
+                      <>
+                        <Button
+                          variant="outline" size="sm"
+                          disabled={downloadingKey === `${s.mutationRecordId}-pdf`}
+                          onClick={() => handleDownloadSurat(s, 'pdf')}
+                          className="min-h-[36px] px-2.5 text-xs rounded-xl text-[#059669] border-[#059669]/30"
+                          title="Unduh Surat Keterangan Pindah PDF"
+                        >
+                          <FileText size={13} className="mr-1" /> PDF
+                        </Button>
+                        <Button
+                          variant="outline" size="sm"
+                          disabled={downloadingKey === `${s.mutationRecordId}-docx`}
+                          onClick={() => handleDownloadSurat(s, 'docx')}
+                          className="min-h-[36px] px-2.5 text-xs rounded-xl text-[#059669] border-[#059669]/30"
+                          title="Unduh Surat Keterangan Pindah Word (DOCX)"
+                        >
+                          <FileDown size={13} className="mr-1" /> DOCX
+                        </Button>
+                      </>
+                    )}
+                    <Button
+                      variant="outline" size="sm"
+                      onClick={() => navigate(`/dashboard/mutasi/profile/${s.studentId || s.id}`)}
+                      className="flex items-center gap-1.5 min-h-[36px] text-xs rounded-xl"
+                    >
+                      <User size={14} /> Profil
+                    </Button>
+                  </div>
                 </td>
               </tr>
             ))}

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Button } from '@mandaapp/ui/src/components/Button';
 import { Modal } from '@mandaapp/ui/src/components/Modal';
-import { UserCog, Loader2, Info } from 'lucide-react';
+import { UserCog, Loader2, Info, FileCheck2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 interface Props {
@@ -12,10 +12,18 @@ interface Props {
   onSuccess: () => void;
 }
 
-const NON_ACTIVE_OPTIONS = ['Mutasi', 'Keluar', 'DO'];
+const EXIT_OPTIONS = [
+  { status: 'Aktif', reasonCode: '', label: 'Aktif', isDeparting: false },
+  { status: 'Mutasi', reasonCode: 'MUTASI', label: 'Mutasi (Pindah Sekolah — Auto E-Office SKet)', isDeparting: true },
+  { status: 'Keluar', reasonCode: 'MENGUNDURKAN_DIRI', label: 'Keluar / Mengundurkan Diri', isDeparting: true },
+  { status: 'DO', reasonCode: 'DIKELUARKAN_DO', label: 'Dikeluarkan (Drop Out / DO)', isDeparting: true },
+  { status: 'DO', reasonCode: 'PUTUS_SEKOLAH', label: 'Putus Sekolah', isDeparting: true },
+  { status: 'Keluar', reasonCode: 'WAFAT', label: 'Wafat / Meninggal Dunia', isDeparting: true },
+  { status: 'Keluar', reasonCode: 'HILANG', label: 'Hilang / Tanpa Keterangan', isDeparting: true },
+];
 
 export const UpdateStatusModal: React.FC<Props> = ({ isOpen, onClose, student, apiClient, onSuccess }) => {
-  const [status, setStatus] = useState('Aktif');
+  const [selectedKey, setSelectedKey] = useState('Aktif::');
   const [toSchool, setToSchool] = useState('');
   const [reason, setReason] = useState('');
   const [effectiveDate, setEffectiveDate] = useState(() => new Date().toISOString().slice(0, 10));
@@ -23,14 +31,17 @@ export const UpdateStatusModal: React.FC<Props> = ({ isOpen, onClose, student, a
 
   useEffect(() => {
     if (isOpen && student) {
-      setStatus(student.status || 'Aktif');
+      const curSt = student.status || 'Aktif';
+      const match = EXIT_OPTIONS.find((o) => o.status.toLowerCase() === curSt.toLowerCase()) || EXIT_OPTIONS[0];
+      setSelectedKey(`${match.status}::${match.reasonCode}`);
       setToSchool('');
       setReason('');
       setEffectiveDate(new Date().toISOString().slice(0, 10));
     }
   }, [isOpen, student]);
 
-  const isDeparting = NON_ACTIVE_OPTIONS.includes(status);
+  const currentOpt = EXIT_OPTIONS.find((o) => `${o.status}::${o.reasonCode}` === selectedKey) || EXIT_OPTIONS[0];
+  const isDeparting = currentOpt.isDeparting;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -40,9 +51,10 @@ export const UpdateStatusModal: React.FC<Props> = ({ isOpen, onClose, student, a
       await apiClient(`/students/${student.id}`, {
         method: 'PUT',
         data: {
-          status,
+          status: currentOpt.status,
           ...(isDeparting
             ? {
+                reasonCode: currentOpt.reasonCode || undefined,
                 mutationToSchool: toSchool || undefined,
                 mutationReason: reason || undefined,
                 mutationEffectiveDate: effectiveDate || undefined,
@@ -52,7 +64,7 @@ export const UpdateStatusModal: React.FC<Props> = ({ isOpen, onClose, student, a
       });
       toast.success(
         isDeparting
-          ? `Status diperbarui ke ${status} dan dicatat ke Menu Data Mutasi periode berjalan.`
+          ? `Status diperbarui ke ${currentOpt.status} (${currentOpt.reasonCode}) dan disinkronkan ke Menu Data Mutasi.`
           : 'Status siswa berhasil diaktifkan kembali.'
       );
       onSuccess();
@@ -78,21 +90,24 @@ export const UpdateStatusModal: React.FC<Props> = ({ isOpen, onClose, student, a
         )}
         
         <div className="space-y-1.5">
-          <label className="text-sm font-medium text-text-primary dark:text-text-darkPrimary">Pilih Status Baru</label>
+          <label className="text-sm font-medium text-text-primary dark:text-text-darkPrimary">Pilih Status &amp; Alasan (Dapodik/EMIS)</label>
           <select className="w-full h-10 rounded-lg border border-gray-200 dark:border-[#333] bg-white dark:bg-[#1a1a1a] px-3 text-sm outline-none focus:ring-2 focus:ring-primary/30"
-            value={status} onChange={e => setStatus(e.target.value)}>
-            <option value="Aktif">Aktif</option>
-            <option value="Mutasi">Mutasi (Pindah Sekolah)</option>
-            <option value="Keluar">Keluar / Mengundurkan Diri</option>
-            <option value="DO">Berhenti (Drop Out)</option>
+            value={selectedKey} onChange={e => setSelectedKey(e.target.value)}>
+            {EXIT_OPTIONS.map((o) => (
+              <option key={`${o.status}::${o.reasonCode}`} value={`${o.status}::${o.reasonCode}`}>
+                {o.label}
+              </option>
+            ))}
           </select>
         </div>
 
         {isDeparting && (
           <div className="space-y-3 rounded-xl border border-amber-200 dark:border-amber-800/40 bg-amber-50/60 dark:bg-amber-950/20 p-3">
             <div className="flex items-start gap-2 text-xs text-amber-800 dark:text-amber-200">
-              <Info size={15} className="mt-0.5 shrink-0" />
-              <span>Siswa berstatus <strong>{status}</strong> akan otomatis dicatat di <strong>Menu Data Mutasi</strong> periode berjalan dan tidak ikut ditransisikan ke semester berikutnya.</span>
+              {currentOpt.reasonCode === 'MUTASI' ? <FileCheck2 size={15} className="mt-0.5 shrink-0 text-emerald-600" /> : <Info size={15} className="mt-0.5 shrink-0" />}
+              <span>
+                Siswa berstatus <strong>{currentOpt.label}</strong> otomatis tercatat di <strong>Menu Data Mutasi</strong> dan tidak terbawa ke semester berikutnya.
+              </span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
@@ -130,7 +145,7 @@ export const UpdateStatusModal: React.FC<Props> = ({ isOpen, onClose, student, a
 
         <div className="flex justify-end gap-2 pt-4 border-t border-gray-100 dark:border-[#222]">
           <Button type="button" variant="ghost" onClick={onClose}>Batal</Button>
-          <Button type="submit" disabled={saving || status === student?.status} className="flex items-center gap-1.5">
+          <Button type="submit" disabled={saving || (selectedKey === `${student?.status || 'Aktif'}::` && currentOpt.status === (student?.status || 'Aktif'))} className="flex items-center gap-1.5">
             {saving ? <Loader2 size={16} className="animate-spin" /> : null} Simpan Status
           </Button>
         </div>

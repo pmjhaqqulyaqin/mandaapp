@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '@mandaapp/ui/src/components/Button';
 import { Input } from '@mandaapp/ui/src/components/Input';
@@ -6,7 +7,7 @@ import { Modal } from '@mandaapp/ui/src/components/Modal';
 import { useAuth } from '../contexts/AuthContext';
 import {
   UserPlus, Upload, Download, Edit2, Trash2, FileSpreadsheet,
-  Image, Eye, Link2, Unlink, Plus, Search, SlidersHorizontal, Lock
+  Image, Eye, Link2, Unlink, Plus, Search, SlidersHorizontal, Lock, ArrowLeftRight
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { apiClient, API_BASE_URL } from '../lib/api';
@@ -18,6 +19,7 @@ import { MasterRoleModal } from '../components/modals/MasterRoleModal';
 import { RoleItem, getRoleBadgeClass, useRoles } from '../hooks/api/useUsers';
 
 export const DashboardEmployees = () => {
+  const navigate = useNavigate();
   const { user, refreshSession } = useAuth();
   const { roles: masterRoles, fetchRoles } = useRoles();
   const [employees, setEmployees] = useState<any[]>([]);
@@ -623,6 +625,15 @@ export const DashboardEmployees = () => {
                 )}
                 <button
                   type="button"
+                  onClick={() => navigate(`/dashboard/mutasi/pegawai?employeeId=${emp.id}`)}
+                  className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-amber-50 dark:hover:bg-amber-950/30 text-amber-600 dark:text-amber-400 transition-colors"
+                  title="Catat Mutasi GTK (Keluar/Pensiun/Jabatan)"
+                  aria-label="Catat Mutasi Pegawai"
+                >
+                  <ArrowLeftRight size={16} />
+                </button>
+                <button
+                  type="button"
                   onClick={() => handleDelete(emp.id, emp.name)}
                   className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-red-50 dark:hover:bg-red-950/30 text-red-600 dark:text-red-400 transition-colors"
                   title="Hapus Pegawai"
@@ -739,9 +750,16 @@ export const DashboardEmployees = () => {
                     ]
                   : []),
                 {
+                  id: 'mutasi-gtk',
+                  label: 'Catat Mutasi Pegawai (GTK)',
+                  description: 'Mutasi keluar, pensiun, atau mutasi jabatan',
+                  icon: <ArrowLeftRight size={18} />,
+                  onClick: () => navigate(`/dashboard/mutasi/pegawai?employeeId=${actionEmp.id}`),
+                },
+                {
                   id: 'delete',
-                  label: 'Hapus Pegawai',
-                  description: 'Hapus permanen data pegawai ini',
+                  label: 'Hapus / Arsipkan Pegawai',
+                  description: 'Hapus entri baru atau nonaktifkan pegawai berhistori',
                   icon: <Trash2 size={18} />,
                   variant: 'danger',
                   onClick: () => handleDelete(actionEmp.id, actionEmp.name),

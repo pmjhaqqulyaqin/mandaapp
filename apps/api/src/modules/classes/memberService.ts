@@ -29,6 +29,7 @@ import {
   evaluateClassQuotaHardLimit,
   resolveEffectiveClassQuota,
 } from "./rombelHelpers";
+import { carryOverRaporGradesOnClassTransfer } from "../rapor/gradeCarryOver";
 
 const NON_ACTIVE_STATUSES = new Set([
   "lulus",
@@ -230,6 +231,14 @@ export class ClassMemberService {
             reason: input.reason || "Pemindahan rombel",
             txDb: tx,
           });
+          await carryOverRaporGradesOnClassTransfer({
+            studentId: sid,
+            fromClassId: conflict.classId,
+            targetClassId: classId,
+            academicYearId: period.academicYearId,
+            semester: period.semester,
+            txDb: tx,
+          });
         } else {
           await upsertStudentEnrollmentForPeriod({
             studentId: sid,
@@ -354,6 +363,8 @@ export class ClassMemberService {
       .where(inArray(studentProfiles.id, movableIds));
     const prevNameMap = new Map(studentsPrevInfo.map((s) => [s.id, s.className]));
 
+    let gradeCarryOver = { carriedCount: 0, mergedCount: 0 };
+
     await db.transaction(async (tx) => {
       for (const sid of movableIds) {
         await transferStudentEnrollmentIntraPeriod({
@@ -366,6 +377,17 @@ export class ClassMemberService {
           reason: reasonText,
           txDb: tx,
         });
+
+        const carried = await carryOverRaporGradesOnClassTransfer({
+          studentId: sid,
+          fromClassId: sourceClassId || null,
+          targetClassId: input.targetClassId,
+          academicYearId: period.academicYearId,
+          semester: period.semester,
+          txDb: tx,
+        });
+        gradeCarryOver.carriedCount += carried.carriedCount;
+        gradeCarryOver.mergedCount += carried.mergedCount;
 
         if (isTargetSystemActive) {
           await tx
@@ -382,12 +404,15 @@ export class ClassMemberService {
           await tx.insert(mutationRecords).values({
             studentId: sid,
             type: "internal",
+            reasonCode: "PINDAH_ROMBEL",
             fromClass: srcClass?.name || prevNameMap.get(sid) || "-",
             toClass: dstMeta.className,
             reason: reasonText,
             suratNumber: input.suratNumber || null,
             effectiveDate,
             status: "aktif",
+            academicYearId: period.academicYearId,
+            semester: period.semester,
             createdBy: input.userId || null,
           });
         }
@@ -400,6 +425,7 @@ export class ClassMemberService {
       sourceClassName: srcClass?.name || "-",
       targetClassName: dstMeta.className,
       effectiveDate,
+      gradeCarryOver,
     };
   }
 

@@ -37,13 +37,15 @@ export const MutasiLaporan = () => {
       'Nama Siswa': r.student?.fullName || '-',
       'NISN': r.student?.nisn || '-',
       'Jenis Mutasi': r.type === 'masuk' ? 'Mutasi Masuk' : r.type === 'keluar' ? 'Mutasi Keluar' : 'Mutasi Internal',
+      'Kode Alasan (Dapodik/EMIS)': r.reasonCode || '-',
       'Tanggal Efektif': r.effectiveDate ? new Date(r.effectiveDate).toLocaleDateString('id-ID') : '-',
       'Sekolah Asal': r.fromSchool || '-',
       'Sekolah Tujuan': r.toSchool || '-',
+      'Kode EMIS Mutasi': r.emisMutationCode || '-',
       'Kelas Asal': r.fromClass || '-',
       'Kelas Tujuan': r.toClass || '-',
       'Alasan': r.reason || '-',
-      'No Surat': r.suratNumber || '-'
+      'No Surat (E-Office)': r.suratNumber || '-'
     }));
     const ws = XLSX.utils.json_to_sheet(data);
     const wb = XLSX.utils.book_new();

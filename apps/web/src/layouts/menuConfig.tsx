@@ -379,6 +379,7 @@ export const ALL_MENU_ITEMS: MenuItemConfig[] = [
       { key: 'masuk', label: 'Mutasi Masuk', href: '/dashboard/mutasi/masuk', icon: <ArrowDownToLine size={16} /> },
       { key: 'keluar', label: 'Mutasi Keluar', href: '/dashboard/mutasi/keluar', icon: <ArrowUpFromLine size={16} /> },
       { key: 'internal', label: 'Mutasi Internal', href: '/dashboard/mutasi/internal', icon: <RefreshCw size={16} /> },
+      { key: 'pegawai', label: 'Mutasi Pegawai (GTK)', href: '/dashboard/mutasi/pegawai', icon: <UserCheck size={16} /> },
       { key: 'laporan', label: 'Laporan', href: '/dashboard/mutasi/laporan', icon: <FileText size={16} /> },
     ],
   },

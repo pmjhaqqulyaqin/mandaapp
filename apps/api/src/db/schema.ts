@@ -79,7 +79,11 @@ export const employees = pgTable("employees", {
   minLessonsPerDay: integer("min_lessons_per_day"),     // Min pelajaran per hari
   maxLessonsPerDay: integer("max_lessons_per_day"),     // Max pelajaran per hari
   maxConsecutiveLessons: integer("max_consecutive_lessons"), // Max pelajaran berurutan
+  employmentStatus: varchar("employment_status", { length: 40 }).default("GTT/Honorer"), // PNS | PPPK | GTY | GTT | Honorer
+  tmtMasuk: date("tmt_masuk"),
+  skPengangkatan: varchar("sk_pengangkatan", { length: 150 }),
   status: varchar("status", { length: 20 }).default("active"),
+  deletedAt: timestamp("deleted_at"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow()
 });
@@ -386,20 +390,51 @@ export const mutationRecords = pgTable("mutation_records", {
   id: uuid("id").primaryKey().defaultRandom(),
   studentId: uuid("student_id").references(() => studentProfiles.id, { onDelete: "cascade" }).notNull(),
   type: varchar("type", { length: 20 }).notNull(),        // 'masuk' | 'keluar' | 'internal'
+  reasonCode: varchar("reason_code", { length: 50 }),      // Standar Dapodik/EMIS: MUTASI, MENGUNDURKAN_DIRI, DIKELUARKAN_DO, PUTUS_SEKOLAH, WAFAT, HILANG, MASUK_PINDAHAN, PINDAH_ROMBEL
   reason: text("reason"),                                  // Alasan mutasi
   fromSchool: varchar("from_school", { length: 255 }),     // Sekolah asal (untuk masuk)
   toSchool: varchar("to_school", { length: 255 }),         // Sekolah tujuan (untuk keluar)
+  destinationAddress: text("destination_address"),         // Alamat sekolah tujuan
+  destinationNpsn: varchar("destination_npsn", { length: 30 }), // NPSN / NSM sekolah asal/tujuan
+  emisMutationCode: varchar("emis_mutation_code", { length: 100 }), // Kode dokumen EMIS 4.0 / SP Datadik
   fromClass: varchar("from_class", { length: 100 }),       // Kelas asal (untuk internal)
   toClass: varchar("to_class", { length: 100 }),           // Kelas tujuan (untuk internal)
   suratNumber: varchar("surat_number", { length: 100 }),   // Nomor surat pindah
+  eofficeSuratKeluarId: uuid("eoffice_surat_keluar_id").references((): AnyPgColumn => suratKeluars.id, { onDelete: "set null" }),
   effectiveDate: date("effective_date"),                   // Tanggal efektif mutasi
   status: varchar("status", { length: 20 }).default("aktif"), // aktif | draft | batal
   documentUrl: varchar("document_url", { length: 500 }),   // File scan surat
   academicYearId: uuid("academic_year_id").references((): AnyPgColumn => academicYears.id, { onDelete: "set null" }),
   semester: varchar("semester", { length: 10 }), // 'ganjil' | 'genap'
+  deletedAt: timestamp("deleted_at"),
   createdBy: text("created_by").references(() => user.id),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow()
+});
+
+// ═══════════════════════════════════════════════════════════════
+// Rekam Mutasi Pegawai / GTK (Masuk, Keluar, Pensiun, Mutasi Jabatan)
+// ═══════════════════════════════════════════════════════════════
+
+export const employeeMutationRecords = pgTable("employee_mutation_records", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  employeeId: uuid("employee_id").references(() => employees.id, { onDelete: "cascade" }).notNull(),
+  type: varchar("type", { length: 30 }).notNull(), // 'masuk' | 'keluar' | 'pensiun' | 'mutasi_jabatan' | 'wafat'
+  reasonCode: varchar("reason_code", { length: 50 }),
+  effectiveDate: date("effective_date"), // TMT mutasi
+  skNumber: varchar("sk_number", { length: 120 }),
+  originInstitution: varchar("origin_institution", { length: 255 }),
+  destinationInstitution: varchar("destination_institution", { length: 255 }),
+  reason: text("reason"),
+  handoverNotes: text("handover_notes"),
+  academicYearId: uuid("academic_year_id").references((): AnyPgColumn => academicYears.id, { onDelete: "set null" }),
+  semester: varchar("semester", { length: 10 }), // 'ganjil' | 'genap'
+  status: varchar("status", { length: 20 }).default("aktif"), // aktif | draft | batal
+  documentUrl: varchar("document_url", { length: 500 }),
+  deletedAt: timestamp("deleted_at"),
+  createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
 });
 
 // ═══════════════════════════════════════════════════════════════

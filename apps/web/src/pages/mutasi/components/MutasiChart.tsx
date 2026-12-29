@@ -4,17 +4,19 @@ import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 interface MutasiChartProps {
   data: any[]; // The raw mutasi records
   isLoading: boolean;
+  anchorDate?: string | null;
 }
 
-export const MutasiChart: React.FC<MutasiChartProps> = ({ data, isLoading }) => {
-  // Process data to group by month for the last 6 months
+export const MutasiChart: React.FC<MutasiChartProps> = ({ data, isLoading, anchorDate }) => {
+  // Process data to group by month for 6 months anchored to selected period end (or today)
   const chartData = useMemo(() => {
     if (!data) return [];
     
     const months = [];
-    const today = new Date();
+    const parsedAnchor = anchorDate ? new Date(`${String(anchorDate).slice(0, 10)}T00:00:00`) : new Date();
+    const today = Number.isNaN(parsedAnchor.getTime()) ? new Date() : parsedAnchor;
     
-    // Generate last 6 months
+    // Generate 6 months ending at anchor month
     for (let i = 5; i >= 0; i--) {
       const d = new Date(today.getFullYear(), today.getMonth() - i, 1);
       months.push({

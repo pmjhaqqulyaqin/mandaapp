@@ -6,7 +6,11 @@ export class EmployeeController {
   static async getAll(req: Request, res: Response) {
     try {
       const typeFilter = req.query.type as string | undefined;
-      const data = await EmployeeService.getAllEmployees(typeFilter ? { type: typeFilter } : undefined);
+      const includeArchived = req.query.includeArchived === "1" || req.query.includeArchived === "true";
+      const data = await EmployeeService.getAllEmployees({
+        ...(typeFilter ? { type: typeFilter } : {}),
+        ...(includeArchived ? { includeArchived: true } : {}),
+      });
       res.json(data);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
@@ -204,7 +208,12 @@ export class EmployeeController {
     try {
       const data = await EmployeeService.deleteEmployee(req.params.id);
       if (!data) return res.status(404).json({ error: "Pegawai not found" });
-      res.json({ message: "Pegawai deleted successfully", data });
+      res.json({
+        message: (data as any).softArchived
+          ? "Pegawai memiliki riwayat akademik/LKH sehingga dinonaktifkan (soft-archive) agar histori tetap aman."
+          : "Pegawai deleted successfully",
+        data,
+      });
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }

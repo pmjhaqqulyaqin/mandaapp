@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Users, ArrowDownToLine, ArrowUpFromLine, RefreshCw, FileText } from 'lucide-react';
+import { LayoutDashboard, Users, ArrowDownToLine, ArrowUpFromLine, RefreshCw, FileText, UserCheck } from 'lucide-react';
 import { lazyWithRetry } from '../../lib/lazyWithRetry';
 import { ModuleHeaderChips } from '../../components/mobile/ModuleHeaderChips';
 import { useAcademicPeriod } from '../../contexts/AcademicPeriodContext';
@@ -13,6 +13,7 @@ const MutasiMasuk = lazyWithRetry(() => import('./views/MutasiMasuk').then(m => 
 const MutasiKeluar = lazyWithRetry(() => import('./views/MutasiKeluar').then(m => ({ default: m.MutasiKeluar })));
 const MutasiInternal = lazyWithRetry(() => import('./views/MutasiInternal').then(m => ({ default: m.MutasiInternal })));
 const MutasiLaporan = lazyWithRetry(() => import('./views/MutasiLaporan').then(m => ({ default: m.MutasiLaporan })));
+const MutasiPegawai = lazyWithRetry(() => import('./views/MutasiPegawai').then(m => ({ default: m.MutasiPegawai })));
 const StudentDetailPage = lazyWithRetry(() => import('../students/StudentDetailPage'));
 
 const TAB_CONFIG = [
@@ -21,6 +22,7 @@ const TAB_CONFIG = [
   { id: 'masuk', label: 'Mutasi Masuk', icon: <ArrowDownToLine size={14} />, path: 'masuk' },
   { id: 'keluar', label: 'Mutasi Keluar', icon: <ArrowUpFromLine size={14} />, path: 'keluar' },
   { id: 'internal', label: 'Mutasi Internal', icon: <RefreshCw size={14} />, path: 'internal' },
+  { id: 'pegawai', label: 'Mutasi Pegawai', icon: <UserCheck size={14} />, path: 'pegawai' },
   { id: 'laporan', label: 'Laporan', icon: <FileText size={14} />, path: 'laporan' },
 ];
 
@@ -72,6 +74,7 @@ export const DashboardMutasiLayout = () => {
             <Route path="masuk" element={<MutasiMasuk />} />
             <Route path="keluar" element={<MutasiKeluar />} />
             <Route path="internal" element={<MutasiInternal />} />
+            <Route path="pegawai" element={<MutasiPegawai />} />
             <Route path="laporan" element={<MutasiLaporan />} />
             <Route path="*" element={<Navigate to="" replace />} />
           </Routes>
