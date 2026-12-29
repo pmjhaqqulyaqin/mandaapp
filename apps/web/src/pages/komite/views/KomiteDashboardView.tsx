@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiClient } from '../../../lib/api';
+import { useAcademicPeriod } from '../../../contexts/AcademicPeriodContext';
+import { ArchiveModeBanner } from '../../../components/ArchiveModeBanner';
 import { formatDateTime, formatRp, KomiteAccessProfile, sourceLabel, STATUS_BADGE_MAP } from '../types';
 import { KomiteIcon3D } from '../components/KomiteIcons3D';
 import { KomiteSetoranModal } from '../components/KomiteSetoranModal';
@@ -19,12 +21,24 @@ export const KomiteDashboardView: React.FC<Props> = ({
   onOpenReceipt,
   onRefreshParentShell,
 }) => {
+  const {
+    viewingPeriod,
+    isArchiveView,
+    isYearFullyLocked,
+    isYearSystemActive,
+    resetToSystemActive,
+  } = useAcademicPeriod();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [yearFilter, setYearFilter] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [setoranModalOpen, setSetoranModalOpen] = useState(false);
+
+  const targetYearId = yearFilter || viewingPeriod?.academicYearId || '';
+  const yearObj = academicYears.find((ay) => ay.id === targetYearId);
+  const isFilterLocked = Boolean(targetYearId && isYearFullyLocked(targetYearId));
+  const isFilterArchive = Boolean(yearFilter && !isYearSystemActive(yearFilter));
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
