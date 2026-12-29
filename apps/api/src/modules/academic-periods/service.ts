@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "../../db";
-import { academicYears, cardSettings, classes, distribusiJam, semesters, siteSettings, studentProfiles } from "../../db/schema";
+import { academicYears, cardSettings, classPeriodConfigs, classes, distribusiJam, semesters, siteSettings, studentProfiles } from "../../db/schema";
 import { deriveAcademicYearDefaults } from "../../db/academicPeriodMigration";
 import { invalidateCache } from "../../middlewares/cache";
 
@@ -238,11 +238,27 @@ export class AcademicPeriodService {
 
     const activePeriod = await this.getActivePeriod();
 
+    let activePeriodClassesCount = classCountRows.length;
+    if (activePeriod?.academicYearId && activePeriod?.semester) {
+      const periodCfgRows = await db
+        .select({ isActive: classPeriodConfigs.isActive })
+        .from(classPeriodConfigs)
+        .where(
+          and(
+            eq(classPeriodConfigs.academicYearId, activePeriod.academicYearId),
+            eq(classPeriodConfigs.semester, activePeriod.semester)
+          )
+        );
+      if (periodCfgRows.length > 0) {
+        activePeriodClassesCount = periodCfgRows.filter((r) => r.isActive).length;
+      }
+    }
+
     return {
       items,
       activePeriod,
       stats: {
-        totalClasses: classCountRows.length,
+        totalClasses: activePeriodClassesCount,
         activeStudents: activeStudentRows.length,
         totalAcademicYears: years.length,
       },

@@ -334,46 +334,77 @@ export async function ensureEnrollmentsAndHomeroomHistory() {
 
     if (!activeAyId) return;
 
-    // Backfill homeroom teachers into class_homeroom_assignments for active period
-    const clsRows = await tx
-      .select({ id: classes.id, homeroomTeacherId: classes.homeroomTeacherId })
-      .from(classes);
+    // Backfill homeroom teachers into class_homeroom_assignments ONLY when active period has 0 rows yet
+    const existingHomRows = await tx
+      .select({ id: classHomeroomAssignments.id })
+      .from(classHomeroomAssignments)
+      .where(
+        and(
+          eq(classHomeroomAssignments.academicYearId, activeAyId),
+          eq(classHomeroomAssignments.semester, activeSemKey)
+        )
+      )
+      .limit(1);
 
-    for (const c of clsRows) {
-      if (!c.homeroomTeacherId) continue;
-      await tx
-        .insert(classHomeroomAssignments)
-        .values({
-          classId: c.id,
-          employeeId: c.homeroomTeacherId,
-          academicYearId: activeAyId,
-          semester: activeSemKey,
-          isActive: true,
-        })
-        .onConflictDoNothing();
+    if (existingHomRows.length === 0) {
+      const clsRows = await tx
+        .select({ id: classes.id, homeroomTeacherId: classes.homeroomTeacherId })
+        .from(classes);
+
+      for (const c of clsRows) {
+        if (!c.homeroomTeacherId) continue;
+        await tx
+          .insert(classHomeroomAssignments)
+          .values({
+            classId: c.id,
+            employeeId: c.homeroomTeacherId,
+            academicYearId: activeAyId,
+            semester: activeSemKey,
+            isActive: true,
+          })
+          .onConflictDoNothing();
+      }
     }
 
-    // Backfill active/placed students into student_enrollments for active period
-    const stuRows = await tx
-      .select({ id: studentProfiles.id, classId: studentProfiles.classId, status: studentProfiles.status })
-      .from(studentProfiles);
+    // Backfill ONLY active students into student_enrollments when active period has 0 rows yet
+    const existingEnrollRows = await tx
+      .select({ id: studentEnrollments.id })
+      .from(studentEnrollments)
+      .where(
+        and(
+          eq(studentEnrollments.academicYearId, activeAyId),
+          eq(studentEnrollments.semester, activeSemKey)
+        )
+      )
+      .limit(1);
 
-    const enrollmentBatch = stuRows
-      .filter((s) => Boolean(s.classId))
-      .map((s) => ({
-        studentId: s.id,
-        classId: s.classId,
-        academicYearId: activeAyId!,
-        semester: activeSemKey,
-        enrollmentStatus: mapStudentStatusToEnrollmentStatus(s.status),
-      }));
+    if (existingEnrollRows.length === 0) {
+      const stuRows = await tx
+        .select({ id: studentProfiles.id, classId: studentProfiles.classId, status: studentProfiles.status })
+        .from(studentProfiles);
 
-    if (enrollmentBatch.length > 0) {
-      for (let i = 0; i < enrollmentBatch.length; i += 200) {
-        await tx
-          .insert(studentEnrollments)
-          .values(enrollmentBatch.slice(i, i + 200))
-          .onConflictDoNothing();
+      const enrollmentBatch = stuRows
+        .filter((s) => {
+          if (!s.classId) return false;
+          const mapped = mapStudentStatusToEnrollmentStatus(s.status);
+          return mapped === 'aktif';
+        })
+        .map((s) => ({
+          studentId: s.id,
+          classId: s.classId,
+          academicYearId: activeAyId!,
+          semester: activeSemKey,
+          enrollmentStatus: 'aktif',
+          isActive: true,
+        }));
+
+      if (enrollmentBatch.length > 0) {
+        for (let i = 0; i < enrollmentBatch.length; i += 200) {
+          await tx
+            .insert(studentEnrollments)
+            .values(enrollmentBatch.slice(i, i + 200))
+            .onConflictDoNothing();
+        }
       }
     }
   });

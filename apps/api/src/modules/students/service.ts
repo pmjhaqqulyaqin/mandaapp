@@ -147,6 +147,23 @@ export class StudentService {
         }
         return mapped;
       }
+
+      // If requesting a non-active historical/future period that has no enrollment snapshot, return empty cleanly
+      const activeSys = await getSystemActivePeriodKey();
+      const isAskingSystemActive =
+        !activeSys ||
+        (periodFilter.academicYearId === activeSys.academicYearId && targetSem === activeSys.semester);
+      if (!isAskingSystemActive) {
+        if (page && limit) {
+          const safePage = Math.max(1, page);
+          const safeLimit = Math.min(200, Math.max(1, limit));
+          return {
+            data: [],
+            pagination: { page: safePage, limit: safeLimit, total: 0, totalPages: 0 },
+          };
+        }
+        return [];
+      }
     }
 
     const conditions = [];

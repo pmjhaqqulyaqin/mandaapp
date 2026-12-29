@@ -73,8 +73,9 @@ export class ClassController {
     try {
       const academicYearId = req.query.academicYearId as string | undefined;
       const semester = req.query.semester as string | undefined;
+      const includeInactive = req.query.includeInactive === "1" || req.query.includeInactive === "true";
       const allClasses = await ClassService.getAllClasses(
-        academicYearId || semester ? { academicYearId, semester } : undefined
+        academicYearId || semester || includeInactive ? { academicYearId, semester, includeInactive } : undefined
       );
       const homeroomOnly = req.query.homeroomOnly === "1" || req.query.homeroomOnly === "true";
       if (homeroomOnly) {

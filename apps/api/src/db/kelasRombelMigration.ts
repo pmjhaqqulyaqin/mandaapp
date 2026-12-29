@@ -1,6 +1,18 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "./index";
-import { classes, masterJurusan, masterTingkat } from "./schema";
+import {
+  academicYears,
+  classHomeroomAssignments,
+  classPeriodConfigs,
+  classes,
+  masterJurusan,
+  masterTingkat,
+  semesters,
+  siteSettings,
+  studentEnrollments,
+  studentProfiles,
+} from "./schema";
+import { deriveAcademicYearDefaults, mapStudentStatusToEnrollmentStatus } from "./academicPeriodMigration";
 import logger from "../lib/logger";
 
 export function inferTingkatAndJurusanFromClassName(className?: string | null): {
@@ -230,4 +242,319 @@ export async function ensureKelasRombelArchitecture() {
   });
 
   logger.info("Opsi A+ Kelas & Rombel master tables, partial index & backfill verified.");
+
+  await reconcileAcademicPeriodRombels();
+}
+
+/**
+ * Migrasi Idempoten Satu-Kali (`period_rombel_reconciled_v1`):
+ * Memisahkan secara bersih 15 rombel aktif TA 2026/2027 Ganjil (memiliki wali kelas)
+ * dari rombel tahun ajaran sebelumnya (TA 2025/2026 Genap) beserta anggota & alumni `Lulus`-nya,
+ * agar tiap Tahun Ajaran & Semester hanya menampilkan rombel miliknya sendiri.
+ */
+export async function reconcileAcademicPeriodRombels() {
+  const [marker] = await db
+    .select({ value: siteSettings.value })
+    .from(siteSettings)
+    .where(eq(siteSettings.key, "period_rombel_reconciled_v1"))
+    .limit(1);
+
+  if (marker?.value === "true") {
+    return;
+  }
+
+  await db.transaction(async (tx) => {
+    const [activeSem] = await tx
+      .select({
+        semesterId: semesters.id,
+        academicYearId: semesters.academicYearId,
+        semester: semesters.semester,
+        tahunAjaran: academicYears.tahunAjaran,
+      })
+      .from(semesters)
+      .innerJoin(academicYears, eq(semesters.academicYearId, academicYears.id))
+      .where(eq(semesters.isActive, true))
+      .limit(1);
+
+    if (!activeSem) return;
+
+    const activeSemKey = activeSem.semester === "genap" ? "genap" : "ganjil";
+    const allClasses = await tx
+      .select({
+        id: classes.id,
+        name: classes.name,
+        homeroomTeacherId: classes.homeroomTeacherId,
+        kapasitas: classes.kapasitas,
+        kurikulum: classes.kurikulum,
+        isActive: classes.isActive,
+      })
+      .from(classes);
+
+    if (allClasses.length === 0) {
+      await tx
+        .insert(siteSettings)
+        .values({ key: "period_rombel_reconciled_v1", value: "true", group: "system", updatedAt: new Date() })
+        .onConflictDoNothing();
+      return;
+    }
+
+    const activeHoms = await tx
+      .select({
+        classId: classHomeroomAssignments.classId,
+        employeeId: classHomeroomAssignments.employeeId,
+        isActive: classHomeroomAssignments.isActive,
+      })
+      .from(classHomeroomAssignments)
+      .where(
+        and(
+          eq(classHomeroomAssignments.academicYearId, activeSem.academicYearId),
+          eq(classHomeroomAssignments.semester, activeSemKey),
+          eq(classHomeroomAssignments.isActive, true)
+        )
+      );
+
+    const homClassIdSet = new Set<string>();
+    for (const h of activeHoms) {
+      if (h.employeeId && h.isActive) homClassIdSet.add(h.classId);
+    }
+    if (homClassIdSet.size === 0) {
+      for (const c of allClasses) {
+        if (c.homeroomTeacherId) homClassIdSet.add(c.id);
+      }
+    }
+
+    const hasSplitBetweenActiveAndLegacy =
+      activeSem.tahunAjaran.replace(/\s+/g, "") === "2026/2027" &&
+      activeSemKey === "ganjil" &&
+      homClassIdSet.size > 0 &&
+      homClassIdSet.size < allClasses.length;
+
+    if (hasSplitBetweenActiveAndLegacy) {
+      // 1. Ensure 2025/2026 Academic Year & Ganjil/Genap semesters exist
+      let [prevAy] = await tx
+        .select()
+        .from(academicYears)
+        .where(eq(academicYears.tahunAjaran, "2025/2026"))
+        .limit(1);
+
+      if (!prevAy) {
+        const defs = deriveAcademicYearDefaults("2025/2026");
+        const [insertedPrevAy] = await tx
+          .insert(academicYears)
+          .values({
+            tahunAjaran: defs.normalizedYear,
+            kodeTahun: defs.kodeTahun,
+            tanggalMulai: defs.ayStart,
+            tanggalSelesai: defs.ayEnd,
+            isActive: false,
+            lastNisSequence: 0,
+          })
+          .returning();
+        prevAy = insertedPrevAy;
+
+        await tx
+          .insert(semesters)
+          .values([
+            {
+              academicYearId: prevAy.id,
+              semester: "ganjil",
+              label: "Ganjil",
+              tanggalMulai: defs.ganjilStart,
+              tanggalSelesai: defs.ganjilEnd,
+              isActive: false,
+              isLocked: true,
+            },
+            {
+              academicYearId: prevAy.id,
+              semester: "genap",
+              label: "Genap",
+              tanggalMulai: defs.genapStart,
+              tanggalSelesai: defs.genapEnd,
+              isActive: false,
+              isLocked: true,
+            },
+          ])
+          .onConflictDoNothing();
+      } else {
+        const defs = deriveAcademicYearDefaults("2025/2026", prevAy.tanggalMulai, prevAy.tanggalSelesai);
+        await tx
+          .insert(semesters)
+          .values([
+            {
+              academicYearId: prevAy.id,
+              semester: "ganjil",
+              label: "Ganjil",
+              tanggalMulai: defs.ganjilStart,
+              tanggalSelesai: defs.ganjilEnd,
+              isActive: false,
+              isLocked: true,
+            },
+            {
+              academicYearId: prevAy.id,
+              semester: "genap",
+              label: "Genap",
+              tanggalMulai: defs.genapStart,
+              tanggalSelesai: defs.genapEnd,
+              isActive: false,
+              isLocked: true,
+            },
+          ])
+          .onConflictDoNothing();
+      }
+
+      const legacyClassIds = allClasses.filter((c) => !homClassIdSet.has(c.id)).map((c) => c.id);
+      const activeClassIds = allClasses.filter((c) => homClassIdSet.has(c.id)).map((c) => c.id);
+      const legacyClassIdSet = new Set(legacyClassIds);
+
+      // 2. Configure class_period_configs cleanly for BOTH 2026/2027 Ganjil & 2025/2026 Genap
+      for (const cls of allClasses) {
+        const isCurrentActive = homClassIdSet.has(cls.id);
+        await tx
+          .insert(classPeriodConfigs)
+          .values({
+            classId: cls.id,
+            academicYearId: activeSem.academicYearId,
+            semester: "ganjil",
+            kapasitas: cls.kapasitas ?? 36,
+            kurikulum: cls.kurikulum || "Kurikulum Merdeka",
+            isActive: isCurrentActive,
+          })
+          .onConflictDoUpdate({
+            target: [classPeriodConfigs.classId, classPeriodConfigs.academicYearId, classPeriodConfigs.semester],
+            set: { isActive: isCurrentActive, updatedAt: new Date() },
+          });
+
+        await tx
+          .insert(classPeriodConfigs)
+          .values({
+            classId: cls.id,
+            academicYearId: prevAy.id,
+            semester: "genap",
+            kapasitas: cls.kapasitas ?? 36,
+            kurikulum: cls.kurikulum || "Kurikulum Merdeka",
+            isActive: !isCurrentActive,
+          })
+          .onConflictDoUpdate({
+            target: [classPeriodConfigs.classId, classPeriodConfigs.academicYearId, classPeriodConfigs.semester],
+            set: { isActive: !isCurrentActive, updatedAt: new Date() },
+          });
+      }
+
+      // Ensure active period homeroom assignments only cover active classes
+      if (legacyClassIds.length > 0) {
+        await tx
+          .delete(classHomeroomAssignments)
+          .where(
+            and(
+              eq(classHomeroomAssignments.academicYearId, activeSem.academicYearId),
+              eq(classHomeroomAssignments.semester, "ganjil"),
+              inArray(classHomeroomAssignments.classId, legacyClassIds)
+            )
+          );
+      }
+
+      // 3. Move legacy-class enrollments & graduated/mutated alumni enrollments out of 2026/2027 Ganjil -> 2025/2026 Genap
+      const currentEnrollRows = await tx
+        .select({
+          id: studentEnrollments.id,
+          studentId: studentEnrollments.studentId,
+          classId: studentEnrollments.classId,
+          enrollmentStatus: studentEnrollments.enrollmentStatus,
+          studentStatus: studentProfiles.status,
+          tanggalMasuk: studentEnrollments.tanggalMasuk,
+        })
+        .from(studentEnrollments)
+        .innerJoin(studentProfiles, eq(studentEnrollments.studentId, studentProfiles.id))
+        .where(
+          and(
+            eq(studentEnrollments.academicYearId, activeSem.academicYearId),
+            eq(studentEnrollments.semester, "ganjil")
+          )
+        );
+
+      const idsToDeleteFromActive: string[] = [];
+      for (const row of currentEnrollRows) {
+        const mappedStatus = mapStudentStatusToEnrollmentStatus(row.studentStatus);
+        const isInLegacyClass = row.classId ? legacyClassIdSet.has(row.classId) : false;
+        const isGraduatedOrInactive = mappedStatus !== "aktif";
+
+        if (isInLegacyClass || isGraduatedOrInactive) {
+          idsToDeleteFromActive.push(row.id);
+
+          if (isInLegacyClass) {
+            const [existingPrev] = await tx
+              .select({ id: studentEnrollments.id })
+              .from(studentEnrollments)
+              .where(
+                and(
+                  eq(studentEnrollments.studentId, row.studentId),
+                  eq(studentEnrollments.academicYearId, prevAy.id),
+                  eq(studentEnrollments.semester, "genap"),
+                  eq(studentEnrollments.isActive, true)
+                )
+              )
+              .limit(1);
+
+            if (!existingPrev) {
+              await tx.insert(studentEnrollments).values({
+                studentId: row.studentId,
+                classId: row.classId,
+                academicYearId: prevAy.id,
+                semester: "genap",
+                enrollmentStatus: mappedStatus === "lulus" ? "lulus" : row.enrollmentStatus || mappedStatus,
+                isActive: true,
+                tanggalMasuk: row.tanggalMasuk || prevAy.tanggalMulai,
+                notes: "Dipindahkan dari rekonsiliasi TA 2025/2026 Genap",
+              });
+            }
+          }
+        }
+      }
+
+      if (idsToDeleteFromActive.length > 0) {
+        for (let i = 0; i < idsToDeleteFromActive.length; i += 200) {
+          await tx
+            .delete(studentEnrollments)
+            .where(inArray(studentEnrollments.id, idsToDeleteFromActive.slice(i, i + 200)));
+        }
+      }
+
+      logger.info(
+        `Period rombel reconciliation complete: ${activeClassIds.length} active rombels in 2026/2027 Ganjil, ${legacyClassIds.length} legacy rombels & ${idsToDeleteFromActive.length} enrollments moved to 2025/2026 Genap.`
+      );
+    } else {
+      // Ensure active period at least has baseline configs for active classes
+      for (const cls of allClasses) {
+        await tx
+          .insert(classPeriodConfigs)
+          .values({
+            classId: cls.id,
+            academicYearId: activeSem.academicYearId,
+            semester: activeSemKey,
+            kapasitas: cls.kapasitas ?? 36,
+            kurikulum: cls.kurikulum || "Kurikulum Merdeka",
+            isActive: cls.isActive,
+          })
+          .onConflictDoNothing();
+      }
+    }
+
+    // Mark reconciled
+    const [existingMarker] = await tx
+      .select({ key: siteSettings.key })
+      .from(siteSettings)
+      .where(eq(siteSettings.key, "period_rombel_reconciled_v1"))
+      .limit(1);
+
+    if (existingMarker) {
+      await tx
+        .update(siteSettings)
+        .set({ value: "true", updatedAt: new Date() })
+        .where(eq(siteSettings.key, "period_rombel_reconciled_v1"));
+    } else {
+      await tx
+        .insert(siteSettings)
+        .values({ key: "period_rombel_reconciled_v1", value: "true", group: "system", updatedAt: new Date() });
+    }
+  });
 }

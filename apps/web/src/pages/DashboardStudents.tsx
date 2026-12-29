@@ -136,9 +136,13 @@ export const DashboardStudents = () => {
       if (viewingPeriod?.semester) periodParams.set('semester', viewingPeriod.semester);
       const qStr = periodParams.toString() ? `?${periodParams.toString()}` : '';
 
+      const classParams = new URLSearchParams(periodParams);
+      classParams.set('includeInactive', '1');
+      const classQStr = `?${classParams.toString()}`;
+
       const [s, c, t] = await Promise.all([
         apiClient<any[]>(`/students${qStr}`),
-        apiClient<any[]>(`/classes${qStr}`),
+        apiClient<any[]>(`/classes${classQStr}`),
         isWaliKelasScope ? Promise.resolve([]) : apiClient<any[]>('/employees?type=Guru').catch(() => []),
       ]);
       const scopedStudents = isWaliKelasScope
@@ -278,9 +282,13 @@ export const DashboardStudents = () => {
     return cls?.name || s.className || '-';
   };
 
-  const uniqueClassesForFilter = useMemo(() => {
-    return classesList.map(c => c.name).sort((a, b) => a.localeCompare(b));
+  const activeClassesList = useMemo(() => {
+    return classesList.filter(c => c.isActiveInPeriod !== false);
   }, [classesList]);
+
+  const uniqueClassesForFilter = useMemo(() => {
+    return activeClassesList.map(c => c.name).sort((a, b) => a.localeCompare(b));
+  }, [activeClassesList]);
 
   useEffect(() => {
     if (!isWaliKelasScope) return;
@@ -742,20 +750,20 @@ export const DashboardStudents = () => {
 
       {/* Modals */}
       <PullNISModal isOpen={pullNISOpen} onClose={() => setPullNISOpen(false)}
-        classes={classesList} apiClient={apiClient} onSuccess={fetchAll} />
+        classes={activeClassesList} apiClient={apiClient} onSuccess={fetchAll} />
       <ImportExcelModal isOpen={importExcelOpen} onClose={() => setImportExcelOpen(false)}
         apiClient={apiClient} onSuccess={fetchAll} />
       <AddStudentModal isOpen={addStudentOpen} onClose={() => { setAddStudentOpen(false); setEditStudent(null); }}
-        classes={classesList} apiClient={apiClient} onSuccess={fetchAll} editStudent={editStudent} />
+        classes={activeClassesList} apiClient={apiClient} onSuccess={fetchAll} editStudent={editStudent} />
       <UpdateStatusModal isOpen={updateStatusOpen} onClose={() => { setUpdateStatusOpen(false); setStatusStudent(null); }}
         student={statusStudent} apiClient={apiClient} onSuccess={fetchAll} />
       <BulkPromotionModal isOpen={bulkPromotionOpen} onClose={() => { setBulkPromotionOpen(false); setSelectedStudentIds([]); }}
-        selectedStudents={filtered.filter(s => selectedStudentIds.includes(s.id))} classes={classesList}
+        selectedStudents={filtered.filter(s => selectedStudentIds.includes(s.id))} classes={activeClassesList}
         apiClient={apiClient} onSuccess={() => { fetchAll(); setSelectedStudentIds([]); }} />
       <ClassMapelModal
         isOpen={isClassMapelModalOpen}
         onClose={() => { setIsClassMapelModalOpen(false); setInitialMapelClassId(''); }}
-        classes={classesList}
+        classes={activeClassesList}
         initialClassId={initialMapelClassId}
       />
       <PrintQRPortal
@@ -767,7 +775,7 @@ export const DashboardStudents = () => {
       <ParentAccountsModal
         isOpen={parentAccountsOpen}
         onClose={() => setParentAccountsOpen(false)}
-        classes={classesList}
+        classes={activeClassesList}
         refreshSignal={parentAccountsRefresh}
         onOpenPrintQR={(targetStudents) => {
           setQrPrintStudents(targetStudents);

@@ -29,6 +29,8 @@ import {
   ClassRombelValidationError,
   DEFAULT_CLASS_CAPACITY,
   resolveEffectiveClassQuota,
+  resolvePeriodClassVisibility,
+  shouldCountEnrollmentInClassOccupancy,
 } from "./rombelHelpers";
 
 export class ClassService {
@@ -210,11 +212,15 @@ export class ClassService {
     const active = await getSystemActivePeriodKey();
     const targetAyId = periodFilter?.academicYearId || active?.academicYearId;
     const targetSem = periodFilter?.semester ? normalizeSemesterKey(periodFilter.semester) : active?.semester;
+    const isSystemActivePeriod =
+      !active || !targetAyId || (targetAyId === active.academicYearId && targetSem === active.semester);
 
     // Preload enrollment stats & period homerooms/configs if period resolved
     const periodMap = new Map<string, { employeeId: string | null; employeeName: string | null; isActive: boolean }>();
     const cfgMap = new Map<string, { kapasitas: number | null; kurikulum: string | null; isActive: boolean }>();
     const statsByClass = new Map<string, { total: number; male: number; female: number }>();
+    let hasAnyPeriodConfigs = false;
+    let hasAnyPeriodEnrollments = false;
 
     if (targetAyId && targetSem) {
       const [periodHoms, periodCfgs, enrollSnapCheck] = await Promise.all([
@@ -259,6 +265,9 @@ export class ClassService {
           .limit(1),
       ]);
 
+      hasAnyPeriodConfigs = periodCfgs.length > 0;
+      hasAnyPeriodEnrollments = enrollSnapCheck.length > 0;
+
       for (const r of periodHoms) {
         periodMap.set(r.classId, { employeeId: r.employeeId, employeeName: r.employeeName, isActive: r.isActive });
       }
@@ -266,13 +275,14 @@ export class ClassService {
         cfgMap.set(cfg.classId, { kapasitas: cfg.kapasitas, kurikulum: cfg.kurikulum, isActive: cfg.isActive });
       }
 
-      if (enrollSnapCheck.length > 0) {
+      if (hasAnyPeriodEnrollments) {
         const activeMembers = await db
           .select({
             classId: studentEnrollments.classId,
             gender: studentProfiles.gender,
             enrollmentStatus: studentEnrollments.enrollmentStatus,
             studentStatus: studentProfiles.status,
+            isActive: studentEnrollments.isActive,
           })
           .from(studentEnrollments)
           .innerJoin(studentProfiles, eq(studentEnrollments.studentId, studentProfiles.id))
@@ -286,18 +296,24 @@ export class ClassService {
 
         for (const m of activeMembers) {
           if (!m.classId) continue;
-          const es = String(m.enrollmentStatus || "").toLowerCase();
-          const ss = String(m.studentStatus || "").toLowerCase();
-          if (["pindah", "keluar"].includes(es)) continue;
-          if (!["aktif", "naik", "tinggal", "lulus"].includes(es) && ["keluar", "pindah", "mutasi", "nonaktif"].includes(ss)) continue;
+          if (
+            !shouldCountEnrollmentInClassOccupancy({
+              enrollmentStatus: m.enrollmentStatus,
+              studentStatus: m.studentStatus,
+              isActive: m.isActive,
+              isSystemActivePeriod,
+            })
+          ) {
+            continue;
+          }
           const cur = statsByClass.get(m.classId) || { total: 0, male: 0, female: 0 };
           cur.total++;
           if (/^p|perempuan|wanita|female/i.test(String(m.gender || "").trim())) cur.female++;
           else cur.male++;
           statsByClass.set(m.classId, cur);
         }
-      } else {
-        // Fallback when period has no enrollment snapshot yet (legacy pre-Fase 3)
+      } else if (isSystemActivePeriod) {
+        // Fallback only for system active period when enrollment snapshot has not been created yet
         const fallbackActive = await db
           .select({ classId: studentProfiles.classId, gender: studentProfiles.gender, status: studentProfiles.status })
           .from(studentProfiles)
@@ -317,20 +333,38 @@ export class ClassService {
     }
 
     const enriched = baseRows.map((cls) => {
-      const assigned = periodMap.size > 0 ? periodMap.get(cls.id) : undefined;
+      const assigned = periodMap.get(cls.id);
       const cfg = cfgMap.get(cls.id);
       const inferred = inferTingkatAndJurusanFromClassName(cls.name);
       const effectiveTingkatKode = cls.tingkatKode || inferred.tingkatKode || "-";
       const effectiveFase =
         cls.fase || (effectiveTingkatKode === "X" ? "E" : effectiveTingkatKode === "XI" || effectiveTingkatKode === "XII" ? "F" : "-");
       const effectiveCap = resolveEffectiveClassQuota(cls.kapasitas, cfg?.kapasitas);
-      const effectiveIsActive = cfg ? cfg.isActive : cls.isActive;
       const counts = statsByClass.get(cls.id) || { total: 0, male: 0, female: 0 };
+
+      const effectiveIsActive = resolvePeriodClassVisibility({
+        classIsActive: cls.isActive,
+        periodConfigIsActive: cfg ? cfg.isActive : null,
+        hasAnyPeriodConfigs,
+        hasAnyPeriodEnrollments,
+        hasEnrollmentsInClass: counts.total > 0,
+        isSystemActivePeriod,
+      });
+
+      let resolvedTeacherId: string | null = null;
+      let resolvedTeacherName: string | null = null;
+      if (assigned) {
+        resolvedTeacherId = assigned.isActive ? assigned.employeeId : null;
+        resolvedTeacherName = assigned.isActive ? assigned.employeeName : null;
+      } else if (periodMap.size === 0 && !hasAnyPeriodConfigs && isSystemActivePeriod) {
+        resolvedTeacherId = cls.homeroomTeacherId;
+        resolvedTeacherName = cls.homeroomTeacherName;
+      }
 
       return {
         ...cls,
-        homeroomTeacherId: assigned ? (assigned.isActive ? assigned.employeeId : null) : cls.homeroomTeacherId,
-        homeroomTeacherName: assigned ? (assigned.isActive ? assigned.employeeName : null) : cls.homeroomTeacherName,
+        homeroomTeacherId: resolvedTeacherId,
+        homeroomTeacherName: resolvedTeacherName,
         tingkatKode: effectiveTingkatKode,
         fase: effectiveFase,
         kapasitas: effectiveCap,
@@ -345,7 +379,7 @@ export class ClassService {
       };
     });
 
-    return periodFilter?.includeInactive ? enriched : enriched;
+    return periodFilter?.includeInactive ? enriched : enriched.filter((c) => c.isActiveInPeriod);
   }
 
   static async getClassById(id: string) {

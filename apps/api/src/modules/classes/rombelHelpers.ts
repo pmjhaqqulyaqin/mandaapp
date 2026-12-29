@@ -1,5 +1,66 @@
 export const DEFAULT_CLASS_CAPACITY = 36;
 
+export const NON_ACTIVE_STUDENT_STATUSES = new Set([
+  "lulus",
+  "graduated",
+  "keluar",
+  "pindah",
+  "mutasi",
+  "nonaktif",
+  "tidak aktif",
+  "do",
+]);
+
+export function isStudentStatusActive(status?: string | null): boolean {
+  return !NON_ACTIVE_STUDENT_STATUSES.has(String(status || "active").trim().toLowerCase());
+}
+
+/**
+ * Pure helper (unit-testable): determines whether an enrollment row counts toward current class occupancy.
+ * - On the system's active running period: excludes lulus/pindah/keluar & non-active student profiles.
+ * - On historical archive periods: keeps students who completed/promoted/graduated at end of that period
+ *   (excluding only moved-out mid-semester `pindah`/`keluar`).
+ */
+export function shouldCountEnrollmentInClassOccupancy(params: {
+  enrollmentStatus?: string | null;
+  studentStatus?: string | null;
+  isActive?: boolean | null;
+  isSystemActivePeriod: boolean;
+}): boolean {
+  if (params.isActive === false) return false;
+  const es = String(params.enrollmentStatus || "aktif").trim().toLowerCase();
+  if (es === "pindah" || es === "keluar") return false;
+  if (params.isSystemActivePeriod) {
+    if (es === "lulus") return false;
+    if (!isStudentStatusActive(params.studentStatus)) return false;
+  }
+  return true;
+}
+
+/**
+ * Pure helper (unit-testable): resolves whether a master class belongs to & is active in a requested period.
+ * Enforces strict period isolation once a period has explicit `class_period_configs` or enrollments.
+ */
+export function resolvePeriodClassVisibility(params: {
+  classIsActive: boolean;
+  periodConfigIsActive?: boolean | null;
+  hasAnyPeriodConfigs: boolean;
+  hasAnyPeriodEnrollments: boolean;
+  hasEnrollmentsInClass: boolean;
+  isSystemActivePeriod: boolean;
+}): boolean {
+  if (params.periodConfigIsActive !== undefined && params.periodConfigIsActive !== null) {
+    return Boolean(params.periodConfigIsActive);
+  }
+  if (params.hasAnyPeriodConfigs) {
+    return false;
+  }
+  if (params.hasAnyPeriodEnrollments) {
+    return params.hasEnrollmentsInClass;
+  }
+  return params.isSystemActivePeriod ? Boolean(params.classIsActive) : false;
+}
+
 export class ClassRombelValidationError extends Error {
   statusCode: number;
   code: string;

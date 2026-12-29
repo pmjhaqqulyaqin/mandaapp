@@ -67,23 +67,33 @@ export class AcademicTransitionService {
     const [sourceAy] = await db.select().from(academicYears).where(eq(academicYears.id, sourceSem.academicYearId)).limit(1);
     const [targetAy] = await db.select().from(academicYears).where(eq(academicYears.id, targetSem.academicYearId)).limit(1);
 
+    const srcSemKey = normalizeSemesterKey(sourceSem.semester);
+    const dstSemKey = normalizeSemesterKey(targetSem.semester);
+
     const [
       srcEnrollments,
       dstEnrollments,
       srcHomerooms,
       dstHomerooms,
+      srcConfigs,
       srcDistribusi,
       srcTugas,
       fallbackActiveStudents,
       fallbackHomeroomClasses,
     ] = await Promise.all([
       db
-        .select({ id: studentEnrollments.id })
+        .select({
+          id: studentEnrollments.id,
+          classId: studentEnrollments.classId,
+          enrollmentStatus: studentEnrollments.enrollmentStatus,
+          studentStatus: studentProfiles.status,
+        })
         .from(studentEnrollments)
+        .innerJoin(studentProfiles, eq(studentEnrollments.studentId, studentProfiles.id))
         .where(
           and(
             eq(studentEnrollments.academicYearId, sourceSem.academicYearId),
-            eq(studentEnrollments.semester, normalizeSemesterKey(sourceSem.semester)),
+            eq(studentEnrollments.semester, srcSemKey),
             eq(studentEnrollments.isActive, true)
           )
         ),
@@ -93,17 +103,21 @@ export class AcademicTransitionService {
         .where(
           and(
             eq(studentEnrollments.academicYearId, targetSem.academicYearId),
-            eq(studentEnrollments.semester, normalizeSemesterKey(targetSem.semester)),
+            eq(studentEnrollments.semester, dstSemKey),
             eq(studentEnrollments.isActive, true)
           )
         ),
       db
-        .select({ id: classHomeroomAssignments.id })
+        .select({
+          id: classHomeroomAssignments.id,
+          classId: classHomeroomAssignments.classId,
+          employeeId: classHomeroomAssignments.employeeId,
+        })
         .from(classHomeroomAssignments)
         .where(
           and(
             eq(classHomeroomAssignments.academicYearId, sourceSem.academicYearId),
-            eq(classHomeroomAssignments.semester, normalizeSemesterKey(sourceSem.semester)),
+            eq(classHomeroomAssignments.semester, srcSemKey),
             eq(classHomeroomAssignments.isActive, true)
           )
         ),
@@ -113,8 +127,17 @@ export class AcademicTransitionService {
         .where(
           and(
             eq(classHomeroomAssignments.academicYearId, targetSem.academicYearId),
-            eq(classHomeroomAssignments.semester, normalizeSemesterKey(targetSem.semester)),
+            eq(classHomeroomAssignments.semester, dstSemKey),
             eq(classHomeroomAssignments.isActive, true)
+          )
+        ),
+      db
+        .select({ classId: classPeriodConfigs.classId, isActive: classPeriodConfigs.isActive })
+        .from(classPeriodConfigs)
+        .where(
+          and(
+            eq(classPeriodConfigs.academicYearId, sourceSem.academicYearId),
+            eq(classPeriodConfigs.semester, srcSemKey)
           )
         ),
       db
@@ -123,7 +146,7 @@ export class AcademicTransitionService {
         .where(
           and(
             eq(distribusiJam.academicYearId, sourceSem.academicYearId),
-            eq(distribusiJam.semester, normalizeSemesterKey(sourceSem.semester))
+            eq(distribusiJam.semester, srcSemKey)
           )
         ),
       db
@@ -132,7 +155,7 @@ export class AcademicTransitionService {
         .where(
           and(
             eq(tugasTambahan.academicYearId, sourceSem.academicYearId),
-            eq(tugasTambahan.semester, normalizeSemesterKey(sourceSem.semester))
+            eq(tugasTambahan.semester, srcSemKey)
           )
         ),
       db
@@ -145,12 +168,29 @@ export class AcademicTransitionService {
         .where(sql`${classes.homeroomTeacherId} IS NOT NULL`),
     ]);
 
+    const hasCfg = srcConfigs.length > 0;
+    const activeCfgSet = new Set(srcConfigs.filter((c) => c.isActive).map((c) => c.classId));
+
+    const eligibleSrcEnrollCount = srcEnrollments.filter((r) => {
+      if (!isStudentEligibleActive(r.studentStatus)) return false;
+      const es = String(r.enrollmentStatus || "").toLowerCase();
+      if (["pindah", "keluar", "lulus"].includes(es)) return false;
+      if (hasCfg && r.classId && !activeCfgSet.has(r.classId)) return false;
+      return true;
+    }).length;
+
+    const eligibleSrcHomCount = srcHomerooms.filter((h) => {
+      if (!h.employeeId) return false;
+      if (hasCfg && !activeCfgSet.has(h.classId)) return false;
+      return true;
+    }).length;
+
     return {
       source: {
         ...sourceSem,
         tahunAjaran: sourceAy?.tahunAjaran || "-",
-        enrollmentCount: srcEnrollments.length || fallbackActiveStudents.length,
-        homeroomCount: srcHomerooms.length || fallbackHomeroomClasses.length,
+        enrollmentCount: eligibleSrcEnrollCount || (srcEnrollments.length === 0 ? fallbackActiveStudents.length : 0),
+        homeroomCount: eligibleSrcHomCount || (srcHomerooms.length === 0 ? fallbackHomeroomClasses.length : 0),
         kbmDistribusiCount: srcDistribusi.length,
         kbmTugasCount: srcTugas.length,
       },
@@ -207,6 +247,30 @@ export class AcademicTransitionService {
       let copiedHomerooms = 0;
       let copiedDistribusi = 0;
       let copiedTugas = 0;
+
+      // Sync class_period_configs from source -> target so inactive legacy rombels stay excluded in Genap
+      const srcPeriodCfgs = await tx
+        .select()
+        .from(classPeriodConfigs)
+        .where(
+          and(
+            eq(classPeriodConfigs.academicYearId, sourceSem.academicYearId),
+            eq(classPeriodConfigs.semester, srcKey)
+          )
+        );
+      for (const cfg of srcPeriodCfgs) {
+        await tx
+          .insert(classPeriodConfigs)
+          .values({
+            classId: cfg.classId,
+            academicYearId: targetSem.academicYearId,
+            semester: dstKey,
+            kapasitas: cfg.kapasitas,
+            kurikulum: cfg.kurikulum,
+            isActive: cfg.isActive,
+          })
+          .onConflictDoNothing();
+      }
 
       if (copyEnrollments) {
         const srcRows = await tx
@@ -477,12 +541,21 @@ export class AcademicTransitionService {
       ? srcSemKey
       : "ganjil";
 
-    const [roster, allClasses, allEmployees, openBills] = await Promise.all([
+    const [roster, allClasses, srcPeriodCfgs, allEmployees, openBills] = await Promise.all([
       getStudentsByClassAndPeriod({
         academicYearId: sourceAy.id,
         semester: effectiveSrcSemKey,
       }),
       db.select().from(classes).orderBy(asc(classes.name)),
+      db
+        .select()
+        .from(classPeriodConfigs)
+        .where(
+          and(
+            eq(classPeriodConfigs.academicYearId, sourceAy.id),
+            eq(classPeriodConfigs.semester, effectiveSrcSemKey)
+          )
+        ),
       db
         .select({
           id: employees.id,
@@ -621,7 +694,13 @@ export class AcademicTransitionService {
       }
     }
 
-    const homeroomPreview = allClasses.map((c) => {
+    const srcCfgActiveSet = new Set(srcPeriodCfgs.filter((c) => c.isActive).map((c) => c.classId));
+    const hasSrcCfg = srcPeriodCfgs.length > 0;
+    const effectiveSourceClasses = hasSrcCfg
+      ? allClasses.filter((c) => srcCfgActiveSet.has(c.id))
+      : allClasses;
+
+    const homeroomPreview = effectiveSourceClasses.map((c) => {
       const srcAssign = sourceHomeroomMap.get(c.id);
       const dstAssign = targetHomeroomMap.get(c.id);
       return {
@@ -642,7 +721,7 @@ export class AcademicTransitionService {
       suggestedGraduationYear: deriveGraduationYearFromAcademicYear(sourceAy.tahunAjaran),
       grade12Students,
       promotionGroups,
-      classes: allClasses.map((c) => ({ id: c.id, name: c.name })),
+      classes: effectiveSourceClasses.map((c) => ({ id: c.id, name: c.name })),
       employees: allEmployees,
       homerooms: homeroomPreview,
     };
@@ -1085,6 +1164,20 @@ export class AcademicTransitionService {
             })
             .where(eq(classes.id, a.classId));
         }
+
+        // Ensure target period recognizes assigned class as active in class_period_configs
+        await tx
+          .insert(classPeriodConfigs)
+          .values({
+            classId: a.classId,
+            academicYearId: targetAy.id,
+            semester: dstSemKey,
+            isActive: true,
+          })
+          .onConflictDoUpdate({
+            target: [classPeriodConfigs.classId, classPeriodConfigs.academicYearId, classPeriodConfigs.semester],
+            set: { isActive: true, updatedAt: new Date() },
+          });
         updatedHomerooms++;
       }
 

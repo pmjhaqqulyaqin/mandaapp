@@ -1,6 +1,7 @@
 import { db } from "../../db";
 import { studentProfiles, employees, attendanceRecords, suratMasuks, suratKeluars, serviceRequests, schoolEvents, classSchedules, jurnalEntries, classes, user, masterSubjects, teachingSubjects, jurnalTimeSlots, newsAnnouncements } from "../../db/schema";
 import { eq, and, sql, gte, lte, desc, count, inArray } from "drizzle-orm";
+import { ClassService } from "../classes/service";
 
 export class AnalyticsService {
   static async getPublicStats() {
@@ -8,7 +9,7 @@ export class AnalyticsService {
       db.select({ count: count() }).from(studentProfiles).where(inArray(studentProfiles.status, ["active", "Aktif", "aktif"])),
       db.select({ count: count() }).from(employees),
       db.select({ count: count() }).from(newsAnnouncements).where(eq(newsAnnouncements.status, "Published")),
-      db.select({ count: count() }).from(classes),
+      ClassService.getAllClasses().then((rows) => [{ count: rows.length }]),
     ]);
 
     const getCount = (result: PromiseSettledResult<any[]>) =>
