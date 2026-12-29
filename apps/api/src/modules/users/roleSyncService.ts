@@ -265,7 +265,16 @@ export async function validateHomeroomCandidate(
   excludingClassId?: string,
   targetPeriod?: { academicYearId: string; semester: string }
 ): Promise<void> {
-  const [emp] = await db.select().from(employees).where(eq(employees.id, employeeId)).limit(1);
+  const [emp] = await db
+    .select({
+      id: employees.id,
+      name: employees.name,
+      type: employees.type,
+      tugasTambahan: employees.tugasTambahan,
+    })
+    .from(employees)
+    .where(eq(employees.id, employeeId))
+    .limit(1);
   if (!emp) {
     throw new Error("Data pegawai Wali Kelas tidak ditemukan.");
   }
@@ -334,7 +343,16 @@ export async function syncEmployeeAndUserRole(employeeId: string): Promise<{
   switchableRoles: string[];
   activeRole: string | null;
 }> {
-  const [emp] = await db.select().from(employees).where(eq(employees.id, employeeId)).limit(1);
+  const [emp] = await db
+    .select({
+      id: employees.id,
+      type: employees.type,
+      tugasTambahan: employees.tugasTambahan,
+      userId: employees.userId,
+    })
+    .from(employees)
+    .where(eq(employees.id, employeeId))
+    .limit(1);
   if (!emp) {
     return { tugasTambahan: [], switchableRoles: [], activeRole: null };
   }

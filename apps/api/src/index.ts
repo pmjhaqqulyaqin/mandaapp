@@ -312,7 +312,16 @@ import { db } from './db';
 import { ensureKomiteTables } from './db/komiteMigration';
 import { ensureJurnalAndRaporIntegrity } from './db/jurnalRaporMigration';
 import { ensureEofficePma12Tables } from './db/eofficeMigration';
+import { ensureMutasiSchemaColumns } from './db/mutasiMigration';
 import { sql } from 'drizzle-orm';
+
+async function runMigrationStep(name: string, fn: () => Promise<void>) {
+  try {
+    await fn();
+  } catch (err) {
+    logger.error({ err, step: name }, `Auto-migration step failed: ${name}`);
+  }
+}
 
 async function runAutoMigration() {
   try {
@@ -1174,14 +1183,15 @@ async function runAutoMigration() {
     await db.execute(sql`CREATE INDEX IF NOT EXISTS idx_teaching_subjects_class ON teaching_subjects(class_id);`);
     await db.execute(sql`CREATE INDEX IF NOT EXISTS idx_employees_status ON employees(status);`);
     await db.execute(sql`CREATE INDEX IF NOT EXISTS idx_session_user ON session(user_id);`);
-    await ensureKomiteTables();
-    await ensureKbkTables();
-    await ensureGuruWaliTables();
-    await ensureRoleAndEmployeeSyncMigration();
-    await ensureAcademicPeriodsMaster();
-    await ensureJurnalAndRaporIntegrity();
-    await ensureEofficePma12Tables();
-    logger.info("Database indexes verified.");
+    await runMigrationStep("ensureMutasiSchemaColumns", ensureMutasiSchemaColumns);
+    await runMigrationStep("ensureKomiteTables", ensureKomiteTables);
+    await runMigrationStep("ensureKbkTables", ensureKbkTables);
+    await runMigrationStep("ensureGuruWaliTables", ensureGuruWaliTables);
+    await runMigrationStep("ensureRoleAndEmployeeSyncMigration", ensureRoleAndEmployeeSyncMigration);
+    await runMigrationStep("ensureAcademicPeriodsMaster", ensureAcademicPeriodsMaster);
+    await runMigrationStep("ensureJurnalAndRaporIntegrity", ensureJurnalAndRaporIntegrity);
+    await runMigrationStep("ensureEofficePma12Tables", ensureEofficePma12Tables);
+    logger.info("Database indexes and module migrations verified.");
 
   } catch (err) {
     logger.error({ err }, "Auto-migration failed");
@@ -1201,7 +1211,9 @@ app.use((err: any, _req: express.Request, res: express.Response, _next: express.
   });
 });
 
-app.listen(PORT, async () => {
+(async () => {
   await runAutoMigration();
-  logger.info({ port: PORT }, `Server is running on port ${PORT}`);
-});
+  app.listen(PORT, () => {
+    logger.info({ port: PORT }, `Server is running on port ${PORT}`);
+  });
+})();

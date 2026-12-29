@@ -1,4 +1,5 @@
 import { db } from "../../db";
+import { ensureMutasiSchemaColumns } from "../../db/mutasiMigration";
 import {
   classHomeroomAssignments,
   classes,
@@ -29,21 +30,34 @@ function normalizeNip(nip: string | null | undefined): string {
 
 export class EmployeeService {
   static async getAllEmployees(filters?: { type?: string; includeArchived?: boolean }) {
-    const conds: any[] = [];
-    if (!filters?.includeArchived) {
-      conds.push(isNull(employees.deletedAt));
-    }
-    if (filters?.type) {
-      if (filters.type === "Guru") {
-        conds.push(inArray(employees.type, ["Guru", "Guru BK", "BK"]));
+    const runQuery = async () => {
+      const conds: any[] = [];
+      if (!filters?.includeArchived) {
+        conds.push(isNull(employees.deletedAt));
+      }
+      if (filters?.type) {
+        if (filters.type === "Guru") {
+          conds.push(inArray(employees.type, ["Guru", "Guru BK", "BK"]));
+        } else {
+          conds.push(eq(employees.type, filters.type));
+        }
+      }
+      return conds.length > 0
+        ? db.select().from(employees).where(and(...conds))
+        : db.select().from(employees);
+    };
+
+    let rows: typeof employees.$inferSelect[];
+    try {
+      rows = await runQuery();
+    } catch (err: any) {
+      if (err?.code === "42703" || /column .* does not exist/i.test(String(err?.message || ""))) {
+        await ensureMutasiSchemaColumns();
+        rows = await runQuery();
       } else {
-        conds.push(eq(employees.type, filters.type));
+        throw err;
       }
     }
-    const rows =
-      conds.length > 0
-        ? await db.select().from(employees).where(and(...conds))
-        : await db.select().from(employees);
 
     const [allClasses, roleMap] = await Promise.all([
       db.select({ id: classes.id, name: classes.name, homeroomTeacherId: classes.homeroomTeacherId }).from(classes),

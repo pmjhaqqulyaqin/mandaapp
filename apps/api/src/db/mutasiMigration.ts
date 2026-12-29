@@ -19,16 +19,34 @@ import {
 import logger from "../lib/logger";
 
 /**
- * Auto-migration & Reconciliation v2 (`mutasi_period_reconciled_v2`):
- * 1. Menjamin kolom baru Dapodik/EMIS & soft-delete tersedia pada `mutation_records` & `employees`,
- *    serta membentuk tabel `employee_mutation_records`.
- * 2. Memperbaiki bug v1 ketika `reconcileMutasiPeriodData()` berjalan setelah semester berpindah ke Genap:
- *    memindahkan catatan mutasi `Ganjil` (berdasarkan `effectiveDate` & status pre-Genap) dari `Genap` ke `Ganjil`,
- *    mengupdate `student_enrollments` di `Ganjil` menjadi `pindah`/`keluar` (`is_active = false`),
- *    dan membersihkan enrollment aktif/non-aktif nyasar di `Genap` untuk siswa yang sudah mutasi di `Ganjil`.
- * 3. Mengisi `reason_code` default & `academic_year_id`/`semester` pada mutasi `internal` yang belum terisi.
+ * DDL Idempoten Murni (tanpa ORM query): menjamin seluruh kolom & tabel mutasi + employees
+ * tersedia SEBELUM migrasi role sync (`syncAllEmployeesRoles`) maupun modul lain berjalan.
  */
-export async function ensureMutasiArchitectureAndReconcileV2() {
+export async function ensureMutasiSchemaColumns() {
+  // 1. Columns on employees
+  await db.execute(sql`
+    ALTER TABLE "employees" ADD COLUMN IF NOT EXISTS "employment_status" varchar(40) DEFAULT 'GTT/Honorer';
+  `);
+  await db.execute(sql`
+    ALTER TABLE "employees" ADD COLUMN IF NOT EXISTS "tmt_masuk" date;
+  `);
+  await db.execute(sql`
+    ALTER TABLE "employees" ADD COLUMN IF NOT EXISTS "sk_pengangkatan" varchar(150);
+  `);
+  await db.execute(sql`
+    ALTER TABLE "employees" ADD COLUMN IF NOT EXISTS "deleted_at" timestamp;
+  `);
+  await db.execute(sql`
+    CREATE INDEX IF NOT EXISTS "idx_employees_deleted_at" ON "employees" ("deleted_at");
+  `);
+
+  // 2. Columns on mutation_records (including academic period columns for safety)
+  await db.execute(sql`
+    ALTER TABLE "mutation_records" ADD COLUMN IF NOT EXISTS "academic_year_id" uuid;
+  `);
+  await db.execute(sql`
+    ALTER TABLE "mutation_records" ADD COLUMN IF NOT EXISTS "semester" varchar(10);
+  `);
   await db.execute(sql`
     ALTER TABLE "mutation_records" ADD COLUMN IF NOT EXISTS "reason_code" varchar(50);
   `);
@@ -42,25 +60,32 @@ export async function ensureMutasiArchitectureAndReconcileV2() {
     ALTER TABLE "mutation_records" ADD COLUMN IF NOT EXISTS "emis_mutation_code" varchar(100);
   `);
   await db.execute(sql`
-    ALTER TABLE "mutation_records" ADD COLUMN IF NOT EXISTS "eoffice_surat_keluar_id" uuid REFERENCES "surat_keluars"("id") ON DELETE SET NULL;
+    ALTER TABLE "mutation_records" ADD COLUMN IF NOT EXISTS "eoffice_surat_keluar_id" uuid;
   `);
   await db.execute(sql`
     ALTER TABLE "mutation_records" ADD COLUMN IF NOT EXISTS "deleted_at" timestamp;
   `);
-
   await db.execute(sql`
-    ALTER TABLE "employees" ADD COLUMN IF NOT EXISTS "employment_status" varchar(40) DEFAULT 'GTT/Honorer';
+    CREATE INDEX IF NOT EXISTS "idx_mutation_records_period" ON "mutation_records" ("academic_year_id", "semester");
   `);
   await db.execute(sql`
-    ALTER TABLE "employees" ADD COLUMN IF NOT EXISTS "tmt_masuk" date;
-  `);
-  await db.execute(sql`
-    ALTER TABLE "employees" ADD COLUMN IF NOT EXISTS "sk_pengangkatan" varchar(150);
-  `);
-  await db.execute(sql`
-    ALTER TABLE "employees" ADD COLUMN IF NOT EXISTS "deleted_at" timestamp;
+    CREATE INDEX IF NOT EXISTS "idx_mutation_records_deleted_at" ON "mutation_records" ("deleted_at");
   `);
 
+  // Safely attach FKs if referenced tables already exist
+  await db.execute(sql`
+    DO $$ BEGIN
+      IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'surat_keluars')
+         AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'mutation_records_eoffice_surat_keluar_id_fkey') THEN
+        ALTER TABLE "mutation_records"
+          ADD CONSTRAINT "mutation_records_eoffice_surat_keluar_id_fkey"
+          FOREIGN KEY ("eoffice_surat_keluar_id") REFERENCES "surat_keluars"("id") ON DELETE SET NULL;
+      END IF;
+    EXCEPTION WHEN duplicate_object THEN NULL;
+    END $$;
+  `);
+
+  // 3. Employee mutation records table (GTK)
   await db.execute(sql`
     CREATE TABLE IF NOT EXISTS "employee_mutation_records" (
       "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -73,7 +98,7 @@ export async function ensureMutasiArchitectureAndReconcileV2() {
       "destination_institution" varchar(255),
       "reason" text,
       "handover_notes" text,
-      "academic_year_id" uuid REFERENCES "academic_years"("id") ON DELETE SET NULL,
+      "academic_year_id" uuid,
       "semester" varchar(10),
       "status" varchar(20) DEFAULT 'aktif',
       "document_url" varchar(500),
@@ -89,6 +114,20 @@ export async function ensureMutasiArchitectureAndReconcileV2() {
   await db.execute(sql`
     CREATE INDEX IF NOT EXISTS "idx_emp_mut_period" ON "employee_mutation_records" ("academic_year_id", "semester");
   `);
+}
+
+/**
+ * Auto-migration & Reconciliation v2 (`mutasi_period_reconciled_v2`):
+ * 1. Menjamin kolom baru Dapodik/EMIS & soft-delete tersedia pada `mutation_records` & `employees`,
+ *    serta membentuk tabel `employee_mutation_records`.
+ * 2. Memperbaiki bug v1 ketika `reconcileMutasiPeriodData()` berjalan setelah semester berpindah ke Genap:
+ *    memindahkan catatan mutasi `Ganjil` (berdasarkan `effectiveDate` & status pre-Genap) dari `Genap` ke `Ganjil`,
+ *    mengupdate `student_enrollments` di `Ganjil` menjadi `pindah`/`keluar` (`is_active = false`),
+ *    dan membersihkan enrollment aktif/non-aktif nyasar di `Genap` untuk siswa yang sudah mutasi di `Ganjil`.
+ * 3. Mengisi `reason_code` default & `academic_year_id`/`semester` pada mutasi `internal` yang belum terisi.
+ */
+export async function ensureMutasiArchitectureAndReconcileV2() {
+  await ensureMutasiSchemaColumns();
 
   const [v2Marker] = await db
     .select({ value: siteSettings.value })

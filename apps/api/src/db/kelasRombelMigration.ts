@@ -16,7 +16,7 @@ import {
 import { deriveAcademicYearDefaults, mapStudentStatusToEnrollmentStatus } from "./academicPeriodMigration";
 import { isStudentStatusMutatedOut } from "../modules/classes/rombelHelpers";
 import { resolveMutationPeriodForDate, syncMutationRecordFromStudentStatus } from "../modules/mutation/periodSync";
-import { ensureMutasiArchitectureAndReconcileV2 } from "./mutasiMigration";
+import { ensureMutasiArchitectureAndReconcileV2, ensureMutasiSchemaColumns } from "./mutasiMigration";
 import logger from "../lib/logger";
 
 export function inferTingkatAndJurusanFromClassName(className?: string | null): {
@@ -585,6 +585,7 @@ export async function reconcileAcademicPeriodRombels() {
  *    serta menyinkronkan catatan resminya ke `mutation_records` pada periode aktif (`2026/2027 Ganjil`).
  */
 export async function reconcileMutasiPeriodData() {
+  await ensureMutasiSchemaColumns();
   const [marker] = await db
     .select({ value: siteSettings.value })
     .from(siteSettings)
