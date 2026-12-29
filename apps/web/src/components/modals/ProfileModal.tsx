@@ -1,10 +1,11 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
+import { useAcademicPeriod } from '../../contexts/AcademicPeriodContext';
 import { authClient } from '../../lib/auth-client';
 import { useMyEmployee, useLookupNip, useLinkNip, useUploadProfilePhoto, useUnlinkNip } from '../../hooks/api/useEmployeeProfile';
 import { compressImage } from '../../lib/imageCompressor';
 import { API_BASE_URL } from '../../lib/api';
-import { X, ChevronRight, ChevronLeft, Camera, User as UserIcon, Link2, Lock, LogOut, ShieldAlert, Check, Loader2, Mail, BadgeCheck, Briefcase } from 'lucide-react';
+import { X, ChevronRight, ChevronLeft, Camera, User as UserIcon, Link2, Lock, LogOut, ShieldAlert, Check, Loader2, Mail, BadgeCheck, Briefcase, CalendarRange, Eye } from 'lucide-react';
 
 const SERVER_BASE = API_BASE_URL.replace(/\/api$/, '');
 
@@ -14,6 +15,8 @@ interface ProfileModalProps {
   isOpen: boolean;
   onClose: () => void;
   onLogout?: () => void;
+  canSwitchPeriod?: boolean;
+  onOpenPeriodSwitcher?: () => void;
 }
 
 const ROLE_LABELS: Record<string, string> = {
@@ -24,7 +27,13 @@ const ROLE_LABELS: Record<string, string> = {
   guru: 'Guru', guru_bk: 'Guru BK', operator: 'Operator', orang_tua: 'Orang Tua',
 };
 
-export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, onLogout }) => {
+export const ProfileModal: React.FC<ProfileModalProps> = ({
+  isOpen,
+  onClose,
+  onLogout,
+  canSwitchPeriod = false,
+  onOpenPeriodSwitcher,
+}) => {
   const { user, refreshSession, switchActiveRole } = useAuth();
   const [view, setView] = useState<View>('main');
   const { data: employee, refetch: refetchEmployee } = useMyEmployee();
@@ -70,6 +79,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, onL
                 user={user} roleLabel={roleLabel} avatarUrl={avatarUrl}
                 employee={employee} onClose={onClose} onLogout={onLogout}
                 onNavigate={setView} onSwitchRole={switchActiveRole}
+                canSwitchPeriod={canSwitchPeriod} onOpenPeriodSwitcher={onOpenPeriodSwitcher}
               />
             </div>
             {/* RIGHT: Sub View */}
@@ -87,7 +97,19 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, onL
 };
 
 /* ━━━━━━━━ MAIN VIEW ━━━━━━━━ */
-function MainView({ user, roleLabel, avatarUrl, employee, onClose, onLogout, onNavigate, onSwitchRole }: any) {
+function MainView({
+  user,
+  roleLabel,
+  avatarUrl,
+  employee,
+  onClose,
+  onLogout,
+  onNavigate,
+  onSwitchRole,
+  canSwitchPeriod,
+  onOpenPeriodSwitcher,
+}: any) {
+  const { viewingPeriod, isArchiveView } = useAcademicPeriod();
   const switchable = Array.isArray(user.switchableRoles) ? user.switchableRoles : [];
   const canSwitch = switchable.length > 1 && user.role !== 'admin';
   const [switching, setSwitching] = useState(false);
@@ -154,6 +176,50 @@ function MainView({ user, roleLabel, avatarUrl, employee, onClose, onLogout, onN
                 );
               })}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Academic Period Context Card (Clickable for Admin / authorized role, Read-Only for others) */}
+      {viewingPeriod && (
+        <div className="px-4 pb-3">
+          <div
+            className={`p-2.5 rounded-xl border flex items-center justify-between gap-2.5 ${
+              canSwitchPeriod && isArchiveView
+                ? 'bg-amber-50/80 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/50'
+                : 'bg-[#F8FBF9] dark:bg-[#16241E] border-[#DCE5E0] dark:border-[#273B31]'
+            }`}
+          >
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-text-secondary dark:text-text-darkSecondary flex items-center gap-1">
+                <CalendarRange size={11} className="text-primary shrink-0" />
+                <span>Tahun Ajaran &amp; Semester</span>
+              </p>
+              <p className="text-xs font-extrabold text-text-primary dark:text-text-darkPrimary truncate mt-0.5">
+                TA {viewingPeriod.tahunAjaran} &bull; {viewingPeriod.semesterLabel}
+              </p>
+            </div>
+            {canSwitchPeriod ? (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenPeriodSwitcher?.();
+                }}
+                className="shrink-0 min-h-[34px] px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold inline-flex items-center gap-1 active:scale-95 transition-all"
+              >
+                <span>Pilih</span>
+                <ChevronRight size={13} />
+              </button>
+            ) : (
+              <span
+                className="shrink-0 px-2 py-1 rounded-full bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] text-text-secondary dark:text-text-darkSecondary text-[10px] font-bold inline-flex items-center gap-1 select-none"
+                title="Hanya Admin & role berizin yang dapat mengganti periode"
+              >
+                <Eye size={11} />
+                <span>Read-Only</span>
+              </span>
+            )}
           </div>
         </div>
       )}

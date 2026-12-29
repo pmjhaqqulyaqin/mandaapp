@@ -94,6 +94,9 @@ export interface DashboardOutletContext {
   allowedMenuKeys: string[];
   visibleMenuItems: MenuItemConfig[];
   permissionsLoaded: boolean;
+  canSwitchPeriod: boolean;
+  isPeriodSwitcherOpen: boolean;
+  openPeriodSwitcher: () => void;
 }
 
 const STUDENT_CARD_SUB_ITEMS: SubMenuItem[] = [

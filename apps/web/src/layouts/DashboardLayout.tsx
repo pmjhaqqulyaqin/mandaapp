@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { ThemeToggle } from '@mandaapp/ui';
 import { useAuth } from '../contexts/AuthContext';
-import { useAcademicPeriod } from '../contexts/AcademicPeriodContext';
+import { useAcademicPeriod, canUserSwitchAcademicPeriod } from '../contexts/AcademicPeriodContext';
 import { apiClient, API_BASE_URL } from '../lib/api';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
 import { getUnsyncedLkhCount } from '../lib/lkhOfflineDb';
@@ -211,7 +211,7 @@ export const DashboardLayout = () => {
       if (!target.closest('#role-switcher-container')) {
         setIsRoleSwitcherOpen(false);
       }
-      if (!target.closest('#period-switcher-container')) {
+      if (!target.closest('#period-switcher-container') && !target.closest('#mobile-period-switcher-sheet')) {
         setIsPeriodSwitcherOpen(false);
       }
       if (!target.closest('[data-collapsed-popover]')) {
@@ -368,13 +368,49 @@ export const DashboardLayout = () => {
     [finalAllowedMenusForRender]
   );
 
+  const canSwitchPeriod = useMemo(
+    () =>
+      canUserSwitchAcademicPeriod({
+        role: user?.role,
+        allowedMenus: finalAllowedMenusForRender,
+        permissionsLoaded,
+      }),
+    [user?.role, finalAllowedMenusForRender, permissionsLoaded]
+  );
+
+  useEffect(() => {
+    if (permissionsLoaded && !canSwitchPeriod) {
+      setIsPeriodSwitcherOpen(false);
+      if (isArchiveView) {
+        resetToSystemActive();
+      }
+    }
+  }, [permissionsLoaded, canSwitchPeriod, isArchiveView, resetToSystemActive]);
+
+  useEffect(() => {
+    const closeOnOverlayEvent = () => setIsPeriodSwitcherOpen(false);
+    window.addEventListener('mandaapp:close-mobile-overlays', closeOnOverlayEvent);
+    return () => window.removeEventListener('mandaapp:close-mobile-overlays', closeOnOverlayEvent);
+  }, []);
+
+  const openPeriodSwitcher = useCallback(() => {
+    if (!canSwitchPeriod) return;
+    setActiveBottomSheet(null);
+    setSubMenuSheetItem(null);
+    setIsProfileModalOpen(false);
+    setIsPeriodSwitcherOpen(true);
+  }, [canSwitchPeriod]);
+
   const outletContext = useMemo<DashboardOutletContext>(
     () => ({
       allowedMenuKeys: finalAllowedMenusForRender,
       visibleMenuItems: allVisibleMenuItems,
       permissionsLoaded,
+      canSwitchPeriod,
+      isPeriodSwitcherOpen,
+      openPeriodSwitcher,
     }),
-    [finalAllowedMenusForRender, allVisibleMenuItems, permissionsLoaded]
+    [finalAllowedMenusForRender, allVisibleMenuItems, permissionsLoaded, canSwitchPeriod, isPeriodSwitcherOpen, openPeriodSwitcher]
   );
 
   // Reset scroll position when navigating between routes
@@ -972,12 +1008,12 @@ export const DashboardLayout = () => {
                     className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline truncate max-w-full leading-tight"
                     title="Pilih role aktif"
                   >
-                    <span className="truncate">{user?.name?.split(' ')[0] || 'User'} • {roleLabel}</span>
+                    <span className="truncate">{user?.name || 'User'} &bull; {roleLabel}</span>
                     <ChevronDown size={12} className="shrink-0" />
                   </button>
                 ) : (
                   <p className="text-xs font-semibold text-primary truncate leading-tight">
-                    {user?.name?.split(' ')[0] || 'User'} • {roleLabel}
+                    {user?.name || 'User'} &bull; {roleLabel}
                   </p>
                 )}
 
@@ -1080,170 +1116,169 @@ export const DashboardLayout = () => {
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Desktop Topbar Period Switcher (Clickable only for Admin & authorized roles; Read-Only badge otherwise) */}
             {viewingPeriod && periods.length > 0 && (
-              <div id="period-switcher-container" className="relative">
-                <button
-                  type="button"
-                  onClick={() => setIsPeriodSwitcherOpen((prev) => !prev)}
-                  aria-expanded={isPeriodSwitcherOpen}
-                  aria-label={`Periode Akademik: TA ${viewingPeriod.tahunAjaran} Semester ${viewingPeriod.semesterLabel}`}
-                  title={
-                    isArchiveView
-                      ? `Mode Arsip: TA ${viewingPeriod.tahunAjaran} • ${viewingPeriod.semesterLabel} (Klik untuk ganti)`
-                      : `Periode Aktif: TA ${viewingPeriod.tahunAjaran} • ${viewingPeriod.semesterLabel} (Klik untuk ganti)`
-                  }
-                  className={`h-10 px-2 sm:px-3 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all active:scale-[0.97] ${
-                    isArchiveView || isViewingPeriodLocked
-                      ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-300 dark:border-amber-700/70 text-amber-800 dark:text-amber-300 hover:bg-amber-100/80 dark:hover:bg-amber-900/50'
-                      : 'bg-[#EAF4EF] dark:bg-[#182921] border-[#DCE5E0] dark:border-[#273B31] text-[#065F46] dark:text-emerald-300 hover:bg-[#D1FAE5]/70 dark:hover:bg-[#1F352B]'
-                  }`}
-                >
-                  {isViewingPeriodLocked ? (
-                    <Lock size={14} className="shrink-0" />
-                  ) : isArchiveView ? (
-                    <Archive size={14} className="shrink-0" />
-                  ) : (
-                    <CalendarRange size={14} className="shrink-0" />
-                  )}
-                  <span className="md:hidden text-[11px] font-extrabold tracking-tight whitespace-nowrap">
-                    {viewingPeriod.tahunAjaran.replace(/20(\d{2})\/20(\d{2})/, '$1/$2')}·
-                    {viewingPeriod.semester === 'genap' ? 'Gp' : 'Gj'}
-                  </span>
-                  <span className="hidden md:inline whitespace-nowrap">
-                    {isArchiveView ? 'Arsip: ' : 'TA '}
-                    {viewingPeriod.tahunAjaran} • {viewingPeriod.semesterLabel}
-                  </span>
-                  <ChevronDown
-                    size={12}
-                    className={`shrink-0 transition-transform duration-150 ${
-                      isPeriodSwitcherOpen ? 'rotate-180' : ''
+              <div id="period-switcher-container" className="hidden md:block relative">
+                {canSwitchPeriod ? (
+                  <button
+                    type="button"
+                    onClick={() => setIsPeriodSwitcherOpen((prev) => !prev)}
+                    aria-expanded={isPeriodSwitcherOpen}
+                    aria-label={`Periode Akademik: TA ${viewingPeriod.tahunAjaran} Semester ${viewingPeriod.semesterLabel}`}
+                    title={
+                      isArchiveView
+                        ? `Mode Arsip: TA ${viewingPeriod.tahunAjaran} • ${viewingPeriod.semesterLabel} (Klik untuk ganti)`
+                        : `Periode Aktif: TA ${viewingPeriod.tahunAjaran} • ${viewingPeriod.semesterLabel} (Klik untuk ganti)`
+                    }
+                    className={`h-10 px-3 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all active:scale-[0.97] ${
+                      isArchiveView || isViewingPeriodLocked
+                        ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-300 dark:border-amber-700/70 text-amber-800 dark:text-amber-300 hover:bg-amber-100/80 dark:hover:bg-amber-900/50'
+                        : 'bg-[#EAF4EF] dark:bg-[#182921] border-[#DCE5E0] dark:border-[#273B31] text-[#065F46] dark:text-emerald-300 hover:bg-[#D1FAE5]/70 dark:hover:bg-[#1F352B]'
                     }`}
-                  />
-                </button>
-
-                {isPeriodSwitcherOpen && (
-                  <>
-                    <div
-                      className="md:hidden fixed inset-0 bg-black/25 backdrop-blur-[1px] z-[115]"
-                      onClick={() => setIsPeriodSwitcherOpen(false)}
-                      aria-hidden="true"
+                  >
+                    {isViewingPeriodLocked ? (
+                      <Lock size={14} className="shrink-0" />
+                    ) : isArchiveView ? (
+                      <Archive size={14} className="shrink-0" />
+                    ) : (
+                      <CalendarRange size={14} className="shrink-0" />
+                    )}
+                    <span className="whitespace-nowrap">
+                      {isArchiveView ? 'Arsip: ' : 'TA '}
+                      {viewingPeriod.tahunAjaran} • {viewingPeriod.semesterLabel}
+                    </span>
+                    <ChevronDown
+                      size={12}
+                      className={`shrink-0 transition-transform duration-150 ${
+                        isPeriodSwitcherOpen ? 'rotate-180' : ''
+                      }`}
                     />
-                    <div className="fixed inset-x-3 top-[62px] md:inset-x-auto md:absolute md:right-0 md:top-full md:mt-2 md:w-80 bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl shadow-2xl z-[120] overflow-hidden flex flex-col max-h-[calc(100dvh-165px)] md:max-h-[460px]">
-                      <div className="px-3.5 py-2.5 border-b border-[#DCE5E0] dark:border-[#273B31] flex items-center justify-between gap-2 bg-[#F8FBF9] dark:bg-[#16241E]">
-                        <div className="min-w-0">
-                          <p className="text-xs font-extrabold text-text-primary dark:text-text-darkPrimary flex items-center gap-1.5">
-                            <CalendarRange size={14} className="text-primary shrink-0" />
-                            <span>Periode Tampilan</span>
-                          </p>
-                          <p className="text-[11px] text-text-secondary dark:text-text-darkSecondary truncate mt-0.5">
-                            Aktif sistem: TA {systemActivePeriod?.tahunAjaran} • {systemActivePeriod?.semesterLabel}
-                          </p>
-                        </div>
+                  </button>
+                ) : (
+                  <div
+                    role="status"
+                    title="Periode akademik aktif sistem (Read-Only)"
+                    className="h-10 px-3 rounded-xl border border-[#DCE5E0] dark:border-[#273B31] bg-[#F8FBF9] dark:bg-[#16241E] text-text-secondary dark:text-text-darkSecondary text-xs font-bold flex items-center gap-1.5 select-none pointer-events-none"
+                  >
+                    {isViewingPeriodLocked ? (
+                      <Lock size={13} className="shrink-0 opacity-75" />
+                    ) : (
+                      <CalendarRange size={13} className="shrink-0 text-primary opacity-80" />
+                    )}
+                    <span className="whitespace-nowrap">
+                      TA {viewingPeriod.tahunAjaran} • {viewingPeriod.semesterLabel}
+                    </span>
+                  </div>
+                )}
+
+                {canSwitchPeriod && isPeriodSwitcherOpen && (
+                  <div className="hidden md:flex absolute right-0 top-full mt-2 w-80 bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl shadow-2xl z-[120] overflow-hidden flex-col max-h-[460px]">
+                    <div className="px-3.5 py-2.5 border-b border-[#DCE5E0] dark:border-[#273B31] flex items-center justify-between gap-2 bg-[#F8FBF9] dark:bg-[#16241E]">
+                      <div className="min-w-0">
+                        <p className="text-xs font-extrabold text-text-primary dark:text-text-darkPrimary flex items-center gap-1.5">
+                          <CalendarRange size={14} className="text-primary shrink-0" />
+                          <span>Periode Tampilan</span>
+                        </p>
+                        <p className="text-[11px] text-text-secondary dark:text-text-darkSecondary truncate mt-0.5">
+                          Aktif sistem: TA {systemActivePeriod?.tahunAjaran} • {systemActivePeriod?.semesterLabel}
+                        </p>
+                      </div>
+                    </div>
+
+                    {isArchiveView && (
+                      <div className="px-3 py-2 bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-800/50">
                         <button
                           type="button"
-                          onClick={() => setIsPeriodSwitcherOpen(false)}
-                          className="md:hidden w-8 h-8 rounded-lg flex items-center justify-center text-text-secondary hover:bg-black/5 dark:hover:bg-white/10"
-                          aria-label="Tutup pemilih periode"
+                          onClick={() => {
+                            resetToSystemActive();
+                            setIsPeriodSwitcherOpen(false);
+                          }}
+                          className="w-full min-h-[38px] px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
                         >
-                          <X size={16} />
+                          <RotateCcw size={13} />
+                          <span>Kembali ke Periode Aktif</span>
                         </button>
                       </div>
+                    )}
 
-                      {isArchiveView && (
-                        <div className="px-3 py-2 bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-800/50">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              resetToSystemActive();
-                              setIsPeriodSwitcherOpen(false);
-                            }}
-                            className="w-full min-h-[38px] px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
-                          >
-                            <RotateCcw size={13} />
-                            <span>Kembali ke Periode Aktif</span>
-                          </button>
-                        </div>
-                      )}
-
-                      <div className="overflow-y-auto custom-scrollbar p-2.5 space-y-2">
-                        {periods.map((yr) => (
-                          <div
-                            key={yr.id}
-                            className="rounded-xl border border-[#E6ECE8] dark:border-[#24362D] bg-[#FCFDFC] dark:bg-[#15221C] p-2"
-                          >
-                            <div className="flex items-center justify-between gap-2 px-1 mb-1.5">
-                              <span className="text-xs font-bold text-text-primary dark:text-text-darkPrimary">
-                                TA {yr.tahunAjaran}
+                    <div className="overflow-y-auto custom-scrollbar p-2.5 space-y-2">
+                      {periods.map((yr) => (
+                        <div
+                          key={yr.id}
+                          className="rounded-xl border border-[#E6ECE8] dark:border-[#24362D] bg-[#FCFDFC] dark:bg-[#15221C] p-2"
+                        >
+                          <div className="flex items-center justify-between gap-2 px-1 mb-1.5">
+                            <span className="text-xs font-bold text-text-primary dark:text-text-darkPrimary">
+                              TA {yr.tahunAjaran}
+                            </span>
+                            {yr.isActive && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300">
+                                Tahun Aktif
                               </span>
-                              {yr.isActive && (
-                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300">
-                                  Tahun Aktif
-                                </span>
-                              )}
-                            </div>
-                            <div className="grid grid-cols-2 gap-1.5">
-                              {(yr.semesters || []).map((sem) => {
-                                const isSelected = viewingPeriod?.semesterId === sem.id;
-                                const isSystemActiveSem = systemActivePeriod?.semesterId === sem.id;
-                                return (
-                                  <button
-                                    key={sem.id}
-                                    type="button"
-                                    onClick={() => {
-                                      setViewingPeriodBySemesterId(sem.id);
-                                      setIsPeriodSwitcherOpen(false);
-                                    }}
-                                    className={`min-h-[40px] px-2.5 py-1.5 rounded-xl text-left border transition-all flex items-center justify-between gap-1 ${
-                                      isSelected
-                                        ? isSystemActiveSem && !sem.isLocked
-                                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                                          : 'bg-amber-600 text-white border-amber-600 shadow-xs'
-                                        : 'bg-white dark:bg-[#121D18] text-text-primary dark:text-text-darkPrimary border-[#DCE5E0] dark:border-[#273B31] hover:border-emerald-400 dark:hover:border-emerald-600'
-                                    }`}
-                                  >
-                                    <div className="min-w-0">
-                                      <div className="text-xs font-bold leading-tight truncate flex items-center gap-1">
-                                        <span>{sem.label}</span>
-                                        {sem.isLocked && <Lock size={11} className="shrink-0 opacity-90" />}
-                                      </div>
-                                      <div
-                                        className={`text-[10px] leading-tight mt-0.5 truncate ${
-                                          isSelected
-                                            ? 'text-white/90'
-                                            : isSystemActiveSem
-                                              ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
-                                              : 'text-text-secondary dark:text-text-darkSecondary'
-                                        }`}
-                                      >
-                                        {isSystemActiveSem ? 'Aktif Sistem' : sem.isLocked ? 'Arsip Terkunci' : 'Arsip'}
-                                      </div>
-                                    </div>
-                                    {isSelected && <Check size={14} className="shrink-0" />}
-                                  </button>
-                                );
-                              })}
-                            </div>
+                            )}
                           </div>
-                        ))}
-                      </div>
-
-                      {finalAllowedMenusForRender.includes('academic-periods') && (
-                        <div className="px-3 py-2 border-t border-[#DCE5E0] dark:border-[#273B31] bg-[#F8FBF9] dark:bg-[#16241E]">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setIsPeriodSwitcherOpen(false);
-                              navigate('/dashboard/academic-periods');
-                            }}
-                            className="w-full min-h-[36px] text-xs font-bold text-primary hover:underline flex items-center justify-center gap-1"
-                          >
-                            <span>Kelola Master Tahun Ajaran</span>
-                            <ChevronRight size={14} />
-                          </button>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            {(yr.semesters || []).map((sem) => {
+                              const isSelected = viewingPeriod?.semesterId === sem.id;
+                              const isSystemActiveSem = systemActivePeriod?.semesterId === sem.id;
+                              return (
+                                <button
+                                  key={sem.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setViewingPeriodBySemesterId(sem.id);
+                                    setIsPeriodSwitcherOpen(false);
+                                  }}
+                                  className={`min-h-[40px] px-2.5 py-1.5 rounded-xl text-left border transition-all flex items-center justify-between gap-1 ${
+                                    isSelected
+                                      ? isSystemActiveSem && !sem.isLocked
+                                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                                        : 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                                      : 'bg-white dark:bg-[#121D18] text-text-primary dark:text-text-darkPrimary border-[#DCE5E0] dark:border-[#273B31] hover:border-emerald-400 dark:hover:border-emerald-600'
+                                  }`}
+                                >
+                                  <div className="min-w-0">
+                                    <div className="text-xs font-bold leading-tight truncate flex items-center gap-1">
+                                      <span>{sem.label}</span>
+                                      {sem.isLocked && <Lock size={11} className="shrink-0 opacity-90" />}
+                                    </div>
+                                    <div
+                                      className={`text-[10px] leading-tight mt-0.5 truncate ${
+                                        isSelected
+                                          ? 'text-white/90'
+                                          : isSystemActiveSem
+                                            ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
+                                            : 'text-text-secondary dark:text-text-darkSecondary'
+                                      }`}
+                                    >
+                                      {isSystemActiveSem ? 'Aktif Sistem' : sem.isLocked ? 'Arsip Terkunci' : 'Arsip'}
+                                    </div>
+                                  </div>
+                                  {isSelected && <Check size={14} className="shrink-0" />}
+                                </button>
+                              );
+                            })}
+                          </div>
                         </div>
-                      )}
+                      ))}
                     </div>
-                  </>
+
+                    {finalAllowedMenusForRender.includes('academic-periods') && (
+                      <div className="px-3 py-2 border-t border-[#DCE5E0] dark:border-[#273B31] bg-[#F8FBF9] dark:bg-[#16241E]">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsPeriodSwitcherOpen(false);
+                            navigate('/dashboard/academic-periods');
+                          }}
+                          className="w-full min-h-[36px] text-xs font-bold text-primary hover:underline flex items-center justify-center gap-1"
+                        >
+                          <span>Kelola Master Tahun Ajaran</span>
+                          <ChevronRight size={14} />
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
             )}
@@ -1252,15 +1287,28 @@ export const DashboardLayout = () => {
             {/* Mobile: Avatar button (44x44 touch area) -> opens ProfileModal directly */}
             <button
               onClick={() => setIsProfileModalOpen(true)}
-              className="md:hidden w-11 h-11 rounded-xl overflow-hidden shadow-sm active:scale-95 transition-transform shrink-0 border border-[#DCE5E0] dark:border-[#273B31]"
+              className={`md:hidden relative w-11 h-11 rounded-xl shadow-sm active:scale-95 transition-transform shrink-0 border ${
+                canSwitchPeriod && isArchiveView
+                  ? 'border-amber-500 ring-2 ring-amber-400/35'
+                  : 'border-[#DCE5E0] dark:border-[#273B31]'
+              }`}
               aria-label="Buka profil pengguna"
             >
-              {user?.image ? (
-                <img src={user.image.startsWith('http') ? user.image : `${SERVER_BASE}${user.image}`} alt="" className="w-full h-full object-cover" />
-              ) : (
-                <div className="w-full h-full bg-gradient-to-br from-[#065F46] to-[#059669] text-white flex items-center justify-center text-sm font-bold uppercase">
-                  {user?.name?.charAt(0) || '?'}
-                </div>
+              <div className="w-full h-full rounded-[10px] overflow-hidden">
+                {user?.image ? (
+                  <img src={user.image.startsWith('http') ? user.image : `${SERVER_BASE}${user.image}`} alt="" className="w-full h-full object-cover" />
+                ) : (
+                  <div className="w-full h-full bg-gradient-to-br from-[#065F46] to-[#059669] text-white flex items-center justify-center text-sm font-bold uppercase">
+                    {user?.name?.charAt(0) || '?'}
+                  </div>
+                )}
+              </div>
+              {canSwitchPeriod && isArchiveView && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-amber-500 border-2 border-white dark:border-[#121D18]"
+                  title="Sedang meninjau arsip periode"
+                />
               )}
             </button>
             {/* Desktop: Dropdown menu */}
@@ -1330,7 +1378,7 @@ export const DashboardLayout = () => {
             </div>
           </div>
         </header>
-        {isArchiveView && viewingPeriod && (
+        {canSwitchPeriod && isArchiveView && viewingPeriod && (
           <div className="bg-amber-50 dark:bg-amber-950/50 border-b border-amber-200 dark:border-amber-800/60 px-3 sm:px-5 py-1.5 flex items-center justify-between gap-2 text-xs text-amber-900 dark:text-amber-200 shrink-0 print:hidden">
             <div className="flex items-center gap-2 min-w-0">
               {isViewingPeriodLocked ? (
@@ -1562,8 +1610,52 @@ export const DashboardLayout = () => {
           </div>
         </div>
 
-        {/* Scrollable Modules List (With Descriptions + Hidden Sub-menus via ActionSheet Trigger) */}
+        {/* Scrollable Modules List (Period Hub + Descriptions + Hidden Sub-menus via ActionSheet Trigger) */}
         <div className="flex-1 overflow-y-auto p-3.5 custom-scrollbar pb-10 space-y-5">
+          {viewingPeriod && periods.length > 0 && (
+            <div
+              className={`p-3 rounded-2xl border flex items-center justify-between gap-2.5 ${
+                canSwitchPeriod && isArchiveView
+                  ? 'bg-amber-50/90 dark:bg-amber-950/35 border-amber-300 dark:border-amber-700/60'
+                  : !canSwitchPeriod
+                    ? 'bg-white/80 dark:bg-[#121D18] border-dashed border-[#CBD7D0] dark:border-[#273B31]'
+                    : 'bg-[#EAF4EF] dark:bg-[#182921] border-[#DCE5E0] dark:border-[#273B31]'
+              }`}
+            >
+              <div className="min-w-0">
+                <p className="text-[10.5px] font-extrabold uppercase tracking-wider text-text-secondary dark:text-text-darkSecondary flex items-center gap-1">
+                  <CalendarRange size={12} className="text-primary shrink-0" />
+                  <span>Periode Akademik Berjalan</span>
+                </p>
+                <p className="text-sm font-extrabold text-text-primary dark:text-text-darkPrimary truncate mt-0.5">
+                  TA {viewingPeriod.tahunAjaran} &bull; Semester {viewingPeriod.semesterLabel}
+                </p>
+                <p className="text-[11px] text-text-secondary dark:text-text-darkSecondary truncate mt-0.5">
+                  {canSwitchPeriod
+                    ? 'Anda memiliki izin beralih periode arsip'
+                    : 'Periode dikunci pada tahun aktif sistem'}
+                </p>
+              </div>
+              {canSwitchPeriod ? (
+                <button
+                  type="button"
+                  onClick={openPeriodSwitcher}
+                  className="shrink-0 min-h-[38px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1 active:scale-95 transition-all shadow-xs"
+                >
+                  <span>Ganti</span>
+                  <ChevronDown size={13} />
+                </button>
+              ) : (
+                <span
+                  className="shrink-0 px-2.5 py-1 rounded-full bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] text-text-secondary dark:text-text-darkSecondary text-[11px] font-bold inline-flex items-center gap-1 select-none"
+                  title="Hanya Admin & role berizin yang dapat mengganti periode"
+                >
+                  <Lock size={11} />
+                  <span>Read-Only</span>
+                </span>
+              )}
+            </div>
+          )}
           {(() => {
             if (!permissionsLoaded) {
               return (
@@ -1734,10 +1826,148 @@ export const DashboardLayout = () => {
         })()}
       />
 
+      {/* --- MOBILE BOUNDED PERIOD SWITCHER SHEET (Only for Admin & role with academic-periods permission) --- */}
+      {canSwitchPeriod && isPeriodSwitcherOpen && viewingPeriod && periods.length > 0 && (
+        <div
+          className="md:hidden mp-mobile-overlay-sheet fixed inset-0 z-[2100] flex items-end justify-center p-0 print:hidden"
+          onClick={() => setIsPeriodSwitcherOpen(false)}
+        >
+          <div className="fixed inset-0 bg-black/45 backdrop-blur-[2px]" aria-hidden="true" />
+          <div
+            id="mobile-period-switcher-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Pilih Tahun Ajaran dan Semester"
+            data-mp-modal="true"
+            onClick={(e) => e.stopPropagation()}
+            className="relative z-10 w-full max-w-md max-h-[85dvh] bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-3xl shadow-2xl overflow-hidden flex flex-col animate-in slide-in-from-bottom-4 duration-200"
+          >
+            <div className="pt-2.5 pb-1 flex justify-center shrink-0" aria-hidden="true">
+              <div className="h-1.5 w-11 rounded-full bg-gray-300 dark:bg-gray-700" />
+            </div>
+            <div className="px-4 pt-1 pb-3 border-b border-[#DCE5E0] dark:border-[#273B31] flex items-start justify-between gap-2 bg-[#F8FBF9] dark:bg-[#16241E] shrink-0">
+              <div className="min-w-0">
+                <h3 className="text-sm font-extrabold text-text-primary dark:text-text-darkPrimary flex items-center gap-1.5">
+                  <CalendarRange size={15} className="text-primary shrink-0" />
+                  <span>Tahun Ajaran &amp; Semester</span>
+                </h3>
+                <p className="text-[11px] text-text-secondary dark:text-text-darkSecondary truncate mt-0.5">
+                  Aktif sistem: TA {systemActivePeriod?.tahunAjaran} &bull; {systemActivePeriod?.semesterLabel}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsPeriodSwitcherOpen(false)}
+                className="w-9 h-9 rounded-xl flex items-center justify-center text-text-secondary hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
+                aria-label="Tutup pemilih periode"
+              >
+                <X size={17} />
+              </button>
+            </div>
+
+            {isArchiveView && (
+              <div className="px-3.5 py-2 bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-800/50 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetToSystemActive();
+                    setIsPeriodSwitcherOpen(false);
+                  }}
+                  className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <RotateCcw size={13} />
+                  <span>Kembali ke Periode Aktif</span>
+                </button>
+              </div>
+            )}
+
+            <div className="overflow-y-auto custom-scrollbar p-3 space-y-2.5 flex-1 min-h-0">
+              {periods.map((yr) => (
+                <div
+                  key={yr.id}
+                  className="rounded-2xl border border-[#E6ECE8] dark:border-[#24362D] bg-[#FCFDFC] dark:bg-[#15221C] p-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2 px-1 mb-2">
+                    <span className="text-xs font-extrabold text-text-primary dark:text-text-darkPrimary">
+                      TA {yr.tahunAjaran}
+                    </span>
+                    {yr.isActive && (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300">
+                        Tahun Aktif
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(yr.semesters || []).map((sem) => {
+                      const isSelected = viewingPeriod?.semesterId === sem.id;
+                      const isSystemActiveSem = systemActivePeriod?.semesterId === sem.id;
+                      return (
+                        <button
+                          key={sem.id}
+                          type="button"
+                          onClick={() => {
+                            setViewingPeriodBySemesterId(sem.id);
+                            setIsPeriodSwitcherOpen(false);
+                          }}
+                          className={`min-h-[44px] px-3 py-2 rounded-xl text-left border transition-all flex items-center justify-between gap-1 ${
+                            isSelected
+                              ? isSystemActiveSem && !sem.isLocked
+                                ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                                : 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                              : 'bg-white dark:bg-[#121D18] text-text-primary dark:text-text-darkPrimary border-[#DCE5E0] dark:border-[#273B31] hover:border-emerald-400 dark:hover:border-emerald-600'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold leading-tight truncate flex items-center gap-1">
+                              <span>{sem.label}</span>
+                              {sem.isLocked && <Lock size={11} className="shrink-0 opacity-90" />}
+                            </div>
+                            <div
+                              className={`text-[10px] leading-tight mt-0.5 truncate ${
+                                isSelected
+                                  ? 'text-white/90'
+                                  : isSystemActiveSem
+                                    ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
+                                    : 'text-text-secondary dark:text-text-darkSecondary'
+                              }`}
+                            >
+                              {isSystemActiveSem ? 'Aktif Sistem' : sem.isLocked ? 'Arsip Terkunci' : 'Arsip'}
+                            </div>
+                          </div>
+                          {isSelected && <Check size={14} className="shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {finalAllowedMenusForRender.includes('academic-periods') && (
+              <div className="px-3.5 py-2.5 border-t border-[#DCE5E0] dark:border-[#273B31] bg-[#F8FBF9] dark:bg-[#16241E] shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsPeriodSwitcherOpen(false);
+                    navigate('/dashboard/academic-periods');
+                  }}
+                  className="w-full min-h-[40px] rounded-xl border border-[#DCE5E0] dark:border-[#273B31] bg-white dark:bg-[#121D18] text-xs font-bold text-primary hover:underline flex items-center justify-center gap-1"
+                >
+                  <span>Kelola Master Tahun Ajaran</span>
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       <ProfileModal
         isOpen={isProfileModalOpen}
         onClose={() => setIsProfileModalOpen(false)}
         onLogout={handleLogout}
+        canSwitchPeriod={canSwitchPeriod}
+        onOpenPeriodSwitcher={openPeriodSwitcher}
       />
 
       {/* CSS for sidebar link hover */}

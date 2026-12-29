@@ -3,14 +3,16 @@ import { useNavigate, useOutletContext } from 'react-router-dom';
 import { lazyWithRetry } from '../lib/lazyWithRetry';
 import { apiClient } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
+import { useAcademicPeriod } from '../contexts/AcademicPeriodContext';
 import { useWebsiteViewer } from '../contexts/WebsiteViewerContext';
+import { useSiteSettings } from '../hooks/api/useSettings';
 import { Breadcrumbs } from '@mandaapp/ui';
 import { ALL_MENU_ITEMS, type DashboardOutletContext } from '../layouts/menuConfig';
 import { 
   Users, GraduationCap, UserCheck, Mail, MailOpen, Ticket,
-  TrendingUp, Clock, BookOpen, CalendarDays, Globe,
-  CheckCircle2, XCircle, Scan, Activity,
-  ChevronLeft, ChevronRight, ChevronUp, QrCode, NotebookPen, UserPlus, FileCheck2
+  TrendingUp, Clock, BookOpen, CalendarDays, CalendarRange, Globe,
+  CheckCircle2, XCircle, Scan, Activity, Archive, Lock,
+  ChevronLeft, ChevronRight, ChevronUp, ChevronDown, QrCode, NotebookPen, UserPlus, FileCheck2
 } from 'lucide-react';
 import {
   SkeletonSummaryCards, SkeletonChart, SkeletonPieChart,
@@ -141,10 +143,19 @@ const COMPACT_ICON_OVERRIDES: Record<string, React.ReactNode> = {
 
 export const DashboardOverview = () => {
   const { user } = useAuth();
+  const { viewingPeriod, isArchiveView, isViewingPeriodLocked } = useAcademicPeriod();
+  const { get: getSiteSetting } = useSiteSettings();
   const { openWebsite } = useWebsiteViewer();
   const navigate = useNavigate();
   const outletContext = useOutletContext<DashboardOutletContext | null>();
   const [isMobileMoreExpanded, setIsMobileMoreExpanded] = useState(false);
+
+  const schoolName = getSiteSetting('school_name', 'MAN 2 Lombok Timur');
+  const canSwitchPeriod = Boolean(
+    outletContext
+      ? outletContext.canSwitchPeriod
+      : user?.role === 'admin'
+  );
 
   // Individual loading states — each section renders independently
   const [summary, setSummary] = useState<any>(null);
@@ -345,22 +356,91 @@ export const DashboardOverview = () => {
 
       {/* Manda Pocket Hero Banner */}
       <div className="bg-gradient-to-br from-[#065F46] via-[#059669] to-[#0D9488] rounded-3xl p-4 sm:p-6 text-white shadow-lg shadow-emerald-950/15 relative overflow-hidden">
-        <div className="flex items-start justify-between gap-3">
+        {/* Mobile Prototype B2 Layout: Sapaan di Meta Pill + Period Pill (Clickable vs Read-Only) + Identitas Madrasah */}
+        <div className="md:hidden">
+          <div className="flex items-center justify-between gap-1.5 flex-wrap mb-2.5">
+            <span className="inline-flex items-center gap-1 px-2 min-[375px]:px-2.5 py-1 rounded-full bg-white/15 text-[10.5px] min-[375px]:text-[11px] font-bold backdrop-blur-sm whitespace-nowrap">
+              {getGreeting()} &bull; {new Date().toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short' })}
+            </span>
+
+            {viewingPeriod && (
+              canSwitchPeriod ? (
+                <button
+                  type="button"
+                  onClick={() => outletContext?.openPeriodSwitcher?.()}
+                  aria-expanded={Boolean(outletContext?.isPeriodSwitcherOpen)}
+                  aria-label={`Pilih Tahun Ajaran dan Semester (saat ini TA ${viewingPeriod.tahunAjaran} ${viewingPeriod.semesterLabel})`}
+                  className={`inline-flex items-center gap-1 min-h-[28px] px-2 min-[375px]:px-2.5 py-1 rounded-full border text-[10.5px] min-[375px]:text-[11px] font-extrabold backdrop-blur-md shadow-xs active:scale-95 transition-all ${
+                    isArchiveView || isViewingPeriodLocked
+                      ? 'bg-amber-500/95 border-amber-200 text-white'
+                      : 'bg-white/20 border-white/35 text-white hover:bg-white/30'
+                  }`}
+                >
+                  {isArchiveView ? (
+                    <Archive size={11} className="shrink-0" />
+                  ) : (
+                    <CalendarRange size={11} className="shrink-0" />
+                  )}
+                  <span className="whitespace-nowrap">
+                    {isArchiveView ? 'Arsip ' : 'TA '}
+                    {viewingPeriod.tahunAjaran} &bull; {viewingPeriod.semesterLabel}
+                  </span>
+                  <ChevronDown size={11} className="shrink-0" />
+                </button>
+              ) : (
+                <span
+                  title="Periode akademik aktif madrasah (Read-Only)"
+                  className="inline-flex items-center gap-1 px-2 min-[375px]:px-2.5 py-1 rounded-full bg-[#064E3B]/45 border border-white/15 text-[10.5px] min-[375px]:text-[11px] font-bold text-white/95 select-none pointer-events-none"
+                >
+                  {isViewingPeriodLocked && <Lock size={10} className="shrink-0 opacity-85" />}
+                  <span className="whitespace-nowrap">
+                    TA {viewingPeriod.tahunAjaran} &bull; {viewingPeriod.semesterLabel}
+                  </span>
+                </span>
+              )
+            )}
+          </div>
+
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h1 className="text-lg font-extrabold leading-snug tracking-tight truncate">
+                {schoolName}
+              </h1>
+              <p className="text-xs text-white/85 mt-1 tabular-nums">
+                {classroom ? `KBM ${classroom.dayName} • ` : ''}
+                Diperbarui pukul {lastUpdated.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
+              </p>
+            </div>
+            {summaryReady && (
+              <div className="shrink-0 bg-white/15 backdrop-blur-sm rounded-2xl px-3.5 py-2 text-right">
+                <div className="text-xl font-black tabular-nums leading-none">
+                  {summary?.persenKehadiran || 0}%
+                </div>
+                <div className="text-[11px] font-semibold text-white/90 mt-1">
+                  Kehadiran
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Desktop Layout (>= 768px) */}
+        <div className="hidden md:flex items-start justify-between gap-3">
           <div className="min-w-0">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/15 text-xs font-bold mb-2 backdrop-blur-sm">
               {new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })}
             </span>
-            <h1 className="text-lg sm:text-2xl font-extrabold leading-snug tracking-tight">
+            <h1 className="text-2xl font-extrabold leading-snug tracking-tight">
               {getGreeting()}, {user?.name || 'Pengguna'}!
             </h1>
-            <p className="text-xs sm:text-sm text-white/85 mt-1 tabular-nums">
+            <p className="text-sm text-white/85 mt-1 tabular-nums">
               {classroom ? `KBM ${classroom.dayName} • ` : ''}
               Diperbarui pukul {lastUpdated.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
             </p>
           </div>
           {summaryReady && (
             <div className="shrink-0 bg-white/15 backdrop-blur-sm rounded-2xl px-3.5 py-2.5 text-right">
-              <div className="text-xl sm:text-2xl font-black tabular-nums leading-none">
+              <div className="text-2xl font-black tabular-nums leading-none">
                 {summary?.persenKehadiran || 0}%
               </div>
               <div className="text-[11px] font-semibold text-white/90 mt-1">

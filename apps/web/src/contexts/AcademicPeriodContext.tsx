@@ -353,3 +353,26 @@ export function useAcademicPeriod(): AcademicPeriodContextValue {
   }
   return ctx;
 }
+
+/**
+ * Pure RBAC helper: determines whether the user is allowed to click/switch
+ * viewing academic periods across UI entry points (Topbar, Overview Hero Pill,
+ * App Drawer, and Profile Modal). Non-authorized roles stay strictly read-only.
+ */
+export function canUserSwitchAcademicPeriod(params: {
+  role?: string | null;
+  allowedMenus?: string[];
+  permissionsLoaded?: boolean;
+}): boolean {
+  const role = String(params.role || '').trim();
+  if (!role || role === 'orang_tua' || role === 'student') {
+    return false;
+  }
+  if (role === 'admin') {
+    return true;
+  }
+  if (!params.permissionsLoaded) {
+    return false;
+  }
+  return Array.isArray(params.allowedMenus) && params.allowedMenus.includes('academic-periods');
+}
