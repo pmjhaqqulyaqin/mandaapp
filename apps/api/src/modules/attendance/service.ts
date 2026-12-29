@@ -560,6 +560,7 @@ export class AttendanceService {
             status: studentProfiles.status,
             createdAt: studentProfiles.createdAt,
             semester: studentEnrollments.semester,
+            isActive: studentEnrollments.isActive,
           })
           .from(studentEnrollments)
           .innerJoin(studentProfiles, eq(studentEnrollments.studentId, studentProfiles.id))
@@ -567,10 +568,11 @@ export class AttendanceService {
           .where(and(...snapConds))
           .orderBy(studentProfiles.fullName);
 
-        // Deduplicate if student had both ganjil & genap when semester omitted (prefer latest/genap)
+        // Deduplicate if student had both ganjil & genap or transferred mid-semester (prefer active & latest/genap)
         const deduped = new Map<string, any>();
         for (const r of rows) {
-          if (!deduped.has(r.id) || r.semester === "genap") {
+          const prev = deduped.get(r.id);
+          if (!prev || (!prev.isActive && r.isActive) || (prev.isActive === r.isActive && r.semester === "genap")) {
             deduped.set(r.id, {
               id: r.id,
               fullName: r.fullName,
@@ -579,6 +581,7 @@ export class AttendanceService {
               className: r.className,
               status: r.status,
               createdAt: r.createdAt,
+              isActive: r.isActive,
             });
           }
         }

@@ -8,6 +8,7 @@ import { db } from "../../db";
 import { classes, employees, gwPenugasanGuruWali, studentProfiles } from "../../db/schema";
 import { and, eq } from "drizzle-orm";
 import { resolveWaliHomeroomScope } from "../../utils/homeroomScope";
+import { ClassRombelValidationError } from "../classes/rombelHelpers";
 
 async function checkStudentScopeAccess(req: Request, studentId: string): Promise<{ allowed: boolean; reason?: string }> {
   const role = req.authUser?.role || "";
@@ -110,7 +111,8 @@ export class StudentController {
       const results = await StudentService.bulkUpdateStudents(studentIds, updateData);
       res.json({ message: "Bulk update successful", count: results.length, data: results });
     } catch (error: any) {
-      res.status(500).json({ error: error.message || "Failed to perform bulk update" });
+      const status = error instanceof ClassRombelValidationError ? error.statusCode : 500;
+      res.status(status).json({ error: error.message || "Failed to perform bulk update" });
     }
   }
 
@@ -123,15 +125,11 @@ export class StudentController {
       if (!studentIds?.length || !classId) {
         return res.status(400).json({ error: "studentIds dan classId wajib diisi" });
       }
-      // Update each student's classId and status
-      const results = [];
-      for (const id of studentIds) {
-        const updated = await StudentService.updateStudent(id, { classId, status: 'active' });
-        if (updated) results.push(updated);
-      }
+      const results = await StudentService.bulkUpdateStudents(studentIds, { classId, status: 'active' });
       res.json({ message: `${results.length} siswa berhasil di-assign ke kelas.`, count: results.length });
     } catch (error: any) {
-      res.status(500).json({ error: error.message || "Failed to pull from NIS" });
+      const status = error instanceof ClassRombelValidationError ? error.statusCode : 500;
+      res.status(status).json({ error: error.message || "Failed to pull from NIS" });
     }
   }
 
@@ -155,8 +153,8 @@ export class StudentController {
       // Fetch dynamic class names from DB
       const classes = await require('../classes/service').ClassService.getAllClasses();
       const classNames = classes.map((c: any) => {
-        const major = c.majorName || c.majorCode || '';
-        return major ? `${c.name} - ${major}` : c.name;
+        const major = c.jurusanNama || c.jurusanKode || '';
+        return major && major !== 'Umum / Fase E' ? `${c.name} - ${major}` : c.name;
       });
 
       // Create a hidden sheet to store the dropdown list values cleanly (bypassing 255char limit)
@@ -217,7 +215,8 @@ export class StudentController {
       const student = await StudentService.createStudent(req.body);
       res.status(201).json(student);
     } catch (error: any) {
-      res.status(500).json({ error: error.message || "Failed to create student" });
+      const status = error instanceof ClassRombelValidationError ? error.statusCode : 500;
+      res.status(status).json({ error: error.message || "Failed to create student" });
     }
   }
 
@@ -250,8 +249,8 @@ export class StudentController {
 
         const rawClassName = String(row.Kelas || row.NamaKelas || '').trim();
         const matchedClass = classesData.find((c: any) => {
-          const major = c.majorName || c.majorCode || '';
-          const dropdownValue = major ? `${c.name} - ${major}` : c.name;
+          const major = c.jurusanNama || c.jurusanKode || '';
+          const dropdownValue = major && major !== 'Umum / Fase E' ? `${c.name} - ${major}` : c.name;
           return dropdownValue === rawClassName || c.name === rawClassName;
         });
 
@@ -275,7 +274,8 @@ export class StudentController {
       const results = await StudentService.bulkCreateStudents(mappedData);
       res.status(201).json({ message: `Successfully imported ${results.length} students.`, data: results });
     } catch (error: any) {
-      res.status(500).json({ error: "Failed to process Excel file", details: error.message });
+      const status = error instanceof ClassRombelValidationError ? error.statusCode : 500;
+      res.status(status).json({ error: error.message || "Failed to process Excel file", details: error.message });
     }
   }
 
@@ -395,7 +395,8 @@ export class StudentController {
       }
     } catch (error: any) {
       console.error("Failed to update student:", error);
-      res.status(500).json({ error: error.message || "Failed to update student" });
+      const status = error instanceof ClassRombelValidationError ? error.statusCode : 500;
+      res.status(status).json({ error: error.message || "Failed to update student" });
     }
   }
 

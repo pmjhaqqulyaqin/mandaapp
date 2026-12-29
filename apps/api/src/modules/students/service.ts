@@ -3,6 +3,8 @@ import { academicYears, classes, studentEnrollments, studentProfiles, identityRe
 import { eq, ilike, or, and, inArray, count, desc } from "drizzle-orm";
 import { KomiteService } from "../komite/service";
 import { mapStudentStatusToEnrollmentStatus } from "../../db/academicPeriodMigration";
+import { ClassService } from "../classes/service";
+import { ClassRombelValidationError, evaluateClassQuotaHardLimit } from "../classes/rombelHelpers";
 import {
   deriveGraduationYearFromAcademicYear,
   getSystemActivePeriodKey,
@@ -11,6 +13,56 @@ import {
 } from "../academic-periods/enrollmentSync";
 
 const NON_ACTIVE_MUTASI_STATUSES = ["keluar", "mutasi", "pindah", "lulus", "graduated", "nonaktif", "tidak aktif"];
+
+async function assertTargetClassQuotaForStudents(
+  targetClassId: string | null | undefined,
+  candidateStudentIds: string[],
+  extraNewCount = 0
+) {
+  if (!targetClassId) return;
+  const active = await getSystemActivePeriodKey();
+  const clsMeta = await ClassService.getEffectiveClassCapacity(targetClassId, active);
+  if (!clsMeta) return;
+
+  let currentIds: string[] = [];
+  if (active) {
+    const enrollRows = await db
+      .select({ studentId: studentEnrollments.studentId })
+      .from(studentEnrollments)
+      .where(
+        and(
+          eq(studentEnrollments.classId, targetClassId),
+          eq(studentEnrollments.academicYearId, active.academicYearId),
+          eq(studentEnrollments.semester, active.semester),
+          eq(studentEnrollments.isActive, true)
+        )
+      );
+    currentIds = enrollRows.map((r) => r.studentId);
+  }
+  if (currentIds.length === 0) {
+    const fallbackRows = await db
+      .select({ id: studentProfiles.id, status: studentProfiles.status })
+      .from(studentProfiles)
+      .where(eq(studentProfiles.classId, targetClassId));
+    currentIds = fallbackRows
+      .filter((s) => !NON_ACTIVE_MUTASI_STATUSES.includes(String(s.status || "active").toLowerCase()))
+      .map((s) => s.id);
+  }
+
+  const currentSet = new Set(currentIds);
+  const newMovingCount = candidateStudentIds.filter((sid) => !currentSet.has(sid)).length + extraNewCount;
+  if (newMovingCount <= 0) return;
+
+  const check = evaluateClassQuotaHardLimit({
+    className: clsMeta.className,
+    currentActiveCount: currentSet.size,
+    addingCount: newMovingCount,
+    kapasitas: clsMeta.kapasitas,
+  });
+  if (!check.allowed) {
+    throw new ClassRombelValidationError(check.errorMessage || "Kuota rombel penuh.", 400, "QUOTA_EXCEEDED");
+  }
+}
 
 export class StudentService {
   // PERF-04: Optional pagination — if page/limit not provided, returns ALL (backward compatible)
@@ -53,6 +105,7 @@ export class StudentService {
         const enrollConds: any[] = [
           eq(studentEnrollments.academicYearId, periodFilter.academicYearId),
           eq(studentEnrollments.semester, targetSem),
+          eq(studentEnrollments.isActive, true),
         ];
         if (classIdFilter) enrollConds.push(eq(studentEnrollments.classId, classIdFilter));
         if (allowedClassIds !== undefined) enrollConds.push(inArray(studentEnrollments.classId, allowedClassIds));
@@ -190,9 +243,17 @@ export class StudentService {
 
   static async createStudent(data: any) {
     const payload = { ...data };
-    if (payload.classId && payload.className === undefined) {
+    if (payload.classId) {
       const [cls] = await db.select({ name: classes.name }).from(classes).where(eq(classes.id, payload.classId)).limit(1);
-      if (cls) payload.className = cls.name;
+      if (cls && payload.className === undefined) payload.className = cls.name;
+      if (!NON_ACTIVE_MUTASI_STATUSES.includes(String(payload.status || "active").toLowerCase())) {
+        let existingId: string[] = [];
+        if (payload.nisn) {
+          const [ex] = await db.select({ id: studentProfiles.id }).from(studentProfiles).where(eq(studentProfiles.nisn, payload.nisn)).limit(1);
+          if (ex) existingId = [ex.id];
+        }
+        await assertTargetClassQuotaForStudents(payload.classId, existingId, existingId.length === 0 ? 1 : 0);
+      }
     }
     const results = await db.insert(studentProfiles)
       .values(payload)
@@ -213,6 +274,17 @@ export class StudentService {
   }
 
   static async bulkCreateStudents(data: any[]) {
+    // Check hard quota per target class before bulk insert
+    const countsByClass = new Map<string, number>();
+    for (const row of data) {
+      if (row.classId && !NON_ACTIVE_MUTASI_STATUSES.includes(String(row.status || "active").toLowerCase())) {
+        countsByClass.set(row.classId, (countsByClass.get(row.classId) || 0) + 1);
+      }
+    }
+    for (const [cid, addCount] of countsByClass.entries()) {
+      await assertTargetClassQuotaForStudents(cid, [], addCount);
+    }
+
     // Gracefully ignore duplicates in bulk
     const results = await db.insert(studentProfiles)
       .values(data)
@@ -232,11 +304,16 @@ export class StudentService {
 
   static async updateStudent(id: string, data: any) {
     const payload = { ...data };
-    if (payload.classId !== undefined && payload.className === undefined) {
+    if (payload.classId !== undefined) {
       if (payload.classId) {
         const [cls] = await db.select({ name: classes.name }).from(classes).where(eq(classes.id, payload.classId)).limit(1);
-        if (cls) payload.className = cls.name;
-      } else {
+        if (cls && payload.className === undefined) payload.className = cls.name;
+        const [curStu] = await db.select({ status: studentProfiles.status }).from(studentProfiles).where(eq(studentProfiles.id, id)).limit(1);
+        const effStatus = payload.status !== undefined ? payload.status : curStu?.status;
+        if (!NON_ACTIVE_MUTASI_STATUSES.includes(String(effStatus || "active").toLowerCase())) {
+          await assertTargetClassQuotaForStudents(payload.classId, [id], 0);
+        }
+      } else if (payload.className === undefined) {
         payload.className = null;
       }
     }
@@ -264,11 +341,14 @@ export class StudentService {
   static async bulkUpdateStudents(ids: string[], data: any) {
     if (!ids.length) return [];
     const updateData: any = { ...data, updatedAt: new Date() };
-    if (updateData.classId !== undefined && updateData.className === undefined) {
+    if (updateData.classId !== undefined) {
       if (updateData.classId) {
         const [cls] = await db.select({ name: classes.name }).from(classes).where(eq(classes.id, updateData.classId)).limit(1);
-        if (cls) updateData.className = cls.name;
-      } else {
+        if (cls && updateData.className === undefined) updateData.className = cls.name;
+        if (!updateData.status || !NON_ACTIVE_MUTASI_STATUSES.includes(String(updateData.status).toLowerCase())) {
+          await assertTargetClassQuotaForStudents(updateData.classId, ids, 0);
+        }
+      } else if (updateData.className === undefined) {
         updateData.className = null;
       }
     }

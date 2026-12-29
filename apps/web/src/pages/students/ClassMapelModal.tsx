@@ -9,9 +9,10 @@ interface ClassMapelModalProps {
   isOpen: boolean;
   onClose: () => void;
   classes: Array<{ id: string; name: string }>;
+  initialClassId?: string;
 }
 
-export function ClassMapelModal({ isOpen, onClose, classes }: ClassMapelModalProps) {
+export function ClassMapelModal({ isOpen, onClose, classes, initialClassId }: ClassMapelModalProps) {
   const [selectedClassId, setSelectedClassId] = useState<string>('');
   const [mapels, setMapels] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -24,10 +25,13 @@ export function ClassMapelModal({ isOpen, onClose, classes }: ClassMapelModalPro
   const [masterSubjects, setMasterSubjects] = useState<any[]>([]);
 
   useEffect(() => {
-    if (isOpen && !selectedClassId && classes.length > 0) {
+    if (!isOpen) return;
+    if (initialClassId && classes.some((c) => c.id === initialClassId)) {
+      setSelectedClassId(initialClassId);
+    } else if (!selectedClassId && classes.length > 0) {
       setSelectedClassId(classes[0].id);
     }
-  }, [isOpen, classes, selectedClassId]);
+  }, [isOpen, initialClassId, classes, selectedClassId]);
 
   useEffect(() => {
     if (!selectedClassId) return;

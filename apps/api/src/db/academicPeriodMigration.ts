@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from './index';
 import { academicYears, cardSettings, classHomeroomAssignments, classes, semesters, siteSettings, studentEnrollments, studentProfiles, ujian } from './schema';
+import { ensureKelasRombelArchitecture } from './kelasRombelMigration';
 import logger from '../lib/logger';
 
 export function deriveAcademicYearDefaults(tahunAjaran: string, existingStart?: string | null, existingEnd?: string | null) {
@@ -378,4 +379,6 @@ export async function ensureEnrollmentsAndHomeroomHistory() {
   });
 
   logger.info('Fase 3 student_enrollments & class_homeroom_assignments verified.');
+
+  await ensureKelasRombelArchitecture();
 }

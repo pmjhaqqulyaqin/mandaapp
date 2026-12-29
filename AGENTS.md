@@ -53,3 +53,26 @@ Setiap kali mengerjakan fitur, perbaikan bug, migrasi database, restrukturisasi 
    - Dilarang mengubah/menghapus riwayat transaksi akademik periode sebelumnya saat pergantian semester atau tahun ajaran.
 6. **Pemeliharaan Progres**:
    - Setiap kali ada progres pengerjaan pada fase mana pun, wajib memperbarui checklist `[ ]` -> `[x]` pada Bagian 6 `docs/academic-period-architecture-blueprint.md`.
+
+---
+
+## Aturan Khusus Penyempurnaan Kelas & Rombel (`Opsi A+` — Standar EMIS 4.0 / KMA 450 / Permen 47)
+
+Setiap kali mengerjakan fitur, perbaikan bug, migrasi database, UI/UX, atau integrasi modul yang berkaitan dengan **Menu Kelas & Rombel (`/dashboard/students/classes`), Tingkat & Fase Kurikulum Merdeka, Jurusan/Peminatan, Kapasitas Rombel, Anggota Rombel (`student_enrollments`), Pemetaan Siswa Baru (PPDB/NIS), atau Mutasi Pindah Kelas Tengah Semester**, Anda **WAJIB** terlebih dahulu membaca dan mematuhi dokumen acuan permanen:
+
+- `docs/kelas-rombel-architecture-blueprint.md`
+
+### Ringkasan Ketentuan Wajib (Sudah Disetujui Pemilik Sistem — Jangan Ditanyakan Ulang)
+1. **Batas Kuota Blokir Keras (Permendikbudristek No. 47/2023)**:
+   - Kapasitas default setiap rombel MA adalah **36 peserta didik** (`classes.kapasitas = 36`).
+   - Penambahan anggota, pemetaan siswa baru, atau mutasi pindah kelas yang membuat anggota berstatus `aktif` melebihi `kapasitas` rombel **WAJIB DIBLOKIR KERAS (*Hard Limit*)** di Backend API (`HTTP 400`) maupun UI (hanya bisa dilonggarkan jika admin mengubah kapasitas eksplisit di pengaturan rombel).
+2. **Kurikulum Merdeka Sistem Paket (KMA No. 450/2024)**:
+   - **Kelas X (`10`)** menggunakan **Fase E** (umum/eksplorasi); **Kelas XI & XII (`11` & `12`)** menggunakan **Fase F** dengan **Sistem Paket / Rombel Tetap** (`jenis_rombel = 'reguler'`), bukan *moving class* mapel pilihan terpisah.
+3. **Jembatan Langsung PPDB `Diterima` & Manajemen NIS**:
+   - Menu `Kelas & Rombel` menyediakan tab/panel pemetaan langsung bagi calon siswa berstatus **`diterima` dari PPDB/SIMPMB**, kandidat **Bank NIS**, maupun siswa aktif yang belum memperoleh rombel pada periode berjalan (anti-duplikasi NISN).
+4. **Arsitektur Opsi A+ & Mutasi Tengah Semester**:
+   - Pertahankan master `classes.id` *reusable* dan rute kanonik `/dashboard/students/classes` (berstatus 3 tab + drawer Kelola Anggota Rombel), serta hubungkan penuh ke `AcademicPeriodContext` & `<ArchiveModeBanner />`.
+   - `student_enrollments` menggunakan **Partial Unique Index** (`WHERE is_active = true`) sehingga 1 siswa maksimal hanya memiliki **1 rombel aktif** per periode, sekaligus menyimpan riwayat **Pindah Kelas Tengah Semester** (`enrollment_status = 'pindah'`, `is_active = false`, `tanggal_keluar`) tanpa merusak catatan absensi dan jurnal sebelumnya.
+   - Cache `student_profiles.classId`, `student_profiles.className`, dan `classes.homeroomTeacherId` tetap disinkronkan untuk periode aktif berjalan.
+5. **Pola Eksekusi Bertahap & Pemeliharaan Checklist**:
+   - Eksekusi bertahap (**Tahap 1 → Tahap 2 → Tahap 3 → Tahap 4**) dan perbarui checklist `[ ]` -> `[x]` pada Bagian 8 `docs/kelas-rombel-architecture-blueprint.md` setiap kali sub-tahap selesai.

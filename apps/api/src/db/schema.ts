@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, boolean, uuid, varchar, date, integer, time, jsonb, uniqueIndex, AnyPgColumn } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp, boolean, uuid, varchar, date, integer, time, jsonb, uniqueIndex, index, AnyPgColumn } from "drizzle-orm/pg-core";
 
 // Users (Integrated with better-auth)
 export const user = pgTable("user", {
@@ -117,10 +117,42 @@ export const employeeRegistrations = pgTable("employee_registrations", {
   updatedAt: timestamp("updated_at").defaultNow()
 });
 
+// ═══ Master Tingkat Pendidikan & Peminatan (Opsi A+ Kelas & Rombel) ════════════
+
+export const masterTingkat = pgTable("master_tingkat", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  angka: integer("angka").unique().notNull(), // 10, 11, 12
+  kode: varchar("kode", { length: 10 }).unique().notNull(), // "X", "XI", "XII"
+  namaTingkat: varchar("nama_tingkat", { length: 60 }).notNull(), // "Kelas Sepuluh", ...
+  fase: varchar("fase", { length: 10 }).notNull().default("E"), // "E" | "F" (KMA 450/2024)
+  urutan: integer("urutan").notNull().default(1),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const masterJurusan = pgTable("master_jurusan", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  kodeJurusan: varchar("kode_jurusan", { length: 20 }).unique().notNull(), // "UMUM", "IPA", "IPS", "AGAMA", "BAHASA"
+  namaJurusan: varchar("nama_jurusan", { length: 100 }).notNull(),
+  kurikulum: varchar("kurikulum", { length: 60 }).notNull().default("Kurikulum Merdeka"),
+  deskripsi: text("deskripsi"),
+  urutan: integer("urutan").notNull().default(1),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 export const classes = pgTable("classes", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: varchar("name", { length: 50 }).notNull(),
   homeroomTeacherId: uuid("homeroom_teacher_id").references(() => employees.id),
+  tingkatId: uuid("tingkat_id").references(() => masterTingkat.id, { onDelete: "set null" }),
+  jurusanId: uuid("jurusan_id").references(() => masterJurusan.id, { onDelete: "set null" }),
+  kapasitas: integer("kapasitas").notNull().default(36), // Permendikbudristek 47/2023 default 36 siswa
+  kurikulum: varchar("kurikulum", { length: 60 }).notNull().default("Kurikulum Merdeka"),
+  jenisRombel: varchar("jenis_rombel", { length: 30 }).notNull().default("reguler"), // 'reguler' (Sistem Paket)
+  isActive: boolean("is_active").notNull().default(true),
   // Pembatasan (scheduling constraints)
   lunchBreakStart: integer("lunch_break_start"),    // jam ke- mulai istirahat siang
   lunchBreakEnd: integer("lunch_break_end"),        // jam ke- selesai istirahat siang
@@ -130,6 +162,33 @@ export const classes = pgTable("classes", {
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow()
 });
+
+export const classPeriodConfigs = pgTable(
+  "class_period_configs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    classId: uuid("class_id")
+      .references(() => classes.id, { onDelete: "cascade" })
+      .notNull(),
+    academicYearId: uuid("academic_year_id")
+      .references((): AnyPgColumn => academicYears.id, { onDelete: "cascade" })
+      .notNull(),
+    semester: varchar("semester", { length: 10 }).notNull(), // 'ganjil' | 'genap'
+    kapasitas: integer("kapasitas"),
+    kurikulum: varchar("kurikulum", { length: 60 }),
+    isActive: boolean("is_active").notNull().default(true),
+    notes: text("notes"),
+    createdAt: timestamp("created_at").defaultNow(),
+    updatedAt: timestamp("updated_at").defaultNow(),
+  },
+  (table) => ({
+    classPeriodCfgUnique: uniqueIndex("idx_class_period_cfg_unique").on(
+      table.classId,
+      table.academicYearId,
+      table.semester
+    ),
+  })
+);
 
 // ═══ Class Slot Availability (Waktu Kosong Kelas per Hari × Jam) ══════════════
 
@@ -170,6 +229,7 @@ export const studentProfiles = pgTable("student_profiles", {
   status: varchar("status", { length: 20 }).default("active"),
   graduationYear: varchar("graduation_year", { length: 10 }), // Tahun kelulusan (Fase 3 SIAKAD)
   entryAcademicYearId: uuid("entry_academic_year_id").references((): AnyPgColumn => academicYears.id, { onDelete: "set null" }),
+  ppdbPendaftarId: uuid("ppdb_pendaftar_id").references((): AnyPgColumn => ppdbPendaftar.id, { onDelete: "set null" }),
   isNotable: boolean("is_notable").default(false), // Ditambahkan untuk Alumni Berprestasi
   selfUpdateCompleted: boolean("self_update_completed").default(false), // Penanda siswa sudah mengisi data mandiri
   selfUpdateAt: timestamp("self_update_at"), // Waktu terakhir mengisi data mandiri
@@ -687,7 +747,7 @@ export const semesters = pgTable(
   })
 );
 
-// Student Enrollments / Anggota Rombel Per Periode (Fase 3 Opsi A)
+// Student Enrollments / Anggota Rombel Per Periode (Fase 3 Opsi A -> Opsi A+)
 export const studentEnrollments = pgTable(
   "student_enrollments",
   {
@@ -701,15 +761,25 @@ export const studentEnrollments = pgTable(
       .notNull(),
     semester: varchar("semester", { length: 10 }).notNull(), // 'ganjil' | 'genap'
     enrollmentStatus: varchar("enrollment_status", { length: 20 }).notNull().default("aktif"), // 'aktif' | 'naik' | 'tinggal' | 'lulus' | 'pindah' | 'keluar'
+    isActive: boolean("is_active").notNull().default(true),
+    tanggalMasuk: date("tanggal_masuk"),
+    tanggalKeluar: date("tanggal_keluar"),
+    transferReason: text("transfer_reason"),
     notes: text("notes"),
     createdAt: timestamp("created_at").defaultNow(),
     updatedAt: timestamp("updated_at").defaultNow(),
   },
   (table) => ({
-    studentPeriodUnique: uniqueIndex("idx_enrollments_student_period").on(
+    studentPeriodLookupIdx: index("idx_enrollments_student_period_lookup").on(
       table.studentId,
       table.academicYearId,
       table.semester
+    ),
+    classPeriodActiveIdx: index("idx_enrollments_class_period_active").on(
+      table.classId,
+      table.academicYearId,
+      table.semester,
+      table.isActive
     ),
   })
 );

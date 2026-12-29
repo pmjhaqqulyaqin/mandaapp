@@ -4,6 +4,7 @@ import {
   academicYears,
   classes,
   classHomeroomAssignments,
+  classPeriodConfigs,
   distribusiJam,
   employees,
   komiteTagihanSiswa,
@@ -15,6 +16,10 @@ import {
 import { mapStudentStatusToEnrollmentStatus } from "../../db/academicPeriodMigration";
 import { KomiteService } from "../komite/service";
 import { syncAllEmployeesRoles, validateHomeroomCandidate } from "../users/roleSyncService";
+import {
+  evaluateClassQuotaHardLimit,
+  resolveEffectiveClassQuota,
+} from "../classes/rombelHelpers";
 import {
   deriveGraduationYearFromAcademicYear,
   getStudentsByClassAndPeriod,
@@ -78,7 +83,8 @@ export class AcademicTransitionService {
         .where(
           and(
             eq(studentEnrollments.academicYearId, sourceSem.academicYearId),
-            eq(studentEnrollments.semester, normalizeSemesterKey(sourceSem.semester))
+            eq(studentEnrollments.semester, normalizeSemesterKey(sourceSem.semester)),
+            eq(studentEnrollments.isActive, true)
           )
         ),
       db
@@ -87,7 +93,8 @@ export class AcademicTransitionService {
         .where(
           and(
             eq(studentEnrollments.academicYearId, targetSem.academicYearId),
-            eq(studentEnrollments.semester, normalizeSemesterKey(targetSem.semester))
+            eq(studentEnrollments.semester, normalizeSemesterKey(targetSem.semester)),
+            eq(studentEnrollments.isActive, true)
           )
         ),
       db
@@ -214,7 +221,8 @@ export class AcademicTransitionService {
           .where(
             and(
               eq(studentEnrollments.academicYearId, sourceSem.academicYearId),
-              eq(studentEnrollments.semester, srcKey)
+              eq(studentEnrollments.semester, srcKey),
+              eq(studentEnrollments.isActive, true)
             )
           );
 
@@ -244,7 +252,21 @@ export class AcademicTransitionService {
                   enrollmentStatus: mapStudentStatusToEnrollmentStatus(s.status),
                 }));
 
+        const existingDstRows = await tx
+          .select({ studentId: studentEnrollments.studentId })
+          .from(studentEnrollments)
+          .where(
+            and(
+              eq(studentEnrollments.academicYearId, targetSem.academicYearId),
+              eq(studentEnrollments.semester, dstKey),
+              eq(studentEnrollments.isActive, true)
+            )
+          );
+        const existingDstSet = new Set(existingDstRows.map((r) => r.studentId));
+        const todayYmd = new Date().toISOString().slice(0, 10);
+
         for (const row of sourceRecords) {
+          if (existingDstSet.has(row.studentId)) continue;
           const res = await tx
             .insert(studentEnrollments)
             .values({
@@ -253,10 +275,14 @@ export class AcademicTransitionService {
               academicYearId: targetSem.academicYearId,
               semester: dstKey,
               enrollmentStatus: row.enrollmentStatus,
+              isActive: true,
+              tanggalMasuk: todayYmd,
             })
-            .onConflictDoNothing()
             .returning({ id: studentEnrollments.id });
-          if (res.length > 0) copiedEnrollments++;
+          if (res.length > 0) {
+            copiedEnrollments++;
+            existingDstSet.add(row.studentId);
+          }
         }
       }
 
@@ -677,28 +703,27 @@ export class AcademicTransitionService {
         for (const s of stuRows) {
           const updatedEnroll = await tx
             .update(studentEnrollments)
-            .set({ enrollmentStatus: "lulus", updatedAt: new Date() })
+            .set({ enrollmentStatus: "lulus", isActive: true, updatedAt: new Date() })
             .where(
               and(
                 eq(studentEnrollments.studentId, s.id),
                 eq(studentEnrollments.academicYearId, sourceAy.id),
-                eq(studentEnrollments.semester, srcSemKey)
+                eq(studentEnrollments.semester, srcSemKey),
+                eq(studentEnrollments.isActive, true)
               )
             )
             .returning({ id: studentEnrollments.id });
 
           if (updatedEnroll.length === 0) {
-            await tx
-              .insert(studentEnrollments)
-              .values({
-                studentId: s.id,
-                classId: s.classId,
-                academicYearId: sourceAy.id,
-                semester: srcSemKey,
-                enrollmentStatus: "lulus",
-                notes: `Lulus Tahun ${gradYear}`,
-              })
-              .onConflictDoNothing();
+            await tx.insert(studentEnrollments).values({
+              studentId: s.id,
+              classId: s.classId,
+              academicYearId: sourceAy.id,
+              semester: srcSemKey,
+              enrollmentStatus: "lulus",
+              isActive: true,
+              notes: `Lulus Tahun ${gradYear}`,
+            });
           }
           graduatedCount++;
         }
@@ -773,13 +798,76 @@ export class AcademicTransitionService {
       semester: dstSemKey,
     });
 
-    const allClasses = await db.select({ id: classes.id, name: classes.name }).from(classes);
+    const allClasses = await db.select({ id: classes.id, name: classes.name, kapasitas: classes.kapasitas }).from(classes);
     const classNameMap = new Map(allClasses.map((c) => [c.id, c.name]));
+    const classBaseQuotaMap = new Map(allClasses.map((c) => [c.id, c.kapasitas]));
+
+    const targetPeriodCfgs = await db
+      .select({ classId: classPeriodConfigs.classId, kapasitas: classPeriodConfigs.kapasitas })
+      .from(classPeriodConfigs)
+      .where(
+        and(
+          eq(classPeriodConfigs.academicYearId, targetAy.id),
+          eq(classPeriodConfigs.semester, dstSemKey)
+        )
+      );
+    const periodQuotaMap = new Map(targetPeriodCfgs.map((cfg) => [cfg.classId, cfg.kapasitas]));
+
+    const existingDstEnrollments = await db
+      .select({ studentId: studentEnrollments.studentId, classId: studentEnrollments.classId })
+      .from(studentEnrollments)
+      .where(
+        and(
+          eq(studentEnrollments.academicYearId, targetAy.id),
+          eq(studentEnrollments.semester, dstSemKey),
+          eq(studentEnrollments.isActive, true)
+        )
+      );
+    const dstCountByClass = new Map<string, Set<string>>();
+    for (const r of existingDstEnrollments) {
+      if (!r.classId) continue;
+      if (!dstCountByClass.has(r.classId)) dstCountByClass.set(r.classId, new Set());
+      dstCountByClass.get(r.classId)!.add(r.studentId);
+    }
 
     const srcRoster = await getStudentsByClassAndPeriod({
       academicYearId: sourceAy.id,
       semester: srcSemKey,
     });
+
+    // Enforce Hard Quota Limit (default 36, Permendikbudristek 47/2023) per target class before committing
+    for (const mapping of input.mappings || []) {
+      if (!mapping.sourceClassId || !mapping.targetClassId) continue;
+      const targetClassName = classNameMap.get(mapping.targetClassId);
+      if (!targetClassName) {
+        throw new AcademicPeriodError("Kelas tujuan tidak valid.", 400);
+      }
+      const excludeSet = new Set(mapping.excludeStudentIds || []);
+      const promotedFromClass = srcRoster.filter(
+        (s) => s.classId === mapping.sourceClassId && isStudentEligibleActive(s.status) && !excludeSet.has(s.id)
+      );
+      if (promotedFromClass.length > 0) {
+        const occupiedSet = dstCountByClass.get(mapping.targetClassId) || new Set<string>();
+        const newAdds = promotedFromClass.filter((s) => !occupiedSet.has(s.id));
+        const effectiveQuota = resolveEffectiveClassQuota(
+          classBaseQuotaMap.get(mapping.targetClassId),
+          periodQuotaMap.get(mapping.targetClassId)
+        );
+        const quotaCheck = evaluateClassQuotaHardLimit({
+          className: targetClassName,
+          currentActiveCount: occupiedSet.size,
+          addingCount: newAdds.length,
+          kapasitas: effectiveQuota,
+        });
+        if (!quotaCheck.allowed) {
+          throw new AcademicPeriodError(quotaCheck.errorMessage || "Kuota rombel tujuan penuh.", 400);
+        }
+        for (const s of newAdds) occupiedSet.add(s.id);
+        dstCountByClass.set(mapping.targetClassId, occupiedSet);
+      }
+    }
+
+    const todayYmd = new Date().toISOString().slice(0, 10);
 
     const summary = await db.transaction(async (tx) => {
       let promotedCount = 0;
@@ -806,35 +894,35 @@ export class AcademicTransitionService {
             .update(studentEnrollments)
             .set({
               enrollmentStatus: isHeldBack ? "tinggal" : "naik",
+              isActive: true,
               updatedAt: new Date(),
             })
             .where(
               and(
                 eq(studentEnrollments.studentId, stu.id),
                 eq(studentEnrollments.academicYearId, sourceAy.id),
-                eq(studentEnrollments.semester, srcSemKey)
+                eq(studentEnrollments.semester, srcSemKey),
+                eq(studentEnrollments.isActive, true)
               )
             )
             .returning({ id: studentEnrollments.id });
 
           if (updOld.length === 0) {
-            await tx
-              .insert(studentEnrollments)
-              .values({
-                studentId: stu.id,
-                classId: mapping.sourceClassId,
-                academicYearId: sourceAy.id,
-                semester: srcSemKey,
-                enrollmentStatus: isHeldBack ? "tinggal" : "naik",
-              })
-              .onConflictDoNothing();
+            await tx.insert(studentEnrollments).values({
+              studentId: stu.id,
+              classId: mapping.sourceClassId,
+              academicYearId: sourceAy.id,
+              semester: srcSemKey,
+              enrollmentStatus: isHeldBack ? "tinggal" : "naik",
+              isActive: true,
+            });
           }
 
           const destClassId = isHeldBack ? mapping.sourceClassId : mapping.targetClassId;
           const destClassName = isHeldBack ? srcClassName : targetClassName;
           const destEnrollStatus = isHeldBack ? "tinggal" : "aktif";
 
-          // Insert or update destination enrollment
+          // Insert or update destination enrollment (only active row for target period)
           const [existingDst] = await tx
             .select({ id: studentEnrollments.id })
             .from(studentEnrollments)
@@ -842,7 +930,8 @@ export class AcademicTransitionService {
               and(
                 eq(studentEnrollments.studentId, stu.id),
                 eq(studentEnrollments.academicYearId, targetAy.id),
-                eq(studentEnrollments.semester, dstSemKey)
+                eq(studentEnrollments.semester, dstSemKey),
+                eq(studentEnrollments.isActive, true)
               )
             )
             .limit(1);
@@ -863,6 +952,8 @@ export class AcademicTransitionService {
               academicYearId: targetAy.id,
               semester: dstSemKey,
               enrollmentStatus: destEnrollStatus,
+              isActive: true,
+              tanggalMasuk: todayYmd,
             });
           }
 

@@ -204,12 +204,17 @@ export async function upsertStudentEnrollmentForPeriod(params: {
   academicYearId: string;
   semester: string;
   enrollmentStatus?: string;
+  tanggalMasuk?: string | null;
+  tanggalKeluar?: string | null;
+  transferReason?: string | null;
   notes?: string | null;
   txDb?: any;
 }) {
   const executor = params.txDb || db;
   const semKey = normalizeSemesterKey(params.semester);
   const status = params.enrollmentStatus || "aktif";
+  const shouldBeActive = !["pindah", "keluar"].includes(String(status).toLowerCase());
+  const todayYmd = new Date().toISOString().slice(0, 10);
 
   const [existing] = await executor
     .select({ id: studentEnrollments.id })
@@ -218,7 +223,8 @@ export async function upsertStudentEnrollmentForPeriod(params: {
       and(
         eq(studentEnrollments.studentId, params.studentId),
         eq(studentEnrollments.academicYearId, params.academicYearId),
-        eq(studentEnrollments.semester, semKey)
+        eq(studentEnrollments.semester, semKey),
+        eq(studentEnrollments.isActive, true)
       )
     )
     .limit(1);
@@ -229,6 +235,14 @@ export async function upsertStudentEnrollmentForPeriod(params: {
       .set({
         classId: params.classId,
         enrollmentStatus: status,
+        isActive: shouldBeActive,
+        ...(params.tanggalMasuk !== undefined ? { tanggalMasuk: params.tanggalMasuk } : {}),
+        ...(params.tanggalKeluar !== undefined
+          ? { tanggalKeluar: params.tanggalKeluar }
+          : !shouldBeActive
+          ? { tanggalKeluar: todayYmd }
+          : {}),
+        ...(params.transferReason !== undefined ? { transferReason: params.transferReason } : {}),
         ...(params.notes !== undefined ? { notes: params.notes } : {}),
         updatedAt: new Date(),
       })
@@ -245,10 +259,89 @@ export async function upsertStudentEnrollmentForPeriod(params: {
       academicYearId: params.academicYearId,
       semester: semKey,
       enrollmentStatus: status,
+      isActive: shouldBeActive,
+      tanggalMasuk: params.tanggalMasuk || todayYmd,
+      tanggalKeluar: params.tanggalKeluar || (!shouldBeActive ? todayYmd : null),
+      transferReason: params.transferReason || null,
       notes: params.notes || null,
     })
     .returning();
   return inserted;
+}
+
+/**
+ * Records an intra-semester class transfer cleanly without overwriting historical records:
+ * marks previous active enrollment row as `pindah` (`isActive = false`, `tanggalKeluar`)
+ * and inserts a new active row in `toClassId` (`isActive = true`, `tanggalMasuk`).
+ */
+export async function transferStudentEnrollmentIntraPeriod(params: {
+  studentId: string;
+  fromClassId?: string | null;
+  toClassId: string;
+  academicYearId: string;
+  semester: string;
+  effectiveDate?: string | null;
+  reason?: string | null;
+  notes?: string | null;
+  txDb?: any;
+}) {
+  const executor = params.txDb || db;
+  const semKey = normalizeSemesterKey(params.semester);
+  const dateYmd = (params.effectiveDate || new Date().toISOString().slice(0, 10)).slice(0, 10);
+
+  const activeConds: any[] = [
+    eq(studentEnrollments.studentId, params.studentId),
+    eq(studentEnrollments.academicYearId, params.academicYearId),
+    eq(studentEnrollments.semester, semKey),
+    eq(studentEnrollments.isActive, true),
+  ];
+
+  const [prevActive] = await executor
+    .select({ id: studentEnrollments.id, classId: studentEnrollments.classId })
+    .from(studentEnrollments)
+    .where(and(...activeConds))
+    .limit(1);
+
+  if (prevActive) {
+    await executor
+      .update(studentEnrollments)
+      .set({
+        enrollmentStatus: "pindah",
+        isActive: false,
+        tanggalKeluar: dateYmd,
+        transferReason: params.reason || "Mutasi internal pindah rombel",
+        updatedAt: new Date(),
+      })
+      .where(eq(studentEnrollments.id, prevActive.id));
+  } else if (params.fromClassId) {
+    await executor.insert(studentEnrollments).values({
+      studentId: params.studentId,
+      classId: params.fromClassId,
+      academicYearId: params.academicYearId,
+      semester: semKey,
+      enrollmentStatus: "pindah",
+      isActive: false,
+      tanggalKeluar: dateYmd,
+      transferReason: params.reason || "Mutasi internal pindah rombel",
+      notes: "Riwayat otomatis sebelum pindah rombel",
+    });
+  }
+
+  const [created] = await executor
+    .insert(studentEnrollments)
+    .values({
+      studentId: params.studentId,
+      classId: params.toClassId,
+      academicYearId: params.academicYearId,
+      semester: semKey,
+      enrollmentStatus: "aktif",
+      isActive: true,
+      tanggalMasuk: dateYmd,
+      notes: params.notes || (params.reason ? `Pindah dari rombel sebelumnya: ${params.reason}` : null),
+    })
+    .returning();
+
+  return created;
 }
 
 export async function upsertStudentEnrollmentForActivePeriod(params: {
@@ -386,6 +479,7 @@ export async function getStudentsByClassAndPeriod(params: {
   classId?: string | null;
   classIds?: string[];
   grade12Only?: boolean;
+  includeTransferred?: boolean;
 }) {
   const period = await resolvePeriodByYearOrActive({
     academicYearId: params.academicYearId,
@@ -409,6 +503,9 @@ export async function getStudentsByClassAndPeriod(params: {
         eq(studentEnrollments.academicYearId, period.academicYearId),
         eq(studentEnrollments.semester, period.semester),
       ];
+      if (!params.includeTransferred) {
+        conds.push(eq(studentEnrollments.isActive, true));
+      }
       if (params.classId) conds.push(eq(studentEnrollments.classId, params.classId));
       if (params.classIds !== undefined) {
         if (params.classIds.length === 0) return [];
@@ -431,6 +528,9 @@ export async function getStudentsByClassAndPeriod(params: {
           classId: studentEnrollments.classId,
           className: classes.name,
           enrollmentStatus: studentEnrollments.enrollmentStatus,
+          isActive: studentEnrollments.isActive,
+          tanggalMasuk: studentEnrollments.tanggalMasuk,
+          tanggalKeluar: studentEnrollments.tanggalKeluar,
         })
         .from(studentEnrollments)
         .innerJoin(studentProfiles, eq(studentEnrollments.studentId, studentProfiles.id))

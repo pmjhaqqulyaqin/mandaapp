@@ -4,6 +4,8 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { Button } from '@mandaapp/ui/src/components/Button';
 import { Breadcrumbs } from '@mandaapp/ui/src/components/Breadcrumbs';
 import { useAuth } from '../contexts/AuthContext';
+import { useAcademicPeriod } from '../contexts/AcademicPeriodContext';
+import { ArchiveModeBanner } from '../components/ArchiveModeBanner';
 import { apiClient } from '../lib/api';
 import * as XLSX from 'xlsx';
 import {
@@ -70,10 +72,12 @@ const DEFAULT_ITEMS_PER_PAGE = 10;
 
 export const DashboardStudents = () => {
   const { user, isAdmin } = useAuth();
+  const { viewingPeriod, isReadOnlyArchive } = useAcademicPeriod();
   const isWaliKelasScope = user?.role === 'wali_kelas';
   const ownedClassIdSet = useMemo(() => new Set(user?.homeroomClassIds || []), [user?.homeroomClassIds]);
   const navigate = useNavigate();
   const location = useLocation();
+  const periodLabel = viewingPeriod ? `TA ${viewingPeriod.tahunAjaran} • ${viewingPeriod.semesterLabel}` : '';
 
   // Derive active tab from URL path segment
   const pathEndsWithClasses = location.pathname.endsWith('/classes');
@@ -105,6 +109,7 @@ export const DashboardStudents = () => {
   const [statusStudent, setStatusStudent] = useState<any>(null);
   const [bulkPromotionOpen, setBulkPromotionOpen] = useState(false);
   const [isClassMapelModalOpen, setIsClassMapelModalOpen] = useState(false);
+  const [initialMapelClassId, setInitialMapelClassId] = useState<string>('');
   const [qrPrintOpen, setQrPrintOpen] = useState(false);
   const [qrPrintStudents, setQrPrintStudents] = useState<any[]>([]);
   const [parentAccountsOpen, setParentAccountsOpen] = useState(() => {
@@ -121,13 +126,19 @@ export const DashboardStudents = () => {
   useEffect(() => { sessionStorage.setItem('sm_class', filterClass); }, [filterClass]);
   useEffect(() => { sessionStorage.setItem('sm_status', filterStatus); }, [filterStatus]);
 
-  // Data fetching
+  // Data fetching (period-aware via AcademicPeriodContext)
   const fetchAll = async () => {
     setLoading(true);
     try {
+      const periodParams = new URLSearchParams();
+      if (isWaliKelasScope) periodParams.set('homeroomOnly', '1');
+      if (viewingPeriod?.academicYearId) periodParams.set('academicYearId', viewingPeriod.academicYearId);
+      if (viewingPeriod?.semester) periodParams.set('semester', viewingPeriod.semester);
+      const qStr = periodParams.toString() ? `?${periodParams.toString()}` : '';
+
       const [s, c, t] = await Promise.all([
-        apiClient<any[]>(isWaliKelasScope ? '/students?homeroomOnly=1' : '/students'),
-        apiClient<any[]>(isWaliKelasScope ? '/classes?homeroomOnly=1' : '/classes'),
+        apiClient<any[]>(`/students${qStr}`),
+        apiClient<any[]>(`/classes${qStr}`),
         isWaliKelasScope ? Promise.resolve([]) : apiClient<any[]>('/employees?type=Guru').catch(() => []),
       ]);
       const scopedStudents = isWaliKelasScope
@@ -141,7 +152,7 @@ export const DashboardStudents = () => {
     finally { setLoading(false); }
   };
 
-  useEffect(() => { fetchAll(); }, [user?.role, ownedClassIdSet]);
+  useEffect(() => { fetchAll(); }, [user?.role, ownedClassIdSet, viewingPeriod?.academicYearId, viewingPeriod?.semester]);
 
   // Filtered & paginated students
   const filtered = useMemo(() => {
@@ -151,6 +162,9 @@ export const DashboardStudents = () => {
       const matchClass = !filterClass || (() => {
         const cls = classesList.find(c => c.id === s.classId);
         const name = cls?.name || s.className || '';
+        if (filterClass === 'X' || filterClass === 'XI' || filterClass === 'XII') {
+          return (cls?.tingkatKode || getGradeLevel(name)) === filterClass;
+        }
         return name === filterClass;
       })();
       const status = (s.status || 'active').toLowerCase();
@@ -298,6 +312,11 @@ export const DashboardStudents = () => {
           <h1 className="text-xl md:text-2xl font-bold text-[#0F1F18] dark:text-[#EDF4F0] mt-1 tracking-tight">
             {activeTab === 'students' ? 'Manajemen Data Siswa' : 'Manajemen Kelas & Rombel'}
           </h1>
+          {periodLabel && (
+            <p className="text-xs font-medium text-[#4A6156] dark:text-[#9BB2A7] mt-0.5">
+              Menampilkan data periode: <strong className="text-[#059669] dark:text-[#34D399]">{periodLabel}</strong>
+            </p>
+          )}
         </div>
         {activeTab === 'students' && (
           <div className="flex flex-wrap items-center gap-2">
@@ -306,6 +325,7 @@ export const DashboardStudents = () => {
                 <Button
                   variant="tonal"
                   size="sm"
+                  disabled={isReadOnlyArchive}
                   className="flex items-center gap-1.5"
                   onClick={() => setPullNISOpen(true)}
                 >
@@ -314,6 +334,7 @@ export const DashboardStudents = () => {
                 <Button
                   variant="outline"
                   size="sm"
+                  disabled={isReadOnlyArchive}
                   className="flex items-center gap-1.5"
                   onClick={() => setImportExcelOpen(true)}
                 >
@@ -321,6 +342,7 @@ export const DashboardStudents = () => {
                 </Button>
                 <Button
                   size="sm"
+                  disabled={isReadOnlyArchive}
                   className="hidden md:inline-flex items-center gap-1.5"
                   onClick={() => { setEditStudent(null); setAddStudentOpen(true); }}
                 >
@@ -351,6 +373,9 @@ export const DashboardStudents = () => {
           </div>
         )}
       </div>
+
+      {/* Archive Mode Warning */}
+      <ArchiveModeBanner />
 
       {/* Tab Content */}
       {activeTab === 'students' ? (
@@ -420,9 +445,18 @@ export const DashboardStudents = () => {
                   {!(isWaliKelasScope && uniqueClassesForFilter.length <= 1) && (
                     <option value="">{isWaliKelasScope ? 'Semua Kelas Binaan' : 'Semua Kelas'}</option>
                   )}
-                  {uniqueClassesForFilter.map(name => (
-                    <option key={name} value={name}>{name}</option>
-                  ))}
+                  {!isWaliKelasScope && (
+                    <optgroup label="Filter Per Tingkat">
+                      <option value="X">Semua Tingkat X (Fase E)</option>
+                      <option value="XI">Semua Tingkat XI (Fase F)</option>
+                      <option value="XII">Semua Tingkat XII (Fase F)</option>
+                    </optgroup>
+                  )}
+                  <optgroup label="Filter Per Rombel">
+                    {uniqueClassesForFilter.map(name => (
+                      <option key={name} value={name}>{name}</option>
+                    ))}
+                  </optgroup>
                 </select>
               </div>
               <div className="flex gap-2 shrink-0">
@@ -679,6 +713,14 @@ export const DashboardStudents = () => {
           onRefresh={fetchAll}
           apiClient={apiClient}
           isAdmin={isAdmin}
+          academicYearId={viewingPeriod?.academicYearId}
+          semester={viewingPeriod?.semester}
+          periodLabel={periodLabel}
+          isReadOnly={isReadOnlyArchive}
+          onOpenClassMapel={(classId) => {
+            setInitialMapelClassId(classId);
+            setIsClassMapelModalOpen(true);
+          }}
           onViewDetails={(grade) => {
             setFilterClass(grade);
             handleTabChange('students');
@@ -687,7 +729,7 @@ export const DashboardStudents = () => {
       ) : null}
 
       {/* Contextual Mobile FAB (+ Siswa) */}
-      {!isWaliKelasScope && activeTab === 'students' && selectedStudentIds.length === 0 && (
+      {!isWaliKelasScope && !isReadOnlyArchive && activeTab === 'students' && selectedStudentIds.length === 0 && (
         <button
           type="button"
           onClick={() => { setEditStudent(null); setAddStudentOpen(true); }}
@@ -710,7 +752,12 @@ export const DashboardStudents = () => {
       <BulkPromotionModal isOpen={bulkPromotionOpen} onClose={() => { setBulkPromotionOpen(false); setSelectedStudentIds([]); }}
         selectedStudents={filtered.filter(s => selectedStudentIds.includes(s.id))} classes={classesList}
         apiClient={apiClient} onSuccess={() => { fetchAll(); setSelectedStudentIds([]); }} />
-      <ClassMapelModal isOpen={isClassMapelModalOpen} onClose={() => setIsClassMapelModalOpen(false)} classes={classesList} />
+      <ClassMapelModal
+        isOpen={isClassMapelModalOpen}
+        onClose={() => { setIsClassMapelModalOpen(false); setInitialMapelClassId(''); }}
+        classes={classesList}
+        initialClassId={initialMapelClassId}
+      />
       <PrintQRPortal
         isOpen={qrPrintOpen}
         onClose={() => setQrPrintOpen(false)}

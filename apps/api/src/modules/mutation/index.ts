@@ -1,10 +1,11 @@
 import { Router } from "express";
 import { eq, desc, and, gte, lte, sql, ilike, or } from "drizzle-orm";
 import { db } from "../../db";
-import { mutationRecords, studentProfiles } from "../../db/schema";
+import { classes, mutationRecords, studentProfiles } from "../../db/schema";
 import { requireStaff } from "../auth/middleware";
 import { KomiteService } from "../komite/service";
 import { upsertStudentEnrollmentForActivePeriod } from "../academic-periods/enrollmentSync";
+import { ClassMemberService } from "../classes/memberService";
 
 const router = Router();
 router.use(requireStaff);
@@ -171,6 +172,39 @@ router.post("/", async (req, res) => {
   try {
     const data = validateMutationData(req.body);
     const userId = req.authUser?.id || null;
+
+    // For internal class transfer: resolve destination class first & enforce hard quota BEFORE inserting mutation record
+    let resolvedInternalFromClassId: string | null = null;
+    let resolvedInternalTargetClassId: string | null = req.body.toClassId || null;
+    if (data.type === "internal") {
+      const [stu] = await db
+        .select({ classId: studentProfiles.classId })
+        .from(studentProfiles)
+        .where(eq(studentProfiles.id, data.studentId))
+        .limit(1);
+      resolvedInternalFromClassId = stu?.classId || null;
+
+      if (!resolvedInternalTargetClassId && data.toClass) {
+        const [dstCls] = await db
+          .select({ id: classes.id, name: classes.name })
+          .from(classes)
+          .where(sql`LOWER(TRIM(${classes.name})) = ${String(data.toClass).trim().toLowerCase()}`)
+          .limit(1);
+        resolvedInternalTargetClassId = dstCls?.id || null;
+      }
+
+      if (resolvedInternalTargetClassId) {
+        await ClassMemberService.transferMembers(resolvedInternalFromClassId || "", {
+          studentIds: [data.studentId],
+          targetClassId: resolvedInternalTargetClassId,
+          effectiveDate: data.effectiveDate,
+          reason: data.reason,
+          suratNumber: data.suratNumber,
+          userId,
+          skipMutationRecord: true,
+        });
+      }
+    }
 
     const [record] = await db
       .insert(mutationRecords)

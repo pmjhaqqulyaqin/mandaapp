@@ -58,6 +58,13 @@ export const MutasiFormModal: React.FC<MutasiFormModalProps> = ({ isOpen, onClos
     enabled: isOpen && studentSearch.length > 2 && !formData.studentId
   });
 
+  // Fetch classes for internal transfer picker
+  const { data: classOptions = [] } = useQuery({
+    queryKey: ['mutation-classes-options'],
+    queryFn: () => apiClient<any[]>('/classes'),
+    enabled: isOpen && type === 'internal',
+  });
+
   const mutation = useMutation({
     mutationFn: (formInput: any) => {
       const payload = { ...formInput, type };
@@ -225,13 +232,30 @@ export const MutasiFormModal: React.FC<MutasiFormModalProps> = ({ isOpen, onClos
               </div>
               <div className="flex flex-col gap-2">
                 <label className="text-sm font-semibold text-text-primary dark:text-text-darkPrimary">Kelas Tujuan</label>
-                <input 
-                  type="text" 
-                  value={formData.toClass}
-                  onChange={e => setFormData({ ...formData, toClass: e.target.value })}
-                  placeholder="Misal: X MIA 2"
+                <select
+                  value={formData.toClassId || ''}
+                  onChange={e => {
+                    const cls = classOptions.find((c: any) => c.id === e.target.value);
+                    setFormData({
+                      ...formData,
+                      toClassId: e.target.value,
+                      toClass: cls ? cls.name : '',
+                    });
+                  }}
                   className="w-full h-11 px-4 rounded-xl border border-gray-200 dark:border-[#333] bg-gray-50 dark:bg-[#0a0a0a] text-sm outline-none focus:ring-2 focus:ring-primary/30"
-                />
+                >
+                  <option value="">-- Pilih Rombel Tujuan --</option>
+                  {classOptions.map((c: any) => {
+                    const cap = c.kapasitas ?? 36;
+                    const cur = c.activeStudentCount ?? c.studentCount ?? 0;
+                    const isFull = cur >= cap;
+                    return (
+                      <option key={c.id} value={c.id} disabled={isFull || c.name === formData.fromClass}>
+                        {c.name} ({cur}/{cap} siswa{isFull ? ' — PENUH' : ''})
+                      </option>
+                    );
+                  })}
+                </select>
               </div>
             </div>
           )}
