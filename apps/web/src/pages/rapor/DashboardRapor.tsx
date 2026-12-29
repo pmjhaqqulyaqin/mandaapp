@@ -80,8 +80,12 @@ export const DashboardRapor = () => {
   // Load teaching assignments (guru) or all data (admin)
   useEffect(() => {
     if (isAdmin) {
+      const clsParams = new URLSearchParams();
+      if (academicYearId) clsParams.set('academicYearId', academicYearId);
+      if (semester) clsParams.set('semester', semester);
+      const clsQs = clsParams.toString() ? `?${clsParams.toString()}` : '';
       Promise.all([
-        apiClient<any[]>('/classes'),
+        apiClient<any[]>(`/classes${clsQs}`),
         apiClient<any[]>('/kbm/subjects?active=true'),
       ]).then(([cls, subj]) => {
         setAllClasses(cls.sort((a: any, b: any) => a.name.localeCompare(b.name)));

@@ -2,10 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { Download, Upload, Loader2, FileSpreadsheet, Eye, EyeOff, RefreshCw, Edit3, X, Save, AlertTriangle, ArrowRight } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../../../contexts/AuthContext';
+import { useAcademicPeriod } from '../../../contexts/AcademicPeriodContext';
 import { apiClient, API_BASE_URL } from '../../../lib/api';
 
 export const InputRombelTab = () => {
   const { user } = useAuth();
+  const { viewingPeriod } = useAcademicPeriod();
   const [classes, setClasses] = useState<any[]>([]);
   const [selectedClassId, setSelectedClassId] = useState<string>('');
   const [semester, setSemester] = useState('semester3');
@@ -29,13 +31,15 @@ export const InputRombelTab = () => {
   const [showReviewModal, setShowReviewModal] = useState(false);
   const [isSavingBulk, setIsSavingBulk] = useState(false);
 
-  useEffect(() => { fetchClasses(); }, [user?.role]);
+  useEffect(() => { fetchClasses(); }, [user?.role, viewingPeriod?.academicYearId]);
 
   const fetchClasses = async () => {
     try {
-      const res = await apiClient<any[]>('/ijazah/classes');
+      const qs = viewingPeriod?.academicYearId ? `?academicYearId=${encodeURIComponent(viewingPeriod.academicYearId)}` : '';
+      const res = await apiClient<any[]>(`/ijazah/classes${qs}`);
       setClasses(res);
-      if (res.length > 0) setSelectedClassId(res[0].id);
+      if (res.length > 0) setSelectedClassId((prev) => (prev && res.some((c: any) => c.id === prev) ? prev : res[0].id));
+      else setSelectedClassId('');
     } catch { toast.error('Gagal mengambil daftar rombel'); }
   };
 

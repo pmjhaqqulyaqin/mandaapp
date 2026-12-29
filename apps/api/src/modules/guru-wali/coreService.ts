@@ -37,6 +37,7 @@ import {
 } from "../../db/schema";
 import { getActiveAcademicYear, isClassTwelveName, todayWitaStr } from "./helpers";
 import { AcademicPeriodService } from "../academic-periods/service";
+import { ClassService } from "../classes/service";
 import {
   assertAssignedStudent,
   GuruWaliAccessProfile,
@@ -301,7 +302,9 @@ export class GuruWaliCoreService {
         })
         .from(employees)
         .where(eq(employees.status, "active")),
-      db.select({ id: classes.id, name: classes.name, homeroomTeacherId: classes.homeroomTeacherId }).from(classes),
+      ClassService.getAllClasses().then((rows) =>
+        rows.map((c) => ({ id: c.id, name: c.name, homeroomTeacherId: c.homeroomTeacherId }))
+      ),
       getActiveAcademicYear(),
       getMasterRolesMap(),
     ]);

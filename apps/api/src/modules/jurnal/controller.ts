@@ -5,6 +5,7 @@ import { db } from "../../db";
 import { employees, classes, masterSubjects, academicYears } from "../../db/schema";
 import { eq } from "drizzle-orm";
 import { AcademicPeriodError, AcademicPeriodService } from "../academic-periods/service";
+import { ClassService } from "../classes/service";
 import { AuditLogger } from "../../utils/auditLogger";
 
 function sendJurnalErr(res: Response, err: any) {
@@ -191,10 +192,16 @@ export class JurnalController {
   static readonly DAY_NAMES = ['SENIN', 'SELASA', 'RABU', 'KAMIS', 'JUMAT', 'SABTU'];
   static readonly MAX_JAM = 12;
 
-  static async downloadTemplate(_req: Request, res: Response) {
+  static async downloadTemplate(req: Request, res: Response) {
     try {
       const empList = await db.select({ id: employees.id, name: employees.name, kodeGuru: employees.kodeGuru }).from(employees).orderBy(employees.name);
-      const classList = await db.select({ id: classes.id, name: classes.name }).from(classes);
+      const academicYearId = typeof req.query.academicYearId === 'string' && req.query.academicYearId.trim()
+        ? req.query.academicYearId.trim()
+        : undefined;
+      const semester = typeof req.query.semester === 'string' && req.query.semester.trim()
+        ? req.query.semester.trim()
+        : undefined;
+      const classList = await ClassService.getAllClasses(academicYearId ? { academicYearId, semester } : undefined);
       const classNames = classList.map(c => c.name).sort();
 
       const wb = xlsx.utils.book_new();
@@ -305,7 +312,10 @@ export class JurnalController {
         academicYearId: activePeriod.academicYearId,
         semester: activePeriod.semester,
       });
-      const classList = await db.select({ id: classes.id, name: classes.name }).from(classes);
+      const classList = await ClassService.getAllClasses({
+        academicYearId: activePeriod.academicYearId || undefined,
+        semester: activePeriod.semester,
+      });
       const classMap = new Map(classList.map(c => [c.name?.trim(), c.id]));
 
       const records: any[] = [];

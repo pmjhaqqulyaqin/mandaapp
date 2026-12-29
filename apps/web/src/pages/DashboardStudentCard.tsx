@@ -19,6 +19,8 @@ import {
 } from '@mandaapp/ui';
 import { toast } from 'sonner';
 import { useAuth } from '../contexts/AuthContext';
+import { useAcademicPeriod } from '../contexts/AcademicPeriodContext';
+import { ArchiveModeBanner } from '../components/ArchiveModeBanner';
 import { apiClient, API_BASE_URL } from '../lib/api';
 import { defaultCardSettings } from '../data/mockStudents';
 import type { StudentProfile } from '../types/studentTypes';
@@ -32,9 +34,14 @@ import { ModuleHeaderChips } from '../components/mobile/ModuleHeaderChips';
 
 export const DashboardStudentCard = () => {
   const { user } = useAuth();
+  const { viewingPeriod, isReadOnlyArchive } = useAcademicPeriod();
   const isWaliKelasScope = user?.role === 'wali_kelas';
   const ownedClassIdSet = useMemo(() => new Set(user?.homeroomClassIds || []), [user?.homeroomClassIds]);
-  const { queryAll: studentsQuery, updateMutation: updateStudent } = useStudents({ homeroomOnly: isWaliKelasScope });
+  const { queryAll: studentsQuery, updateMutation: updateStudent } = useStudents({
+    homeroomOnly: isWaliKelasScope,
+    academicYearId: viewingPeriod?.academicYearId,
+    semester: viewingPeriod?.semester,
+  });
   const { querySettings: cardSettingsQuery, updateSettingsMutation } = useCards();
   const { get: getSiteSetting, isLoading: isSiteSettingsLoading } = useSiteSettings();
 
@@ -50,14 +57,47 @@ export const DashboardStudentCard = () => {
   const SERVER_BASE_URL = API_BASE_URL.replace(/\/api$/, '');
   const getFullUrl = (url?: string) => url?.startsWith('/') ? `${SERVER_BASE_URL}${url}` : (url || '');
 
+  const [classesList, setClassesList] = useState<any[]>([]);
+  const [classesLoaded, setClassesLoaded] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams();
+    if (isWaliKelasScope) params.set('homeroomOnly', '1');
+    if (viewingPeriod?.academicYearId) params.set('academicYearId', viewingPeriod.academicYearId);
+    if (viewingPeriod?.semester) params.set('semester', viewingPeriod.semester);
+    const qs = params.toString();
+    const endpoint = qs ? `/classes?${qs}` : '/classes';
+    apiClient<any[]>(endpoint)
+      .then((rows) => {
+        const list = Array.isArray(rows) ? rows : [];
+        const scoped = isWaliKelasScope ? list.filter((c) => ownedClassIdSet.has(c.id)) : list;
+        setClassesList(scoped);
+        setClassesLoaded(true);
+      })
+      .catch(() => {
+        setClassesLoaded(true);
+      });
+  }, [user, isWaliKelasScope, ownedClassIdSet, viewingPeriod?.academicYearId, viewingPeriod?.semester]);
+
+  const activePeriodClassIdSet = useMemo(
+    () => new Set(classesList.map((c: any) => c.id)),
+    [classesList]
+  );
+
   const rawStudentList: StudentProfile[] = Array.isArray(studentsQuery.data) ? studentsQuery.data : [];
   const studentList: StudentProfile[] = useMemo(() => {
-    if (!isWaliKelasScope) return rawStudentList;
-    return rawStudentList.filter((s) => s.classId && ownedClassIdSet.has(s.classId));
-  }, [rawStudentList, isWaliKelasScope, ownedClassIdSet]);
+    let list = rawStudentList;
+    if (isWaliKelasScope) {
+      list = list.filter((s) => s.classId && ownedClassIdSet.has(s.classId));
+    }
+    if (classesLoaded) {
+      list = list.filter((s) => Boolean(s.classId && activePeriodClassIdSet.has(s.classId)));
+    }
+    return list;
+  }, [rawStudentList, isWaliKelasScope, ownedClassIdSet, classesLoaded, activePeriodClassIdSet]);
   const cardSettingsLoaded = cardSettingsQuery.data && Object.keys(cardSettingsQuery.data).length > 0;
   const cardSettings = cardSettingsLoaded ? cardSettingsQuery.data : defaultCardSettings;
-  const isLoadingData = studentsQuery.isLoading || cardSettingsQuery.isLoading || isSiteSettingsLoading;
+  const isLoadingData = studentsQuery.isLoading || cardSettingsQuery.isLoading || isSiteSettingsLoading || !classesLoaded;
 
   // Derive active tab from URL path (URL-driven tabs for sidebar navigation)
   const location = useLocation();
@@ -121,18 +161,6 @@ export const DashboardStudentCard = () => {
       setSettingsReady(true);
     }
   }, [cardSettingsQuery.data, cardSettingsQuery.isLoading]);
-
-  const [classesList, setClassesList] = useState<any[]>([]);
-
-  useEffect(() => {
-    const endpoint = isWaliKelasScope ? '/classes?homeroomOnly=1' : '/classes';
-    apiClient<any[]>(endpoint)
-      .then((rows) => {
-        const list = Array.isArray(rows) ? rows : [];
-        setClassesList(isWaliKelasScope ? list.filter((c) => ownedClassIdSet.has(c.id)) : list);
-      })
-      .catch(() => {});
-  }, [user, isWaliKelasScope, ownedClassIdSet]);
 
   const getStudentDisplayClass = (student: StudentProfile) => {
     if (student.classId) {
@@ -221,22 +249,34 @@ export const DashboardStudentCard = () => {
     }
   }, [activeTab, orientation, selectedStudent, editingSettings, cardSettings]);
 
-  const isLoading = isLoadingData || !selectedStudent || !settingsReady;
+  const isLoading = isLoadingData || !settingsReady;
+  const effectiveAcademicYear =
+    cardSettings.useGlobalAcademicYear !== false
+      ? (viewingPeriod?.tahunAjaran || cardSettings.academicYear)
+      : cardSettings.academicYear;
 
   const template = CARD_TEMPLATES[selectedTemplate];
   const isAdmin = user?.role === 'admin';
   const isStaff = Boolean(user?.role && user.role !== 'orang_tua');
   const isTeacher = isStaff && !isAdmin;
 
-  const uniqueClasses = Array.from(new Set(studentList.map((s: StudentProfile) => getStudentDisplayClass(s)))).sort();
+  const uniqueClasses = useMemo(
+    () =>
+      Array.from(new Set(classesList.map((c: any) => String(c.name || '').trim()).filter(Boolean))).sort(
+        (a, b) => a.localeCompare(b)
+      ),
+    [classesList]
+  );
   useEffect(() => {
-    if (!isWaliKelasScope) return;
-    if (uniqueClasses.length === 1 && selectedClass !== uniqueClasses[0]) {
+    if (isWaliKelasScope && uniqueClasses.length === 1 && selectedClass !== uniqueClasses[0]) {
       setSelectedClass(uniqueClasses[0]);
-    } else if (uniqueClasses.length > 1 && selectedClass !== 'all' && !uniqueClasses.includes(selectedClass)) {
+    } else if (selectedClass !== 'all' && !uniqueClasses.includes(selectedClass)) {
       setSelectedClass('all');
     }
   }, [isWaliKelasScope, uniqueClasses, selectedClass]);
+  useEffect(() => {
+    setUnselectedIds(new Set());
+  }, [viewingPeriod?.academicYearId, viewingPeriod?.semester]);
   const filteredStudents = selectedClass === 'all' ? studentList : studentList.filter((s: StudentProfile) => getStudentDisplayClass(s) === selectedClass);
   const studentsToPrint = filteredStudents.filter(s => !unselectedIds.has(s.id));
 
@@ -285,33 +325,37 @@ export const DashboardStudentCard = () => {
       header: 'Aksi',
       accessorKey: (row: StudentProfile) => (
         <div className="flex items-center justify-center gap-3">
-          <button 
-            onClick={() => { setEditingStudent(row); setIsEditModalOpen(true); }}
-            className="text-blue-500 hover:text-blue-700 transition-colors p-1"
-            title="Edit Identitas"
-          >
-            <Edit2 className="w-4 h-4" />
-          </button>
-          <button 
-            onClick={() => { 
-              setEditingStudent(row); 
-              setPhotoUrl(''); 
-              setIsPhotoModalOpen(true); 
-            }}
-            className={`transition-colors p-1 ${
-              row.photoUrl 
-                ? 'text-emerald-500 hover:text-emerald-700' 
-                : 'text-gray-400 hover:text-emerald-500 dark:text-gray-500 dark:hover:text-emerald-400'
-            }`}
-            title={row.photoUrl ? "Ubah Foto Profil (Sudah Ada)" : "Upload Foto Profil (Belum Ada)"}
-          >
-            <div className="relative">
-              <ImageIcon className="w-4 h-4" />
-              {row.photoUrl && (
-                <div className="absolute -top-1 -right-1 w-2 h-2 bg-emerald-500 rounded-full border border-white dark:border-[#0a0a0a]"></div>
-              )}
-            </div>
-          </button>
+          {!isReadOnlyArchive && (
+            <>
+              <button 
+                onClick={() => { setEditingStudent(row); setIsEditModalOpen(true); }}
+                className="text-blue-500 hover:text-blue-700 transition-colors p-1"
+                title="Edit Identitas"
+              >
+                <Edit2 className="w-4 h-4" />
+              </button>
+              <button 
+                onClick={() => { 
+                  setEditingStudent(row); 
+                  setPhotoUrl(''); 
+                  setIsPhotoModalOpen(true); 
+                }}
+                className={`transition-colors p-1 ${
+                  row.photoUrl 
+                    ? 'text-emerald-500 hover:text-emerald-700' 
+                    : 'text-gray-400 hover:text-emerald-500 dark:text-gray-500 dark:hover:text-emerald-400'
+                }`}
+                title={row.photoUrl ? "Ubah Foto Profil (Sudah Ada)" : "Upload Foto Profil (Belum Ada)"}
+              >
+                <div className="relative">
+                  <ImageIcon className="w-4 h-4" />
+                  {row.photoUrl && (
+                    <div className="absolute -top-1 -right-1 w-2 h-2 bg-emerald-500 rounded-full border border-white dark:border-[#0a0a0a]"></div>
+                  )}
+                </div>
+              </button>
+            </>
+          )}
           <button 
             onClick={() => { 
               setSelectedStudent(row); 
@@ -347,7 +391,7 @@ export const DashboardStudentCard = () => {
         name: s.fullName || s.name,
         nis: (s as any).nis,
         nisn: s.nisn,
-        className: s.className,
+        className: getStudentDisplayClass(s),
         birthPlace: s.birthPlace,
         birthDate: s.birthDate,
         gender: s.gender,
@@ -367,7 +411,7 @@ export const DashboardStudentCard = () => {
         headmasterSignatureUrl: getFullUrl(editingSettings.headmasterSignatureUrl),
         kemenagLogoUrl: getFullUrl(globalKemenagLogoUrl || editingSettings.kemenagLogoUrl),
         schoolStampUrl: getFullUrl(editingSettings.schoolStampUrl),
-        academicYear: cardSettings.academicYear,
+        academicYear: effectiveAcademicYear,
         showQrCode: cardSettings.showQrCode,
                 customTemplateFrontUrl: getFullUrl(orientation === 'horizontal' ? editingSettings.customTemplateHorizontalFrontUrl : editingSettings.customTemplateVerticalFrontUrl) || undefined,
                 customTemplateBackUrl: getFullUrl(orientation === 'horizontal' ? editingSettings.customTemplateHorizontalBackUrl : editingSettings.customTemplateVerticalBackUrl) || undefined,
@@ -620,6 +664,7 @@ export const DashboardStudentCard = () => {
       `}} />
 
       <div className="max-w-5xl mx-auto flex flex-col gap-3 md:gap-6 print:hidden">
+        <ArchiveModeBanner />
 
         {/* ── Mobile Context Navigation (md:hidden) ── */}
         {/* Desktop uses sidebar from DashboardLayout; mobile needs inline sub-nav */}
@@ -721,13 +766,13 @@ export const DashboardStudentCard = () => {
                         <div 
                           className="card-wrapper flex flex-col items-center gap-6"
                         >
-                            {selectedStudent && (
+                            {selectedStudent ? (
                               <PrintableStudentCard
                                 student={{
                                   name: selectedStudent.fullName || selectedStudent.name,
                                   nis: (selectedStudent as any).nis,
                                   nisn: selectedStudent.nisn,
-                                  className: selectedStudent.className,
+                                  className: getStudentDisplayClass(selectedStudent),
                                   birthPlace: selectedStudent.birthPlace,
                                   birthDate: selectedStudent.birthDate,
                                   gender: selectedStudent.gender,
@@ -748,7 +793,7 @@ export const DashboardStudentCard = () => {
                                   headmasterSignatureUrl: getFullUrl(editingSettings.headmasterSignatureUrl),
                                   kemenagLogoUrl: getFullUrl(globalKemenagLogoUrl || editingSettings.kemenagLogoUrl),
                                   schoolStampUrl: getFullUrl(editingSettings.schoolStampUrl),
-                                  academicYear: cardSettings.academicYear,
+                                  academicYear: effectiveAcademicYear,
                                   showQrCode: cardSettings.showQrCode,
                 customTemplateFrontUrl: getFullUrl(orientation === 'horizontal' ? editingSettings.customTemplateHorizontalFrontUrl : editingSettings.customTemplateVerticalFrontUrl) || undefined,
                 customTemplateBackUrl: getFullUrl(orientation === 'horizontal' ? editingSettings.customTemplateHorizontalBackUrl : editingSettings.customTemplateVerticalBackUrl) || undefined,
@@ -756,6 +801,10 @@ export const DashboardStudentCard = () => {
                                 orientation={orientation}
                                 scale={1}
                               />
+                            ) : (
+                              <div className="py-16 px-6 text-center text-sm text-text-secondary">
+                                Tidak ada data siswa aktif pada periode akademik yang dipilih.
+                              </div>
                             )}
                           </div>
                         </div>
@@ -787,8 +836,9 @@ export const DashboardStudentCard = () => {
                       </button>
                     </div>
                     <button
-                      onClick={() => handlePrint(selectedStudent!)}
-                      className="px-5 py-2.5 bg-primary text-white text-sm font-medium rounded-lg hover:bg-primary/90 transition-colors flex items-center gap-2 shadow-sm"
+                      onClick={() => selectedStudent && handlePrint(selectedStudent)}
+                      disabled={!selectedStudent}
+                      className="px-5 py-2.5 bg-primary text-white text-sm font-medium rounded-lg hover:bg-primary/90 transition-colors flex items-center gap-2 shadow-sm disabled:opacity-50"
                     >
                       <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                         <polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect width="12" height="8" x="6" y="14"/>
@@ -1027,11 +1077,16 @@ export const DashboardStudentCard = () => {
                             <span className="px-2 py-1 bg-primary/10 text-primary text-xs font-medium rounded-md">{getStudentDisplayClass(s)}</span>
                           </td>
                           <td className="py-3 px-4">
-                            <span className={`px-2 py-1 text-xs font-medium rounded-md ${
-                              s.status === 'active' ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' : 'bg-red-100 text-red-700'
-                            }`}>
-                              {s.status === 'active' ? 'Aktif' : 'Nonaktif'}
-                            </span>
+                            {(() => {
+                              const isAct = ['active', 'aktif'].includes(String(s.status || 'active').toLowerCase());
+                              return (
+                                <span className={`px-2 py-1 text-xs font-medium rounded-md ${
+                                  isAct ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' : 'bg-red-100 text-red-700'
+                                }`}>
+                                  {isAct ? 'Aktif' : (s.status || 'Nonaktif')}
+                                </span>
+                              );
+                            })()}
                           </td>
                           <td className="py-3 px-4 text-center">
                             <input 
@@ -1069,7 +1124,7 @@ export const DashboardStudentCard = () => {
                 name: selectedStudent.fullName || selectedStudent.name,
                 nis: (selectedStudent as any).nis,
                 nisn: selectedStudent.nisn,
-                className: selectedStudent.className,
+                className: getStudentDisplayClass(selectedStudent),
                 birthPlace: selectedStudent.birthPlace,
                 birthDate: selectedStudent.birthDate,
                 gender: selectedStudent.gender,
@@ -1090,7 +1145,7 @@ export const DashboardStudentCard = () => {
                 headmasterSignatureUrl: getFullUrl(editingSettings.headmasterSignatureUrl),
                 kemenagLogoUrl: getFullUrl(globalKemenagLogoUrl || editingSettings.kemenagLogoUrl),
                 schoolStampUrl: getFullUrl(editingSettings.schoolStampUrl),
-                academicYear: cardSettings.academicYear,
+                academicYear: effectiveAcademicYear,
                 showQrCode: cardSettings.showQrCode,
                 customTemplateFrontUrl: getFullUrl(orientation === 'horizontal' ? editingSettings.customTemplateHorizontalFrontUrl : editingSettings.customTemplateVerticalFrontUrl) || undefined,
                 customTemplateBackUrl: getFullUrl(orientation === 'horizontal' ? editingSettings.customTemplateHorizontalBackUrl : editingSettings.customTemplateVerticalBackUrl) || undefined,
@@ -1104,7 +1159,7 @@ export const DashboardStudentCard = () => {
                 name: selectedStudent.fullName || selectedStudent.name,
                 nis: (selectedStudent as any).nis,
                 nisn: selectedStudent.nisn,
-                className: selectedStudent.className,
+                className: getStudentDisplayClass(selectedStudent),
                 birthPlace: selectedStudent.birthPlace,
                 birthDate: selectedStudent.birthDate,
                 gender: selectedStudent.gender,
@@ -1125,7 +1180,7 @@ export const DashboardStudentCard = () => {
                 headmasterSignatureUrl: getFullUrl(editingSettings.headmasterSignatureUrl),
                 kemenagLogoUrl: getFullUrl(globalKemenagLogoUrl || editingSettings.kemenagLogoUrl),
                 schoolStampUrl: getFullUrl(editingSettings.schoolStampUrl),
-                academicYear: cardSettings.academicYear,
+                academicYear: effectiveAcademicYear,
                 showQrCode: cardSettings.showQrCode,
                 customTemplateFrontUrl: getFullUrl(orientation === 'horizontal' ? editingSettings.customTemplateHorizontalFrontUrl : editingSettings.customTemplateVerticalFrontUrl) || undefined,
                 customTemplateBackUrl: getFullUrl(orientation === 'horizontal' ? editingSettings.customTemplateHorizontalBackUrl : editingSettings.customTemplateVerticalBackUrl) || undefined,
@@ -1152,7 +1207,7 @@ export const DashboardStudentCard = () => {
                             name: s.fullName || s.name,
                             nis: (s as any).nis,
                             nisn: s.nisn,
-                            className: s.className,
+                            className: getStudentDisplayClass(s),
                             birthPlace: s.birthPlace,
                             birthDate: s.birthDate,
                             gender: s.gender,
@@ -1173,7 +1228,7 @@ export const DashboardStudentCard = () => {
                             headmasterSignatureUrl: getFullUrl(editingSettings.headmasterSignatureUrl),
                             kemenagLogoUrl: getFullUrl(globalKemenagLogoUrl || editingSettings.kemenagLogoUrl),
                             schoolStampUrl: getFullUrl(editingSettings.schoolStampUrl),
-                            academicYear: cardSettings.academicYear,
+                            academicYear: effectiveAcademicYear,
                             showQrCode: cardSettings.showQrCode,
                 customTemplateFrontUrl: getFullUrl(orientation === 'horizontal' ? editingSettings.customTemplateHorizontalFrontUrl : editingSettings.customTemplateVerticalFrontUrl) || undefined,
                 customTemplateBackUrl: getFullUrl(orientation === 'horizontal' ? editingSettings.customTemplateHorizontalBackUrl : editingSettings.customTemplateVerticalBackUrl) || undefined,
@@ -1200,7 +1255,7 @@ export const DashboardStudentCard = () => {
                             name: s.fullName || s.name,
                             nis: (s as any).nis,
                             nisn: s.nisn,
-                            className: s.className,
+                            className: getStudentDisplayClass(s),
                             birthPlace: s.birthPlace,
                             birthDate: s.birthDate,
                             gender: s.gender,
@@ -1221,7 +1276,7 @@ export const DashboardStudentCard = () => {
                             headmasterSignatureUrl: getFullUrl(editingSettings.headmasterSignatureUrl),
                             kemenagLogoUrl: getFullUrl(globalKemenagLogoUrl || editingSettings.kemenagLogoUrl),
                             schoolStampUrl: getFullUrl(editingSettings.schoolStampUrl),
-                            academicYear: cardSettings.academicYear,
+                            academicYear: effectiveAcademicYear,
                             showQrCode: cardSettings.showQrCode,
                 customTemplateFrontUrl: getFullUrl(orientation === 'horizontal' ? editingSettings.customTemplateHorizontalFrontUrl : editingSettings.customTemplateVerticalFrontUrl) || undefined,
                 customTemplateBackUrl: getFullUrl(orientation === 'horizontal' ? editingSettings.customTemplateHorizontalBackUrl : editingSettings.customTemplateVerticalBackUrl) || undefined,
@@ -1384,9 +1439,9 @@ export const DashboardStudentCard = () => {
                           <div style={{ width: `${(orientation === 'horizontal' ? 856 : 408) * 0.4}px`, height: `${(orientation === 'horizontal' ? 540 : 646) * 0.4}px`, overflow: 'hidden' }}>
                             <div style={{ transform: 'scale(0.4)', transformOrigin: 'top left', width: `${orientation === 'horizontal' ? 856 : 408}px`, height: `${orientation === 'horizontal' ? 540 : 646}px` }}>
                               <PrintableStudentCard
-                                student={{ name: selectedStudent.fullName || selectedStudent.name, nis: (selectedStudent as any).nis, nisn: selectedStudent.nisn, className: selectedStudent.className, birthPlace: selectedStudent.birthPlace, birthDate: selectedStudent.birthDate, gender: selectedStudent.gender, address: selectedStudent.address, photoUrl: selectedStudent.photoUrl }}
+                                student={{ name: selectedStudent.fullName || selectedStudent.name, nis: (selectedStudent as any).nis, nisn: selectedStudent.nisn, className: getStudentDisplayClass(selectedStudent), birthPlace: selectedStudent.birthPlace, birthDate: selectedStudent.birthDate, gender: selectedStudent.gender, address: selectedStudent.address, photoUrl: selectedStudent.photoUrl }}
                                 template={template}
-                                settings={{ schoolName: globalSchoolName || cardSettings.schoolName, schoolSubtitle: cardSettings.schoolSubtitle, schoolAddress: globalSchoolAddress || cardSettings.schoolAddress, schoolPhone: globalSchoolPhone, schoolEmail: globalSchoolEmail, headmasterName: globalHeadmasterName, headmasterNip: globalHeadmasterNip, termsText: cardSettings.termsText, schoolLogoUrl: getFullUrl(globalLogoUrl || cardSettings.schoolLogoUrl), headmasterSignatureUrl: getFullUrl(editingSettings.headmasterSignatureUrl || cardSettings.headmasterSignatureUrl), kemenagLogoUrl: getFullUrl(globalKemenagLogoUrl || editingSettings.kemenagLogoUrl || cardSettings.kemenagLogoUrl), schoolStampUrl: getFullUrl(editingSettings.schoolStampUrl || cardSettings.schoolStampUrl), academicYear: cardSettings.academicYear, showQrCode: cardSettings.showQrCode, customTemplateFrontUrl: getFullUrl(orientation === 'horizontal' ? editingSettings.customTemplateHorizontalFrontUrl : editingSettings.customTemplateVerticalFrontUrl) || undefined, customTemplateBackUrl: getFullUrl(orientation === 'horizontal' ? editingSettings.customTemplateHorizontalBackUrl : editingSettings.customTemplateVerticalBackUrl) || undefined }}
+                                settings={{ schoolName: globalSchoolName || cardSettings.schoolName, schoolSubtitle: cardSettings.schoolSubtitle, schoolAddress: globalSchoolAddress || cardSettings.schoolAddress, schoolPhone: globalSchoolPhone, schoolEmail: globalSchoolEmail, headmasterName: globalHeadmasterName, headmasterNip: globalHeadmasterNip, termsText: cardSettings.termsText, schoolLogoUrl: getFullUrl(globalLogoUrl || cardSettings.schoolLogoUrl), headmasterSignatureUrl: getFullUrl(editingSettings.headmasterSignatureUrl || cardSettings.headmasterSignatureUrl), kemenagLogoUrl: getFullUrl(globalKemenagLogoUrl || editingSettings.kemenagLogoUrl || cardSettings.kemenagLogoUrl), schoolStampUrl: getFullUrl(editingSettings.schoolStampUrl || cardSettings.schoolStampUrl), academicYear: effectiveAcademicYear, showQrCode: cardSettings.showQrCode, customTemplateFrontUrl: getFullUrl(orientation === 'horizontal' ? editingSettings.customTemplateHorizontalFrontUrl : editingSettings.customTemplateVerticalFrontUrl) || undefined, customTemplateBackUrl: getFullUrl(orientation === 'horizontal' ? editingSettings.customTemplateHorizontalBackUrl : editingSettings.customTemplateVerticalBackUrl) || undefined }}
                                 orientation={orientation}
                                 scale={1}
                                 side="front"
@@ -1401,9 +1456,9 @@ export const DashboardStudentCard = () => {
                           <div style={{ width: `${(orientation === 'horizontal' ? 856 : 408) * 0.4}px`, height: `${(orientation === 'horizontal' ? 540 : 646) * 0.4}px`, overflow: 'hidden' }}>
                             <div style={{ transform: 'scale(0.4)', transformOrigin: 'top left', width: `${orientation === 'horizontal' ? 856 : 408}px`, height: `${orientation === 'horizontal' ? 540 : 646}px` }}>
                               <PrintableStudentCard
-                                student={{ name: selectedStudent.fullName || selectedStudent.name, nis: (selectedStudent as any).nis, nisn: selectedStudent.nisn, className: selectedStudent.className, birthPlace: selectedStudent.birthPlace, birthDate: selectedStudent.birthDate, gender: selectedStudent.gender, address: selectedStudent.address, photoUrl: selectedStudent.photoUrl }}
+                                student={{ name: selectedStudent.fullName || selectedStudent.name, nis: (selectedStudent as any).nis, nisn: selectedStudent.nisn, className: getStudentDisplayClass(selectedStudent), birthPlace: selectedStudent.birthPlace, birthDate: selectedStudent.birthDate, gender: selectedStudent.gender, address: selectedStudent.address, photoUrl: selectedStudent.photoUrl }}
                                 template={template}
-                                settings={{ schoolName: globalSchoolName || cardSettings.schoolName, schoolSubtitle: cardSettings.schoolSubtitle, schoolAddress: globalSchoolAddress || cardSettings.schoolAddress, schoolPhone: globalSchoolPhone, schoolEmail: globalSchoolEmail, headmasterName: globalHeadmasterName, headmasterNip: globalHeadmasterNip, termsText: cardSettings.termsText, schoolLogoUrl: getFullUrl(globalLogoUrl || cardSettings.schoolLogoUrl), headmasterSignatureUrl: getFullUrl(editingSettings.headmasterSignatureUrl || cardSettings.headmasterSignatureUrl), kemenagLogoUrl: getFullUrl(globalKemenagLogoUrl || editingSettings.kemenagLogoUrl || cardSettings.kemenagLogoUrl), schoolStampUrl: getFullUrl(editingSettings.schoolStampUrl || cardSettings.schoolStampUrl), academicYear: cardSettings.academicYear, showQrCode: cardSettings.showQrCode, customTemplateFrontUrl: getFullUrl(orientation === 'horizontal' ? editingSettings.customTemplateHorizontalFrontUrl : editingSettings.customTemplateVerticalFrontUrl) || undefined, customTemplateBackUrl: getFullUrl(orientation === 'horizontal' ? editingSettings.customTemplateHorizontalBackUrl : editingSettings.customTemplateVerticalBackUrl) || undefined }}
+                                settings={{ schoolName: globalSchoolName || cardSettings.schoolName, schoolSubtitle: cardSettings.schoolSubtitle, schoolAddress: globalSchoolAddress || cardSettings.schoolAddress, schoolPhone: globalSchoolPhone, schoolEmail: globalSchoolEmail, headmasterName: globalHeadmasterName, headmasterNip: globalHeadmasterNip, termsText: cardSettings.termsText, schoolLogoUrl: getFullUrl(globalLogoUrl || cardSettings.schoolLogoUrl), headmasterSignatureUrl: getFullUrl(editingSettings.headmasterSignatureUrl || cardSettings.headmasterSignatureUrl), kemenagLogoUrl: getFullUrl(globalKemenagLogoUrl || editingSettings.kemenagLogoUrl || cardSettings.kemenagLogoUrl), schoolStampUrl: getFullUrl(editingSettings.schoolStampUrl || cardSettings.schoolStampUrl), academicYear: effectiveAcademicYear, showQrCode: cardSettings.showQrCode, customTemplateFrontUrl: getFullUrl(orientation === 'horizontal' ? editingSettings.customTemplateHorizontalFrontUrl : editingSettings.customTemplateVerticalFrontUrl) || undefined, customTemplateBackUrl: getFullUrl(orientation === 'horizontal' ? editingSettings.customTemplateHorizontalBackUrl : editingSettings.customTemplateVerticalBackUrl) || undefined }}
                                 orientation={orientation}
                                 scale={1}
                                 side="back"
@@ -1459,7 +1514,7 @@ export const DashboardStudentCard = () => {
                       name: selectedStudent.fullName || selectedStudent.name,
                       nis: (selectedStudent as any).nis,
                       nisn: selectedStudent.nisn,
-                      className: selectedStudent.className,
+                      className: getStudentDisplayClass(selectedStudent),
                       birthPlace: selectedStudent.birthPlace,
                       birthDate: selectedStudent.birthDate,
                       gender: selectedStudent.gender,
@@ -1480,7 +1535,7 @@ export const DashboardStudentCard = () => {
                       headmasterSignatureUrl: getFullUrl(editingSettings.headmasterSignatureUrl || cardSettings.headmasterSignatureUrl),
                       kemenagLogoUrl: getFullUrl(globalKemenagLogoUrl || editingSettings.kemenagLogoUrl || cardSettings.kemenagLogoUrl),
                       schoolStampUrl: getFullUrl(editingSettings.schoolStampUrl || cardSettings.schoolStampUrl),
-                      academicYear: cardSettings.academicYear,
+                      academicYear: effectiveAcademicYear,
                       showQrCode: cardSettings.showQrCode,
                 customTemplateFrontUrl: getFullUrl(orientation === 'horizontal' ? editingSettings.customTemplateHorizontalFrontUrl : editingSettings.customTemplateVerticalFrontUrl) || undefined,
                 customTemplateBackUrl: getFullUrl(orientation === 'horizontal' ? editingSettings.customTemplateHorizontalBackUrl : editingSettings.customTemplateVerticalBackUrl) || undefined,

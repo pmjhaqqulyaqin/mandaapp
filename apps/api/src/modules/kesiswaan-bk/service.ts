@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { AcademicPeriodService } from "../academic-periods/service";
+import { ClassService } from "../classes/service";
 import { and, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
 import ExcelJS from "exceljs";
 import { db } from "../../db";
@@ -249,16 +250,13 @@ export class KesiswaanBkService {
   }
 
   static async listKelasBinaan(access: KbkAccessProfile) {
-    const allClasses = await db
-      .select({
-        id: classes.id,
-        name: classes.name,
-        homeroomTeacherId: classes.homeroomTeacherId,
-        waliName: employees.name,
-      })
-      .from(classes)
-      .leftJoin(employees, eq(classes.homeroomTeacherId, employees.id))
-      .orderBy(classes.name);
+    const periodClasses = await ClassService.getAllClasses();
+    const allClasses = periodClasses.map((c) => ({
+      id: c.id,
+      name: c.name,
+      homeroomTeacherId: c.homeroomTeacherId,
+      waliName: c.homeroomTeacherName || null,
+    }));
 
     if (this.isWaliOnlyScoped(access)) {
       return allClasses.filter((c) => access.ownedClassIds.includes(c.id));

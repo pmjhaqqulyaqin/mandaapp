@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useTeachingSubjects, useTimeSlots } from '../../../hooks/api/useJurnal';
+import { useAcademicPeriod } from '../../../contexts/AcademicPeriodContext';
 import { apiClient, API_BASE_URL } from '../../../lib/api';
 import { toast } from 'sonner';
 import { Plus, Pencil, Trash2, Upload, Download, X, Save, FileSpreadsheet, AlertTriangle } from 'lucide-react';
@@ -12,6 +13,7 @@ const MAX_JAM = 12;
 const DAYS = ['', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 
 export const JurnalSettingsTab = ({ readOnly = false }: { readOnly?: boolean }) => {
+  const { viewingPeriod } = useAcademicPeriod();
   const { query, createMut, updateMut, deleteMut, bulkMut, importMut } = useTeachingSubjects();
   const timeSlots = useTimeSlots();
   const [showForm, setShowForm] = useState(false);
@@ -40,9 +42,16 @@ export const JurnalSettingsTab = ({ readOnly = false }: { readOnly?: boolean }) 
 
   useEffect(() => {
     apiClient<any[]>('/employees').then(setEmployees).catch(() => {});
-    apiClient<any[]>('/classes').then(setClasses).catch(() => {});
     apiClient<any[]>('/subjects').then(setSubjects).catch(() => {});
   }, []);
+
+  useEffect(() => {
+    const params = new URLSearchParams();
+    if (viewingPeriod?.academicYearId) params.set('academicYearId', viewingPeriod.academicYearId);
+    if (viewingPeriod?.semester) params.set('semester', viewingPeriod.semester);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    apiClient<any[]>(`/classes${qs}`).then(setClasses).catch(() => {});
+  }, [viewingPeriod?.academicYearId, viewingPeriod?.semester]);
 
   const resetForm = () => { setForm({ employeeId: '', classId: '', subjectId: '', dayOfWeek: 1, jamKe: '', waktuMulai: '', waktuSelesai: '' }); setEditId(''); setShowForm(false); };
 

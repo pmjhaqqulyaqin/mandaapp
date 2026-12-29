@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../../lib/api';
+import { useAcademicPeriod } from '../../../contexts/AcademicPeriodContext';
 import { X, Search, Check, Save } from 'lucide-react';
 import { Button } from '@mandaapp/ui/src/components/Button';
 
@@ -13,6 +14,7 @@ interface MutasiFormModalProps {
 
 export const MutasiFormModal: React.FC<MutasiFormModalProps> = ({ isOpen, onClose, type, initialData }) => {
   const queryClient = useQueryClient();
+  const { viewingPeriod } = useAcademicPeriod();
   const [formData, setFormData] = useState<any>({
     studentId: '',
     reason: '',
@@ -60,8 +62,14 @@ export const MutasiFormModal: React.FC<MutasiFormModalProps> = ({ isOpen, onClos
 
   // Fetch classes for internal transfer picker
   const { data: classOptions = [] } = useQuery({
-    queryKey: ['mutation-classes-options'],
-    queryFn: () => apiClient<any[]>('/classes'),
+    queryKey: ['mutation-classes-options', viewingPeriod?.academicYearId, viewingPeriod?.semester],
+    queryFn: () => {
+      const p = new URLSearchParams();
+      if (viewingPeriod?.academicYearId) p.set('academicYearId', viewingPeriod.academicYearId);
+      if (viewingPeriod?.semester) p.set('semester', viewingPeriod.semester);
+      const qs = p.toString() ? `?${p.toString()}` : '';
+      return apiClient<any[]>(`/classes${qs}`);
+    },
     enabled: isOpen && type === 'internal',
   });
 

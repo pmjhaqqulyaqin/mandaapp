@@ -141,7 +141,7 @@ export const DashboardStudents = () => {
       const classQStr = `?${classParams.toString()}`;
 
       const [s, c, t] = await Promise.all([
-        apiClient<any[]>(`/students${qStr}`),
+        apiClient<any[]>(`/students${classQStr}`),
         apiClient<any[]>(`/classes${classQStr}`),
         isWaliKelasScope ? Promise.resolve([]) : apiClient<any[]>('/employees?type=Guru').catch(() => []),
       ]);

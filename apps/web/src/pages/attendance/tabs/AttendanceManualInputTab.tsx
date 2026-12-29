@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react';
 import { apiClient } from '../../../lib/api';
+import { useAcademicPeriod } from '../../../contexts/AcademicPeriodContext';
 import { toast } from 'sonner';
 import { Save, Calendar, Users, AlertCircle, Lock } from 'lucide-react';
 
 const STATUS_OPTIONS = ['Hadir', 'Terlambat', 'Izin', 'Sakit', 'Alpa', 'Bolos'];
 
 export const AttendanceManualInputTab = () => {
+  const { viewingPeriod } = useAcademicPeriod();
   const [classes, setClasses] = useState<any[]>([]);
   const [selectedClass, setSelectedClass] = useState('');
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
@@ -18,20 +20,28 @@ export const AttendanceManualInputTab = () => {
   const [isSaving, setIsSaving] = useState(false);
   const [bulkStatus, setBulkStatus] = useState('Hadir');
 
-  // Fetch classes
+  // Fetch classes for selected period
   useEffect(() => {
-    apiClient<any[]>('/classes').then(data => {
-      setClasses(data);
-      if (data.length > 0) setSelectedClass(data[0].id);
+    const sp = new URLSearchParams();
+    if (viewingPeriod?.academicYearId) sp.set('academicYearId', viewingPeriod.academicYearId);
+    if (viewingPeriod?.semester) sp.set('semester', viewingPeriod.semester);
+    const qs = sp.toString() ? `?${sp.toString()}` : '';
+    apiClient<any[]>(`/classes${qs}`).then(data => {
+      const list = Array.isArray(data) ? data : [];
+      setClasses(list);
+      setSelectedClass(prev => (prev && list.some(c => c.id === prev) ? prev : (list[0]?.id || '')));
     });
-  }, []);
+  }, [viewingPeriod?.academicYearId, viewingPeriod?.semester]);
 
   const fetchData = async () => {
     if (!selectedClass || !selectedDate) return;
     setIsLoading(true);
     try {
+      const sp = new URLSearchParams({ classId: selectedClass });
+      if (viewingPeriod?.academicYearId) sp.set('academicYearId', viewingPeriod.academicYearId);
+      if (viewingPeriod?.semester) sp.set('semester', viewingPeriod.semester);
       // Fetch students in class
-      const studentsList = await apiClient<any[]>(`/students?classId=${selectedClass}`);
+      const studentsList = await apiClient<any[]>(`/students?${sp.toString()}`);
       
       // Fetch existing attendance for the date
       const recapData = await apiClient<any[]>(`/attendance/recap/daily?date=${selectedDate}&classId=${selectedClass}`);
@@ -62,7 +72,7 @@ export const AttendanceManualInputTab = () => {
 
   useEffect(() => {
     fetchData();
-  }, [selectedClass, selectedDate]);
+  }, [selectedClass, selectedDate, viewingPeriod?.academicYearId, viewingPeriod?.semester]);
 
   const handleStatusChange = (studentId: string, status: string) => {
     setAttendanceRecords(prev => ({ ...prev, [studentId]: status }));

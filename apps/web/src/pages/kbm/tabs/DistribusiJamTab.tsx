@@ -46,7 +46,7 @@ export const DistribusiJamTab = ({ academicYearId, semester, canEdit }: Props) =
     setLoading(true);
     Promise.all([
       apiClient<any[]>(`/kbm/distribusi?academicYearId=${academicYearId}&semester=${semester}`),
-      apiClient<any[]>('/classes'),
+      apiClient<any[]>(`/classes?academicYearId=${academicYearId}&semester=${semester}`),
       apiClient<any[]>('/kbm/subjects?active=true'),
       apiClient<any[]>('/employees?type=Guru'),
       apiClient<any[]>('/kbm/ruangan').catch(() => []),

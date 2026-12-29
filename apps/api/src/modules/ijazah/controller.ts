@@ -13,7 +13,8 @@ import {
 } from "../../db/schema";
 import logger from "../../lib/logger";
 import { resolveWaliHomeroomScope } from "../../utils/homeroomScope";
-import { getStudentsByClassAndPeriod } from "../academic-periods/enrollmentSync";
+import { getStudentsByClassAndPeriod, getSystemActivePeriodKey } from "../academic-periods/enrollmentSync";
+import { ClassService } from "../classes/service";
 
 export class IjazahController {
 
@@ -30,23 +31,40 @@ export class IjazahController {
     });
   }
   
-  // Ambil daftar rombel (Kelas XII)
+  // Ambil daftar rombel (Kelas XII) sesuai periode akademik aktif/terpilih
   static async getGrade12Classes(req: Request, res: Response) {
     try {
       const scope = await resolveWaliHomeroomScope(req);
       if (scope.isWaliRole && scope.classIds.length === 0) {
         return res.json([]);
       }
-      // Asumsi: Rombel Kelas XII diawali dengan "XII"
-      const classList = await db
-        .select()
-        .from(classes)
-        .where(
-          scope.isWaliRole
-            ? and(like(classes.name, 'XII %'), inArray(classes.id, scope.classIds))
-            : like(classes.name, 'XII %')
-        )
-        .orderBy(asc(classes.name));
+      const academicYearId = typeof req.query.academicYearId === 'string' && req.query.academicYearId.trim()
+        ? req.query.academicYearId.trim()
+        : undefined;
+      const semesterParam = typeof req.query.semester === 'string' && req.query.semester.trim()
+        ? req.query.semester.trim()
+        : undefined;
+
+      let periodFilter: { academicYearId?: string; semester?: string } | undefined;
+      if (academicYearId) {
+        let resolvedSem = semesterParam;
+        if (!resolvedSem) {
+          const sys = await getSystemActivePeriodKey();
+          resolvedSem = sys && sys.academicYearId === academicYearId ? sys.semester : 'genap';
+        }
+        periodFilter = { academicYearId, semester: resolvedSem };
+      }
+
+      const periodClasses = await ClassService.getAllClasses(periodFilter);
+      const classList = periodClasses
+        .filter((c) => {
+          const name = String(c.name || '').trim();
+          const isXii = /^XII(\b|[-_\s])/i.test(name);
+          if (!isXii) return false;
+          if (scope.isWaliRole) return scope.classIds.includes(c.id);
+          return true;
+        })
+        .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
         
       res.json(classList);
     } catch (error: any) {

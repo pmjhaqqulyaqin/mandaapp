@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../../contexts/AuthContext';
+import { useAcademicPeriod } from '../../../contexts/AcademicPeriodContext';
 import { useMyEmployee } from '../../../hooks/api/useEmployeeProfile';
 import { useJurnalRecap } from '../../../hooks/api/useJurnal';
 import { apiClient } from '../../../lib/api';
@@ -29,6 +30,7 @@ function formatYmdLocal(d: Date): string {
 
 export const JurnalRecapTab = ({ onBack, defaultScope }: Props) => {
   const { user } = useAuth();
+  const { viewingPeriod } = useAcademicPeriod();
   const { data: myEmployee } = useMyEmployee();
   const role = user?.role || '';
   const isSupervisor = ['admin', 'kepala_madrasah', 'wakil_kepala'].includes(role);
@@ -72,10 +74,6 @@ export const JurnalRecapTab = ({ onBack, defaultScope }: Props) => {
       if (res?.activePeriod) setActivePeriod(res.activePeriod);
     }).catch(() => {});
 
-    apiClient<any[]>('/classes').then(rows => {
-      if (Array.isArray(rows)) setClassesList([...rows].sort((a, b) => (a.name || '').localeCompare(b.name || '')));
-    }).catch(() => {});
-
     apiClient<any[]>('/kbm/subjects?active=true').then(rows => {
       if (Array.isArray(rows)) setSubjectsList([...rows].sort((a, b) => (a.nama || '').localeCompare(b.nama || '')));
     }).catch(() => {});
@@ -86,6 +84,16 @@ export const JurnalRecapTab = ({ onBack, defaultScope }: Props) => {
       }).catch(() => {});
     }
   }, [isSupervisor]);
+
+  useEffect(() => {
+    const params = new URLSearchParams();
+    if (viewingPeriod?.academicYearId) params.set('academicYearId', viewingPeriod.academicYearId);
+    if (viewingPeriod?.semester) params.set('semester', viewingPeriod.semester);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    apiClient<any[]>(`/classes${qs}`).then(rows => {
+      if (Array.isArray(rows)) setClassesList([...rows].sort((a, b) => (a.name || '').localeCompare(b.name || '')));
+    }).catch(() => {});
+  }, [viewingPeriod?.academicYearId, viewingPeriod?.semester]);
 
   const activeAY = useMemo(() => academicYearsList.find((a) => a.isActive), [academicYearsList]);
 

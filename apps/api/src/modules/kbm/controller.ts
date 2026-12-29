@@ -236,7 +236,7 @@ export class KbmController {
       const classColumns = headerRow.slice(4);
 
       // Load lookup data
-      const lookups = await KbmService.getImportLookups();
+      const lookups = await KbmService.getImportLookups(academicYearId, semester);
       const nipMap = new Map(lookups.guruList.map(g => [String(g.nip || '').trim(), g.id]));
       const nameMap = new Map(lookups.guruList.map(g => [g.name.toLowerCase().trim(), g.id]));
       const kodeMap = new Map(lookups.subjectList.map(s => [s.kode.toLowerCase().trim(), s.id]));
@@ -1438,7 +1438,7 @@ export class KbmController {
       }
 
       // Load lookup data
-      const lookups = await KbmService.getImportLookups();
+      const lookups = await KbmService.getImportLookups(academicYearId, semester);
       const guruKodeMap = new Map<string, string>(); // kodeGuru → guruId
       const guruList = await KbmService.getGuruWithKode();
       guruList.forEach(g => { if (g.kodeGuru) guruKodeMap.set(g.kodeGuru.trim(), g.id); });

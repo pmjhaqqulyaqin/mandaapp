@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { apiClient } from '../../../lib/api';
+import { useAcademicPeriod } from '../../../contexts/AcademicPeriodContext';
 import { toast } from 'sonner';
 import { Plus, Trash2, Edit2, Wand2, Download, Search, DoorOpen, Users, RefreshCw, GripVertical, X, ArrowRight, AlertTriangle, Settings, Save } from 'lucide-react';
 import { DataTableToolbar } from '../../../components/DataTableToolbar';
@@ -17,6 +18,7 @@ const formatClassName = (c: any) => {
 };
 
 export const RuangPesertaTab = ({ ujianId }: Props) => {
+  const { viewingPeriod } = useAcademicPeriod();
   const [ruangList, setRuangList] = useState<any[]>([]);
   const [distribusi, setDistribusi] = useState<any[]>([]);
   const [classesList, setClassesList] = useState<any[]>([]);
@@ -48,10 +50,14 @@ export const RuangPesertaTab = ({ ujianId }: Props) => {
   const fetchAll = async () => {
     setLoading(true);
     try {
+      const clsParams = new URLSearchParams();
+      if (viewingPeriod?.academicYearId) clsParams.set('academicYearId', viewingPeriod.academicYearId);
+      if (viewingPeriod?.semester) clsParams.set('semester', viewingPeriod.semester);
+      const clsQs = clsParams.toString() ? `?${clsParams.toString()}` : '';
       const [r, d, c, u] = await Promise.all([
         apiClient<any[]>(`/exams/${ujianId}/ruang`),
         apiClient<any[]>(`/exams/${ujianId}/distribusi`),
-        apiClient<any[]>('/classes').catch(() => []),
+        apiClient<any[]>(`/classes${clsQs}`).catch(() => []),
         apiClient<any>(`/exams/${ujianId}`).catch(() => null),
       ]);
       setRuangList(r);
@@ -73,7 +79,7 @@ export const RuangPesertaTab = ({ ujianId }: Props) => {
     finally { setLoading(false); }
   };
 
-  useEffect(() => { fetchAll(); }, [ujianId]);
+  useEffect(() => { fetchAll(); }, [ujianId, viewingPeriod?.academicYearId, viewingPeriod?.semester]);
 
   // Reset assignments when opening distribution panel
   useEffect(() => {

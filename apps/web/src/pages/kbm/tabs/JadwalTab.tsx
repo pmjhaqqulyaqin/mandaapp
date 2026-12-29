@@ -172,7 +172,7 @@ export const JadwalTab = ({ academicYearId, semester, canEdit }: Props) => {
 
     Promise.all([
       apiClient<JadwalSlot[]>(`/kbm/jadwal?${params}`),
-      apiClient<any[]>('/classes'),
+      apiClient<any[]>(`/classes?academicYearId=${academicYearId}&semester=${semester}`),
       apiClient<any[]>('/employees?type=Guru'),
     ]).then(([data, cls, guru]) => {
       setJadwal(data);
@@ -1342,7 +1342,7 @@ const GenerateDialog = ({ options, setOptions, testResult, setTestResult, testin
       const subjects = await apiClient<any[]>('/kbm/subjects');
       if (!subjects || subjects.length === 0) issues.push('Belum ada mata pelajaran');
       // Test 3: Check classes
-      const classes = await apiClient<any[]>('/classes');
+      const classes = await apiClient<any[]>(`/classes?academicYearId=${academicYearId}&semester=${semester}`);
       if (!classes || classes.length === 0) issues.push('Belum ada data kelas');
       // Test 4: Check guru
       const guru = await apiClient<any[]>('/employees?type=Guru');

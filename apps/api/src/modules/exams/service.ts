@@ -7,6 +7,7 @@ import {
   auditLogs, academicYears, semesters
 } from '../../db/schema';
 import { AcademicPeriodService } from '../academic-periods/service';
+import { ClassService } from '../classes/service';
 import { eq, desc, asc, and, inArray, gte, lte, or } from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
 import ExcelJS from 'exceljs';
@@ -555,9 +556,12 @@ export class ExamService {
         .where(inArray(classes.id, peng.kelasPeserta))
         .orderBy(asc(classes.name));
     } else {
-      classList = await db.select(selectFields)
-        .from(classes)
-        .orderBy(asc(classes.name));
+      const periodClasses = await ClassService.getAllClasses(
+        ujianData.academicYearId
+          ? { academicYearId: ujianData.academicYearId, semester: ujianData.semester || undefined }
+          : undefined
+      );
+      classList = periodClasses.map((c) => ({ id: c.id, name: c.name })).sort((a, b) => a.name.localeCompare(b.name));
     }
 
     const cols = [
@@ -824,9 +828,12 @@ export class ExamService {
         .where(inArray(classes.id, peng.kelasPeserta))
         .orderBy(asc(classes.name));
     } else {
-      classList = await db.select(selectFields)
-        .from(classes)
-        .orderBy(asc(classes.name));
+      const periodClasses = await ClassService.getAllClasses(
+        ujianData?.academicYearId
+          ? { academicYearId: ujianData.academicYearId, semester: ujianData.semester || undefined }
+          : undefined
+      );
+      classList = periodClasses.map((c) => ({ id: c.id, name: c.name })).sort((a, b) => a.name.localeCompare(b.name));
     }
     const classNames = classList.map((c: any) => c.name);
     const totalCols = 3 + classNames.length;
@@ -1695,22 +1702,14 @@ export class ExamService {
         const ruang = ruangList.find(r => r.id === ra.ruangId);
         if (!ruang) continue;
 
-        // Get students for these classes
+        // Get active students for these classes
         let students = await db.select()
           .from(studentProfiles)
           .where(and(
-            eq(studentProfiles.status, 'active'),
+            inArray(studentProfiles.status, ['active', 'aktif', 'Aktif']),
             inArray(studentProfiles.classId as any, ra.kelasIds)
           ))
           .orderBy(asc(studentProfiles.fullName));
-
-        // Fallback: try without status filter
-        if (students.length === 0) {
-          students = await db.select()
-            .from(studentProfiles)
-            .where(inArray(studentProfiles.classId as any, ra.kelasIds))
-            .orderBy(asc(studentProfiles.fullName));
-        }
 
         // Sort based on mode
         if (mode === 'acak') {
@@ -1740,35 +1739,21 @@ export class ExamService {
     }
 
     // ===== LEGACY: Auto-distribute to all rooms =====
-    // Get students (active only)
-    let studentList: any[];
-    if (kelasIds && kelasIds.length > 0) {
+    // Get active students in active period classes (excludes alumni/moved students)
+    const activePeriodClassIds =
+      kelasIds && kelasIds.length > 0
+        ? kelasIds
+        : (await ClassService.getAllClasses()).map((c) => c.id);
+    const activeStatuses = ['active', 'aktif', 'Aktif'];
+    let studentList: any[] = [];
+    if (activePeriodClassIds.length > 0) {
       studentList = await db.select()
         .from(studentProfiles)
         .where(and(
-          eq(studentProfiles.status, 'active'),
-          inArray(studentProfiles.classId as any, kelasIds)
+          inArray(studentProfiles.status, activeStatuses),
+          inArray(studentProfiles.classId as any, activePeriodClassIds)
         ))
         .orderBy(asc(studentProfiles.fullName));
-    } else {
-      studentList = await db.select()
-        .from(studentProfiles)
-        .where(eq(studentProfiles.status, 'active'))
-        .orderBy(asc(studentProfiles.fullName));
-    }
-
-    // Also include students with 'Aktif' status (case variants)
-    if (studentList.length === 0) {
-      if (kelasIds && kelasIds.length > 0) {
-        studentList = await db.select()
-          .from(studentProfiles)
-          .where(inArray(studentProfiles.classId as any, kelasIds))
-          .orderBy(asc(studentProfiles.fullName));
-      } else {
-        studentList = await db.select()
-          .from(studentProfiles)
-          .orderBy(asc(studentProfiles.fullName));
-      }
     }
 
     if (studentList.length === 0) throw new Error('Tidak ada siswa yang tersedia');

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Modal } from '@mandaapp/ui/src/components/Modal';
 import { apiClient } from '../../../lib/api';
+import { useAcademicPeriod } from '../../../contexts/AcademicPeriodContext';
 import { toast } from 'sonner';
 import { EventCalendarPicker } from './EventCalendarPicker';
 
@@ -14,6 +15,7 @@ interface Props {
 const JENIS_PRESETS = ['PTS', 'PAS', 'US', 'UMBK', 'PAT', 'Sumatif Tengah Semester', 'Sumatif Akhir Semester'];
 
 export const CreateUjianModal = ({ isOpen, onClose, onSuccess, editData }: Props) => {
+  const { viewingPeriod } = useAcademicPeriod();
   const [form, setForm] = useState({
     namaUjian: '',
     jenis: '',
@@ -33,8 +35,12 @@ export const CreateUjianModal = ({ isOpen, onClose, onSuccess, editData }: Props
 
   useEffect(() => {
     if (isOpen) {
+      const clsParams = new URLSearchParams();
+      if (viewingPeriod?.academicYearId) clsParams.set('academicYearId', viewingPeriod.academicYearId);
+      if (viewingPeriod?.semester) clsParams.set('semester', viewingPeriod.semester);
+      const clsQs = clsParams.toString() ? `?${clsParams.toString()}` : '';
       apiClient<any[]>('/employees').then(setEmployees).catch(() => {});
-      apiClient<any[]>('/classes').then(setClassList).catch(() => {});
+      apiClient<any[]>(`/classes${clsQs}`).then(setClassList).catch(() => {});
       if (editData) {
         const isPreset = JENIS_PRESETS.includes(editData.jenis);
         setForm({

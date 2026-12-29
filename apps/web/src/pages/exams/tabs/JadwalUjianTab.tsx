@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { Plus, Trash2, Edit2, Upload, Download, Printer, Search, Pencil, Check, X, Loader2, Ban } from 'lucide-react';
 import { DataTableToolbar } from '../../../components/DataTableToolbar';
 import { useAuth } from '../../../contexts/AuthContext';
+import { useAcademicPeriod } from '../../../contexts/AcademicPeriodContext';
 import { ConfirmSheet } from '../../../components/mobile/ConfirmSheet';
 import { MobileJadwalView } from '../components/mobile/MobileJadwalView';
 
@@ -39,6 +40,7 @@ interface ActiveCell {
 
 export const JadwalUjianTab = ({ ujianId }: Props) => {
   const { user, isStaffRole, isAdmin } = useAuth();
+  const { viewingPeriod } = useAcademicPeriod();
   const canEdit = isAdmin || isStaffRole || user?.role === 'admin' || user?.role === 'operator';
 
   const [jadwal, setJadwal] = useState<any[]>([]);
@@ -68,10 +70,14 @@ export const JadwalUjianTab = ({ ujianId }: Props) => {
   const fetchJadwal = async () => {
     setLoading(true);
     try {
+      const clsParams = new URLSearchParams();
+      if (viewingPeriod?.academicYearId) clsParams.set('academicYearId', viewingPeriod.academicYearId);
+      if (viewingPeriod?.semester) clsParams.set('semester', viewingPeriod.semester);
+      const clsQs = clsParams.toString() ? `?${clsParams.toString()}` : '';
       const [data, uData, cData, sData] = await Promise.all([
         apiClient<any[]>(`/exams/${ujianId}/jadwal`),
         apiClient<any>(`/exams/${ujianId}`),
-        apiClient<any[]>('/classes'),
+        apiClient<any[]>(`/classes${clsQs}`),
         apiClient<any[]>('/subjects')
       ]);
       setJadwal(data);
@@ -89,7 +95,7 @@ export const JadwalUjianTab = ({ ujianId }: Props) => {
     finally { setLoading(false); }
   };
 
-  useEffect(() => { fetchJadwal(); }, [ujianId]);
+  useEffect(() => { fetchJadwal(); }, [ujianId, viewingPeriod?.academicYearId, viewingPeriod?.semester]);
 
   // Click outside listener for active cell popover
   useEffect(() => {

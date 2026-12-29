@@ -67,6 +67,8 @@ export class StudentController {
       const statusFilter = req.query.status as string;
       const academicYearId = req.query.academicYearId as string | undefined;
       const semester = req.query.semester as string | undefined;
+      const includeAll = req.query.includeAll === "1" || req.query.includeAll === "true";
+      const includeInactive = req.query.includeInactive === "1" || req.query.includeInactive === "true";
       const homeroomOnly = req.query.homeroomOnly === "1" || req.query.homeroomOnly === "true";
       // PERF-04: Optional pagination — backward compatible (no params = return all)
       const page = req.query.page ? parseInt(req.query.page as string) : undefined;
@@ -85,7 +87,7 @@ export class StudentController {
         page,
         limit,
         allowedClassIds,
-        academicYearId ? { academicYearId, semester } : undefined
+        { academicYearId, semester, includeAll, includeInactive }
       );
       res.json(students);
     } catch (error) {

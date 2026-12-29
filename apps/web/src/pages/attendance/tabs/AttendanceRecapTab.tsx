@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { API_BASE_URL, apiClient } from '../../../lib/api';
+import { useAcademicPeriod } from '../../../contexts/AcademicPeriodContext';
 import { downloadBinaryFromApi, isMobileDownloadPreferred } from '../../../lib/mobileUtils';
 import { ActionSheet } from '../../../components/mobile/ActionSheet';
 import { SemesterExportModal } from '../components/SemesterExportModal';
@@ -136,6 +137,7 @@ const getMondayWita = (): string => {
 };
 
 export const AttendanceRecapTab = () => {
+  const { viewingPeriod } = useAcademicPeriod();
   const initialToday = todayWitaYmd();
   const initialParts = parseYmd(initialToday) || { year: 2026, month: 1, day: 1 };
 
@@ -171,12 +173,18 @@ export const AttendanceRecapTab = () => {
   const [summaryLoading, setSummaryLoading] = useState(true);
 
   useEffect(() => {
-    apiClient<any[]>('/classes')
+    const sp = new URLSearchParams();
+    if (viewingPeriod?.academicYearId) sp.set('academicYearId', viewingPeriod.academicYearId);
+    if (viewingPeriod?.semester) sp.set('semester', viewingPeriod.semester);
+    const qs = sp.toString() ? `?${sp.toString()}` : '';
+    apiClient<any[]>(`/classes${qs}`)
       .then((data) => {
         setClasses(Array.isArray(data) ? data : []);
       })
       .catch((err) => console.error(err));
+  }, [viewingPeriod?.academicYearId, viewingPeriod?.semester]);
 
+  useEffect(() => {
     // Fetch per-class attendance summary for today
     apiClient<any>('/attendance/today/belum-export')
       .then((data) => setClassSummary(data))

@@ -145,11 +145,9 @@ export class AnalyticsService {
       }
     }
 
-    // 3. Get all active classes
-    const allClasses = await db.select({
-      id: classes.id,
-      name: classes.name,
-    }).from(classes).orderBy(classes.name);
+    // 3. Get all active classes in active period
+    const activeClasses = await ClassService.getAllClasses();
+    const allClasses = activeClasses.map((c) => ({ id: c.id, name: c.name }));
 
     if (allClasses.length === 0) {
       return {

@@ -6,6 +6,7 @@ import { ScannerEngine } from './components/ScannerEngine';
 import { apiClient } from '../../lib/api';
 import { smartSend, offlineCache } from '../../lib/syncEngine';
 import { useAuth } from '../../contexts/AuthContext';
+import { useAcademicPeriod } from '../../contexts/AcademicPeriodContext';
 import { toast } from 'sonner';
 import { CheckCircle2, Search, Clock, UserCheck, Grid, Settings, NotebookPen, WifiOff, RefreshCw, ShieldCheck } from 'lucide-react';
 import { AttendanceRecapTab } from './tabs/AttendanceRecapTab';
@@ -333,6 +334,7 @@ const UnifiedScanPage = ({ processScan, isLoading: scanLoading, isAdmin }: { pro
 // ── Main Component ──
 export const DashboardAttendance = () => {
   const { user } = useAuth();
+  const { systemActivePeriod } = useAcademicPeriod();
   const navigate = useNavigate();
   const isAdmin = ['admin', 'wakil_kepala', 'kepala_madrasah'].includes(user?.role || '');
   const [activeTab, setActiveTab] = useState<'scan' | 'manual' | 'rekap' | 'settings'>('scan');
@@ -340,10 +342,14 @@ export const DashboardAttendance = () => {
   const [rekapKey, setRekapKey] = useState(0);
   const { playSuccess } = useAttendanceSound();
 
-  // Cache student list for offline NIS lookup (runs once on mount)
+  // Cache student list for offline NIS lookup (runs once on mount & active period changes)
   useEffect(() => {
     if (!navigator.onLine) return;
-    apiClient<any[]>('/students').then(students => {
+    const sp = new URLSearchParams();
+    if (systemActivePeriod?.academicYearId) sp.set('academicYearId', systemActivePeriod.academicYearId);
+    if (systemActivePeriod?.semester) sp.set('semester', systemActivePeriod.semester);
+    const qs = sp.toString() ? `?${sp.toString()}` : '';
+    apiClient<any[]>(`/students${qs}`).then(students => {
       if (students?.length) {
         const mapped = students.map((s: any) => ({
           id: s.id, nis: s.nis, fullName: s.fullName,
@@ -352,7 +358,7 @@ export const DashboardAttendance = () => {
         offlineCache.cacheStudents(mapped).catch(() => {});
       }
     }).catch(() => {});
-  }, []);
+  }, [systemActivePeriod?.academicYearId, systemActivePeriod?.semester]);
 
   // Smart NIS extractor: handles NIS-only QR (new), verbose QR (old cards), and barcode
   const extractNIS = (raw: string): string => {

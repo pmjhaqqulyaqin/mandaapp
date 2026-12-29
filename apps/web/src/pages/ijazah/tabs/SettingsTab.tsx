@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { apiClient, API_BASE_URL } from '../../../lib/api';
+import { useAcademicPeriod } from '../../../contexts/AcademicPeriodContext';
 import { toast } from 'sonner';
 import { Save, Plus, Trash2, Edit2, Check, X, Loader2, Settings, Download, Upload, Map as MapIcon, Database } from 'lucide-react';
 import { ConfirmSheet } from '../../../components/mobile/ConfirmSheet';
@@ -37,6 +38,7 @@ const GROUPS = [
 ];
 
 export const SettingsTab = () => {
+  const { viewingPeriod } = useAcademicPeriod();
   const [reportWeight, setReportWeight] = useState(60);
   const [examWeight, setExamWeight] = useState(40);
   const [isSavingSettings, setIsSavingSettings] = useState(false);
@@ -62,7 +64,7 @@ export const SettingsTab = () => {
   const [deletingSubject, setDeletingSubject] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => { fetchData(); }, []);
+  useEffect(() => { fetchData(); }, [viewingPeriod?.academicYearId]);
 
   const fetchData = async () => {
     setLoading(true);
@@ -72,9 +74,9 @@ export const SettingsTab = () => {
         setReportWeight(settingsResult.reportWeight || 60);
         setExamWeight(settingsResult.examWeight || 40);
       }
-      
+      const clsQs = viewingPeriod?.academicYearId ? `?academicYearId=${encodeURIComponent(viewingPeriod.academicYearId)}` : '';
       const [classesRes, subjectsRes, mappingsRes] = await Promise.all([
-        apiClient<ClassData[]>('/ijazah/classes').catch(() => []),
+        apiClient<ClassData[]>(`/ijazah/classes${clsQs}`).catch(() => []),
         apiClient<Subject[]>('/ijazah/subjects').catch(() => []),
         apiClient<Mapping[]>('/ijazah/mappings').catch(() => [])
       ]);

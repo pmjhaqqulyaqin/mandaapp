@@ -37,7 +37,7 @@ export const AlumniDirectory = () => {
   // Fetch alumni data (status: lulus)
   const { data: allStudents = [], isLoading } = useQuery({
     queryKey: ['alumni-directory'],
-    queryFn: () => apiClient<any[]>('/students').then(res => res.filter(s => s.status === 'Lulus' || s.status === 'lulus'))
+    queryFn: () => apiClient<any[]>('/students?includeAll=1').then(res => res.filter(s => s.status === 'Lulus' || s.status === 'lulus'))
   });
 
   // Extract unique years and majors for filters

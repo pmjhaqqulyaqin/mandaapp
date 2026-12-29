@@ -1,13 +1,31 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { studentsService } from '../../lib/services/students';
+import { studentsService, type StudentListParams } from '../../lib/services/students';
 
-export const useStudents = (options?: { homeroomOnly?: boolean }) => {
+export const useStudents = (options?: StudentListParams) => {
   const homeroomOnly = Boolean(options?.homeroomOnly);
+  const academicYearId = options?.academicYearId;
+  const semester = options?.semester;
+  const includeAll = Boolean(options?.includeAll);
+  const includeInactive = Boolean(options?.includeInactive);
   const queryClient = useQueryClient();
 
   const queryAll = useQuery({
-    queryKey: homeroomOnly ? ['students', 'homeroomOnly'] : ['students'],
-    queryFn: () => studentsService.getAll({ homeroomOnly }),
+    queryKey: [
+      'students',
+      homeroomOnly ? 'homeroomOnly' : 'all',
+      academicYearId || 'system-active',
+      semester || 'system-active',
+      includeAll ? 'includeAll' : 'period-only',
+      includeInactive ? 'includeInactive' : 'active-only',
+    ],
+    queryFn: () =>
+      studentsService.getAll({
+        homeroomOnly,
+        academicYearId,
+        semester,
+        includeAll,
+        includeInactive,
+      }),
   });
 
   const queryRevisions = useQuery({

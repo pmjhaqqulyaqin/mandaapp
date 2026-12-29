@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { apiClient } from '../../lib/api';
+import { useAcademicPeriod } from '../../contexts/AcademicPeriodContext';
 import { KomiteIcon3D, KomiteIconName } from './components/KomiteIcons3D';
 import { KomiteKuitansiModal } from './components/KomiteKuitansiModal';
 import { formatRp, KomiteAccessProfile, SnpCategory } from './types';
@@ -36,6 +37,7 @@ const KOMITE_TABS: TabDef[] = [
 export const KomiteModulePage: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
+  const { viewingPeriod } = useAcademicPeriod();
 
   const [access, setAccess] = useState<KomiteAccessProfile | null>(null);
   const [snpCategories, setSnpCategories] = useState<SnpCategory[]>([]);
@@ -51,10 +53,15 @@ export const KomiteModulePage: React.FC = () => {
 
   const loadBootstrap = useCallback(async () => {
     try {
+      const pParams = new URLSearchParams();
+      if (viewingPeriod?.academicYearId) pParams.set('academicYearId', viewingPeriod.academicYearId);
+      if (viewingPeriod?.semester) pParams.set('semester', viewingPeriod.semester);
+      const pQs = pParams.toString() ? `?${pParams.toString()}` : '';
+
       const [accRes, clsRes, stuRes, ayRes] = await Promise.all([
         apiClient<{ access: KomiteAccessProfile; snpCategories: SnpCategory[] }>('/komite/my-access'),
-        apiClient<any[]>('/classes').catch(() => []),
-        apiClient<any[]>('/students').catch(() => []),
+        apiClient<any[]>(`/classes${pQs}`).catch(() => []),
+        apiClient<any[]>(`/students${pQs}`).catch(() => []),
         apiClient<any[]>('/nis/academic-years').catch(() => []),
       ]);
       setAccess(accRes.access);
@@ -86,7 +93,7 @@ export const KomiteModulePage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [viewingPeriod?.academicYearId, viewingPeriod?.semester]);
 
   useEffect(() => {
     loadBootstrap();
@@ -97,7 +104,7 @@ export const KomiteModulePage: React.FC = () => {
       const dash = await apiClient<any>('/komite/dashboard');
       if (dash?.kas) setWalletSummary(dash.kas);
     } catch {}
-  }, []);
+  }, [viewingPeriod?.academicYearId, viewingPeriod?.semester]);
 
   const visibleTabs = useMemo(() => {
     if (!access) return [];

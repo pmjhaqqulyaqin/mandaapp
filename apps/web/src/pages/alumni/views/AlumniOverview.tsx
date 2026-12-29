@@ -10,7 +10,7 @@ export const AlumniOverview = () => {
   // Fetch alumni data
   const { data: students = [], isLoading } = useQuery({
     queryKey: ['alumni-overview'],
-    queryFn: () => apiClient<any[]>('/students').then(res => res.filter(s => s.status === 'Lulus' || s.status === 'lulus'))
+    queryFn: () => apiClient<any[]>('/students?includeAll=1').then(res => res.filter(s => s.status === 'Lulus' || s.status === 'lulus'))
   });
 
   const stats = useMemo(() => {

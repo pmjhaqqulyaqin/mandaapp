@@ -7,6 +7,7 @@ import {
   subjectSlotAvailability,
 } from "../../db/schema";
 import { eq, and, sql, desc, asc, inArray, notInArray } from "drizzle-orm";
+import { ClassService } from "../classes/service";
 
 const JTM_LIMIT = 40; // Default batas maksimal JTM per guru per semester
 const EDUCATOR_TYPES = ["Guru", "Guru BK", "BK"];
@@ -388,7 +389,8 @@ export class KbmService {
   }
 
   static async seedRuanganFromClasses() {
-    const classList = await db.select({ id: classes.id, name: classes.name }).from(classes).orderBy(classes.name);
+    const periodClasses = await ClassService.getAllClasses();
+    const classList = periodClasses.map((c) => ({ id: c.id, name: c.name })).sort((a, b) => a.name.localeCompare(b.name));
     if (classList.length === 0) return { seeded: 0, message: "Tidak ada data kelas" };
 
     const existingRooms = await db.select({ nama: ruangan.nama }).from(ruangan);
@@ -413,7 +415,8 @@ export class KbmService {
 
   static async getTemplateData(academicYearId: string, semester: string) {
     const distribusi = await this.getDistribusi(academicYearId, semester);
-    const classList = await db.select({ id: classes.id, name: classes.name }).from(classes).orderBy(classes.name);
+    const periodClasses = await ClassService.getAllClasses({ academicYearId, semester });
+    const classList = periodClasses.map((c) => ({ id: c.id, name: c.name })).sort((a, b) => a.name.localeCompare(b.name));
     const guruList = await db.select({ id: employees.id, name: employees.name, nip: employees.nip })
       .from(employees).where(inArray(employees.type, EDUCATOR_TYPES)).orderBy(employees.name);
     const subjectList = await db.select({ id: masterSubjects.id, kode: masterSubjects.kode, nama: masterSubjects.nama })
@@ -441,13 +444,14 @@ export class KbmService {
     };
   }
 
-  static async getImportLookups() {
+  static async getImportLookups(academicYearId?: string, semester?: string) {
     const guruList = await db.select({ id: employees.id, name: employees.name, nip: employees.nip })
       .from(employees).where(inArray(employees.type, EDUCATOR_TYPES));
     // Include ALL subjects (not just active) to prevent FK errors during import
     const subjectList = await db.select({ id: masterSubjects.id, kode: masterSubjects.kode, nama: masterSubjects.nama })
       .from(masterSubjects);
-    const classList = await db.select({ id: classes.id, name: classes.name }).from(classes);
+    const periodClasses = await ClassService.getAllClasses(academicYearId ? { academicYearId, semester } : undefined);
+    const classList = periodClasses.map((c) => ({ id: c.id, name: c.name }));
     return { guruList, subjectList, classList };
   }
 
@@ -739,7 +743,7 @@ export class KbmService {
       ruanganNames.add((r.nama || '').toLowerCase());
       ruanganNames.add((r.nama || '').replace(/^Ruang\s+/i, '').trim().toLowerCase());
     }
-    const allClasses = await db.select().from(classes);
+    const allClasses = await ClassService.getAllClasses({ academicYearId, semester });
     const validClassIds = new Set(
       allClasses.filter(c => {
         const name = c.name.toLowerCase();
@@ -2202,8 +2206,8 @@ export class KbmService {
   static async getDashboardStats(academicYearId: string, semester: string) {
     const [guruCount] = await db.select({ count: sql<number>`count(*)` })
       .from(employees).where(inArray(employees.type, EDUCATOR_TYPES));
-    const [kelasCount] = await db.select({ count: sql<number>`count(*)` })
-      .from(classes);
+    const periodClasses = await ClassService.getAllClasses({ academicYearId, semester });
+    const kelasCount = { count: periodClasses.length };
     const [jamTotal] = await db.select({
       total: sql<number>`COALESCE(SUM(${distribusiJam.jumlahJam}), 0)`,
     }).from(distribusiJam).where(and(
@@ -2280,7 +2284,8 @@ export class KbmService {
 
   static async getExportDistribusiData(academicYearId: string, semester: string) {
     const distribusi = await this.getDistribusi(academicYearId, semester);
-    const classList = await db.select({ id: classes.id, name: classes.name }).from(classes).orderBy(classes.name);
+    const periodClasses = await ClassService.getAllClasses({ academicYearId, semester });
+    const classList = periodClasses.map((c) => ({ id: c.id, name: c.name })).sort((a, b) => a.name.localeCompare(b.name));
     const jtmSummary = await this.getJtmSummary(academicYearId, semester);
     return { distribusi, classList, jtmSummary };
   }

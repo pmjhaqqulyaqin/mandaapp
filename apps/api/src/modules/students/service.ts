@@ -4,7 +4,13 @@ import { eq, ilike, or, and, inArray, count, desc } from "drizzle-orm";
 import { KomiteService } from "../komite/service";
 import { mapStudentStatusToEnrollmentStatus } from "../../db/academicPeriodMigration";
 import { ClassService } from "../classes/service";
-import { ClassRombelValidationError, evaluateClassQuotaHardLimit } from "../classes/rombelHelpers";
+import {
+  ClassRombelValidationError,
+  evaluateClassQuotaHardLimit,
+  isStudentStatusActive,
+  shouldDefaultStudentQueryToActivePeriod,
+  shouldIncludeEnrollmentRowForPeriod,
+} from "../classes/rombelHelpers";
 import {
   deriveGraduationYearFromAcademicYear,
   getSystemActivePeriodKey,
@@ -73,7 +79,7 @@ export class StudentService {
     page?: number,
     limit?: number,
     allowedClassIds?: string[],
-    periodFilter?: { academicYearId?: string; semester?: string }
+    periodFilter?: { academicYearId?: string; semester?: string; includeAll?: boolean; includeInactive?: boolean }
   ) {
     if (allowedClassIds !== undefined && allowedClassIds.length === 0) {
       if (page && limit) {
@@ -87,30 +93,53 @@ export class StudentService {
       return [];
     }
 
-    // If querying historical academic period explicitly & enrollment snapshot exists, serve snapshot class placement
-    if (periodFilter?.academicYearId) {
-      const targetSem = periodFilter.semester ? normalizeSemesterKey(periodFilter.semester) : "ganjil";
+    const activeSys = await getSystemActivePeriodKey();
+    let effectiveAcademicYearId = periodFilter?.academicYearId || undefined;
+    let effectiveSemester = periodFilter?.semester;
+
+    if (
+      shouldDefaultStudentQueryToActivePeriod({
+        academicYearId: effectiveAcademicYearId,
+        statusFilter,
+        includeAll: periodFilter?.includeAll,
+      }) &&
+      activeSys
+    ) {
+      effectiveAcademicYearId = activeSys.academicYearId;
+      effectiveSemester = effectiveSemester || activeSys.semester;
+    }
+
+    // If querying academic period (explicit or defaulted to system active) & enrollment snapshot exists, serve snapshot class placement
+    if (effectiveAcademicYearId) {
+      const targetSem = effectiveSemester
+        ? normalizeSemesterKey(effectiveSemester)
+        : activeSys && effectiveAcademicYearId === activeSys.academicYearId
+          ? activeSys.semester
+          : "ganjil";
       const [hasSnapshot] = await db
         .select({ id: studentEnrollments.id })
         .from(studentEnrollments)
         .where(
           and(
-            eq(studentEnrollments.academicYearId, periodFilter.academicYearId),
+            eq(studentEnrollments.academicYearId, effectiveAcademicYearId),
             eq(studentEnrollments.semester, targetSem)
           )
         )
         .limit(1);
 
+      const isAskingSystemActive =
+        !activeSys ||
+        (effectiveAcademicYearId === activeSys.academicYearId && targetSem === activeSys.semester);
+
       if (hasSnapshot) {
         const enrollConds: any[] = [
-          eq(studentEnrollments.academicYearId, periodFilter.academicYearId),
+          eq(studentEnrollments.academicYearId, effectiveAcademicYearId),
           eq(studentEnrollments.semester, targetSem),
           eq(studentEnrollments.isActive, true),
         ];
         if (classIdFilter) enrollConds.push(eq(studentEnrollments.classId, classIdFilter));
         if (allowedClassIds !== undefined) enrollConds.push(inArray(studentEnrollments.classId, allowedClassIds));
         if (classFilter) enrollConds.push(eq(classes.name, classFilter));
-        if (statusFilter) enrollConds.push(eq(studentProfiles.status, statusFilter));
 
         const rows = await db
           .select({
@@ -124,7 +153,18 @@ export class StudentService {
           .leftJoin(classes, eq(studentEnrollments.classId, classes.id))
           .where(and(...enrollConds));
 
-        const mapped = rows.map((r) => ({
+        const filteredRows = rows.filter((r) =>
+          shouldIncludeEnrollmentRowForPeriod({
+            enrollmentStatus: r.enrollmentStatus,
+            studentStatus: r.profile.status,
+            isActive: true,
+            isSystemActivePeriod: isAskingSystemActive,
+            includeInactive: periodFilter?.includeInactive,
+            explicitStatusFilter: statusFilter,
+          })
+        );
+
+        const mapped = filteredRows.map((r) => ({
           ...r.profile,
           classId: r.snapshotClassId,
           className: r.snapshotClassName || r.profile.className,
@@ -149,10 +189,6 @@ export class StudentService {
       }
 
       // If requesting a non-active historical/future period that has no enrollment snapshot, return empty cleanly
-      const activeSys = await getSystemActivePeriodKey();
-      const isAskingSystemActive =
-        !activeSys ||
-        (periodFilter.academicYearId === activeSys.academicYearId && targetSem === activeSys.semester);
       if (!isAskingSystemActive) {
         if (page && limit) {
           const safePage = Math.max(1, page);

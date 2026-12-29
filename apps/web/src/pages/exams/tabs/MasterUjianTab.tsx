@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { apiClient } from '../../../lib/api';
+import { useAcademicPeriod } from '../../../contexts/AcademicPeriodContext';
 import { toast } from 'sonner';
 import { CreateUjianModal } from '../components/CreateUjianModal';
 import { PengaturanUjianModal } from '../components/PengaturanUjianModal';
@@ -58,6 +59,7 @@ function getRoleBadgeClass(jabatan?: string): string {
 }
 
 export const MasterUjianTab = ({ ujian, onRefresh }: Props) => {
+  const { viewingPeriod } = useAcademicPeriod();
   const [editOpen, setEditOpen] = useState(false);
   const [pengaturanOpen, setPengaturanOpen] = useState(false);
   const [kartuPesertaOpen, setKartuPesertaOpen] = useState(false);
@@ -99,10 +101,16 @@ export const MasterUjianTab = ({ ujian, onRefresh }: Props) => {
   useEffect(() => {
     if (ujian?.id) {
       fetchPanitia();
+      const clsParams = new URLSearchParams();
+      const ayId = ujian?.academicYearId || viewingPeriod?.academicYearId;
+      const sem = ujian?.semester || viewingPeriod?.semester;
+      if (ayId) clsParams.set('academicYearId', ayId);
+      if (sem) clsParams.set('semester', String(sem).toLowerCase());
+      const clsQs = clsParams.toString() ? `?${clsParams.toString()}` : '';
       apiClient<any[]>('/employees').then(setEmployees).catch(() => {});
-      apiClient<any[]>('/classes').then(setClasses).catch(() => {});
+      apiClient<any[]>(`/classes${clsQs}`).then(setClasses).catch(() => {});
     }
-  }, [ujian?.id]);
+  }, [ujian?.id, ujian?.academicYearId, ujian?.semester, viewingPeriod?.academicYearId, viewingPeriod?.semester]);
 
   useEffect(() => {
     if (ujian?.pengaturan) {

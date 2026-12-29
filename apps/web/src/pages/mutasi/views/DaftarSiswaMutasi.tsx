@@ -34,7 +34,7 @@ export const DaftarSiswaMutasi = () => {
   // Fetch only students who are mutasi/keluar/pindah/do
   const { data: allStudents = [], isLoading } = useQuery({
     queryKey: ['students-mutasi-directory'],
-    queryFn: () => apiClient<any[]>('/students').then(res => 
+    queryFn: () => apiClient<any[]>('/students?includeAll=1').then(res => 
       res.filter(s => ['keluar', 'pindah', 'do', 'mutasi'].includes((s.status || '').toLowerCase()))
     )
   });

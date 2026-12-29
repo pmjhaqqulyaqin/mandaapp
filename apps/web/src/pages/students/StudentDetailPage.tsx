@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
+import { useAcademicPeriod } from '../../contexts/AcademicPeriodContext';
 import { apiClient, API_BASE_URL } from '../../lib/api';
 import { Input } from '@mandaapp/ui/src/components/Input';
 import { Button } from '@mandaapp/ui/src/components/Button';
@@ -653,6 +654,7 @@ export default function StudentDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { viewingPeriod } = useAcademicPeriod();
   const isWaliKelasScope = user?.role === 'wali_kelas';
   const [data, setData] = useState<any>(null);
   const [classesList, setClassesList] = useState<any[]>([]);
@@ -683,9 +685,14 @@ export default function StudentDetailPage() {
   const fetchData = async () => {
     try {
       setLoading(true);
+      const sp = new URLSearchParams();
+      if (isWaliKelasScope) sp.set('homeroomOnly', '1');
+      if (viewingPeriod?.academicYearId) sp.set('academicYearId', viewingPeriod.academicYearId);
+      if (viewingPeriod?.semester) sp.set('semester', viewingPeriod.semester);
+      const cQs = sp.toString() ? `?${sp.toString()}` : '';
       const [result, classesRes] = await Promise.all([
         apiClient<any>(`/students/${id}?complete=true`),
-        apiClient<any>(isWaliKelasScope ? '/classes?homeroomOnly=1' : '/classes').catch(() => [])
+        apiClient<any>(`/classes${cQs}`).catch(() => [])
       ]);
       setData(result);
       setClassesList(classesRes);
@@ -712,7 +719,7 @@ export default function StudentDetailPage() {
     }
   };
 
-  useEffect(() => { fetchData(); }, [id, user?.role]);
+  useEffect(() => { fetchData(); }, [id, user?.role, viewingPeriod?.academicYearId, viewingPeriod?.semester]);
 
   // Warn user about unsaved changes when leaving page in edit mode
   useEffect(() => {

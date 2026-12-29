@@ -4,6 +4,7 @@ import { db } from "../../db";
 import { classes, employees, jenisSurats, kbkPetugasAkses, masterKkas, studentProfiles, user } from "../../db/schema";
 import { resolveKbkAccess, type KbkAccessProfile } from "./permissions";
 import { AcademicPeriodError } from "../academic-periods/service";
+import { ClassService } from "../classes/service";
 import { KesiswaanBkService } from "./service";
 import { KbkWorkspaceService } from "./workspaceService";
 
@@ -56,12 +57,15 @@ export class KesiswaanBkController {
   static async listRefClasses(req: Request, res: Response) {
     try {
       const access = await getAccess(req);
+      const academicYearId = typeof req.query.academicYearId === "string" && req.query.academicYearId.trim()
+        ? req.query.academicYearId.trim()
+        : undefined;
+      const semester = typeof req.query.semester === "string" && req.query.semester.trim()
+        ? req.query.semester.trim()
+        : undefined;
       if (req.query.all === "1" && (access.canOperatePiket || access.canManagePt || access.canViewBkSecret || access.canManageSettings)) {
-        const rows = await db
-          .select({ id: classes.id, name: classes.name, homeroomTeacherId: classes.homeroomTeacherId })
-          .from(classes)
-          .orderBy(asc(classes.name));
-        return res.json(rows);
+        const rows = await ClassService.getAllClasses(academicYearId ? { academicYearId, semester } : undefined);
+        return res.json(rows.map((c) => ({ id: c.id, name: c.name, homeroomTeacherId: c.homeroomTeacherId })));
       }
       const rows = await KesiswaanBkService.listKelasBinaan(access);
       return res.json(rows);

@@ -3,6 +3,7 @@ import { apiClient } from '../../../lib/api';
 import { Plus, Trash2, Pencil, Database, Copy, Check, X, Clock, Hash, Settings2, CalendarOff, HelpCircle, Save, Download, Loader2, ShieldAlert, ListChecks, ToggleLeft, ToggleRight } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmSheet } from '../../../components/mobile/ConfirmSheet';
+import { useAcademicPeriod } from '../../../contexts/AcademicPeriodContext';
 
 interface Props {
   academicYearId: string;
@@ -828,6 +829,7 @@ const AturanJadwalPanel = ({
   ruleForm, setRuleForm, ruleSaving, setRuleSaving,
   subjectList, setSubjectList, classList, setClassList,
 }: AturanJadwalPanelProps) => {
+  const { viewingPeriod } = useAcademicPeriod();
   const [deleteRuleId, setDeleteRuleId] = useState<string | null>(null);
   const [deletingRule, setDeletingRule] = useState(false);
 
@@ -838,14 +840,18 @@ const AturanJadwalPanel = ({
 
   useEffect(() => {
     loadRules();
+    const params = new URLSearchParams();
+    if (viewingPeriod?.academicYearId) params.set('academicYearId', viewingPeriod.academicYearId);
+    if (viewingPeriod?.semester) params.set('semester', viewingPeriod.semester);
+    const qs = params.toString() ? `?${params.toString()}` : '';
     Promise.all([
       apiClient<any[]>('/kbm/subjects').catch(() => []),
-      apiClient<any[]>('/classes').catch(() => []),
+      apiClient<any[]>(`/classes${qs}`).catch(() => []),
     ]).then(([s, c]) => {
       setSubjectList(Array.isArray(s) ? s : []);
       setClassList(Array.isArray(c) ? c : []);
     });
-  }, []);
+  }, [viewingPeriod?.academicYearId, viewingPeriod?.semester]);
 
   const resetForm = () => {
     setRuleForm({ ruleType: 'not_same_day', subjectIds: [], classScope: 'all', classIds: [], params: {}, priority: 'normal', notes: '' });

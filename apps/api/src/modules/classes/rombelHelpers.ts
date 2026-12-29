@@ -16,6 +16,51 @@ export function isStudentStatusActive(status?: string | null): boolean {
 }
 
 /**
+ * Pure helper (unit-testable): determines whether `GET /api/students` without explicit
+ * `academicYearId` should automatically scope to `systemActivePeriod`.
+ * Keeps Alumni (`?status=Lulus` / `?includeAll=1`) and Mutasi (`?status=Keluar` / `?includeAll=1`) queries intact.
+ */
+export function shouldDefaultStudentQueryToActivePeriod(params: {
+  academicYearId?: string | null;
+  statusFilter?: string | null;
+  includeAll?: boolean;
+}): boolean {
+  if (params.includeAll) return false;
+  if (params.academicYearId && String(params.academicYearId).trim() !== "") return false;
+  if (params.statusFilter && String(params.statusFilter).trim() !== "" && !isStudentStatusActive(params.statusFilter)) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Pure helper (unit-testable): determines whether an enrollment snapshot row should be returned
+ * for the requested period & filters.
+ */
+export function shouldIncludeEnrollmentRowForPeriod(params: {
+  enrollmentStatus?: string | null;
+  studentStatus?: string | null;
+  isActive?: boolean | null;
+  isSystemActivePeriod: boolean;
+  includeInactive?: boolean;
+  explicitStatusFilter?: string | null;
+}): boolean {
+  if (params.isActive === false) return false;
+  if (params.explicitStatusFilter && String(params.explicitStatusFilter).trim() !== "") {
+    return (
+      String(params.studentStatus || "active").trim().toLowerCase() ===
+      String(params.explicitStatusFilter).trim().toLowerCase()
+    );
+  }
+  return shouldCountEnrollmentInClassOccupancy({
+    enrollmentStatus: params.enrollmentStatus,
+    studentStatus: params.studentStatus,
+    isActive: params.isActive,
+    isSystemActivePeriod: params.isSystemActivePeriod && !params.includeInactive,
+  });
+}
+
+/**
  * Pure helper (unit-testable): determines whether an enrollment row counts toward current class occupancy.
  * - On the system's active running period: excludes lulus/pindah/keluar & non-active student profiles.
  * - On historical archive periods: keeps students who completed/promoted/graduated at end of that period
