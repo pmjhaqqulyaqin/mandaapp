@@ -8,8 +8,10 @@ import { ConfirmSheet } from '../../../components/mobile/ConfirmSheet';
 interface Subject {
   id?: string;
   name: string;
+  nama?: string;
   shortName?: string | null;
   group: string;
+  kelompok?: string;
   orderNum: number;
 }
 
@@ -324,8 +326,8 @@ export const SettingsTab = () => {
                     return (
                       <tr key={subj.id} className="hover:bg-gray-50 dark:hover:bg-[#1a1a1a]">
                         <td className="px-4 py-3">
-                          <div className="font-semibold text-text-primary dark:text-text-darkPrimary">{subj.name}</div>
-                          <div className="text-[10px] text-gray-400">{subj.group}</div>
+                          <div className="font-semibold text-text-primary dark:text-text-darkPrimary">{subj.name || subj.nama || '-'}</div>
+                          <div className="text-[10px] text-gray-400">{subj.group || subj.kelompok || '-'}</div>
                         </td>
                         <td className="px-4 py-3">
                           {isGlobal ? (

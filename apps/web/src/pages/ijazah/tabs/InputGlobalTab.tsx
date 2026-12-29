@@ -280,7 +280,7 @@ export const InputGlobalTab = () => {
                     <th className="px-2 sm:px-3 py-2.5 font-semibold text-gray-500 sticky left-0 sm:left-[40px] bg-gray-50 dark:bg-[#151515] z-10 w-28 sm:w-40 border-r border-gray-200 dark:border-[#333]">Nama Siswa</th>
                     {previewData.subjects.map((subj: any) => (
                       <th key={subj.id} className="px-2 py-2.5 font-semibold text-gray-500 text-center border-r border-gray-200 dark:border-[#333]">
-                        <div className="max-w-[80px] truncate mx-auto" title={subj.name}>{subj.name}</div>
+                        <div className="max-w-[80px] truncate mx-auto" title={subj.name || subj.nama}>{subj.name || subj.nama}</div>
                         <div className="flex gap-1 justify-center mt-1">
                           {semCols.map(s => (
                             <span key={s.key} className="text-[9px] font-bold text-gray-400">{s.label}</span>
@@ -316,7 +316,7 @@ export const InputGlobalTab = () => {
                                         type="number"
                                         min="0" max="100"
                                         value={displayValue}
-                                        onChange={(e) => handleInputChange(student.id, student.fullName, subj.id, subj.name, s.key, originalValue, e.target.value)}
+                                        onChange={(e) => handleInputChange(student.id, student.fullName, subj.id, subj.name || subj.nama, s.key, originalValue, e.target.value)}
                                         className={`w-10 sm:w-12 text-center py-0.5 px-1 border rounded outline-none transition-colors text-xs ${
                                           isChanged 
                                             ? 'bg-amber-50 border-amber-400 text-amber-800 dark:bg-amber-900/30 dark:border-amber-600 dark:text-amber-200 focus:ring-1 focus:ring-amber-500' 

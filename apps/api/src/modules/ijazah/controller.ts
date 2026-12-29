@@ -194,6 +194,24 @@ export class IjazahController {
 
   // --- FASE 2: MATA PELAJARAN ---
 
+  /**
+   * Normalizes master_subjects rows (nama/kelompok) to include Ijazah UI fields (name/group).
+   */
+  static mapMasterSubjectForIjazah<
+    T extends {
+      nama?: string | null;
+      kelompok?: string | null;
+      name?: string | null;
+      group?: string | null;
+    }
+  >(subj: T) {
+    return {
+      ...subj,
+      name: subj.name ?? subj.nama ?? '',
+      group: subj.group ?? subj.kelompok ?? '',
+    };
+  }
+
   static async getSubjects(_req: Request, res: Response) {
     try {
       const subjects = await db
@@ -201,7 +219,7 @@ export class IjazahController {
         .from(masterSubjects)
         .where(eq(masterSubjects.isActive, true))
         .orderBy(asc(masterSubjects.orderNum));
-      res.json(subjects);
+      res.json(subjects.map((subj) => IjazahController.mapMasterSubjectForIjazah(subj)));
     } catch (error: any) {
       logger.error({ err: error }, "Failed to fetch Ijazah subjects");
       res.status(500).json({ error: "Gagal mengambil mata pelajaran" });
@@ -799,7 +817,10 @@ export class IjazahController {
         return { ...student, grades: subjectGrades };
       });
 
-      res.json({ students: result, subjects });
+      res.json({
+        students: result,
+        subjects: subjects.map((subj) => IjazahController.mapMasterSubjectForIjazah(subj)),
+      });
     } catch (error: any) {
       logger.error({ err: error }, "Failed to get grades preview");
       res.status(500).json({ error: "Gagal memuat preview nilai" });
@@ -858,7 +879,9 @@ export class IjazahController {
           }
           subjectMap.set(subj.nama, {
             nama: subj.nama,
+            name: subj.nama,
             kelompok: subj.kelompok,
+            group: subj.kelompok,
             orderNum: subj.orderNum,
             hasUm: map?.um || false,
             activeSemCount,
@@ -949,7 +972,7 @@ export class IjazahController {
 
           return {
             subjectId: subj.ids[0],
-            subjectName: subj.name,
+            subjectName: subj.name || subj.nama,
             semester1: semValues.semester1,
             semester2: semValues.semester2,
             semester3: semValues.semester3,
@@ -1028,8 +1051,10 @@ export class IjazahController {
           }
           subjectMap.set(subj.nama, {
             nama: subj.nama,
+            name: subj.nama,
             shortName: subj.shortName,
             kelompok: subj.kelompok,
+            group: subj.kelompok,
             orderNum: subj.orderNum,
             hasUm: false,
             activeSemCount,
@@ -1076,7 +1101,7 @@ export class IjazahController {
       if (isLeger) {
         // LEGER: 1 header row with vertical text for subjects
         const headerRow = ['No', 'NIS', 'NISN', 'Nama Siswa', 'Sem/UM'];
-        subjects.forEach(subj => headerRow.push(subj.name));
+        subjects.forEach(subj => headerRow.push(subj.name || subj.nama));
         headerRow.push('Rata-rata Nilai');
 
         const row1 = worksheet.addRow(headerRow);
@@ -1206,7 +1231,7 @@ export class IjazahController {
       } else {
         // NILAI IJAZAH: 1 header row (Final score only)
         const headerRow = ['No', 'NIS', 'NISN', 'Nama Siswa'];
-        subjects.forEach(subj => headerRow.push(subj.name));
+        subjects.forEach(subj => headerRow.push(subj.name || subj.nama));
         headerRow.push('Rata-rata Total');
 
         const r1 = worksheet.addRow(headerRow);

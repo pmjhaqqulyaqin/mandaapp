@@ -68,12 +68,15 @@ export const ExportTab = () => {
         return map.classIds.includes(selectedClassId);
       });
 
-      const initialized = applicable.map((s, idx) => ({
-        name: s.name,
-        id: s.id,
-        order: s.orderNum || idx + 1,
-        group: s.group,
-      }));
+      const initialized = applicable.map((s, idx) => {
+        const subject = s as typeof s & { nama?: string; kelompok?: string };
+        return {
+          name: subject.name || subject.nama || '',
+          id: subject.id,
+          order: subject.orderNum || idx + 1,
+          group: subject.group || subject.kelompok || '',
+        };
+      });
 
       setAllSubjects(initialized);
 
