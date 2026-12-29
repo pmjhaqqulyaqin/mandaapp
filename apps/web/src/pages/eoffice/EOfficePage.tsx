@@ -1011,6 +1011,13 @@ export const EOfficePage = () => {
         onClose={() => setMockupTarget({ open: false, surat: null })}
         surat={mockupTarget.surat}
         eofficeSettings={eofficeSettings}
+        canPersistParaf={Boolean(
+          mockupTarget.surat?.id &&
+            (isTuAdmin ||
+              (mockupTarget.surat?.userIdPengambil &&
+                mockupTarget.surat.userIdPengambil === user?.id))
+        )}
+        onSuccess={refreshAll}
       />
 
       {/* Print Views (Mutually Exclusive) */}
