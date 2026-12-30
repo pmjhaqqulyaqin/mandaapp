@@ -8,26 +8,47 @@ interface ServiceAccountCreds {
   project_id?: string;
 }
 
-let cachedAccessToken: { token: string; expiresAtMs: number; scope: string } | null = null;
+const tokenCacheMap = new Map<string, { token: string; expiresAtMs: number }>();
 
-export function loadGoogleServiceAccount(
-  envJsonKey = "PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON",
-  envPathKey = "PLAY_INTEGRITY_SERVICE_ACCOUNT_PATH"
-): ServiceAccountCreds | null {
+function parseCredsFromJsonStr(raw?: string | null): ServiceAccountCreds | null {
   try {
-    const rawJson = process.env[envJsonKey] || process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
-    if (rawJson && rawJson.trim().startsWith("{")) {
-      const parsed = JSON.parse(rawJson);
+    if (raw && raw.trim().startsWith("{")) {
+      const parsed = JSON.parse(raw);
       if (parsed?.client_email && parsed?.private_key) return parsed;
     }
+  } catch {
+    // Ignore malformed JSON
+  }
+  return null;
+}
 
-    const filePath = process.env[envPathKey] || process.env.FIREBASE_SERVICE_ACCOUNT_PATH;
+function parseCredsFromFilePath(filePath?: string | null): ServiceAccountCreds | null {
+  try {
     if (filePath && fs.existsSync(filePath)) {
       const parsed = JSON.parse(fs.readFileSync(filePath, "utf8"));
       if (parsed?.client_email && parsed?.private_key) return parsed;
     }
   } catch {
-    // Ignore malformed credentials
+    // Ignore unreadable or malformed credential file
+  }
+  return null;
+}
+
+export function loadGoogleServiceAccount(
+  envJsonKey = "PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON",
+  envPathKey = "PLAY_INTEGRITY_SERVICE_ACCOUNT_PATH"
+): ServiceAccountCreds | null {
+  // Prioritaskan pasangan key spesifik (JSON -> Path) sebelum fallback ke FIREBASE_SERVICE_ACCOUNT_*
+  const primary =
+    parseCredsFromJsonStr(process.env[envJsonKey]) ||
+    parseCredsFromFilePath(process.env[envPathKey]);
+  if (primary) return primary;
+
+  if (envJsonKey !== "FIREBASE_SERVICE_ACCOUNT_JSON") {
+    return (
+      parseCredsFromJsonStr(process.env.FIREBASE_SERVICE_ACCOUNT_JSON) ||
+      parseCredsFromFilePath(process.env.FIREBASE_SERVICE_ACCOUNT_PATH)
+    );
   }
   return null;
 }
@@ -36,12 +57,10 @@ export async function mintGoogleOAuthAccessToken(
   creds: ServiceAccountCreds,
   scope: string
 ): Promise<string> {
-  if (
-    cachedAccessToken &&
-    cachedAccessToken.scope === scope &&
-    cachedAccessToken.expiresAtMs - Date.now() > 60_000
-  ) {
-    return cachedAccessToken.token;
+  const cacheKey = `${creds.client_email}|${scope}`;
+  const cached = tokenCacheMap.get(cacheKey);
+  if (cached && cached.expiresAtMs - Date.now() > 60_000) {
+    return cached.token;
   }
 
   const nowSec = Math.floor(Date.now() / 1000);
@@ -78,11 +97,10 @@ export async function mintGoogleOAuthAccessToken(
   }
 
   const data = (await resp.json()) as { access_token: string; expires_in?: number };
-  cachedAccessToken = {
+  tokenCacheMap.set(cacheKey, {
     token: data.access_token,
-    scope,
     expiresAtMs: Date.now() + (data.expires_in || 3500) * 1000,
-  };
+  });
   return data.access_token;
 }
 

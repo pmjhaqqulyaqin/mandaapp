@@ -260,7 +260,7 @@ public class MainActivity extends BridgeActivity {
         } catch (Exception ignored) {
             // Fallback below
         }
-        return "v1.0.4";
+        return "v1.0.5";
     }
 
     private void dismissSplashOverlay() {

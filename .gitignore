@@ -57,6 +57,10 @@ backups/
 *.keystore
 *.jks
 keystore.properties
+google-services.json
+apps/web/android/app/google-services.json
+*service-account*.json
+secrets/
 apps/web/android/keystore/
 apps/web/android/app/release/
 /release/
