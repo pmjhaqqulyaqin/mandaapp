@@ -56,7 +56,8 @@ export const ExportTab = () => {
   useEffect(() => {
     if (selectedClassId && masterSubjects.length > 0) {
       // Fetch actual grade fill status for this class
-      apiClient<any[]>(`/ijazah/subject-fill-status?classId=${selectedClassId}`)
+      const ayQs = viewingPeriod?.academicYearId ? `&academicYearId=${encodeURIComponent(viewingPeriod.academicYearId)}` : '';
+      apiClient<any[]>(`/ijazah/subject-fill-status?classId=${selectedClassId}${ayQs}`)
         .then(status => setFillStatus(status))
         .catch(() => setFillStatus([]));
 
@@ -126,7 +127,8 @@ export const ExportTab = () => {
     setIsPreviewLoading(true);
     try {
       const subjectNames = subjectsToLoad.map(s => s.name).join(',');
-      const res = await apiClient<any>(`/ijazah/preview?classId=${selectedClassId}&subjectIds=${encodeURIComponent(subjectNames)}`);
+      const ayQs = viewingPeriod?.academicYearId ? `&academicYearId=${encodeURIComponent(viewingPeriod.academicYearId)}` : '';
+      const res = await apiClient<any>(`/ijazah/preview?classId=${selectedClassId}&subjectIds=${encodeURIComponent(subjectNames)}${ayQs}`);
       
       // Sort the subjects returned from backend according to the user's selected order
       if (res && res.subjects) {
@@ -155,7 +157,8 @@ export const ExportTab = () => {
     
     try {
       const subjectNames = selectedSubjects.map(s => s.name).join(',');
-      const response = await fetch(`${API_BASE_URL}/ijazah/export?classId=${selectedClassId}&type=${type}&subjectIds=${encodeURIComponent(subjectNames)}`, {
+      const ayQs = viewingPeriod?.academicYearId ? `&academicYearId=${encodeURIComponent(viewingPeriod.academicYearId)}` : '';
+      const response = await fetch(`${API_BASE_URL}/ijazah/export?classId=${selectedClassId}&type=${type}&subjectIds=${encodeURIComponent(subjectNames)}${ayQs}`, {
         credentials: 'include'
       });
       if (!response.ok) throw new Error('Export failed');
@@ -207,6 +210,7 @@ export const ExportTab = () => {
       try {
         // Persist selections to backend
         await apiClient('/ijazah/export-selections', {
+          method: 'POST',
           data: { classId: selectedClassId, selections: selectedSubjects },
         });
         setChecklistDirty(false);

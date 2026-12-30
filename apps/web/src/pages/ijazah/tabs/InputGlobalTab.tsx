@@ -2,10 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { Download, Upload, Loader2, BookOpen, RefreshCw, Eye, EyeOff, Edit3, X, Save, AlertTriangle, ArrowRight } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../../../contexts/AuthContext';
+import { useAcademicPeriod } from '../../../contexts/AcademicPeriodContext';
 import { apiClient, API_BASE_URL } from '../../../lib/api';
 
 export const InputGlobalTab = () => {
   const { user } = useAuth();
+  const { viewingPeriod } = useAcademicPeriod();
   const isWaliKelasScope = user?.role === 'wali_kelas';
   const [isDownloading, setIsDownloading] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
@@ -29,7 +31,8 @@ export const InputGlobalTab = () => {
   const handleDownload = async () => {
     setIsDownloading(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/ijazah/download-template?type=sem12&semester=${semester}`, { credentials: 'include' });
+      const ayQs = viewingPeriod?.academicYearId ? `&academicYearId=${encodeURIComponent(viewingPeriod.academicYearId)}` : '';
+      const response = await fetch(`${API_BASE_URL}/ijazah/download-template?type=sem12&semester=${semester}${ayQs}`, { credentials: 'include' });
       if (!response.ok) throw new Error('Download failed');
       const blob = await response.blob();
       const url = window.URL.createObjectURL(blob);
@@ -59,7 +62,8 @@ export const InputGlobalTab = () => {
   const loadPreview = async () => {
     setPreviewLoading(true);
     try {
-      const res = await apiClient<any>(`/ijazah/grades-preview?type=global&semester=${semester}`);
+      const ayQs = viewingPeriod?.academicYearId ? `&academicYearId=${encodeURIComponent(viewingPeriod.academicYearId)}` : '';
+      const res = await apiClient<any>(`/ijazah/grades-preview?type=global&semester=${semester}${ayQs}`);
       setPreviewData(res);
       // Reset draft when data changes
       setDraftChanges({});
@@ -70,7 +74,7 @@ export const InputGlobalTab = () => {
 
   useEffect(() => {
     if (showPreview) loadPreview();
-  }, [semester]);
+  }, [semester, viewingPeriod?.academicYearId]);
 
   const togglePreview = () => {
     if (!showPreview && !previewData) loadPreview();
@@ -141,8 +145,8 @@ export const InputGlobalTab = () => {
       setIsEditMode(false);
       setDraftChanges({});
       loadPreview(); // Refresh data from backend
-    } catch (error) {
-      toast.error("Gagal menyimpan beberapa perubahan. Silakan coba lagi.");
+    } catch (error: any) {
+      toast.error(error?.message || "Gagal menyimpan beberapa perubahan. Silakan coba lagi.");
     } finally {
       setIsSavingBulk(false);
     }

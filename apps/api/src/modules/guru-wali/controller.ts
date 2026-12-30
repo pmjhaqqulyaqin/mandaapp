@@ -2,7 +2,7 @@ import fs from "fs";
 import { Request, Response } from "express";
 import { eq } from "drizzle-orm";
 import { db } from "../../db";
-import { kbkPrivateAttachments, kbmSubjects } from "../../db/schema";
+import { kbkPrivateAttachments, masterSubjects } from "../../db/schema";
 import { GuruWaliCoreService } from "./coreService";
 import { AcademicPeriodError } from "../academic-periods/service";
 import { GuruWaliStudiService } from "./studiService";
@@ -41,9 +41,9 @@ export class GuruWaliController {
     try {
       const access = getAccess(req);
       const subjects = await db
-        .select({ id: kbmSubjects.id, kode: kbmSubjects.kode, nama: kbmSubjects.nama })
-        .from(kbmSubjects)
-        .where(eq(kbmSubjects.isActive, true));
+        .select({ id: masterSubjects.id, kode: masterSubjects.kode, nama: masterSubjects.nama })
+        .from(masterSubjects)
+        .where(eq(masterSubjects.isActive, true));
       return res.json({
         access,
         constants: {

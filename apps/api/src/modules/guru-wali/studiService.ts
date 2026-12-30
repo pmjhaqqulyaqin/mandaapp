@@ -28,7 +28,7 @@ import {
   kbkPengaturan,
   kbkPrivateAttachments,
   kbkPsikotesHasil,
-  kbmSubjects,
+  masterSubjects,
   raporNilai,
   studentProfiles,
 } from "../../db/schema";
@@ -389,12 +389,12 @@ export class GuruWaliStudiService {
 
     const [raporRows, biGrades, profilRows, rencanaRows, ekskuls, portoItems, cfgRows, psikotesRows] = await Promise.all([
       db.select({
-        subjectName: kbmSubjects.nama,
+        subjectName: masterSubjects.nama,
         semester: raporNilai.semester,
         nilaiAkhir: raporNilai.nilaiAkhir,
         nilaiSas: raporNilai.nilaiSas,
       }).from(raporNilai)
-        .leftJoin(kbmSubjects, eq(raporNilai.subjectId, kbmSubjects.id))
+        .leftJoin(masterSubjects, eq(raporNilai.subjectId, masterSubjects.id))
         .where(eq(raporNilai.studentId, studentId)),
       db.select().from(bukuIndukGrades).where(eq(bukuIndukGrades.studentId, studentId)),
       db.select().from(gwProfilMinatPotensi).where(eq(gwProfilMinatPotensi.studentId, studentId)).orderBy(desc(gwProfilMinatPotensi.updatedAt)).limit(1),
@@ -648,8 +648,8 @@ export class GuruWaliStudiService {
       db.select().from(gwTargetPengembangan).where(and(eq(gwTargetPengembangan.studentId, studentId), eq(gwTargetPengembangan.status, "tercapai"))),
       db.select().from(gwRencanaStudi).where(and(eq(gwRencanaStudi.studentId, studentId), eq(gwRencanaStudi.prioritasPilihan, "utama"))).limit(1),
       db.select().from(bukuIndukGrades).where(eq(bukuIndukGrades.studentId, studentId)),
-      db.select({ semester: raporNilai.semester, nilaiAkhir: raporNilai.nilaiAkhir, subjectName: kbmSubjects.nama })
-        .from(raporNilai).leftJoin(kbmSubjects, eq(raporNilai.subjectId, kbmSubjects.id))
+      db.select({ semester: raporNilai.semester, nilaiAkhir: raporNilai.nilaiAkhir, subjectName: masterSubjects.nama })
+        .from(raporNilai).leftJoin(masterSubjects, eq(raporNilai.subjectId, masterSubjects.id))
         .where(eq(raporNilai.studentId, studentId)),
       db.select().from(kbkPelanggaranSiswa).where(and(eq(kbkPelanggaranSiswa.studentId, studentId), eq(kbkPelanggaranSiswa.tipe, "apresiasi"))),
       db.select().from(kbkPenerimaanPt).where(eq(kbkPenerimaanPt.studentId, studentId)),

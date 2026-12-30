@@ -355,10 +355,25 @@ export class IjazahController {
         return res.status(403).json({ error: "Wali Kelas tidak berwenang mengubah distribusi mapel Ijazah." });
       }
       const { subjectId, classIds, sem1, sem2, sem3, sem4, sem5, um } = req.body;
-      if (!subjectId) return res.status(400).json({ error: "subjectId wajib diisi" });
+      if (!subjectId || typeof subjectId !== "string") {
+        return res.status(400).json({ error: "subjectId wajib diisi" });
+      }
 
-      const existing = await db.select().from(ijazahSubjectMappings).where(eq(ijazahSubjectMappings.subjectId, subjectId)).limit(1);
-      
+      const [subjectExists] = await db
+        .select({ id: masterSubjects.id })
+        .from(masterSubjects)
+        .where(eq(masterSubjects.id, subjectId))
+        .limit(1);
+      if (!subjectExists) {
+        return res.status(404).json({ error: "Mata pelajaran tidak ditemukan di Master Mapel." });
+      }
+
+      const existing = await db
+        .select()
+        .from(ijazahSubjectMappings)
+        .where(eq(ijazahSubjectMappings.subjectId, subjectId))
+        .limit(1);
+
       const cIds = Array.isArray(classIds) ? classIds : [];
       if (existing.length > 0) {
         await db.update(ijazahSubjectMappings)
@@ -370,8 +385,9 @@ export class IjazahController {
         });
       }
       res.json({ success: true, message: "Pemetaan disimpan" });
-    } catch (error) {
-      res.status(500).json({ error: "Gagal menyimpan pemetaan" });
+    } catch (error: any) {
+      logger.error({ err: error }, "Failed to save Ijazah subject mapping");
+      res.status(500).json({ error: error?.message ? `Gagal menyimpan pemetaan: ${error.message}` : "Gagal menyimpan pemetaan" });
     }
   }
 
@@ -501,35 +517,23 @@ export class IjazahController {
 
       worksheet.columns = columns;
 
-      // 3. Fetch Students based on type
-      const conditions: any[] = [like(classes.name, 'XII %')];
-      if (scope.isWaliRole) {
-        conditions.push(inArray(studentProfiles.classId, scope.classIds));
-      }
-      if (type === 'rombel' && classId && typeof classId === 'string') {
-        conditions.push(eq(studentProfiles.classId, classId));
-      }
+      // 3. Fetch Students based on type (konsisten pakai roster periode & semua pola kelas XII)
+      const academicYearId = typeof req.query.academicYearId === 'string' && req.query.academicYearId.trim()
+        ? req.query.academicYearId.trim()
+        : undefined;
+      const students = await IjazahController.fetchGrade12Roster({
+        academicYearId,
+        classId: type === 'rombel' && typeof classId === 'string' ? classId : undefined,
+        allowedClassIds: scope.isWaliRole ? scope.classIds : undefined,
+      });
 
-      const students = await db
-        .select({
-          id: studentProfiles.id,
-          nis: studentProfiles.nis,
-          nisn: studentProfiles.nisn,
-          fullName: studentProfiles.fullName,
-          gender: studentProfiles.gender,
-        })
-        .from(studentProfiles)
-        .leftJoin(classes, eq(studentProfiles.classId, classes.id))
-        .where(and(...conditions))
-        .orderBy(asc(studentProfiles.fullName));
-
-      // 4. Populate rows
+      // 4. Populate rows (header column key untuk Nama Siswa adalah 'name')
       students.forEach((student, index) => {
         worksheet.addRow({
           no: index + 1,
           nis: student.nis,
           nisn: student.nisn,
-          nama: student.fullName,
+          name: student.fullName,
           jk: student.gender === 'Laki-laki' ? 'L' : student.gender === 'Perempuan' ? 'P' : student.gender || '-',
         });
       });

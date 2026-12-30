@@ -29,8 +29,8 @@ import {
   kbkPenerimaanPt,
   kbkPengaturan,
   kbkPsikotesHasil,
-  kbmSubjects,
   lkhEntries,
+  masterSubjects,
   parentProfiles,
   raporNilai,
   studentProfiles,
@@ -812,11 +812,11 @@ export class GuruWaliCoreService {
         nilaiAkhir: raporNilai.nilaiAkhir,
         nilaiSas: raporNilai.nilaiSas,
         predikat: raporNilai.predikat,
-        subjectName: kbmSubjects.nama,
-        subjectKode: kbmSubjects.kode,
+        subjectName: masterSubjects.nama,
+        subjectKode: masterSubjects.kode,
         academicYear: raporNilai.academicYearId,
       }).from(raporNilai)
-        .leftJoin(kbmSubjects, eq(raporNilai.subjectId, kbmSubjects.id))
+        .leftJoin(masterSubjects, eq(raporNilai.subjectId, masterSubjects.id))
         .where(eq(raporNilai.studentId, studentId)),
       db.select().from(bukuIndukGrades).where(eq(bukuIndukGrades.studentId, studentId)),
       db.select().from(bukuIndukExtracurriculars).where(eq(bukuIndukExtracurriculars.studentId, studentId)),
@@ -1460,12 +1460,12 @@ export class GuruWaliCoreService {
     // Pull objective read-only snapshot
     const [raporRows, attRows] = await Promise.all([
       db.select({
-        subjectName: kbmSubjects.nama,
+        subjectName: masterSubjects.nama,
         nilaiAkhir: raporNilai.nilaiAkhir,
         nilaiSas: raporNilai.nilaiSas,
         semester: raporNilai.semester,
       }).from(raporNilai)
-        .leftJoin(kbmSubjects, eq(raporNilai.subjectId, kbmSubjects.id))
+        .leftJoin(masterSubjects, eq(raporNilai.subjectId, masterSubjects.id))
         .where(and(eq(raporNilai.studentId, studentId), eq(raporNilai.academicYearId, academicYearId))),
       db.select({ status: attendanceRecords.status }).from(attendanceRecords).where(eq(attendanceRecords.studentId, studentId)),
     ]);

@@ -35,7 +35,7 @@ export const StudentDataTab = () => {
 
   useEffect(() => {
     fetchClasses();
-  }, [user?.role]);
+  }, [user?.role, viewingPeriod?.academicYearId]);
 
   useEffect(() => {
     fetchStudents();
@@ -43,12 +43,15 @@ export const StudentDataTab = () => {
 
   const fetchClasses = async () => {
     try {
-      const res = await apiClient<ClassOption[]>('/ijazah/classes');
+      const qs = viewingPeriod?.academicYearId ? `?academicYearId=${encodeURIComponent(viewingPeriod.academicYearId)}` : '';
+      const res = await apiClient<ClassOption[]>(`/ijazah/classes${qs}`);
       setClasses(res);
       if (isWaliKelasScope && res.length > 0) {
         setSelectedClassId((prev) =>
           prev !== 'global' && res.some((c) => c.id === prev) ? prev : res[0].id
         );
+      } else if (res.length > 0 && selectedClassId !== 'global' && !res.some((c) => c.id === selectedClassId)) {
+        setSelectedClassId('global');
       }
     } catch (err) {
       toast.error('Gagal mengambil daftar rombel');

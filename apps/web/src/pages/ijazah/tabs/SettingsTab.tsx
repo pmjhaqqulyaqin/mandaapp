@@ -1,9 +1,8 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { apiClient, API_BASE_URL } from '../../../lib/api';
+import React, { useState, useEffect, useMemo } from 'react';
+import { apiClient } from '../../../lib/api';
 import { useAcademicPeriod } from '../../../contexts/AcademicPeriodContext';
 import { toast } from 'sonner';
-import { Save, Plus, Trash2, Edit2, Check, X, Loader2, Settings, Download, Upload, Map as MapIcon, Database, Search, Globe, CheckCircle2, AlertCircle } from 'lucide-react';
-import { ConfirmSheet } from '../../../components/mobile/ConfirmSheet';
+import { Save, Edit2, Check, X, Loader2, Settings, Search, Globe, CheckCircle2, AlertCircle } from 'lucide-react';
 import { ResponsiveDataView } from '../../../components/mobile/ResponsiveDataView';
 
 interface Subject {
@@ -32,13 +31,6 @@ interface ClassData {
   id: string;
   name: string;
 }
-
-const GROUPS = [
-  'Kelompok A',
-  'Kelompok B',
-  'Muatan Lokal',
-  'Mapel Pilihan',
-];
 
 const SEMESTER_OPTIONS = [
   { key: 'sem1', short: 'S1', label: 'Semester 1' },
@@ -82,15 +74,9 @@ export const SettingsTab = () => {
   const [isSavingSettings, setIsSavingSettings] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  const [activeTab, setActiveTab] = useState<'master' | 'mapping'>('master');
-
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [mappings, setMappings] = useState<Mapping[]>([]);
   const [classes, setClasses] = useState<ClassData[]>([]);
-
-  // Master Edit State
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editForm, setEditForm] = useState<Subject | null>(null);
 
   // Mapping Edit State
   const [mappingEditId, setMappingEditId] = useState<string | null>(null);
@@ -99,12 +85,6 @@ export const SettingsTab = () => {
   const [settingGlobalId, setSettingGlobalId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [mappingFilter, setMappingFilter] = useState<'all' | 'unmapped' | 'mapped'>('all');
-
-  const [isUploadingSubjects, setIsUploadingSubjects] = useState(false);
-  const [isDownloadingTemplate, setIsDownloadingTemplate] = useState(false);
-  const [deleteSubjectId, setDeleteSubjectId] = useState<string | null>(null);
-  const [deletingSubject, setDeletingSubject] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => { fetchData(); }, [viewingPeriod?.academicYearId]);
 
@@ -150,99 +130,8 @@ export const SettingsTab = () => {
     try {
       await apiClient('/ijazah/settings', { method: 'POST', data: { reportWeight, examWeight } });
       toast.success('Pengaturan bobot berhasil disimpan');
-    } catch { toast.error('Gagal menyimpan bobot'); }
+    } catch (err: any) { toast.error(err?.message || 'Gagal menyimpan bobot'); }
     finally { setIsSavingSettings(false); }
-  };
-
-  // --- MASTER MAPEL ACTIONS ---
-  const handleAddSubject = () => {
-    const newSubj: Subject = {
-      id: `new-${Date.now()}`, name: '', group: 'Kelompok A',
-      orderNum: subjects.length > 0 ? Math.max(...subjects.map(s => s.orderNum || 0)) + 1 : 1
-    };
-    setSubjects([...subjects, newSubj]);
-    setEditingId(newSubj.id!);
-    setEditForm(newSubj);
-  };
-
-  const handleSaveSubject = async () => {
-    if (!editForm || !editForm.name) return toast.error('Nama mata pelajaran wajib diisi');
-    try {
-      const payload = { ...editForm };
-      if (payload.id?.startsWith('new-')) delete payload.id;
-      await apiClient('/ijazah/subjects', { method: 'POST', data: payload });
-      toast.success('Mata pelajaran disimpan');
-      setEditingId(null);
-      reloadMapelData();
-    } catch { toast.error('Gagal menyimpan mata pelajaran'); }
-  };
-
-  const handleDeleteSubject = (id: string) => {
-    if (id.startsWith('new-')) { setSubjects(subjects.filter(s => s.id !== id)); return; }
-    setDeleteSubjectId(id);
-  };
-
-  const confirmDeleteSubject = async () => {
-    if (!deleteSubjectId) return;
-    setDeletingSubject(true);
-    try {
-      await apiClient(`/ijazah/subjects/${deleteSubjectId}`, { method: 'DELETE' });
-      toast.success('Mata pelajaran dihapus');
-      setDeleteSubjectId(null);
-      reloadMapelData();
-    } catch {
-      toast.error('Gagal menghapus mata pelajaran');
-    } finally {
-      setDeletingSubject(false);
-    }
-  };
-
-  const handleUpdateShortName = async (id: string, shortName: string) => {
-    if (id.startsWith('new-')) {
-      setSubjects(subjects.map(s => s.id === id ? { ...s, shortName } : s));
-      return;
-    }
-    try {
-      await apiClient(`/ijazah/subjects/${id}/short-name`, { method: 'PATCH', data: { shortName } });
-      toast.success('Singkatan berhasil disimpan');
-      reloadMapelData();
-    } catch { toast.error('Gagal menyimpan singkatan'); }
-  };
-
-  const handleDownloadTemplate = async () => {
-    setIsDownloadingTemplate(true);
-    try {
-      const response = await fetch(`${API_BASE_URL}/ijazah/subjects/template`, { credentials: 'include' });
-      if (!response.ok) throw new Error('Download failed');
-      const blob = await response.blob();
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'Template_Master_Mapel.xlsx';
-      document.body.appendChild(a);
-      a.click();
-      window.URL.revokeObjectURL(url);
-      a.remove();
-    } catch { toast.error('Gagal mengunduh template'); }
-    finally { setIsDownloadingTemplate(false); }
-  };
-
-  const handleUploadSubjects = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const formData = new FormData();
-    formData.append('file', file);
-    setIsUploadingSubjects(true);
-    try {
-      await apiClient('/ijazah/subjects/upload', { method: 'POST', data: formData, isFormData: true });
-      toast.success('Mata pelajaran berhasil diimpor');
-      reloadMapelData();
-    } catch (error: any) {
-      toast.error(error.response?.data?.error || 'Gagal mengimpor mata pelajaran');
-    } finally {
-      setIsUploadingSubjects(false);
-      if (fileInputRef.current) fileInputRef.current.value = '';
-    }
   };
 
   // --- MAPPING ACTIONS ---
@@ -268,7 +157,7 @@ export const SettingsTab = () => {
       toast.success('Pemetaan mapel berhasil disimpan');
       setMappingEditId(null);
       reloadMapelData();
-    } catch { toast.error('Gagal menyimpan pemetaan'); }
+    } catch (err: any) { toast.error(err?.message || 'Gagal menyimpan pemetaan'); }
     finally { setSavingMapping(false); }
   };
 
@@ -282,7 +171,7 @@ export const SettingsTab = () => {
       await apiClient('/ijazah/mappings', { method: 'POST', data: payload });
       toast.success('Diset Global ke Semua Semester');
       reloadMapelData();
-    } catch { toast.error('Gagal menset global'); }
+    } catch (err: any) { toast.error(err?.message || 'Gagal menset global'); }
     finally { setSettingGlobalId(null); }
   };
 
@@ -805,18 +694,6 @@ export const SettingsTab = () => {
           </div>
         </div>
       )}
-
-      <ConfirmSheet
-        isOpen={!!deleteSubjectId}
-        onClose={() => !deletingSubject && setDeleteSubjectId(null)}
-        onConfirm={confirmDeleteSubject}
-        title="Hapus Mata Pelajaran?"
-        message="Yakin ingin menghapus mapel ini? Semua mapping dan nilai terkait bisa terpengaruh."
-        confirmLabel="Ya, Hapus Mapel"
-        cancelLabel="Batal"
-        variant="danger"
-        isLoading={deletingSubject}
-      />
     </div>
   );
 };

@@ -1105,7 +1105,7 @@ export const ijazahSubjects = pgTable("ijazah_subjects", {
 
 export const ijazahSubjectMappings = pgTable("ijazah_subject_mappings", {
   id: uuid("id").primaryKey().defaultRandom(),
-  subjectId: uuid("subject_id").references(() => ijazahSubjects.id, { onDelete: "cascade" }).notNull(),
+  subjectId: uuid("subject_id").references(() => masterSubjects.id, { onDelete: "cascade" }).notNull(),
   classIds: jsonb("class_ids").default([]), // array of strings (class UUIDs). Empty means applies to all classes.
   sem1: boolean("sem1").default(false),
   sem2: boolean("sem2").default(false),
@@ -1120,7 +1120,7 @@ export const ijazahSubjectMappings = pgTable("ijazah_subject_mappings", {
 export const ijazahGrades = pgTable("ijazah_grades", {
   id: uuid("id").primaryKey().defaultRandom(),
   studentId: uuid("student_id").references(() => studentProfiles.id, { onDelete: "cascade" }).notNull(),
-  subjectId: uuid("subject_id").references(() => ijazahSubjects.id, { onDelete: "cascade" }).notNull(),
+  subjectId: uuid("subject_id").references(() => masterSubjects.id, { onDelete: "cascade" }).notNull(),
   semester1: integer("semester_1"), 
   semester2: integer("semester_2"),
   semester3: integer("semester_3"),
@@ -1354,7 +1354,7 @@ export const distribusiJam = pgTable("distribusi_jam", {
   semester: varchar("semester", { length: 10 }).notNull(), // 'ganjil' | 'genap'
   guruId: uuid("guru_id").references(() => employees.id, { onDelete: "cascade" }).notNull(),
   kelasId: uuid("kelas_id").references(() => classes.id).notNull(),
-  subjectId: uuid("subject_id").references(() => kbmSubjects.id).notNull(),
+  subjectId: uuid("subject_id").references(() => masterSubjects.id).notNull(),
   jumlahJam: integer("jumlah_jam").notNull().default(0),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),

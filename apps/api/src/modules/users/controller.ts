@@ -1,4 +1,4 @@
-import { Request, Response } from "express";
+import { Request, Response, NextFunction } from "express";
 import { getAuditLogs, logAuditEvent } from "./service";
 import { auth } from "../auth";
 import { fromNodeHeaders } from "better-auth/node";
@@ -1445,105 +1445,127 @@ async function loadPermissionsState(): Promise<{
   return { permissions, userPermissions };
 }
 
+export async function resolveAllowedMenusForUser(userId: string, role: string) {
+  const { permissions, userPermissions } = await loadPermissionsState();
+
+  const hasUserOverride = Object.prototype.hasOwnProperty.call(userPermissions, userId);
+  const defaultRoleMenus = role
+    ? (role === "orang_tua" ? (permissions.orang_tua ?? []) : (permissions[role] ?? DEFAULT_CUSTOM_ROLE_MENUS))
+    : ["overview"];
+  const allowedMenus = [
+    ...(hasUserOverride
+      ? userPermissions[userId]
+      : role === "admin"
+        ? [...ALL_MENU_KEYS]
+        : defaultRoleMenus),
+  ];
+
+  // Auto-include menu 'komite' jika modul Komite aktif & user ditunjuk sebagai petugas Komite
+  try {
+    const [komiteCfg] = await db.select({ modulAktif: komitePengaturan.modulAktif }).from(komitePengaturan).limit(1);
+    const komiteOn = komiteCfg ? komiteCfg.modulAktif : true;
+    if (komiteOn && !allowedMenus.includes("komite") && role && role !== "orang_tua") {
+      const [emp] = await db.select({ id: employees.id }).from(employees).where(eq(employees.userId, userId)).limit(1);
+      const [petugas] = await db
+        .select({ id: komitePetugasAkses.id })
+        .from(komitePetugasAkses)
+        .where(
+          and(
+            emp
+              ? or(eq(komitePetugasAkses.userId, userId), eq(komitePetugasAkses.employeeId, emp.id))
+              : eq(komitePetugasAkses.userId, userId),
+            eq(komitePetugasAkses.isActive, true)
+          )
+        )
+        .limit(1);
+      if (petugas) {
+        allowedMenus.push("komite");
+      } else if (emp) {
+        const [cls] = await db.select({ id: classes.id }).from(classes).where(eq(classes.homeroomTeacherId, emp.id)).limit(1);
+        if (cls) allowedMenus.push("komite");
+      }
+    } else if (!komiteOn && role !== "admin") {
+      const idx = allowedMenus.indexOf("komite");
+      if (idx >= 0) allowedMenus.splice(idx, 1);
+    }
+    if (userId) {
+      const kbkAccess = await resolveKbkAccess(userId, role);
+      const addMenu = (k: string) => {
+        if (!allowedMenus.includes(k)) allowedMenus.push(k);
+      };
+      if (kbkAccess.isWaliKelas || kbkAccess.isAdmin || kbkAccess.isWakamadKesiswaan || kbkAccess.isKamad) {
+        addMenu("wali-kelas");
+      }
+      if (kbkAccess.canOperatePiket) {
+        addMenu("guru-piket");
+      }
+      if (kbkAccess.isGuruBk || kbkAccess.isPetugasPsikotes || kbkAccess.isPetugasPt || kbkAccess.isAdmin || kbkAccess.isKamad) {
+        addMenu("bimbingan-konseling");
+      }
+      if (kbkAccess.isWakamadKesiswaan || kbkAccess.isKamad || kbkAccess.isAdmin || kbkAccess.isPetugasKesiswaan || kbkAccess.isGuruBk) {
+        addMenu("kesiswaan-bk");
+      }
+      const gwAccess = await resolveGuruWaliAccess(userId, role);
+      if (gwAccess.userRole === "guru_wali" || gwAccess.canManagePenugasan || gwAccess.isGuruBk) {
+        addMenu("guru-wali");
+      }
+      // Khusus role aktif wali_kelas: sembunyikan menu Pengolahan Ijazah jika bukan wali kelas XII
+      if (role === "wali_kelas") {
+        const ijazahIdx = allowedMenus.indexOf("ijazah");
+        if (ijazahIdx >= 0) {
+          const [empRow] = await db
+            .select({ id: employees.id })
+            .from(employees)
+            .where(eq(employees.userId, userId))
+            .limit(1);
+          const homeroomRows = empRow
+            ? await db
+                .select({ name: classes.name })
+                .from(classes)
+                .where(eq(classes.homeroomTeacherId, empRow.id))
+            : [];
+          const hasGrade12Homeroom = homeroomRows.some((c) => isGrade12ClassName(c.name));
+          if (!hasGrade12Homeroom) {
+            allowedMenus.splice(ijazahIdx, 1);
+          }
+        }
+      }
+    }
+  } catch { /* table might not be migrated yet in early boot */ }
+
+  return { allowedMenus, hasUserOverride, role };
+}
+
+export function requireMenuPermission(menuKey: string) {
+  return async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const authUser = req.authUser;
+      if (!authUser) {
+        return res.status(401).json({ error: "Unauthorized. Silakan login terlebih dahulu." });
+      }
+      if (authUser.role === "admin") {
+        return next();
+      }
+      const { allowedMenus } = await resolveAllowedMenusForUser(authUser.id, authUser.role);
+      if (!allowedMenus.includes(menuKey)) {
+        return res.status(403).json({ error: "Anda tidak memiliki hak akses untuk mengelola menu ini." });
+      }
+      return next();
+    } catch (error) {
+      console.error("Error verifying menu permission:", error);
+      return res.status(500).json({ error: "Gagal memverifikasi hak akses menu." });
+    }
+  };
+}
+
 export async function getMyMenuPermissionsHandler(req: Request, res: Response) {
   try {
     if (!req.authUser) {
       return res.status(401).json({ error: "Tidak terautentikasi" });
     }
 
-    const { id: userId, role } = req.authUser;
-    const { permissions, userPermissions } = await loadPermissionsState();
-
-    const hasUserOverride = Object.prototype.hasOwnProperty.call(userPermissions, userId);
-    const defaultRoleMenus = role
-      ? (role === "orang_tua" ? (permissions.orang_tua ?? []) : (permissions[role] ?? DEFAULT_CUSTOM_ROLE_MENUS))
-      : ["overview"];
-    const allowedMenus = [
-      ...(hasUserOverride
-        ? userPermissions[userId]
-        : role === "admin"
-          ? [...ALL_MENU_KEYS]
-          : defaultRoleMenus),
-    ];
-
-    // Auto-include menu 'komite' jika modul Komite aktif & user ditunjuk sebagai petugas Komite
-    try {
-      const [komiteCfg] = await db.select({ modulAktif: komitePengaturan.modulAktif }).from(komitePengaturan).limit(1);
-      const komiteOn = komiteCfg ? komiteCfg.modulAktif : true;
-      if (komiteOn && !allowedMenus.includes("komite") && role && role !== "orang_tua") {
-        const [emp] = await db.select({ id: employees.id }).from(employees).where(eq(employees.userId, userId)).limit(1);
-        const [petugas] = await db
-          .select({ id: komitePetugasAkses.id })
-          .from(komitePetugasAkses)
-          .where(
-            and(
-              emp
-                ? or(eq(komitePetugasAkses.userId, userId), eq(komitePetugasAkses.employeeId, emp.id))
-                : eq(komitePetugasAkses.userId, userId),
-              eq(komitePetugasAkses.isActive, true)
-            )
-          )
-          .limit(1);
-        if (petugas) {
-          allowedMenus.push("komite");
-        } else if (emp) {
-          const [cls] = await db.select({ id: classes.id }).from(classes).where(eq(classes.homeroomTeacherId, emp.id)).limit(1);
-          if (cls) allowedMenus.push("komite");
-        }
-      } else if (!komiteOn && role !== "admin") {
-        const idx = allowedMenus.indexOf("komite");
-        if (idx >= 0) allowedMenus.splice(idx, 1);
-      }
-      if (req.authUser?.id) {
-        const kbkAccess = await resolveKbkAccess(req.authUser.id, role);
-        const addMenu = (k: string) => {
-          if (!allowedMenus.includes(k)) allowedMenus.push(k);
-        };
-        if (kbkAccess.isWaliKelas || kbkAccess.isAdmin || kbkAccess.isWakamadKesiswaan || kbkAccess.isKamad) {
-          addMenu("wali-kelas");
-        }
-        if (kbkAccess.canOperatePiket) {
-          addMenu("guru-piket");
-        }
-        if (kbkAccess.isGuruBk || kbkAccess.isPetugasPsikotes || kbkAccess.isPetugasPt || kbkAccess.isAdmin || kbkAccess.isKamad) {
-          addMenu("bimbingan-konseling");
-        }
-        if (kbkAccess.isWakamadKesiswaan || kbkAccess.isKamad || kbkAccess.isAdmin || kbkAccess.isPetugasKesiswaan || kbkAccess.isGuruBk) {
-          addMenu("kesiswaan-bk");
-        }
-        const gwAccess = await resolveGuruWaliAccess(req.authUser.id, role);
-        if (gwAccess.userRole === "guru_wali" || gwAccess.canManagePenugasan || gwAccess.isGuruBk) {
-          addMenu("guru-wali");
-        }
-        // Khusus role aktif wali_kelas: sembunyikan menu Pengolahan Ijazah jika bukan wali kelas XII
-        if (role === "wali_kelas") {
-          const ijazahIdx = allowedMenus.indexOf("ijazah");
-          if (ijazahIdx >= 0) {
-            const [empRow] = await db
-              .select({ id: employees.id })
-              .from(employees)
-              .where(eq(employees.userId, req.authUser.id))
-              .limit(1);
-            const homeroomRows = empRow
-              ? await db
-                  .select({ name: classes.name })
-                  .from(classes)
-                  .where(eq(classes.homeroomTeacherId, empRow.id))
-              : [];
-            const hasGrade12Homeroom = homeroomRows.some((c) => isGrade12ClassName(c.name));
-            if (!hasGrade12Homeroom) {
-              allowedMenus.splice(ijazahIdx, 1);
-            }
-          }
-        }
-      }
-    } catch { /* table might not be migrated yet in early boot */ }
-
-    res.json({
-      allowedMenus,
-      hasUserOverride,
-      role,
-    });
+    const result = await resolveAllowedMenusForUser(req.authUser.id, req.authUser.role);
+    res.json(result);
   } catch (error) {
     console.error("Error fetching current user menu permissions:", error);
     res.status(500).json({ error: "Gagal mengambil hak akses menu pengguna" });

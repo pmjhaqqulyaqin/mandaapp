@@ -47,7 +47,8 @@ export const InputRombelTab = () => {
     if (!selectedClassId) return toast.error('Pilih rombel terlebih dahulu');
     setIsDownloading(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/ijazah/download-template?type=rombel&classId=${selectedClassId}&semester=${semester}`, { credentials: 'include' });
+      const ayQs = viewingPeriod?.academicYearId ? `&academicYearId=${encodeURIComponent(viewingPeriod.academicYearId)}` : '';
+      const response = await fetch(`${API_BASE_URL}/ijazah/download-template?type=rombel&classId=${selectedClassId}&semester=${semester}${ayQs}`, { credentials: 'include' });
       if (!response.ok) throw new Error('Download failed');
       const blob = await response.blob();
       const url = window.URL.createObjectURL(blob);
@@ -78,7 +79,8 @@ export const InputRombelTab = () => {
     if (!selectedClassId) return;
     setPreviewLoading(true);
     try {
-      const res = await apiClient<any>(`/ijazah/grades-preview?type=rombel&classId=${selectedClassId}&semester=${semester}`);
+      const ayQs = viewingPeriod?.academicYearId ? `&academicYearId=${encodeURIComponent(viewingPeriod.academicYearId)}` : '';
+      const res = await apiClient<any>(`/ijazah/grades-preview?type=rombel&classId=${selectedClassId}&semester=${semester}${ayQs}`);
       setPreviewData(res);
       setDraftChanges({});
       setIsEditMode(false);
@@ -88,7 +90,7 @@ export const InputRombelTab = () => {
 
   useEffect(() => {
     if (showPreview) loadPreview();
-  }, [semester, selectedClassId]);
+  }, [semester, selectedClassId, viewingPeriod?.academicYearId]);
 
   const togglePreview = () => {
     if (!showPreview && !previewData) loadPreview();
@@ -152,8 +154,8 @@ export const InputRombelTab = () => {
       setIsEditMode(false);
       setDraftChanges({});
       loadPreview(); // Refresh data from backend
-    } catch (error) {
-      toast.error("Gagal menyimpan beberapa perubahan. Silakan coba lagi.");
+    } catch (error: any) {
+      toast.error(error?.message || "Gagal menyimpan beberapa perubahan. Silakan coba lagi.");
     } finally {
       setIsSavingBulk(false);
     }

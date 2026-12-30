@@ -677,8 +677,8 @@ export const DashboardSubjects = () => {
     if (!deleteTarget) return;
     setDeleting(true);
     try {
-      await apiClient(`/subjects/${deleteTarget.id}`, { method: 'DELETE' });
-      toast.success(`Mata pelajaran ${deleteTarget.nama} dihapus`);
+      const res = await apiClient<{ message?: string }>(`/subjects/${deleteTarget.id}`, { method: 'DELETE' });
+      toast.success(res?.message || `Mata pelajaran ${deleteTarget.nama} dihapus`);
       setDeleteTarget(null);
       fetchSubjects();
     } catch (error: any) {

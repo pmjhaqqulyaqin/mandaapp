@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { SubjectController } from "./controller";
-import { requireAdmin, requireStaff } from "../auth/middleware";
+import { requireStaff } from "../auth/middleware";
+import { requireMenuPermission } from "../users/controller";
 
 const router = Router();
 
@@ -8,14 +9,14 @@ const router = Router();
 router.get("/", requireStaff, SubjectController.getAll);
 router.get("/:id", requireStaff, SubjectController.getById);
 
-// Admin / specific roles can manage subjects
-router.post("/", requireAdmin, SubjectController.create);
-router.put("/:id", requireAdmin, SubjectController.update);
-router.delete("/:id", requireAdmin, SubjectController.delete);
+// Admin & user/role yang diberi akses menu Master Mapel ("subjects") dapat mengelola mapel
+router.post("/", requireStaff, requireMenuPermission("subjects"), SubjectController.create);
+router.put("/:id", requireStaff, requireMenuPermission("subjects"), SubjectController.update);
+router.delete("/:id", requireStaff, requireMenuPermission("subjects"), SubjectController.delete);
 
 // Slot Availability (Waktu Kosong Mapel)
 router.get("/:id/slot-availability", requireStaff, SubjectController.getSlotAvailability);
-router.post("/:id/slot-availability/bulk", requireStaff, SubjectController.bulkSetSlotAvailability);
-router.post("/:id/slot-availability/set-all", requireStaff, SubjectController.setAllAvailable);
+router.post("/:id/slot-availability/bulk", requireStaff, requireMenuPermission("subjects"), SubjectController.bulkSetSlotAvailability);
+router.post("/:id/slot-availability/set-all", requireStaff, requireMenuPermission("subjects"), SubjectController.setAllAvailable);
 
 export default router;

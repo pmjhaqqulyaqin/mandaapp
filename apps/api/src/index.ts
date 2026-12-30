@@ -318,6 +318,7 @@ import { ensureJurnalAndRaporIntegrity } from './db/jurnalRaporMigration';
 import { ensureEofficePma12Tables } from './db/eofficeMigration';
 import { ensureExternalAttendanceTables } from './db/extAttendanceMigration';
 import { ensureEmployeeOwnershipPortability } from './db/employeePortabilityMigration';
+import { ensureSubjectForeignKeyIntegrity } from './db/subjectIntegrityMigration';
 import { ExternalAttendanceService } from './modules/external-attendance/service';
 import { ensureMutasiArchitectureAndReconcileV3, ensureMutasiSchemaColumns } from './db/mutasiMigration';
 import { reconcileMutasiPeriodData } from './db/kelasRombelMigration';
@@ -398,58 +399,8 @@ async function runAutoMigration() {
         `);
       }
 
-      // 2. Migrate ijazah_subjects (match by name or generate code)
-      const hasIjazah = await db.execute(sql`SELECT EXISTS (SELECT FROM information_schema.tables WHERE table_name = 'ijazah_subjects');`);
-      if (((hasIjazah as any).rows || hasIjazah)[0]?.exists) {
-        logger.info("Migrating ijazah_subjects data to master_subjects...");
-        const ijazahRes = await db.execute(sql`SELECT * FROM "ijazah_subjects"`);
-        const ijazahRows = (ijazahRes as any).rows || ijazahRes;
-        
-        for (const row of ijazahRows) {
-          const exists = await db.execute(sql`SELECT id FROM "master_subjects" WHERE nama = ${row.name}`);
-          const existsRows = (exists as any).rows || exists;
-          if (existsRows.length > 0) {
-             const masterId = existsRows[0].id;
-             await db.execute(sql`UPDATE "master_subjects" SET short_name = ${row.short_name}, kelompok = ${row.group}, order_num = ${row.order_num} WHERE id = ${masterId}`);
-             
-             // Check if mappings exist before update
-             const hasMap = await db.execute(sql`SELECT EXISTS (SELECT FROM information_schema.tables WHERE table_name = 'ijazah_subject_mappings');`);
-             if (((hasMap as any).rows || hasMap)[0]?.exists) {
-               await db.execute(sql`UPDATE "ijazah_subject_mappings" SET subject_id = ${masterId} WHERE subject_id = ${row.id}`);
-             }
-             const hasGrades = await db.execute(sql`SELECT EXISTS (SELECT FROM information_schema.tables WHERE table_name = 'ijazah_grades');`);
-             if (((hasGrades as any).rows || hasGrades)[0]?.exists) {
-               await db.execute(sql`UPDATE "ijazah_grades" SET subject_id = ${masterId} WHERE subject_id = ${row.id}`);
-             }
-             await db.execute(sql`DELETE FROM "ijazah_subjects" WHERE id = ${row.id}`);
-          } else {
-             let code = row.short_name || row.name.substring(0, 3).toUpperCase() + Math.floor(Math.random() * 1000);
-             let suffix = 1;
-             while (true) {
-               const codeExists = await db.execute(sql`SELECT id FROM "master_subjects" WHERE kode = ${code}`);
-               if (((codeExists as any).rows || codeExists).length === 0) break;
-               code = code + suffix;
-               suffix++;
-             }
-             const newIdRes = await db.execute(sql`
-               INSERT INTO "master_subjects" (kode, nama, short_name, kelompok, order_num, is_active)
-               VALUES (${code}, ${row.name}, ${row.short_name}, ${row.group}, ${row.order_num}, ${row.is_active})
-               RETURNING id
-             `);
-             const newId = ((newIdRes as any).rows || newIdRes)[0].id;
-             
-             const hasMap = await db.execute(sql`SELECT EXISTS (SELECT FROM information_schema.tables WHERE table_name = 'ijazah_subject_mappings');`);
-             if (((hasMap as any).rows || hasMap)[0]?.exists) {
-               await db.execute(sql`UPDATE "ijazah_subject_mappings" SET subject_id = ${newId} WHERE subject_id = ${row.id}`);
-             }
-             const hasGrades = await db.execute(sql`SELECT EXISTS (SELECT FROM information_schema.tables WHERE table_name = 'ijazah_grades');`);
-             if (((hasGrades as any).rows || hasGrades)[0]?.exists) {
-               await db.execute(sql`UPDATE "ijazah_grades" SET subject_id = ${newId} WHERE subject_id = ${row.id}`);
-             }
-             await db.execute(sql`DELETE FROM "ijazah_subjects" WHERE id = ${row.id}`);
-          }
-        }
-      }
+      // 2. Legacy ijazah_subjects -> master_subjects data migration is handled safely
+      // after dropping old FKs inside ensureSubjectForeignKeyIntegrity().
 
       // 3. Migrate jurnal_mapel_codes
       const hasJurnal = await db.execute(sql`SELECT EXISTS (SELECT FROM information_schema.tables WHERE table_name = 'jurnal_mapel_codes');`);
@@ -520,10 +471,6 @@ async function runAutoMigration() {
             ALTER TABLE "ijazah_grades" ADD CONSTRAINT "ijazah_grades_student_id_student_profiles_id_fk"
               FOREIGN KEY ("student_id") REFERENCES "public"."student_profiles"("id") ON DELETE cascade ON UPDATE no action;
           END IF;
-          IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ijazah_grades_subject_id_ijazah_subjects_id_fk') THEN
-            ALTER TABLE "ijazah_grades" ADD CONSTRAINT "ijazah_grades_subject_id_ijazah_subjects_id_fk"
-              FOREIGN KEY ("subject_id") REFERENCES "public"."ijazah_subjects"("id") ON DELETE cascade ON UPDATE no action;
-          END IF;
         END $$;
       `);
     } catch (fkErr) {
@@ -552,19 +499,7 @@ async function runAutoMigration() {
     try {
       await db.execute(sql.raw(`ALTER TABLE "ijazah_subjects" ADD COLUMN IF NOT EXISTS "semester" varchar(20) DEFAULT 'global';`));
     } catch (e) { /* already exists */ }
-    // FK for mappings
-    try {
-      await db.execute(sql`
-        DO $$ BEGIN
-          IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ijazah_subject_mappings_subject_id_ijazah_subjects_id_fk') THEN
-            ALTER TABLE "ijazah_subject_mappings" ADD CONSTRAINT "ijazah_subject_mappings_subject_id_ijazah_subjects_id_fk"
-              FOREIGN KEY ("subject_id") REFERENCES "public"."ijazah_subjects"("id") ON DELETE cascade ON UPDATE no action;
-          END IF;
-        END $$;
-      `);
-    } catch (fkErr) {
-      logger.warn({ err: fkErr }, "Mapping FK setup (non-critical)");
-    }
+    // FK for ijazah_subject_mappings & ijazah_grades -> master_subjects is handled by ensureSubjectForeignKeyIntegrity()
     logger.info("ijazah_subject_mappings table ready.");
 
     // Auto-create Attendance tables
@@ -779,7 +714,7 @@ async function runAutoMigration() {
         "semester" varchar(10) NOT NULL,
         "guru_id" uuid NOT NULL REFERENCES "employees"("id") ON DELETE CASCADE,
         "kelas_id" uuid NOT NULL REFERENCES "classes"("id"),
-        "subject_id" uuid NOT NULL REFERENCES "kbm_subjects"("id"),
+        "subject_id" uuid NOT NULL REFERENCES "master_subjects"("id"),
         "jumlah_jam" integer NOT NULL DEFAULT 0,
         "created_at" timestamp DEFAULT now(),
         "updated_at" timestamp DEFAULT now()
@@ -1215,6 +1150,7 @@ async function runAutoMigration() {
     await runMigrationStep("ensureEofficePma12Tables", ensureEofficePma12Tables);
     await runMigrationStep("ensureExternalAttendanceTables", ensureExternalAttendanceTables);
     await runMigrationStep("ensureEmployeeOwnershipPortability", ensureEmployeeOwnershipPortability);
+    await runMigrationStep("ensureSubjectForeignKeyIntegrity", ensureSubjectForeignKeyIntegrity);
     logger.info("Database indexes and module migrations verified.");
 
   } catch (err) {

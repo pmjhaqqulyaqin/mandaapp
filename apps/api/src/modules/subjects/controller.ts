@@ -45,7 +45,12 @@ export class SubjectController {
     try {
       const data = await SubjectService.delete(req.params.id);
       if (!data) return res.status(404).json({ error: "Subject not found" });
-      res.json({ message: "Mata pelajaran berhasil dihapus", data });
+      res.json({
+        message: data.softDeactivated
+          ? "Mata pelajaran dinonaktifkan karena sudah terhubung ke data jadwal/nilai."
+          : "Mata pelajaran berhasil dihapus",
+        data,
+      });
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }
