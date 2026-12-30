@@ -529,7 +529,14 @@ export class KbkWorkspaceService {
       const [existingLkh] = await db
         .select({ id: lkhEntries.id })
         .from(lkhEntries)
-        .where(and(eq(lkhEntries.userId, access.userId), eq(lkhEntries.clientUid, clientUid)))
+        .where(
+          and(
+            access.employeeId
+              ? or(eq(lkhEntries.employeeId, access.employeeId), eq(lkhEntries.userId, access.userId))
+              : eq(lkhEntries.userId, access.userId),
+            eq(lkhEntries.clientUid, clientUid)
+          )
+        )
         .limit(1);
 
       let lkhId = existingLkh?.id || null;

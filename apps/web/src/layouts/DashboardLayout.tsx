@@ -338,15 +338,22 @@ export const DashboardLayout = () => {
     setPermissionsLoaded(false);
     loadMyPermissions();
 
-    if (user.role === 'admin') {
-      setHasPenilaianTests(true);
-    } else {
-      apiClient<any[]>('/ppdb/penguji/tes')
-        .then((res) => setHasPenilaianTests(Boolean(res && res.length > 0)))
-        .catch(() => setHasPenilaianTests(false));
-    }
+    const refreshPengujiTests = () => {
+      if (user.role === 'admin') {
+        setHasPenilaianTests(true);
+      } else {
+        apiClient<any[]>('/ppdb/penguji/tes')
+          .then((res) => setHasPenilaianTests(Boolean(res && res.length > 0)))
+          .catch(() => setHasPenilaianTests(false));
+      }
+    };
 
-    const handlePermissionsUpdated = () => loadMyPermissions();
+    refreshPengujiTests();
+
+    const handlePermissionsUpdated = () => {
+      loadMyPermissions();
+      refreshPengujiTests();
+    };
     window.addEventListener('mandaapp:permissions-updated', handlePermissionsUpdated);
     return () => {
       window.removeEventListener('mandaapp:permissions-updated', handlePermissionsUpdated);

@@ -1,5 +1,6 @@
 import { db } from '../../db';
 import { 
+  employees,
   ppdbConfig, ppdbJalur, ppdbPendaftar, ppdbDataDiri, 
   ppdbDataSekolah, ppdbNilaiRaport, ppdbPrestasi, ppdbDokumen, ppdbDaftarUlang,
   ppdbTesConfig, ppdbNilaiTes, siteSettings
@@ -994,24 +995,47 @@ export class PPDBService {
   }
 
   static async createTesConfig(jalurId: string, data: any) {
+    let pengujiEmployeeId: string | null = null;
+    if (data.pengujiId) {
+      const [emp] = await db
+        .select({ id: employees.id })
+        .from(employees)
+        .where(eq(employees.userId, data.pengujiId))
+        .limit(1);
+      pengujiEmployeeId = emp?.id || null;
+    }
     const inserted = await db.insert(ppdbTesConfig).values({
       jalurId,
       namaTes: data.namaTes,
       bobot: data.bobot || 10,
       isActive: data.isActive !== undefined ? data.isActive : true,
-      pengujiId: data.pengujiId || null
+      pengujiId: data.pengujiId || null,
+      pengujiEmployeeId,
     }).returning();
     return inserted[0];
   }
 
   static async updateTesConfig(id: string, data: any) {
-    const updated = await db.update(ppdbTesConfig).set({
+    const patch: any = {
       namaTes: data.namaTes,
       bobot: data.bobot,
       isActive: data.isActive,
-      pengujiId: data.pengujiId,
-      updatedAt: new Date()
-    }).where(eq(ppdbTesConfig.id, id)).returning();
+      updatedAt: new Date(),
+    };
+    if (data.pengujiId !== undefined) {
+      patch.pengujiId = data.pengujiId || null;
+      if (data.pengujiId) {
+        const [emp] = await db
+          .select({ id: employees.id })
+          .from(employees)
+          .where(eq(employees.userId, data.pengujiId))
+          .limit(1);
+        patch.pengujiEmployeeId = emp?.id || null;
+      } else {
+        patch.pengujiEmployeeId = null;
+      }
+    }
+    const updated = await db.update(ppdbTesConfig).set(patch).where(eq(ppdbTesConfig.id, id)).returning();
     return updated[0];
   }
 
@@ -1024,6 +1048,9 @@ export class PPDBService {
   static async getPengujiTesList(userId: string, userRole?: string) {
     // Admin sees ALL active tests; guru/penguji sees only their assigned tests
     const isAdmin = userRole === 'admin';
+    const [emp] = isAdmin
+      ? []
+      : await db.select({ id: employees.id }).from(employees).where(eq(employees.userId, userId)).limit(1);
     
     const baseQuery = db.select({
       id: ppdbTesConfig.id,
@@ -1032,12 +1059,20 @@ export class PPDBService {
       namaJalur: ppdbJalur.namaJalur,
       isActive: ppdbTesConfig.isActive,
       pengujiId: ppdbTesConfig.pengujiId,
+      pengujiEmployeeId: ppdbTesConfig.pengujiEmployeeId,
     }).from(ppdbTesConfig)
       .innerJoin(ppdbJalur, eq(ppdbJalur.id, ppdbTesConfig.jalurId));
 
     const assignedTests = isAdmin
       ? await baseQuery.where(eq(ppdbTesConfig.isActive, true))
-      : await baseQuery.where(and(eq(ppdbTesConfig.pengujiId, userId), eq(ppdbTesConfig.isActive, true)));
+      : await baseQuery.where(
+          and(
+            emp
+              ? or(eq(ppdbTesConfig.pengujiId, userId), eq(ppdbTesConfig.pengujiEmployeeId, emp.id))
+              : eq(ppdbTesConfig.pengujiId, userId),
+            eq(ppdbTesConfig.isActive, true)
+          )
+        );
     
     return assignedTests;
   }
@@ -1103,15 +1138,23 @@ export class PPDBService {
     const isAdmin = userRole === 'admin';
 
     // Get tests for this jalur — admin sees all, penguji sees only their assigned tests
+    const [emp] = isAdmin
+      ? []
+      : await db.select({ id: employees.id }).from(employees).where(eq(employees.userId, userId)).limit(1);
+
     const allJalursTests = await db.select({
       id: ppdbTesConfig.id,
       namaTes: ppdbTesConfig.namaTes,
       isActive: ppdbTesConfig.isActive,
       pengujiId: ppdbTesConfig.pengujiId,
+      pengujiEmployeeId: ppdbTesConfig.pengujiEmployeeId,
     }).from(ppdbTesConfig).where(and(eq(ppdbTesConfig.jalurId, jalurId), eq(ppdbTesConfig.isActive, true)));
 
+    const isTestOwned = (t: { pengujiId: string | null; pengujiEmployeeId: string | null }) =>
+      Boolean(isAdmin || t.pengujiId === userId || (emp && t.pengujiEmployeeId === emp.id));
+
     // Filter: non-admin only sees tests assigned to them
-    const jalursTests = isAdmin ? allJalursTests : allJalursTests.filter(t => t.pengujiId === userId);
+    const jalursTests = isAdmin ? allJalursTests : allJalursTests.filter(isTestOwned);
 
     // Get all pendaftar for this jalur
     const pendaftarList = await db.select({
@@ -1125,7 +1168,7 @@ export class PPDBService {
       .orderBy(ppdbPendaftar.noPendaftaran);
 
     if (pendaftarList.length === 0) {
-      return { tests: jalursTests.map(t => ({ id: t.id, namaTes: t.namaTes, isOwnedByCurrentUser: isAdmin || t.pengujiId === userId })), pendaftar: [] };
+      return { tests: jalursTests.map(t => ({ id: t.id, namaTes: t.namaTes, isOwnedByCurrentUser: isTestOwned(t) })), pendaftar: [] };
     }
 
     const pendaftarIds = pendaftarList.map(p => p.pendaftarId);
@@ -1183,7 +1226,7 @@ export class PPDBService {
       tests: jalursTests.map(t => ({
         id: t.id,
         namaTes: t.namaTes,
-        isOwnedByCurrentUser: isAdmin || t.pengujiId === userId
+        isOwnedByCurrentUser: isTestOwned(t)
       })),
       pendaftar: finalPendaftar
     };

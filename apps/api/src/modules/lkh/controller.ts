@@ -187,7 +187,8 @@ export class LkhController {
         return res.status(400).json({ error: "Nama template dan format uraian wajib diisi" });
       }
       const isAdmin = req.authUser!.role === "admin";
-      const created = await LkhService.createTemplate(req.authUser!.id, isAdmin, req.body);
+      const employeeId = await resolveActorEmployeeId(req);
+      const created = await LkhService.createTemplate(req.authUser!.id, isAdmin, req.body, employeeId);
       res.status(201).json(created);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -220,7 +221,8 @@ export class LkhController {
 
   static async duplicateTemplate(req: Request, res: Response) {
     try {
-      const copy = await LkhService.duplicateTemplate(req.authUser!.id, req.params.id);
+      const employeeId = await resolveActorEmployeeId(req);
+      const copy = await LkhService.duplicateTemplate(req.authUser!.id, req.params.id, employeeId);
       if (copy === "FORBIDDEN") return res.status(403).json({ error: "Tidak memiliki akses menduplikasi template ini" });
       if (!copy) return res.status(404).json({ error: "Template tidak ditemukan" });
       res.status(201).json(copy);
@@ -476,12 +478,13 @@ export class LkhController {
 
       const signatureUrl = `/uploads/signatures/${filename}`;
       const result = await LkhService.saveSignatureUrl(userId, signatureUrl);
+      const empId = await resolveActorEmployeeId(req);
 
       await logAuditEvent({
         userId,
         action: "lkh_signature_update",
         targetType: "employees",
-        targetId: userId,
+        targetId: empId || userId,
         details: JSON.stringify({ signatureUrl }),
         ipAddress: req.ip,
       });

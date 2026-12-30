@@ -2280,9 +2280,10 @@ export class KomiteService {
       .select({
         id: komitePetugasAkses.id,
         userId: komitePetugasAkses.userId,
-        userName: user.name,
-        userEmail: user.email,
-        userRole: user.role,
+        employeeId: komitePetugasAkses.employeeId,
+        userName: sql<string>`COALESCE(${user.name}, ${employees.name}, 'Akun Belum Tertaut')`,
+        userEmail: sql<string>`COALESCE(${user.email}, ${employees.nip}, '-')`,
+        userRole: sql<string>`COALESCE(${user.role}, 'gtk')`,
         jabatanKomite: komitePetugasAkses.jabatanKomite,
         canViewDashboard: komitePetugasAkses.canViewDashboard,
         canManageTagihan: komitePetugasAkses.canManageTagihan,
@@ -2297,7 +2298,8 @@ export class KomiteService {
         isActive: komitePetugasAkses.isActive,
       })
       .from(komitePetugasAkses)
-      .innerJoin(user, eq(komitePetugasAkses.userId, user.id))
+      .leftJoin(user, eq(komitePetugasAkses.userId, user.id))
+      .leftJoin(employees, eq(komitePetugasAkses.employeeId, employees.id))
       .orderBy(desc(komitePetugasAkses.createdAt));
 
     return { pengaturan: pengaturan || null, rekening, qris, petugas };
@@ -2365,6 +2367,25 @@ export class KomiteService {
       updatedAt: new Date(),
     };
 
+    if (emp?.id) {
+      const [existingByEmp] = await db
+        .select({ id: komitePetugasAkses.id })
+        .from(komitePetugasAkses)
+        .where(eq(komitePetugasAkses.employeeId, emp.id))
+        .limit(1);
+      if (existingByEmp) {
+        await db
+          .delete(komitePetugasAkses)
+          .where(and(eq(komitePetugasAkses.userId, input.userId), sql`${komitePetugasAkses.id} <> ${existingByEmp.id}`));
+        const [updatedRow] = await db
+          .update(komitePetugasAkses)
+          .set(payload)
+          .where(eq(komitePetugasAkses.id, existingByEmp.id))
+          .returning();
+        return updatedRow;
+      }
+    }
+
     const [row] = await db
       .insert(komitePetugasAkses)
       .values(payload)
@@ -2378,11 +2399,13 @@ export class KomiteService {
     const [cur] = await db.select().from(komitePetugasAkses).where(eq(komitePetugasAkses.id, id)).limit(1);
     if (!cur) throw new KomiteError("Data petugas tidak ditemukan.", 404);
 
-    const [targetUser] = await db
-      .select({ id: user.id, role: user.role })
-      .from(user)
-      .where(eq(user.id, cur.userId))
-      .limit(1);
+    const [targetUser] = cur.userId
+      ? await db
+          .select({ id: user.id, role: user.role })
+          .from(user)
+          .where(eq(user.id, cur.userId))
+          .limit(1)
+      : [];
 
     const allowDiscount =
       input.canDiscount && (input.jabatanKomite === "bendahara_komite" || targetUser?.role === "kepala_madrasah");

@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, or } from "drizzle-orm";
 import { db } from "../../db";
 import {
   attendanceRecords,
@@ -1045,7 +1045,14 @@ export class GuruWaliCoreService {
     const [existing] = await db
       .select({ id: lkhEntries.id, serverVersion: lkhEntries.serverVersion })
       .from(lkhEntries)
-      .where(and(eq(lkhEntries.userId, access.userId), eq(lkhEntries.clientUid, clientUid)))
+      .where(
+        and(
+          access.employeeId
+            ? or(eq(lkhEntries.employeeId, access.employeeId), eq(lkhEntries.userId, access.userId))
+            : eq(lkhEntries.userId, access.userId),
+          eq(lkhEntries.clientUid, clientUid)
+        )
+      )
       .limit(1);
 
     if (existing) {

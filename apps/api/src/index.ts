@@ -317,6 +317,7 @@ import { ensureKomiteTables } from './db/komiteMigration';
 import { ensureJurnalAndRaporIntegrity } from './db/jurnalRaporMigration';
 import { ensureEofficePma12Tables } from './db/eofficeMigration';
 import { ensureExternalAttendanceTables } from './db/extAttendanceMigration';
+import { ensureEmployeeOwnershipPortability } from './db/employeePortabilityMigration';
 import { ExternalAttendanceService } from './modules/external-attendance/service';
 import { ensureMutasiArchitectureAndReconcileV3, ensureMutasiSchemaColumns } from './db/mutasiMigration';
 import { reconcileMutasiPeriodData } from './db/kelasRombelMigration';
@@ -1213,6 +1214,7 @@ async function runAutoMigration() {
     await runMigrationStep("ensureJurnalAndRaporIntegrity", ensureJurnalAndRaporIntegrity);
     await runMigrationStep("ensureEofficePma12Tables", ensureEofficePma12Tables);
     await runMigrationStep("ensureExternalAttendanceTables", ensureExternalAttendanceTables);
+    await runMigrationStep("ensureEmployeeOwnershipPortability", ensureEmployeeOwnershipPortability);
     logger.info("Database indexes and module migrations verified.");
 
   } catch (err) {

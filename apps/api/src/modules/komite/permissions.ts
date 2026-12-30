@@ -1,5 +1,5 @@
 import { NextFunction, Request, Response } from "express";
-import { eq, and } from "drizzle-orm";
+import { eq, and, or } from "drizzle-orm";
 import { db } from "../../db";
 import { employees, komitePengaturan, komitePetugasAkses } from "../../db/schema";
 import { resolveActiveHomeroomClassesForEmployee } from "../academic-periods/enrollmentSync";
@@ -58,7 +58,14 @@ export async function resolveKomiteAccess(userId: string, userRole: string): Pro
   const [officer] = await db
     .select()
     .from(komitePetugasAkses)
-    .where(and(eq(komitePetugasAkses.userId, userId), eq(komitePetugasAkses.isActive, true)))
+    .where(
+      and(
+        empRow
+          ? or(eq(komitePetugasAkses.userId, userId), eq(komitePetugasAkses.employeeId, empRow.id))
+          : eq(komitePetugasAkses.userId, userId),
+        eq(komitePetugasAkses.isActive, true)
+      )
+    )
     .limit(1);
 
   const isAdmin = userRole === "admin";

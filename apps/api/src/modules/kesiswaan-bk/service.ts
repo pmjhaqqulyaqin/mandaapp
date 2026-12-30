@@ -163,7 +163,7 @@ export class KesiswaanBkService {
       .from(kbkPetugasAkses)
       .where(
         and(
-          eq(kbkPetugasAkses.userId, emp.userId),
+          or(eq(kbkPetugasAkses.employeeId, emp.id), eq(kbkPetugasAkses.userId, emp.userId)),
           eq(kbkPetugasAkses.peranKesiswaan, body.peranKesiswaan)
         )
       )
@@ -171,7 +171,7 @@ export class KesiswaanBkService {
     if (existing) {
       const [upd] = await db
         .update(kbkPetugasAkses)
-        .set({ isActive: true, updatedAt: new Date() })
+        .set({ userId: emp.userId, employeeId: emp.id, isActive: true, updatedAt: new Date() })
         .where(eq(kbkPetugasAkses.id, existing.id))
         .returning();
       return upd;

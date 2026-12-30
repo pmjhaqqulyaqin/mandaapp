@@ -81,6 +81,24 @@ export function useLookupNip(nip: string) {
   return { ...query, isTyping };
 }
 
+function invalidateEmployeeRelatedQueries(qc: ReturnType<typeof useQueryClient>) {
+  const keys = [
+    ['employee', 'me'],
+    ['rapor'],
+    ['jurnal'],
+    ['komite'],
+    ['kbk'],
+    ['guru-wali'],
+    ['ext-attendance'],
+    ['schedules'],
+    ['teacher-duties'],
+    ['ppdb'],
+  ];
+  for (const queryKey of keys) {
+    qc.invalidateQueries({ queryKey });
+  }
+}
+
 /** Link current user to employee by NIP */
 export function useLinkNip() {
   const qc = useQueryClient();
@@ -90,7 +108,7 @@ export function useLinkNip() {
       data: { nip },
     }),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['employee', 'me'] });
+      invalidateEmployeeRelatedQueries(qc);
     },
   });
 }
@@ -103,7 +121,7 @@ export function useUnlinkNip() {
       method: 'POST',
     }),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['employee', 'me'] });
+      invalidateEmployeeRelatedQueries(qc);
     },
   });
 }

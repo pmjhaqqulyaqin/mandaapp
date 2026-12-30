@@ -1,6 +1,7 @@
 import { db } from "../../db";
 import { ensureMutasiSchemaColumns } from "../../db/mutasiMigration";
 import {
+  auditLogs,
   classHomeroomAssignments,
   classes,
   distribusiJam,
@@ -13,6 +14,11 @@ import {
   user as userTable,
 } from "../../db/schema";
 import { eq, sql, ilike, and, isNull, ne, inArray } from "drizzle-orm";
+import {
+  adoptEmployeeOwnershipForUser,
+  backfillEmployeeOwnershipForUser,
+} from "./portability";
+import logger from "../../lib/logger";
 import {
   computeSwitchableRoles,
   getAllMasterRoles,
@@ -141,35 +147,81 @@ export class EmployeeService {
       throw new Error("NIP_ALREADY_LINKED");
     }
 
-    // Already linked to this user — no-op
+    // Already linked to this user — ensure portability ownership is reconciled (idempotent)
     if (employee.userId === userId) {
+      await adoptEmployeeOwnershipForUser(db, employee.id, userId);
       return employee;
     }
 
-    // Link it
-    const results = await db.update(employees)
-      .set({ userId, updatedAt: new Date() })
-      .where(eq(employees.id, employee.id))
-      .returning();
+    const { linkedEmployee, adoptionSummary } = await db.transaction(async (tx) => {
+      const [updated] = await tx
+        .update(employees)
+        .set({ userId, updatedAt: new Date() })
+        .where(eq(employees.id, employee.id))
+        .returning();
 
-    // Sync: if employee has a photo, also set it as user avatar
-    if (employee.photoUrl) {
-      await this.updateUserImage(userId, employee.photoUrl);
-    }
+      const summary = await adoptEmployeeOwnershipForUser(tx, employee.id, userId);
+
+      // Sync: if employee has a photo, also set it as user avatar
+      if (employee.photoUrl) {
+        await tx
+          .update(userTable)
+          .set({ image: employee.photoUrl, updatedAt: new Date() })
+          .where(eq(userTable.id, userId));
+      }
+
+      await tx.insert(auditLogs).values({
+        userId,
+        action: "employee_relink_adoption",
+        targetType: "employees",
+        targetId: employee.id,
+        details: JSON.stringify({ nip: employee.nip, adopted: summary }),
+      });
+
+      return { linkedEmployee: updated, adoptionSummary: summary };
+    });
+
+    logger.info(
+      { userId, employeeId: employee.id, adoptionSummary },
+      "Linked user to employee and reconciled employee-owned records."
+    );
 
     // Sync user role immediately from employee type & tugas tambahan
     await syncEmployeeAndUserRole(employee.id);
 
-    return results[0];
+    return linkedEmployee;
   }
 
   /** Unlink the current user's account from any employee record */
   static async unlinkUserFromEmployee(userId: string) {
-    const results = await db.update(employees)
-      .set({ userId: null, updatedAt: new Date() })
-      .where(eq(employees.userId, userId))
-      .returning();
-    return results;
+    return db.transaction(async (tx) => {
+      const linked = await tx
+        .select()
+        .from(employees)
+        .where(eq(employees.userId, userId));
+
+      for (const emp of linked) {
+        await backfillEmployeeOwnershipForUser(tx, userId, emp.id);
+      }
+
+      const results = await tx
+        .update(employees)
+        .set({ userId: null, updatedAt: new Date() })
+        .where(eq(employees.userId, userId))
+        .returning();
+
+      if (results.length > 0) {
+        await tx.insert(auditLogs).values({
+          userId,
+          action: "employee_unlink",
+          targetType: "employees",
+          targetId: results[0].id,
+          details: JSON.stringify({ nip: results[0].nip }),
+        });
+      }
+
+      return results;
+    });
   }
 
   /** Admin: Reset (unlink) an employee's user link by employee ID */
@@ -182,11 +234,26 @@ export class EmployeeService {
       throw new Error("EMPLOYEE_NOT_LINKED");
     }
 
-    const results = await db.update(employees)
-      .set({ userId: null, updatedAt: new Date() })
-      .where(eq(employees.id, employeeId))
-      .returning();
-    return results[0];
+    const previousUserId = employee.userId;
+    return db.transaction(async (tx) => {
+      await backfillEmployeeOwnershipForUser(tx, previousUserId, employeeId);
+
+      const results = await tx
+        .update(employees)
+        .set({ userId: null, updatedAt: new Date() })
+        .where(eq(employees.id, employeeId))
+        .returning();
+
+      await tx.insert(auditLogs).values({
+        userId: previousUserId,
+        action: "employee_link_reset",
+        targetType: "employees",
+        targetId: employeeId,
+        details: JSON.stringify({ previousUserId, nip: employee.nip }),
+      });
+
+      return results[0];
+    });
   }
 
   /** Update employee photo URL */

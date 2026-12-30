@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import { useAuth } from '../../contexts/AuthContext';
 import { apiClient } from '../../lib/api';
 import {
+  clearSyncedLkhCacheForUser,
   generateClientUid,
   getLocalAgendas,
   getLocalEntries,
@@ -11,6 +12,7 @@ import {
   getLocalTemplates,
   getLocalWorkSchedules,
   lkhDbOps,
+  resetLkhSyncCursorForUser,
 } from '../../lib/lkhOfflineDb';
 import {
   ensureLkhSyncListeners,
@@ -319,17 +321,45 @@ export const LkhProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, [userId, loadFromLocalDb]);
 
-  // Listen to Service Worker background sync message
+  // Listen to Service Worker background sync + employee relink/unlink events
   useEffect(() => {
-    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    if (typeof navigator === 'undefined') return;
     const handler = (ev: MessageEvent) => {
       if (ev.data?.type === 'TRIGGER_SYNC' && userId && navigator.onLine) {
         syncLkhNow(userId);
       }
     };
-    navigator.serviceWorker.addEventListener('message', handler);
-    return () => navigator.serviceWorker.removeEventListener('message', handler);
-  }, [userId]);
+    const onEmployeeLinked = async () => {
+      if (!userId) return;
+      await resetLkhSyncCursorForUser(userId).catch(() => {});
+      if (navigator.onLine) {
+        await hydrateFromServerBootstrap(userId).catch(() => {});
+        await syncLkhNow(userId).catch(() => {});
+      }
+      await loadFromLocalDb();
+    };
+    const onEmployeeUnlinked = async () => {
+      if (!userId) return;
+      await clearSyncedLkhCacheForUser(userId).catch(() => {});
+      if (navigator.onLine) {
+        await hydrateFromServerBootstrap(userId).catch(() => {});
+      }
+      await loadFromLocalDb();
+    };
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', handler);
+    }
+    window.addEventListener('mandaapp:employee-linked', onEmployeeLinked);
+    window.addEventListener('mandaapp:employee-unlinked', onEmployeeUnlinked);
+    return () => {
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.removeEventListener('message', handler);
+      }
+      window.removeEventListener('mandaapp:employee-linked', onEmployeeLinked);
+      window.removeEventListener('mandaapp:employee-unlinked', onEmployeeUnlinked);
+    };
+  }, [userId, loadFromLocalDb]);
 
   const triggerSync = useCallback(async () => {
     if (!userId) return;

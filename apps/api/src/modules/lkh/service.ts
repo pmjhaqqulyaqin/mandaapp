@@ -158,6 +158,35 @@ function isStaffNonGuru(employeeType?: string | null, role?: string): boolean {
 }
 
 export class LkhService {
+  /** Resolve linked GTK employee ID for a user account (canonical ownership key) */
+  private static async resolveEmployeeIdByUserId(userId: string): Promise<string | null> {
+    const [emp] = await db
+      .select({ id: employees.id })
+      .from(employees)
+      .where(eq(employees.userId, userId))
+      .limit(1);
+    return emp?.id || null;
+  }
+
+  /** Canonical ownership filter: prefer employee_id (survives account relink), fallback to user_id */
+  private static ownerFilter(table: { userId: any; employeeId: any }, userId: string, employeeId: string | null) {
+    return employeeId ? or(eq(table.employeeId, employeeId), eq(table.userId, userId)) : eq(table.userId, userId);
+  }
+
+  private static templateOwnerFilter(userId: string, employeeId: string | null) {
+    return employeeId
+      ? or(eq(lkhTemplates.isGlobal, true), eq(lkhTemplates.employeeId, employeeId), eq(lkhTemplates.userId, userId))
+      : or(eq(lkhTemplates.isGlobal, true), eq(lkhTemplates.userId, userId));
+  }
+
+  private static isTemplateOwned(
+    tpl: { userId: string | null; employeeId?: string | null },
+    userId: string,
+    employeeId: string | null
+  ): boolean {
+    return Boolean((employeeId && tpl.employeeId === employeeId) || tpl.userId === userId);
+  }
+
   /** Ensure built-in global writing templates exist once (idempotent) */
   static async ensureDefaultTemplates() {
     for (const tpl of DEFAULT_GLOBAL_TEMPLATES) {
@@ -261,11 +290,15 @@ export class LkhService {
       .where(eq(employees.userId, userId))
       .limit(1);
 
-    const [prefs] = await db
+    const prefRows = await db
       .select()
       .from(lkhUserPreferences)
-      .where(eq(lkhUserPreferences.userId, userId))
-      .limit(1);
+      .where(this.ownerFilter(lkhUserPreferences, userId, employee?.id || null))
+      .orderBy(desc(lkhUserPreferences.updatedAt));
+    const prefs =
+      (employee ? prefRows.find((r) => r.employeeId === employee.id) : undefined) ||
+      prefRows.find((r) => r.userId === userId) ||
+      prefRows[0];
 
     const sys = await this.getInstitutionAndGlobalConfig();
 
@@ -312,19 +345,19 @@ export class LkhService {
         db
           .select()
           .from(lkhAgendas)
-          .where(and(eq(lkhAgendas.userId, userId), isNull(lkhAgendas.deletedAt)))
+          .where(and(this.ownerFilter(lkhAgendas, userId, employeeId), isNull(lkhAgendas.deletedAt)))
           .orderBy(lkhAgendas.eventDate),
-        this.getTemplates(userId),
+        this.getTemplates(userId, employeeId),
         this.getTasks(userId, employeeId, ctx.academicContext),
         db
           .select()
           .from(lkhWorkSchedules)
-          .where(and(eq(lkhWorkSchedules.userId, userId), isNull(lkhWorkSchedules.deletedAt)))
+          .where(and(this.ownerFilter(lkhWorkSchedules, userId, employeeId), isNull(lkhWorkSchedules.deletedAt)))
           .orderBy(lkhWorkSchedules.dayOfWeek, lkhWorkSchedules.startTime),
         db
           .select()
           .from(lkhNotes)
-          .where(and(eq(lkhNotes.userId, userId), isNull(lkhNotes.deletedAt)))
+          .where(and(this.ownerFilter(lkhNotes, userId, employeeId), isNull(lkhNotes.deletedAt)))
           .orderBy(desc(lkhNotes.noteDate)),
       ]);
 
@@ -549,7 +582,7 @@ export class LkhService {
         .from(lkhAgendas)
         .where(
           and(
-            eq(lkhAgendas.userId, userId),
+            this.ownerFilter(lkhAgendas, userId, employeeId),
             isNull(lkhAgendas.deletedAt),
             lte(lkhAgendas.eventDate, dateStr),
             sql`COALESCE(${lkhAgendas.endDate}, ${lkhAgendas.eventDate}) >= ${dateStr}`
@@ -561,7 +594,7 @@ export class LkhService {
             .from(lkhWorkSchedules)
             .where(
               and(
-                eq(lkhWorkSchedules.userId, userId),
+                this.ownerFilter(lkhWorkSchedules, userId, employeeId),
                 eq(lkhWorkSchedules.dayOfWeek, dayOfWeek),
                 eq(lkhWorkSchedules.isActive, true),
                 isNull(lkhWorkSchedules.deletedAt)
@@ -569,11 +602,11 @@ export class LkhService {
             )
         : Promise.resolve([]),
       this.getTasks(userId, employeeId, ctx.academicContext),
-      this.getTemplates(userId),
+      this.getTemplates(userId, employeeId),
       db
         .select()
         .from(lkhNotes)
-        .where(and(eq(lkhNotes.userId, userId), isNull(lkhNotes.deletedAt)))
+        .where(and(this.ownerFilter(lkhNotes, userId, employeeId), isNull(lkhNotes.deletedAt)))
         .orderBy(desc(lkhNotes.noteDate)),
       db
         .select({
@@ -589,7 +622,7 @@ export class LkhService {
         .from(lkhEntries)
         .where(
           and(
-            eq(lkhEntries.userId, userId),
+            this.ownerFilter(lkhEntries, userId, employeeId),
             eq(lkhEntries.entryDate, dateStr),
             isNull(lkhEntries.deletedAt)
           )
@@ -806,7 +839,7 @@ export class LkhService {
         .from(lkhEntries)
         .where(
           and(
-            eq(lkhEntries.userId, userId),
+            this.ownerFilter(lkhEntries, userId, employeeId),
             isNull(lkhEntries.deletedAt),
             gte(lkhEntries.entryDate, startStr),
             lte(lkhEntries.entryDate, endStr)
@@ -828,7 +861,7 @@ export class LkhService {
         .from(lkhAgendas)
         .where(
           and(
-            eq(lkhAgendas.userId, userId),
+            this.ownerFilter(lkhAgendas, userId, employeeId),
             isNull(lkhAgendas.deletedAt),
             lte(lkhAgendas.eventDate, endStr),
             sql`COALESCE(${lkhAgendas.endDate}, ${lkhAgendas.eventDate}) >= ${startStr}`
@@ -942,7 +975,8 @@ export class LkhService {
       q?: string;
     }
   ) {
-    const conds: any[] = [eq(lkhEntries.userId, userId), isNull(lkhEntries.deletedAt)];
+    const employeeId = await this.resolveEmployeeIdByUserId(userId);
+    const conds: any[] = [this.ownerFilter(lkhEntries, userId, employeeId), isNull(lkhEntries.deletedAt)];
 
     if (filters.date) {
       conds.push(eq(lkhEntries.entryDate, filters.date));
@@ -990,6 +1024,7 @@ export class LkhService {
       sourceRefKey?: string | null;
     }>
   ) {
+    const effEmployeeId = employeeId ?? (await this.resolveEmployeeIdByUserId(userId));
     const saved: any[] = [];
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
@@ -1002,7 +1037,7 @@ export class LkhService {
           .from(lkhEntries)
           .where(
             and(
-              eq(lkhEntries.userId, userId),
+              this.ownerFilter(lkhEntries, userId, effEmployeeId),
               eq(lkhEntries.entryDate, item.entryDate),
               eq(lkhEntries.sourceRefKey, item.sourceRefKey),
               isNull(lkhEntries.deletedAt)
@@ -1014,6 +1049,7 @@ export class LkhService {
           const [updated] = await db
             .update(lkhEntries)
             .set({
+              employeeId: effEmployeeId ?? existingSource[0].employeeId,
               kegiatan: item.kegiatan.trim(),
               uraian: item.uraian.trim(),
               outputText: item.outputText ?? existingSource[0].outputText,
@@ -1034,13 +1070,14 @@ export class LkhService {
       const [existingByClient] = await db
         .select()
         .from(lkhEntries)
-        .where(and(eq(lkhEntries.userId, userId), eq(lkhEntries.clientUid, clientUid)))
+        .where(and(this.ownerFilter(lkhEntries, userId, effEmployeeId), eq(lkhEntries.clientUid, clientUid)))
         .limit(1);
 
       if (existingByClient) {
         const [updated] = await db
           .update(lkhEntries)
           .set({
+            employeeId: effEmployeeId ?? existingByClient.employeeId,
             entryDate: item.entryDate,
             groupLabel: item.groupLabel ?? null,
             kegiatan: item.kegiatan.trim(),
@@ -1063,7 +1100,7 @@ export class LkhService {
           .insert(lkhEntries)
           .values({
             userId,
-            employeeId,
+            employeeId: effEmployeeId,
             entryDate: item.entryDate,
             groupLabel: item.groupLabel ?? null,
             kegiatan: item.kegiatan.trim(),
@@ -1097,10 +1134,11 @@ export class LkhService {
       status: string;
     }>
   ) {
+    const employeeId = await this.resolveEmployeeIdByUserId(userId);
     const [existing] = await db
       .select()
       .from(lkhEntries)
-      .where(and(eq(lkhEntries.id, id), eq(lkhEntries.userId, userId), isNull(lkhEntries.deletedAt)))
+      .where(and(eq(lkhEntries.id, id), this.ownerFilter(lkhEntries, userId, employeeId), isNull(lkhEntries.deletedAt)))
       .limit(1);
     if (!existing) return null;
 
@@ -1108,6 +1146,7 @@ export class LkhService {
       .update(lkhEntries)
       .set({
         ...data,
+        employeeId: employeeId ?? existing.employeeId,
         serverVersion: existing.serverVersion + 1,
         updatedAt: new Date(),
       })
@@ -1117,10 +1156,11 @@ export class LkhService {
   }
 
   static async deleteEntry(userId: string, id: string) {
+    const employeeId = await this.resolveEmployeeIdByUserId(userId);
     const [existing] = await db
       .select()
       .from(lkhEntries)
-      .where(and(eq(lkhEntries.id, id), eq(lkhEntries.userId, userId), isNull(lkhEntries.deletedAt)))
+      .where(and(eq(lkhEntries.id, id), this.ownerFilter(lkhEntries, userId, employeeId), isNull(lkhEntries.deletedAt)))
       .limit(1);
     if (!existing) return null;
 
@@ -1137,10 +1177,11 @@ export class LkhService {
   }
 
   static async duplicateEntry(userId: string, employeeId: string | null, id: string, targetDate?: string) {
+    const effEmployeeId = employeeId ?? (await this.resolveEmployeeIdByUserId(userId));
     const [orig] = await db
       .select()
       .from(lkhEntries)
-      .where(and(eq(lkhEntries.id, id), eq(lkhEntries.userId, userId), isNull(lkhEntries.deletedAt)))
+      .where(and(eq(lkhEntries.id, id), this.ownerFilter(lkhEntries, userId, effEmployeeId), isNull(lkhEntries.deletedAt)))
       .limit(1);
     if (!orig) return null;
 
@@ -1148,7 +1189,7 @@ export class LkhService {
       .insert(lkhEntries)
       .values({
         userId,
-        employeeId: employeeId ?? orig.employeeId,
+        employeeId: effEmployeeId ?? orig.employeeId,
         entryDate: targetDate || orig.entryDate,
         groupLabel: orig.groupLabel,
         kegiatan: orig.kegiatan,
@@ -1167,15 +1208,16 @@ export class LkhService {
 
   // ═══ TEMPLATES ═══
 
-  static async getTemplates(userId: string) {
+  static async getTemplates(userId: string, employeeId?: string | null) {
     await this.ensureDefaultTemplates();
+    const empId = employeeId !== undefined ? employeeId : await this.resolveEmployeeIdByUserId(userId);
     return db
       .select()
       .from(lkhTemplates)
       .where(
         and(
           isNull(lkhTemplates.deletedAt),
-          or(eq(lkhTemplates.isGlobal, true), eq(lkhTemplates.userId, userId))
+          this.templateOwnerFilter(userId, empId)
         )
       )
       .orderBy(desc(lkhTemplates.isGlobal), desc(lkhTemplates.usageCount), lkhTemplates.title);
@@ -1193,13 +1235,16 @@ export class LkhService {
       scopeRole?: string | null;
       isActive?: boolean;
       clientUid?: string;
-    }
+    },
+    employeeId?: string | null
   ) {
     const isGlobal = isAdmin && Boolean(data.isGlobal);
+    const empId = isGlobal ? null : (employeeId !== undefined ? employeeId : await this.resolveEmployeeIdByUserId(userId));
     const [created] = await db
       .insert(lkhTemplates)
       .values({
         userId: isGlobal ? null : userId,
+        employeeId: empId,
         isGlobal,
         scopeRole: data.scopeRole || null,
         title: data.title.trim(),
@@ -1214,6 +1259,7 @@ export class LkhService {
   }
 
   static async updateTemplate(userId: string, isAdmin: boolean, id: string, data: any) {
+    const empId = await this.resolveEmployeeIdByUserId(userId);
     const [existing] = await db
       .select()
       .from(lkhTemplates)
@@ -1221,11 +1267,12 @@ export class LkhService {
       .limit(1);
     if (!existing) return null;
     if (existing.isGlobal && !isAdmin) return "FORBIDDEN";
-    if (!existing.isGlobal && existing.userId !== userId) return "FORBIDDEN";
+    if (!existing.isGlobal && !this.isTemplateOwned(existing, userId, empId)) return "FORBIDDEN";
 
     const [updated] = await db
       .update(lkhTemplates)
       .set({
+        employeeId: existing.isGlobal ? null : (empId ?? existing.employeeId),
         title: data.title ?? existing.title,
         category: data.category ?? existing.category,
         uraianFormat: data.uraianFormat ?? existing.uraianFormat,
@@ -1241,6 +1288,7 @@ export class LkhService {
   }
 
   static async deleteTemplate(userId: string, isAdmin: boolean, id: string) {
+    const empId = await this.resolveEmployeeIdByUserId(userId);
     const [existing] = await db
       .select()
       .from(lkhTemplates)
@@ -1248,7 +1296,7 @@ export class LkhService {
       .limit(1);
     if (!existing) return null;
     if (existing.isGlobal && !isAdmin) return "FORBIDDEN";
-    if (!existing.isGlobal && existing.userId !== userId) return "FORBIDDEN";
+    if (!existing.isGlobal && !this.isTemplateOwned(existing, userId, empId)) return "FORBIDDEN";
 
     const [deleted] = await db
       .update(lkhTemplates)
@@ -1258,19 +1306,21 @@ export class LkhService {
     return deleted;
   }
 
-  static async duplicateTemplate(userId: string, id: string) {
+  static async duplicateTemplate(userId: string, id: string, employeeId?: string | null) {
+    const empId = employeeId !== undefined ? employeeId : await this.resolveEmployeeIdByUserId(userId);
     const [orig] = await db
       .select()
       .from(lkhTemplates)
       .where(and(eq(lkhTemplates.id, id), isNull(lkhTemplates.deletedAt)))
       .limit(1);
     if (!orig) return null;
-    if (!orig.isGlobal && orig.userId !== userId) return "FORBIDDEN";
+    if (!orig.isGlobal && !this.isTemplateOwned(orig, userId, empId)) return "FORBIDDEN";
 
     const [copy] = await db
       .insert(lkhTemplates)
       .values({
         userId,
+        employeeId: empId,
         isGlobal: false,
         scopeRole: orig.scopeRole,
         title: `${orig.title} (Salinan)`,
@@ -1291,14 +1341,15 @@ export class LkhService {
     employeeId: string | null,
     academicContext: { academicYearId: string | null; tahunAjaran: string | null; semester: string }
   ) {
+    const effEmpId = employeeId ?? (await this.resolveEmployeeIdByUserId(userId));
     const lkhTasks = await db
       .select()
       .from(lkhAdditionalTasks)
-      .where(and(eq(lkhAdditionalTasks.userId, userId), isNull(lkhAdditionalTasks.deletedAt)))
+      .where(and(this.ownerFilter(lkhAdditionalTasks, userId, effEmpId), isNull(lkhAdditionalTasks.deletedAt)))
       .orderBy(desc(lkhAdditionalTasks.updatedAt));
 
     const kbmAssignments =
-      employeeId && academicContext.academicYearId
+      effEmpId && academicContext.academicYearId
         ? await db
             .select({
               id: tugasTambahan.id,
@@ -1312,14 +1363,14 @@ export class LkhService {
             .leftJoin(tugasTambahanMaster, eq(tugasTambahan.masterId, tugasTambahanMaster.id))
             .where(
               and(
-                eq(tugasTambahan.guruId, employeeId),
+                eq(tugasTambahan.guruId, effEmpId),
                 eq(tugasTambahan.academicYearId, academicContext.academicYearId),
                 eq(tugasTambahan.semester, academicContext.semester)
               )
             )
         : [];
 
-    const duties = employeeId
+    const duties = effEmpId
       ? await db
           .select({
             id: teacherDuties.id,
@@ -1331,7 +1382,7 @@ export class LkhService {
           })
           .from(teacherDuties)
           .leftJoin(masterDutyTypes, eq(teacherDuties.dutyTypeId, masterDutyTypes.id))
-          .where(eq(teacherDuties.teacherId, employeeId))
+          .where(eq(teacherDuties.teacherId, effEmpId))
           .orderBy(desc(teacherDuties.dutyDate))
           .limit(30)
       : [];
@@ -1340,11 +1391,12 @@ export class LkhService {
   }
 
   static async createTask(userId: string, employeeId: string | null, data: any) {
+    const effEmpId = employeeId ?? (await this.resolveEmployeeIdByUserId(userId));
     const [created] = await db
       .insert(lkhAdditionalTasks)
       .values({
         userId,
-        employeeId,
+        employeeId: effEmpId,
         kbmTugasId: data.kbmTugasId || null,
         namaTugas: data.namaTugas.trim(),
         jabatanTerkait: data.jabatanTerkait || null,
@@ -1363,16 +1415,18 @@ export class LkhService {
   }
 
   static async updateTask(userId: string, id: string, data: any) {
+    const empId = await this.resolveEmployeeIdByUserId(userId);
     const [existing] = await db
       .select()
       .from(lkhAdditionalTasks)
-      .where(and(eq(lkhAdditionalTasks.id, id), eq(lkhAdditionalTasks.userId, userId), isNull(lkhAdditionalTasks.deletedAt)))
+      .where(and(eq(lkhAdditionalTasks.id, id), this.ownerFilter(lkhAdditionalTasks, userId, empId), isNull(lkhAdditionalTasks.deletedAt)))
       .limit(1);
     if (!existing) return null;
 
     const [updated] = await db
       .update(lkhAdditionalTasks)
       .set({
+        employeeId: empId ?? existing.employeeId,
         namaTugas: data.namaTugas ?? existing.namaTugas,
         jabatanTerkait: data.jabatanTerkait !== undefined ? data.jabatanTerkait : existing.jabatanTerkait,
         kategori: data.kategori ?? existing.kategori,
@@ -1393,10 +1447,11 @@ export class LkhService {
   }
 
   static async deleteTask(userId: string, id: string) {
+    const empId = await this.resolveEmployeeIdByUserId(userId);
     const [existing] = await db
       .select()
       .from(lkhAdditionalTasks)
-      .where(and(eq(lkhAdditionalTasks.id, id), eq(lkhAdditionalTasks.userId, userId), isNull(lkhAdditionalTasks.deletedAt)))
+      .where(and(eq(lkhAdditionalTasks.id, id), this.ownerFilter(lkhAdditionalTasks, userId, empId), isNull(lkhAdditionalTasks.deletedAt)))
       .limit(1);
     if (!existing) return null;
 
@@ -1411,19 +1466,21 @@ export class LkhService {
   // ═══ WORK SCHEDULES (Tendik/TU/Rutin) ═══
 
   static async listWorkSchedules(userId: string) {
+    const empId = await this.resolveEmployeeIdByUserId(userId);
     return db
       .select()
       .from(lkhWorkSchedules)
-      .where(and(eq(lkhWorkSchedules.userId, userId), isNull(lkhWorkSchedules.deletedAt)))
+      .where(and(this.ownerFilter(lkhWorkSchedules, userId, empId), isNull(lkhWorkSchedules.deletedAt)))
       .orderBy(lkhWorkSchedules.dayOfWeek, lkhWorkSchedules.startTime);
   }
 
   static async createWorkSchedule(userId: string, employeeId: string | null, data: any) {
+    const effEmpId = employeeId ?? (await this.resolveEmployeeIdByUserId(userId));
     const [created] = await db
       .insert(lkhWorkSchedules)
       .values({
         userId,
-        employeeId,
+        employeeId: effEmpId,
         dayOfWeek: Number(data.dayOfWeek),
         scheduleType: data.scheduleType || "rutin",
         shiftName: data.shiftName || null,
@@ -1442,10 +1499,11 @@ export class LkhService {
   }
 
   static async updateWorkSchedule(userId: string, id: string, data: any) {
+    const empId = await this.resolveEmployeeIdByUserId(userId);
     const [existing] = await db
       .select()
       .from(lkhWorkSchedules)
-      .where(and(eq(lkhWorkSchedules.id, id), eq(lkhWorkSchedules.userId, userId), isNull(lkhWorkSchedules.deletedAt)))
+      .where(and(eq(lkhWorkSchedules.id, id), this.ownerFilter(lkhWorkSchedules, userId, empId), isNull(lkhWorkSchedules.deletedAt)))
       .limit(1);
     if (!existing) return null;
 
@@ -1453,6 +1511,7 @@ export class LkhService {
       .update(lkhWorkSchedules)
       .set({
         ...data,
+        employeeId: empId ?? existing.employeeId,
         serverVersion: existing.serverVersion + 1,
         updatedAt: new Date(),
       })
@@ -1462,10 +1521,11 @@ export class LkhService {
   }
 
   static async deleteWorkSchedule(userId: string, id: string) {
+    const empId = await this.resolveEmployeeIdByUserId(userId);
     const [existing] = await db
       .select()
       .from(lkhWorkSchedules)
-      .where(and(eq(lkhWorkSchedules.id, id), eq(lkhWorkSchedules.userId, userId), isNull(lkhWorkSchedules.deletedAt)))
+      .where(and(eq(lkhWorkSchedules.id, id), this.ownerFilter(lkhWorkSchedules, userId, empId), isNull(lkhWorkSchedules.deletedAt)))
       .limit(1);
     if (!existing) return null;
 
@@ -1480,7 +1540,8 @@ export class LkhService {
   // ═══ PERSONAL AGENDAS ═══
 
   static async listAgendas(userId: string, month?: number, year?: number) {
-    const personalConds: any[] = [eq(lkhAgendas.userId, userId), isNull(lkhAgendas.deletedAt)];
+    const empId = await this.resolveEmployeeIdByUserId(userId);
+    const personalConds: any[] = [this.ownerFilter(lkhAgendas, userId, empId), isNull(lkhAgendas.deletedAt)];
     const schoolConds: any[] = [];
 
     if (month !== undefined && year !== undefined) {
@@ -1508,11 +1569,12 @@ export class LkhService {
   }
 
   static async createAgenda(userId: string, employeeId: string | null, data: any) {
+    const effEmpId = employeeId ?? (await this.resolveEmployeeIdByUserId(userId));
     const [created] = await db
       .insert(lkhAgendas)
       .values({
         userId,
-        employeeId,
+        employeeId: effEmpId,
         title: data.title.trim(),
         description: data.description || null,
         eventDate: data.eventDate,
@@ -1531,10 +1593,11 @@ export class LkhService {
   }
 
   static async updateAgenda(userId: string, id: string, data: any) {
+    const empId = await this.resolveEmployeeIdByUserId(userId);
     const [existing] = await db
       .select()
       .from(lkhAgendas)
-      .where(and(eq(lkhAgendas.id, id), eq(lkhAgendas.userId, userId), isNull(lkhAgendas.deletedAt)))
+      .where(and(eq(lkhAgendas.id, id), this.ownerFilter(lkhAgendas, userId, empId), isNull(lkhAgendas.deletedAt)))
       .limit(1);
     if (!existing) return null;
 
@@ -1546,6 +1609,7 @@ export class LkhService {
     const [updated] = await db
       .update(lkhAgendas)
       .set({
+        employeeId: empId ?? existing.employeeId,
         title: data.title ?? existing.title,
         description: data.description !== undefined ? data.description : existing.description,
         eventDate: data.eventDate ?? existing.eventDate,
@@ -1566,10 +1630,11 @@ export class LkhService {
   }
 
   static async deleteAgenda(userId: string, id: string) {
+    const empId = await this.resolveEmployeeIdByUserId(userId);
     const [existing] = await db
       .select()
       .from(lkhAgendas)
-      .where(and(eq(lkhAgendas.id, id), eq(lkhAgendas.userId, userId), isNull(lkhAgendas.deletedAt)))
+      .where(and(eq(lkhAgendas.id, id), this.ownerFilter(lkhAgendas, userId, empId), isNull(lkhAgendas.deletedAt)))
       .limit(1);
     if (!existing) return null;
 
@@ -1584,19 +1649,21 @@ export class LkhService {
   // ═══ MANUAL NOTES & CONVERSION ═══
 
   static async listNotes(userId: string) {
+    const empId = await this.resolveEmployeeIdByUserId(userId);
     return db
       .select()
       .from(lkhNotes)
-      .where(and(eq(lkhNotes.userId, userId), isNull(lkhNotes.deletedAt)))
+      .where(and(this.ownerFilter(lkhNotes, userId, empId), isNull(lkhNotes.deletedAt)))
       .orderBy(desc(lkhNotes.noteDate), desc(lkhNotes.updatedAt));
   }
 
   static async createNote(userId: string, employeeId: string | null, data: any) {
+    const effEmpId = employeeId ?? (await this.resolveEmployeeIdByUserId(userId));
     const [created] = await db
       .insert(lkhNotes)
       .values({
         userId,
-        employeeId,
+        employeeId: effEmpId,
         noteDate: data.noteDate,
         title: data.title.trim(),
         content: data.content.trim(),
@@ -1610,16 +1677,18 @@ export class LkhService {
   }
 
   static async updateNote(userId: string, id: string, data: any) {
+    const empId = await this.resolveEmployeeIdByUserId(userId);
     const [existing] = await db
       .select()
       .from(lkhNotes)
-      .where(and(eq(lkhNotes.id, id), eq(lkhNotes.userId, userId), isNull(lkhNotes.deletedAt)))
+      .where(and(eq(lkhNotes.id, id), this.ownerFilter(lkhNotes, userId, empId), isNull(lkhNotes.deletedAt)))
       .limit(1);
     if (!existing) return null;
 
     const [updated] = await db
       .update(lkhNotes)
       .set({
+        employeeId: empId ?? existing.employeeId,
         noteDate: data.noteDate ?? existing.noteDate,
         title: data.title ?? existing.title,
         content: data.content ?? existing.content,
@@ -1634,10 +1703,11 @@ export class LkhService {
   }
 
   static async deleteNote(userId: string, id: string) {
+    const empId = await this.resolveEmployeeIdByUserId(userId);
     const [existing] = await db
       .select()
       .from(lkhNotes)
-      .where(and(eq(lkhNotes.id, id), eq(lkhNotes.userId, userId), isNull(lkhNotes.deletedAt)))
+      .where(and(eq(lkhNotes.id, id), this.ownerFilter(lkhNotes, userId, empId), isNull(lkhNotes.deletedAt)))
       .limit(1);
     if (!existing) return null;
 
@@ -1650,15 +1720,16 @@ export class LkhService {
   }
 
   static async convertNoteToEntry(userId: string, employeeId: string | null, noteId: string, entryDate?: string) {
+    const effEmpId = employeeId ?? (await this.resolveEmployeeIdByUserId(userId));
     const [note] = await db
       .select()
       .from(lkhNotes)
-      .where(and(eq(lkhNotes.id, noteId), eq(lkhNotes.userId, userId), isNull(lkhNotes.deletedAt)))
+      .where(and(eq(lkhNotes.id, noteId), this.ownerFilter(lkhNotes, userId, effEmpId), isNull(lkhNotes.deletedAt)))
       .limit(1);
     if (!note) return null;
 
     const targetDate = entryDate || note.noteDate;
-    const [entry] = await this.createOrUpsertEntriesBatch(userId, employeeId, [
+    const [entry] = await this.createOrUpsertEntriesBatch(userId, effEmpId, [
       {
         entryDate: targetDate,
         kegiatan: note.title,
@@ -1673,6 +1744,7 @@ export class LkhService {
     const [updatedNote] = await db
       .update(lkhNotes)
       .set({
+        employeeId: effEmpId ?? note.employeeId,
         isConverted: true,
         convertedLkhId: entry.id,
         serverVersion: note.serverVersion + 1,
@@ -1687,13 +1759,21 @@ export class LkhService {
   // ═══ PREFERENCES & SIGNATURE ═══
 
   static async upsertPreferences(userId: string, data: any) {
-    const [existing] = await db
+    const empId = await this.resolveEmployeeIdByUserId(userId);
+    const matchingRows = await db
       .select()
       .from(lkhUserPreferences)
-      .where(eq(lkhUserPreferences.userId, userId))
-      .limit(1);
+      .where(this.ownerFilter(lkhUserPreferences, userId, empId))
+      .orderBy(desc(lkhUserPreferences.updatedAt));
+
+    const existing =
+      (empId ? matchingRows.find((r) => r.employeeId === empId) : undefined) ||
+      matchingRows.find((r) => r.userId === userId) ||
+      matchingRows[0];
 
     const payload = {
+      userId,
+      employeeId: empId ?? existing?.employeeId ?? null,
       workingDaysMode: data.workingDaysMode === "mon_fri" ? "mon_fri" : "mon_sat",
       defaultReportPlace: data.defaultReportPlace ?? null,
       supervisorName: data.supervisorName ?? null,
@@ -1705,38 +1785,54 @@ export class LkhService {
     };
 
     if (existing) {
+      for (const extra of matchingRows) {
+        if (extra.id !== existing.id) {
+          await db.delete(lkhUserPreferences).where(eq(lkhUserPreferences.id, extra.id));
+        }
+      }
       const [updated] = await db
         .update(lkhUserPreferences)
         .set(payload)
-        .where(eq(lkhUserPreferences.userId, userId))
+        .where(eq(lkhUserPreferences.id, existing.id))
         .returning();
       return updated;
     }
 
     const [created] = await db
       .insert(lkhUserPreferences)
-      .values({ userId, ...payload })
+      .values(payload)
       .returning();
     return created;
   }
 
   static async saveSignatureUrl(userId: string, signatureUrl: string | null) {
     const [emp] = await db.select().from(employees).where(eq(employees.userId, userId)).limit(1);
+    const empId = emp?.id || null;
     if (emp) {
       await db.update(employees).set({ signatureUrl, updatedAt: new Date() }).where(eq(employees.id, emp.id));
     }
-    const [pref] = await db
+    const matchingPrefs = await db
       .select()
       .from(lkhUserPreferences)
-      .where(eq(lkhUserPreferences.userId, userId))
-      .limit(1);
+      .where(this.ownerFilter(lkhUserPreferences, userId, empId))
+      .orderBy(desc(lkhUserPreferences.updatedAt));
+    const pref =
+      (empId ? matchingPrefs.find((r) => r.employeeId === empId) : undefined) ||
+      matchingPrefs.find((r) => r.userId === userId) ||
+      matchingPrefs[0];
+
     if (pref) {
+      for (const extra of matchingPrefs) {
+        if (extra.id !== pref.id) {
+          await db.delete(lkhUserPreferences).where(eq(lkhUserPreferences.id, extra.id));
+        }
+      }
       await db
         .update(lkhUserPreferences)
-        .set({ signatureUrl, updatedAt: new Date() })
-        .where(eq(lkhUserPreferences.userId, userId));
+        .set({ userId, employeeId: empId ?? pref.employeeId, signatureUrl, updatedAt: new Date() })
+        .where(eq(lkhUserPreferences.id, pref.id));
     } else {
-      await db.insert(lkhUserPreferences).values({ userId, signatureUrl });
+      await db.insert(lkhUserPreferences).values({ userId, employeeId: empId, signatureUrl });
     }
     return { signatureUrl, employeeLinked: Boolean(emp) };
   }
@@ -1757,6 +1853,7 @@ export class LkhService {
       forceOverwrite?: boolean;
     }
   ) {
+    const effEmployeeId = employeeId ?? (await this.resolveEmployeeIdByUserId(userId));
     const conflicts: Array<{ entity: string; clientUid: string; local: any; server: any }> = [];
     const synced: Array<{ entity: string; clientUid: string; id: string; serverVersion: number; updatedAt: string }> =
       [];
@@ -1770,7 +1867,7 @@ export class LkhService {
       const [existing] = await db
         .select()
         .from(lkhEntries)
-        .where(and(eq(lkhEntries.userId, userId), eq(lkhEntries.clientUid, clientUid)))
+        .where(and(this.ownerFilter(lkhEntries, userId, effEmployeeId), eq(lkhEntries.clientUid, clientUid)))
         .limit(1);
 
       if (existing) {
@@ -1785,6 +1882,7 @@ export class LkhService {
         const [updated] = await db
           .update(lkhEntries)
           .set({
+            employeeId: effEmployeeId ?? existing.employeeId,
             entryDate: item.entryDate ?? existing.entryDate,
             groupLabel: item.groupLabel !== undefined ? item.groupLabel : existing.groupLabel,
             kegiatan: item.kegiatan ?? existing.kegiatan,
@@ -1813,7 +1911,7 @@ export class LkhService {
           .insert(lkhEntries)
           .values({
             userId,
-            employeeId,
+            employeeId: effEmployeeId,
             entryDate: item.entryDate,
             groupLabel: item.groupLabel || null,
             kegiatan: item.kegiatan || "Kegiatan",
@@ -1845,7 +1943,7 @@ export class LkhService {
         const [existing] = await db
           .select()
           .from(table)
-          .where(and(eq(table.userId, userId), eq(table.clientUid, clientUid)))
+          .where(and(this.ownerFilter(table, userId, effEmployeeId), eq(table.clientUid, clientUid)))
           .limit(1);
 
         if (existing) {
@@ -1861,6 +1959,7 @@ export class LkhService {
             .update(table)
             .set({
               ...buildUpdate(item, existing),
+              employeeId: effEmployeeId ?? existing.employeeId,
               deletedAt: item.deletedAt ? new Date(item.deletedAt) : item.isDeleted ? new Date() : null,
               serverVersion: existing.serverVersion + 1,
               updatedAt: new Date(),
@@ -1877,7 +1976,7 @@ export class LkhService {
         } else if (!item.isDeleted && !item.deletedAt) {
           const [inserted] = (await db
             .insert(table)
-            .values({ userId, employeeId, clientUid, ...buildInsert(item) })
+            .values({ userId, employeeId: effEmployeeId, clientUid, ...buildInsert(item) })
             .returning()) as any[];
           synced.push({
             entity,
@@ -2013,12 +2112,19 @@ export class LkhService {
       const [existing] = await db
         .select()
         .from(lkhTemplates)
-        .where(and(eq(lkhTemplates.userId, userId), eq(lkhTemplates.clientUid, clientUid)))
+        .where(
+          and(
+            eq(lkhTemplates.isGlobal, false),
+            this.ownerFilter(lkhTemplates, userId, effEmployeeId),
+            eq(lkhTemplates.clientUid, clientUid)
+          )
+        )
         .limit(1);
       if (existing) {
         const [updated] = await db
           .update(lkhTemplates)
           .set({
+            employeeId: effEmployeeId ?? existing.employeeId,
             title: item.title ?? existing.title,
             category: item.category ?? existing.category,
             uraianFormat: item.uraianFormat ?? existing.uraianFormat,
@@ -2042,6 +2148,7 @@ export class LkhService {
           .insert(lkhTemplates)
           .values({
             userId,
+            employeeId: effEmployeeId,
             isGlobal: false,
             scopeRole: item.scopeRole || null,
             title: item.title,
@@ -2074,6 +2181,7 @@ export class LkhService {
   }
 
   static async pullSyncBundle(userId: string, sinceMs: number) {
+    const empId = await this.resolveEmployeeIdByUserId(userId);
     const sinceDate = sinceMs > 0 ? new Date(sinceMs) : null;
     const cond = (col: any) => (sinceDate ? sql`${col} > ${sinceDate}` : sql`TRUE`);
 
@@ -2081,29 +2189,29 @@ export class LkhService {
       db
         .select()
         .from(lkhEntries)
-        .where(and(eq(lkhEntries.userId, userId), cond(lkhEntries.updatedAt))),
+        .where(and(this.ownerFilter(lkhEntries, userId, empId), cond(lkhEntries.updatedAt))),
       db
         .select()
         .from(lkhAgendas)
-        .where(and(eq(lkhAgendas.userId, userId), cond(lkhAgendas.updatedAt))),
+        .where(and(this.ownerFilter(lkhAgendas, userId, empId), cond(lkhAgendas.updatedAt))),
       db
         .select()
         .from(lkhAdditionalTasks)
-        .where(and(eq(lkhAdditionalTasks.userId, userId), cond(lkhAdditionalTasks.updatedAt))),
+        .where(and(this.ownerFilter(lkhAdditionalTasks, userId, empId), cond(lkhAdditionalTasks.updatedAt))),
       db
         .select()
         .from(lkhWorkSchedules)
-        .where(and(eq(lkhWorkSchedules.userId, userId), cond(lkhWorkSchedules.updatedAt))),
+        .where(and(this.ownerFilter(lkhWorkSchedules, userId, empId), cond(lkhWorkSchedules.updatedAt))),
       db
         .select()
         .from(lkhNotes)
-        .where(and(eq(lkhNotes.userId, userId), cond(lkhNotes.updatedAt))),
+        .where(and(this.ownerFilter(lkhNotes, userId, empId), cond(lkhNotes.updatedAt))),
       db
         .select()
         .from(lkhTemplates)
         .where(
           and(
-            or(eq(lkhTemplates.isGlobal, true), eq(lkhTemplates.userId, userId)),
+            this.templateOwnerFilter(userId, empId),
             cond(lkhTemplates.updatedAt)
           )
         ),
@@ -2125,6 +2233,7 @@ export class LkhService {
   // ═══ Optional Supervisor Verification Workflow ═══
 
   static async submitMonthEntries(userId: string, month: number, year: number) {
+    const empId = await this.resolveEmployeeIdByUserId(userId);
     const startStr = `${year}-${String(month).padStart(2, "0")}-01`;
     const totalDays = new Date(year, month, 0).getDate();
     const endStr = `${year}-${String(month).padStart(2, "0")}-${String(totalDays).padStart(2, "0")}`;
@@ -2134,7 +2243,7 @@ export class LkhService {
       .from(lkhEntries)
       .where(
         and(
-          eq(lkhEntries.userId, userId),
+          this.ownerFilter(lkhEntries, userId, empId),
           isNull(lkhEntries.deletedAt),
           gte(lkhEntries.entryDate, startStr),
           lte(lkhEntries.entryDate, endStr),
@@ -2168,7 +2277,8 @@ export class LkhService {
       .select({
         id: lkhEntries.id,
         userId: lkhEntries.userId,
-        pegawaiName: user.name,
+        employeeId: lkhEntries.employeeId,
+        pegawaiName: sql<string>`COALESCE(${employees.name}, ${user.name}, 'GTK')`,
         entryDate: lkhEntries.entryDate,
         kegiatan: lkhEntries.kegiatan,
         uraian: lkhEntries.uraian,
@@ -2177,6 +2287,7 @@ export class LkhService {
         verificationNote: lkhEntries.verificationNote,
       })
       .from(lkhEntries)
+      .leftJoin(employees, eq(lkhEntries.employeeId, employees.id))
       .leftJoin(user, eq(lkhEntries.userId, user.id))
       .where(
         and(

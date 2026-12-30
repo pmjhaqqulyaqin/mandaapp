@@ -1041,7 +1041,8 @@ export const ppdbTesConfig = pgTable("ppdb_tes_config", {
   namaTes: varchar("nama_tes", { length: 150 }).notNull(),
   bobot: integer("bobot").notNull().default(10),
   isActive: boolean("is_active").default(true),
-  pengujiId: text("penguji_id").references(() => user.id), // Tying test to specific examiner
+  pengujiId: text("penguji_id").references(() => user.id, { onDelete: "set null" }), // Tying test to specific examiner
+  pengujiEmployeeId: uuid("penguji_employee_id").references(() => employees.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow()
 });
@@ -1705,7 +1706,7 @@ export const examLoginCards = pgTable("exam_login_cards", {
 
 export const lkhWorkSchedules = pgTable("lkh_work_schedules", {
   id: uuid("id").primaryKey().defaultRandom(),
-  userId: text("user_id").references(() => user.id, { onDelete: "cascade" }).notNull(),
+  userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
   employeeId: uuid("employee_id").references(() => employees.id, { onDelete: "set null" }),
   dayOfWeek: integer("day_of_week").notNull(), // 1=Senin..6=Sabtu
   scheduleType: varchar("schedule_type", { length: 20 }).notNull().default("rutin"), // rutin | piket | shift
@@ -1727,7 +1728,7 @@ export const lkhWorkSchedules = pgTable("lkh_work_schedules", {
 
 export const lkhAdditionalTasks = pgTable("lkh_additional_tasks", {
   id: uuid("id").primaryKey().defaultRandom(),
-  userId: text("user_id").references(() => user.id, { onDelete: "cascade" }).notNull(),
+  userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
   employeeId: uuid("employee_id").references(() => employees.id, { onDelete: "set null" }),
   kbmTugasId: uuid("kbm_tugas_id").references(() => tugasTambahan.id, { onDelete: "set null" }),
   namaTugas: varchar("nama_tugas", { length: 255 }).notNull(),
@@ -1749,7 +1750,8 @@ export const lkhAdditionalTasks = pgTable("lkh_additional_tasks", {
 
 export const lkhTemplates = pgTable("lkh_templates", {
   id: uuid("id").primaryKey().defaultRandom(),
-  userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
+  userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+  employeeId: uuid("employee_id").references(() => employees.id, { onDelete: "set null" }),
   isGlobal: boolean("is_global").notNull().default(false),
   scopeRole: varchar("scope_role", { length: 50 }),
   title: varchar("title", { length: 255 }).notNull(),
@@ -1767,7 +1769,7 @@ export const lkhTemplates = pgTable("lkh_templates", {
 
 export const lkhAgendas = pgTable("lkh_agendas", {
   id: uuid("id").primaryKey().defaultRandom(),
-  userId: text("user_id").references(() => user.id, { onDelete: "cascade" }).notNull(),
+  userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
   employeeId: uuid("employee_id").references(() => employees.id, { onDelete: "set null" }),
   title: varchar("title", { length: 255 }).notNull(),
   description: text("description"),
@@ -1789,7 +1791,7 @@ export const lkhAgendas = pgTable("lkh_agendas", {
 
 export const lkhNotes = pgTable("lkh_notes", {
   id: uuid("id").primaryKey().defaultRandom(),
-  userId: text("user_id").references(() => user.id, { onDelete: "cascade" }).notNull(),
+  userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
   employeeId: uuid("employee_id").references(() => employees.id, { onDelete: "set null" }),
   noteDate: date("note_date").notNull(),
   title: varchar("title", { length: 255 }).notNull(),
@@ -1807,7 +1809,7 @@ export const lkhNotes = pgTable("lkh_notes", {
 
 export const lkhEntries = pgTable("lkh_entries", {
   id: uuid("id").primaryKey().defaultRandom(),
-  userId: text("user_id").references(() => user.id, { onDelete: "cascade" }).notNull(),
+  userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
   employeeId: uuid("employee_id").references(() => employees.id, { onDelete: "set null" }),
   entryDate: date("entry_date").notNull(),
   groupLabel: varchar("group_label", { length: 100 }),
@@ -1832,7 +1834,8 @@ export const lkhEntries = pgTable("lkh_entries", {
 
 export const lkhUserPreferences = pgTable("lkh_user_preferences", {
   id: uuid("id").primaryKey().defaultRandom(),
-  userId: text("user_id").references(() => user.id, { onDelete: "cascade" }).notNull().unique(),
+  userId: text("user_id").references(() => user.id, { onDelete: "set null" }).unique(),
+  employeeId: uuid("employee_id").references(() => employees.id, { onDelete: "set null" }),
   workingDaysMode: varchar("working_days_mode", { length: 20 }).notNull().default("mon_sat"), // mon_sat | mon_fri
   defaultReportPlace: varchar("default_report_place", { length: 150 }),
   supervisorName: varchar("supervisor_name", { length: 150 }),
@@ -1862,7 +1865,7 @@ export const komitePengaturan = pgTable("komite_pengaturan", {
 
 export const komitePetugasAkses = pgTable("komite_petugas_akses", {
   id: uuid("id").primaryKey().defaultRandom(),
-  userId: text("user_id").notNull().unique().references(() => user.id, { onDelete: "cascade" }),
+  userId: text("user_id").unique().references(() => user.id, { onDelete: "set null" }),
   employeeId: uuid("employee_id").references(() => employees.id, { onDelete: "set null" }),
   jabatanKomite: varchar("jabatan_komite", { length: 40 }).notNull().default("kasir_komite"), // bendahara_komite | kasir_komite | pengawas_komite
   canViewDashboard: boolean("can_view_dashboard").notNull().default(true),
@@ -2093,7 +2096,7 @@ export const kbkPengaturan = pgTable("kbk_pengaturan", {
 
 export const kbkPetugasAkses = pgTable("kbk_petugas_akses", {
   id: uuid("id").primaryKey().defaultRandom(),
-  userId: text("user_id").references(() => user.id, { onDelete: "cascade" }).notNull(),
+  userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
   employeeId: uuid("employee_id").references(() => employees.id, { onDelete: "cascade" }),
   peranKesiswaan: varchar("peran_kesiswaan", { length: 40 }).notNull(), // wakamad_kesiswaan | guru_bk | guru_piket | petugas_kesiswaan | petugas_psikotes | petugas_pt
   capsJson: jsonb("caps_json").default({}),

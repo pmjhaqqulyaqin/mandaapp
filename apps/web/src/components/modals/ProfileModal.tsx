@@ -10,6 +10,8 @@ import {
   openPlayStoreUrl,
   type MobileAppUpdateSnapshot,
 } from '../../lib/mobileAppUpdate';
+import { syncLkhNow } from '../../lib/lkhSyncEngine';
+import { clearSyncedLkhCacheForUser, resetLkhSyncCursorForUser } from '../../lib/lkhOfflineDb';
 import { X, ChevronRight, ChevronLeft, Camera, User as UserIcon, Link2, Lock, LogOut, ShieldAlert, Check, Loader2, Mail, BadgeCheck, Briefcase, CalendarRange, Eye, ArrowUpCircle, CheckCircle2, ExternalLink, RefreshCw, Smartphone } from 'lucide-react';
 
 const SERVER_BASE = API_BASE_URL.replace(/\/api$/, '');
@@ -109,7 +111,29 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             <div className="w-1/2 flex flex-col overflow-y-auto">
               {view === 'photo' && <PhotoView user={user} avatarUrl={avatarUrl} employee={employee} goBack={goBack} onDone={() => { refetchEmployee(); refreshSession(); }} />}
               {view === 'info' && <InfoView user={user} roleLabel={roleLabel} employee={employee} goBack={goBack} />}
-              {view === 'link-nip' && <LinkNipView user={user} employee={employee} goBack={goBack} onLinked={() => { refetchEmployee(); refreshSession(); window.dispatchEvent(new CustomEvent('mandaapp:employee-linked')); goBack(); }} />}
+              {view === 'link-nip' && (
+                <LinkNipView
+                  user={user}
+                  employee={employee}
+                  goBack={goBack}
+                  onLinked={async () => {
+                    if (user?.id) await resetLkhSyncCursorForUser(user.id).catch(() => {});
+                    refetchEmployee();
+                    refreshSession();
+                    window.dispatchEvent(new CustomEvent('mandaapp:employee-linked'));
+                    window.dispatchEvent(new CustomEvent('mandaapp:permissions-updated'));
+                    goBack();
+                  }}
+                  onUnlinked={async () => {
+                    if (user?.id) await clearSyncedLkhCacheForUser(user.id).catch(() => {});
+                    refetchEmployee();
+                    refreshSession();
+                    window.dispatchEvent(new CustomEvent('mandaapp:employee-unlinked'));
+                    window.dispatchEvent(new CustomEvent('mandaapp:permissions-updated'));
+                    goBack();
+                  }}
+                />
+              )}
               {view === 'password' && <PasswordView goBack={goBack} />}
               {view === 'app-update' && <AppUpdateView initialSnapshot={updateSnapshot} onSnapshotUpdated={setUpdateSnapshot} goBack={goBack} />}
             </div>
@@ -461,7 +485,7 @@ function InfoRow({ icon, label, value }: { icon?: React.ReactNode; label: string
 }
 
 /* ━━━━━━━━ LINK NIP VIEW ━━━━━━━━ */
-function LinkNipView({ user, employee, goBack, onLinked }: any) {
+function LinkNipView({ user, employee, goBack, onLinked, onUnlinked }: any) {
   const [nip, setNip] = useState('');
   const { data: lookup, isFetching, isTyping, error: lookupError } = useLookupNip(nip);
   const linkMut = useLinkNip();
@@ -490,10 +514,13 @@ function LinkNipView({ user, employee, goBack, onLinked }: any) {
           </div>
           <button
             onClick={async () => {
-              if (window.confirm('Apakah Anda yakin ingin memutuskan hubungan dengan data pegawai ini?')) {
+              if (window.confirm('Putuskan tautan akun ini dari data pegawai? Data kerja Anda (LKH, e-Nilai, Jurnal, tugas, dan riwayat) tetap tersimpan aman pada data pegawai/NIP dan akan otomatis pulih saat Anda menautkan NIP pada akun lain.')) {
                 try {
+                  if (navigator.onLine && user?.id) {
+                    await syncLkhNow(user.id).catch(() => {});
+                  }
                   await unlinkMut.mutateAsync();
-                  onLinked();
+                  await (onUnlinked ? onUnlinked() : onLinked());
                 } catch (err: any) {
                   alert(err.message || 'Gagal memutuskan hubungan');
                 }

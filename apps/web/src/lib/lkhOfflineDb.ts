@@ -238,6 +238,56 @@ export const lkhDbOps = {
   saveSyncMeta: (meta: LkhSyncMeta) => putOne('syncMeta', meta),
 };
 
+async function deleteKey(storeName: LkhStoreName, key: string): Promise<void> {
+  const db = await openLkhDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readwrite');
+    tx.objectStore(storeName).delete(key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function deleteKeys(storeName: LkhStoreName, keys: string[]): Promise<void> {
+  if (keys.length === 0) return;
+  const db = await openLkhDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readwrite');
+    const store = tx.objectStore(storeName);
+    for (const k of keys) store.delete(k);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+/** Reset incremental pull cursor so next sync fetches all adopted employee records */
+export async function resetLkhSyncCursorForUser(userId: string): Promise<void> {
+  if (!userId) return;
+  await lkhDbOps.saveSyncMeta({
+    userId,
+    lastSyncTimestamp: 0,
+    lastSyncDateIso: null,
+    lastSyncError: null,
+    conflicts: [],
+  });
+  await deleteKey('bootstrapCache', userId).catch(() => {});
+}
+
+/** Remove synced server-mirror records on unlink (never removes unsynced local drafts) */
+export async function clearSyncedLkhCacheForUser(userId: string): Promise<void> {
+  if (!userId) return;
+  const stores: LkhStoreName[] = ['entries', 'notes', 'agendas', 'tasks', 'workSchedules', 'templates'];
+  for (const s of stores) {
+    const rows = await getAllFromStore<{ clientUid: string; userId?: string | null; isGlobal?: boolean; syncStatus?: string }>(s);
+    const keysToRemove = rows
+      .filter((r) => r.userId === userId && !r.isGlobal && r.syncStatus === 'synced')
+      .map((r) => r.clientUid)
+      .filter(Boolean);
+    await deleteKeys(s, keysToRemove);
+  }
+  await resetLkhSyncCursorForUser(userId);
+}
+
 export async function getUnsyncedLkhCount(userId: string): Promise<number> {
   if (!userId) return 0;
   const stores: LkhStoreName[] = ['entries', 'notes', 'agendas', 'tasks', 'workSchedules', 'templates'];

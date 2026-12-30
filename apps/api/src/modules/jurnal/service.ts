@@ -881,30 +881,31 @@ export class JurnalService {
 
     if (filters.teacherId) {
       const [empUser] = await db.select({ userId: employees.userId }).from(employees).where(eq(employees.id, filters.teacherId)).limit(1);
-      if (empUser?.userId) {
-        const teacherHolidays = await db.select({
-          eventDate: lkhAgendas.eventDate,
-          endDate: lkhAgendas.endDate,
-        })
-          .from(lkhAgendas)
-          .where(
-            and(
-              eq(lkhAgendas.userId, empUser.userId),
-              eq(lkhAgendas.isHoliday, true),
-              isNull(lkhAgendas.deletedAt),
-              sql`${lkhAgendas.eventDate} <= ${dateToStr}`,
-              sql`COALESCE(${lkhAgendas.endDate}, ${lkhAgendas.eventDate}) >= ${dateFromStr}`
-            )
-          );
-        for (const h of teacherHolidays) {
-          const hStart = parseYmdToLocalDate(normalizeDateYmd(h.eventDate));
-          const hEnd = parseYmdToLocalDate(normalizeDateYmd(h.endDate || h.eventDate));
-          if (!hStart || !hEnd) continue;
-          const startBound = hStart > parsedFrom ? hStart : parsedFrom;
-          const endBound = hEnd < parsedTo ? hEnd : parsedTo;
-          for (let dt = new Date(startBound); dt <= endBound; dt.setDate(dt.getDate() + 1)) {
-            holidayDates.add(formatLocalDateYmd(dt));
-          }
+      const ownerCond = empUser?.userId
+        ? or(eq(lkhAgendas.employeeId, filters.teacherId), eq(lkhAgendas.userId, empUser.userId))
+        : eq(lkhAgendas.employeeId, filters.teacherId);
+      const teacherHolidays = await db.select({
+        eventDate: lkhAgendas.eventDate,
+        endDate: lkhAgendas.endDate,
+      })
+        .from(lkhAgendas)
+        .where(
+          and(
+            ownerCond,
+            eq(lkhAgendas.isHoliday, true),
+            isNull(lkhAgendas.deletedAt),
+            sql`${lkhAgendas.eventDate} <= ${dateToStr}`,
+            sql`COALESCE(${lkhAgendas.endDate}, ${lkhAgendas.eventDate}) >= ${dateFromStr}`
+          )
+        );
+      for (const h of teacherHolidays) {
+        const hStart = parseYmdToLocalDate(normalizeDateYmd(h.eventDate));
+        const hEnd = parseYmdToLocalDate(normalizeDateYmd(h.endDate || h.eventDate));
+        if (!hStart || !hEnd) continue;
+        const startBound = hStart > parsedFrom ? hStart : parsedFrom;
+        const endBound = hEnd < parsedTo ? hEnd : parsedTo;
+        for (let dt = new Date(startBound); dt <= endBound; dt.setDate(dt.getDate() + 1)) {
+          holidayDates.add(formatLocalDateYmd(dt));
         }
       }
     }

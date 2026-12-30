@@ -4,7 +4,8 @@ import { auth } from "../auth";
 import { fromNodeHeaders } from "better-auth/node";
 import { db } from "../../db";
 import { user, employees, studentProfiles, parentLinks, auditLogs, pages, suratKeluars, suratMasuks, schoolEvents, nisActivityLogs, nisBatches, ppdbTesConfig, classSchedules, session, account, komitePetugasAkses, komitePengaturan, masterRoles, classes, employeeRegistrations, userMenuUsage } from "../../db/schema";
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
+import { detachEmployeeOwnershipBeforeUserDelete } from "../employees/portability";
 import { SettingsService } from "../settings/service";
 import { decryptPendingSecret, encryptPendingSecret } from "../../lib/crypto";
 import {
@@ -1470,19 +1471,24 @@ export async function getMyMenuPermissionsHandler(req: Request, res: Response) {
       const [komiteCfg] = await db.select({ modulAktif: komitePengaturan.modulAktif }).from(komitePengaturan).limit(1);
       const komiteOn = komiteCfg ? komiteCfg.modulAktif : true;
       if (komiteOn && !allowedMenus.includes("komite") && role && role !== "orang_tua") {
+        const [emp] = await db.select({ id: employees.id }).from(employees).where(eq(employees.userId, userId)).limit(1);
         const [petugas] = await db
           .select({ id: komitePetugasAkses.id })
           .from(komitePetugasAkses)
-          .where(and(eq(komitePetugasAkses.userId, userId), eq(komitePetugasAkses.isActive, true)))
+          .where(
+            and(
+              emp
+                ? or(eq(komitePetugasAkses.userId, userId), eq(komitePetugasAkses.employeeId, emp.id))
+                : eq(komitePetugasAkses.userId, userId),
+              eq(komitePetugasAkses.isActive, true)
+            )
+          )
           .limit(1);
         if (petugas) {
           allowedMenus.push("komite");
-        } else {
-          const [emp] = await db.select({ id: employees.id }).from(employees).where(eq(employees.userId, userId)).limit(1);
-          if (emp) {
-            const [cls] = await db.select({ id: classes.id }).from(classes).where(eq(classes.homeroomTeacherId, emp.id)).limit(1);
-            if (cls) allowedMenus.push("komite");
-          }
+        } else if (emp) {
+          const [cls] = await db.select({ id: classes.id }).from(classes).where(eq(classes.homeroomTeacherId, emp.id)).limit(1);
+          if (cls) allowedMenus.push("komite");
         }
       } else if (!komiteOn && role !== "admin") {
         const idx = allowedMenus.indexOf("komite");
@@ -1687,6 +1693,10 @@ export async function deleteUserHandler(req: Request, res: Response) {
   if (!targetId) return res.status(400).json({ error: "Missing user ID" });
 
   try {
+    // 0. Preserve all employee-owned data (LKH entries/agendas/tasks/schedules/notes/templates/preferences,
+    // Komite/KBK officer assignments, PPDB examiner mappings) before deleting the user account
+    await detachEmployeeOwnershipBeforeUserDelete(db, targetId);
+
     // 1. Set NULL on nullable foreign keys
     await db.update(employees).set({ userId: null }).where(eq(employees.userId, targetId));
     await db.update(studentProfiles).set({ userId: null }).where(eq(studentProfiles.userId, targetId));

@@ -1,5 +1,5 @@
 import { NextFunction, Request, Response } from "express";
-import { and, eq } from "drizzle-orm";
+import { and, eq, or } from "drizzle-orm";
 import { db } from "../../db";
 import {
   employees,
@@ -79,7 +79,14 @@ export async function resolveKbkAccess(
   const officerRows = await db
     .select()
     .from(kbkPetugasAkses)
-    .where(and(eq(kbkPetugasAkses.userId, userId), eq(kbkPetugasAkses.isActive, true)));
+    .where(
+      and(
+        empRow
+          ? or(eq(kbkPetugasAkses.userId, userId), eq(kbkPetugasAkses.employeeId, empRow.id))
+          : eq(kbkPetugasAkses.userId, userId),
+        eq(kbkPetugasAkses.isActive, true)
+      )
+    );
 
   const peranList = officerRows.map((o) => o.peranKesiswaan);
   const peranSet = new Set(peranList);
