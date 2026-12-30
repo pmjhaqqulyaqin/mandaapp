@@ -122,14 +122,14 @@ const MOBILE_UPDATE_KEYS = [
 
 const MOBILE_UPDATE_DEFAULTS: Record<string, string> = {
   mobile_update_enabled: 'false',
-  mobile_latest_version_code: '8',
-  mobile_latest_version_name: '1.0.5',
+  mobile_latest_version_code: '9',
+  mobile_latest_version_name: '1.0.6',
   mobile_min_supported_version_code: '1',
   mobile_update_title: 'Pembaruan Aplikasi Tersedia',
   mobile_update_message:
     'Agar fitur presensi, e-Office, dan keamanan akun bekerja optimal, perbarui MANDALOTIM App ke versi terbaru lewat Google Play Store.',
   mobile_update_changelog:
-    'Presensi Kegiatan Eksternal GPS & Selfie Langsung\nNotifikasi real-time & stabilitas sistem',
+    'Pengingat otomatis Presensi Kegiatan Eksternal (In-App & FCM)\nMenu Pintas 3 baris dinamis sesuai kebiasaan akses user\nTombol Periksa Update & jembatan langsung Google Play Store',
   mobile_playstore_url: 'https://play.google.com/store/apps/details?id=id.sch.mandualotim.app',
 };
 
@@ -1246,11 +1246,11 @@ export const DashboardSettings = () => {
                         min={1}
                         value={getValue('mobile_latest_version_code')}
                         onChange={(e) => setValue('mobile_latest_version_code', e.target.value)}
-                        placeholder="8"
+                        placeholder="9"
                         className="w-full px-3.5 py-2 rounded-lg border border-border-light dark:border-border-dark bg-white dark:bg-[#111] text-sm"
                       />
                       <span className="text-[10px] text-text-secondary">
-                        v1.0.3=6, v1.0.4=7, v1.0.5=8, v1.0.6=9
+                        v1.0.3=6, v1.0.4=7, v1.0.5=8, v1.0.6=9, v1.0.7=10
                       </span>
                     </div>
 
@@ -1262,7 +1262,7 @@ export const DashboardSettings = () => {
                         type="text"
                         value={getValue('mobile_latest_version_name')}
                         onChange={(e) => setValue('mobile_latest_version_name', e.target.value)}
-                        placeholder="1.0.5"
+                        placeholder="1.0.6"
                         className="w-full px-3.5 py-2 rounded-lg border border-border-light dark:border-border-dark bg-white dark:bg-[#111] text-sm"
                       />
                     </div>
