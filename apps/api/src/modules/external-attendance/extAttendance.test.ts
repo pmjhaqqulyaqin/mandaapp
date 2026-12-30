@@ -5,6 +5,7 @@ import {
   computeEventWindowStatus,
   evaluateAttendanceSecurityAndLocation,
   evaluateImpossibleTravelKmh,
+  evaluateParticipantReminderPhase,
 } from "./geofence";
 import {
   canonicalAttendanceSubmitPayload,
@@ -162,6 +163,76 @@ function runUnitTests() {
   });
   const subSig = crypto.sign("sha256", Buffer.from(subMsg, "utf8"), privateKey).toString("base64");
   assert.equal(verifyEcdsaSha256Signature(pemPub, subMsg, subSig), true);
+
+  // 5. Reminder phase evaluator (opening vs closing_soon, attendance exclusion, inactive exclusion)
+  const evOpenAt = new Date("2027-01-03T00:00:00Z"); // 08:00 WITA
+  const evCloseAt = new Date("2027-01-03T01:00:00Z"); // 09:00 WITA
+  const baseRem = {
+    eventStatus: "active",
+    checkinOpenAt: evOpenAt,
+    checkinCloseAt: evCloseAt,
+    enableOpeningReminder: true,
+    enableClosingReminder: true,
+    closingReminderMinutes: 15,
+    hasConfirmedAttendance: false,
+    hasPendingManualRequest: false,
+  };
+  assert.equal(
+    evaluateParticipantReminderPhase({ ...baseRem, now: new Date("2027-01-02T23:55:00Z") }),
+    null
+  );
+  assert.equal(
+    evaluateParticipantReminderPhase({ ...baseRem, now: new Date("2027-01-03T00:05:00Z") }),
+    "opening"
+  );
+  assert.equal(
+    evaluateParticipantReminderPhase({ ...baseRem, now: new Date("2027-01-03T00:44:00Z") }),
+    "opening"
+  );
+  assert.equal(
+    evaluateParticipantReminderPhase({ ...baseRem, now: new Date("2027-01-03T00:45:00Z") }),
+    "closing_soon"
+  );
+  assert.equal(
+    evaluateParticipantReminderPhase({ ...baseRem, now: new Date("2027-01-03T00:59:59Z") }),
+    "closing_soon"
+  );
+  assert.equal(
+    evaluateParticipantReminderPhase({ ...baseRem, now: new Date("2027-01-03T01:00:00Z") }),
+    null
+  );
+  assert.equal(
+    evaluateParticipantReminderPhase({
+      ...baseRem,
+      now: new Date("2027-01-03T00:50:00Z"),
+      hasConfirmedAttendance: true,
+    }),
+    null
+  );
+  assert.equal(
+    evaluateParticipantReminderPhase({
+      ...baseRem,
+      now: new Date("2027-01-03T00:50:00Z"),
+      hasPendingManualRequest: true,
+    }),
+    null
+  );
+  assert.equal(
+    evaluateParticipantReminderPhase({
+      ...baseRem,
+      eventStatus: "draft",
+      now: new Date("2027-01-03T00:10:00Z"),
+    }),
+    null
+  );
+  assert.equal(
+    evaluateParticipantReminderPhase({
+      ...baseRem,
+      eventStatus: "closed",
+      now: new Date("2027-01-03T00:10:00Z"),
+    }),
+    null
+  );
 
   console.log("ALL_EXTERNAL_ATTENDANCE_UNIT_TESTS_PASSED");
 }

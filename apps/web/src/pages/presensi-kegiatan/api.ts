@@ -1,6 +1,7 @@
 import { API_BASE_URL } from '@/lib/api';
 import { downloadBinaryFromApi } from '@/lib/mobileUtils';
 import type {
+  ExtActiveRemindersResponse,
   ExtAttendanceEventItem,
   ExtAttendanceRecordItem,
   ExtDeviceBindingLogItem,
@@ -73,6 +74,9 @@ export const extAttendanceApi = {
   // ─── Staff Flow ──────────────────────────────────────────────────────────
   listEvents: (deviceKeyId?: string | null) =>
     extFetch<ExtEventsListResponse>('/events', { deviceKeyId }),
+
+  getActiveReminders: () =>
+    extFetch<ExtActiveRemindersResponse>('/active-reminders'),
 
   getMyHistory: () =>
     extFetch<{ records: ExtAttendanceRecordItem[]; manualRequests: ExtManualRequestItem[] }>(

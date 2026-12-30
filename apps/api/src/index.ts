@@ -1230,6 +1230,15 @@ app.use((err: any, _req: express.Request, res: express.Response, _next: express.
   setInterval(() => {
     ExternalAttendanceService.purgeExpiredPiiRetention().catch(() => {});
   }, 12 * 60 * 60 * 1000);
+
+  // Worker pengingat presensi kegiatan eksternal (pembukaan & menjelang penutupan) tiap 30 detik
+  setTimeout(() => {
+    ExternalAttendanceService.runScheduledReminderTick().catch(() => {});
+  }, 10_000);
+  setInterval(() => {
+    ExternalAttendanceService.runScheduledReminderTick().catch(() => {});
+  }, 30_000);
+
   app.listen(PORT, () => {
     logger.info({ port: PORT }, `Server is running on port ${PORT}`);
   });

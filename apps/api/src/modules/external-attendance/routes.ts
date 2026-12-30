@@ -35,6 +35,7 @@ router.use(requireStaff);
 
 // ─── Participant / Guru & Pegawai Flow ───
 router.get("/events", ExternalAttendanceController.listEvents);
+router.get("/active-reminders", ExternalAttendanceController.getActiveReminders);
 router.get("/my-history", ExternalAttendanceController.getMyHistory);
 router.get("/devices/status", ExternalAttendanceController.getDeviceStatus);
 router.post("/devices/challenge", extTxUserLimiter, ExternalAttendanceController.requestDeviceChallenge);
@@ -64,9 +65,9 @@ router.post("/manual-requests/:reqId/review", requireSupervisor, ExternalAttenda
 router.get("/reports/events/:eventId/pdf", requireSupervisor, ExternalAttendanceController.exportEventPdf);
 
 // ─── Realtime Notifications (SSE) & FCM Token Registration ───
-router.post("/notifications/fcm-token", requireSupervisor, ExternalAttendanceController.registerFcmToken);
+router.post("/notifications/fcm-token", ExternalAttendanceController.registerFcmToken);
 router.get("/notifications/recent", requireSupervisor, ExternalAttendanceController.listRecentNotifications);
-router.get("/notifications/stream", requireSupervisor, ExternalAttendanceController.streamNotifications);
+router.get("/notifications/stream", ExternalAttendanceController.streamNotifications);
 
 // ─── Admin Governance: Events, Locations, Security Policy, Devices ───
 router.get("/admin/events", requireSupervisor, ExternalAttendanceController.listAdminEvents);

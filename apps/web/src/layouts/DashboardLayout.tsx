@@ -96,6 +96,12 @@ import { toast } from 'sonner';
 import { ProfileModal } from '../components/modals/ProfileModal';
 import { getRoleBadgeClass } from '../hooks/api/useUsers';
 import { ExternalAttendanceRealtimeNotifier } from '../components/ExternalAttendanceRealtimeNotifier';
+import { ExternalAttendanceReminderModal } from '../components/ExternalAttendanceReminderModal';
+import {
+  getPresensiSecurityPlugin,
+  isNativeAndroidAttendanceSupported,
+} from '../lib/nativePresensiSecurity';
+import { extAttendanceApi } from '../pages/presensi-kegiatan/api';
 
 // ── Standalone Network Status Icon ──
 const NetworkStatusIcon = () => {
@@ -345,6 +351,33 @@ export const DashboardLayout = () => {
   }, [user?.id, user?.role, loadMyPermissions]);
 
   const isStudentOrParent = user?.role === 'orang_tua';
+
+  // Sinkronisasi token FCM perangkat Android untuk seluruh guru & pegawai (bukan hanya pimpinan)
+  // agar pengingat presensi kegiatan eksternal terkirim meski aplikasi sedang ditutup.
+  useEffect(() => {
+    if (!user?.id || isStudentOrParent || !isNativeAndroidAttendanceSupported()) return;
+    let active = true;
+    (async () => {
+      try {
+        const plugin = getPresensiSecurityPlugin();
+        const [fcm, keyInfo] = await Promise.all([
+          plugin.getFcmToken().catch(() => ({ available: false, token: null })),
+          plugin.getDeviceKeyInfo().catch(() => null),
+        ]);
+        if (active && fcm.available && fcm.token) {
+          await extAttendanceApi.registerFcmToken(
+            fcm.token,
+            keyInfo?.deviceMeta?.model || undefined
+          );
+        }
+      } catch {
+        // Non-blocking: Firebase optional atau izin notifikasi ditolak user
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [user?.id, user?.role, isStudentOrParent]);
 
   // Single source of truth for effective allowed menus
   // Non-parent staff roles always retain access to core BottomNav tabs (overview, jurnal, lkh-generator, attendance)
@@ -1983,6 +2016,7 @@ export const DashboardLayout = () => {
       />
 
       <ExternalAttendanceRealtimeNotifier role={user?.role} />
+      <ExternalAttendanceReminderModal userId={user?.id} role={user?.role} />
 
       {/* CSS for sidebar link hover */}
       <style>{`

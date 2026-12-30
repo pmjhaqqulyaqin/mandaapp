@@ -15,17 +15,20 @@ interface SseAttendanceEventPayload {
 }
 
 /**
- * Listener SSE Real-Time bagi Admin, Kepala Madrasah, & Wakil Kepala Madrasah.
- * Menampilkan floating toast interaktif ketika pegawai berhasil presensi kegiatan eksternal.
+ * Listener SSE Real-Time untuk seluruh staf MandaApp:
+ * - Pimpinan & Admin menerima floating toast saat pegawai presensi / mengajukan verifikasi manual.
+ * - Seluruh Guru & Pegawai menerima event push pengingat presensi kegiatan (`ext_attendance_reminder`)
+ *   yang diteruskan ke overlay Prototype A (`ExternalAttendanceReminderModal`).
  */
 export const ExternalAttendanceRealtimeNotifier: React.FC<{ role?: string | null }> = ({ role }) => {
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (!role || !['admin', 'kepala_madrasah', 'wakil_kepala'].includes(role)) {
+    if (!role || role === 'orang_tua') {
       return;
     }
 
+    const isSupervisor = ['admin', 'kepala_madrasah', 'wakil_kepala'].includes(role);
     let source: EventSource | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let disposed = false;
@@ -38,6 +41,7 @@ export const ExternalAttendanceRealtimeNotifier: React.FC<{ role?: string | null
         });
 
         source.addEventListener('ext_attendance_notif', (evt) => {
+          if (!isSupervisor) return;
           try {
             const data = JSON.parse((evt as MessageEvent).data) as SseAttendanceEventPayload;
             toast.custom(
@@ -75,6 +79,17 @@ export const ExternalAttendanceRealtimeNotifier: React.FC<{ role?: string | null
             );
           } catch {
             // ignore malformed event
+          }
+        });
+
+        source.addEventListener('ext_attendance_reminder', (evt) => {
+          try {
+            const data = JSON.parse((evt as MessageEvent).data);
+            window.dispatchEvent(
+              new CustomEvent('mandaapp:ext-reminder-push', { detail: data })
+            );
+          } catch {
+            // ignore malformed reminder event
           }
         });
 

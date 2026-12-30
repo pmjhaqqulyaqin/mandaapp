@@ -2785,6 +2785,9 @@ export const extAttendanceSettings = pgTable("ext_attendance_settings", {
   allowManualVerification: boolean("allow_manual_verification").notNull().default(true),
   photoRetentionDays: integer("photo_retention_days").notNull().default(180),
   livenessEnabled: boolean("liveness_enabled").notNull().default(false),
+  enableOpeningReminder: boolean("enable_opening_reminder").notNull().default(true),
+  enableClosingReminder: boolean("enable_closing_reminder").notNull().default(true),
+  closingReminderMinutes: integer("closing_reminder_minutes").notNull().default(15),
   notifyRoles: jsonb("notify_roles").$type<string[]>().notNull().default(["admin", "kepala_madrasah", "wakil_kepala"]),
   updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
   updatedAt: timestamp("updated_at").defaultNow(),
@@ -3002,6 +3005,25 @@ export const fcmDeviceTokens = pgTable("fcm_device_tokens", {
   lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).defaultNow(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
 });
+
+export const extAttendanceReminderDispatches = pgTable(
+  "ext_attendance_reminder_dispatches",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    eventId: uuid("event_id").references(() => extAttendanceEvents.id, { onDelete: "cascade" }).notNull(),
+    userId: text("user_id").references(() => user.id, { onDelete: "cascade" }).notNull(),
+    phase: varchar("phase", { length: 30 }).notNull(), // opening | closing_soon
+    sentVia: varchar("sent_via", { length: 30 }).notNull().default("fcm_sse"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  },
+  (table) => ({
+    uniqueEventUserPhase: uniqueIndex("uq_ext_att_reminder_event_user_phase").on(
+      table.eventId,
+      table.userId,
+      table.phase
+    ),
+  })
+);
 
 
 

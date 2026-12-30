@@ -33,6 +33,15 @@ export class ExternalAttendanceController {
     }
   }
 
+  static async getActiveReminders(req: Request, res: Response) {
+    try {
+      const data = await ExternalAttendanceService.getActiveRemindersForUser(req.authUser!);
+      res.json(data);
+    } catch (err) {
+      handleError(res, err, "Gagal memeriksa pengingat presensi kegiatan.");
+    }
+  }
+
   static async getMyHistory(req: Request, res: Response) {
     try {
       const data = await ExternalAttendanceService.getMyHistory(req.authUser!);
@@ -238,9 +247,6 @@ export class ExternalAttendanceController {
 
   static streamNotifications(req: Request, res: Response) {
     const role = req.authUser!.role;
-    if (!EXT_ATTENDANCE_SUPERVISOR_ROLES.includes(role)) {
-      return res.status(403).json({ error: "Stream notifikasi hanya untuk pimpinan dan admin." });
-    }
 
     res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
     res.setHeader("Cache-Control", "no-cache, no-transform");

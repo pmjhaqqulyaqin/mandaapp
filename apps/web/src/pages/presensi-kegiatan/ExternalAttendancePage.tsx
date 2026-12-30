@@ -1,13 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CalendarRange, MapPin, ShieldCheck, Users } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
-import {
-  getPresensiSecurityPlugin,
-  isNativeAndroidAttendanceSupported,
-} from '@/lib/nativePresensiSecurity';
 import { AdminEventsAndLocationsTab } from './AdminEventsAndLocationsTab';
-import { extAttendanceApi } from './api';
 import { DevicesAndSecurityTab } from './DevicesAndSecurityTab';
 import { PimpinanMonitoringTab } from './PimpinanMonitoringTab';
 import { StaffAttendanceView } from './StaffAttendanceView';
@@ -20,43 +15,31 @@ export const ExternalAttendancePage: React.FC = () => {
   const isAdmin = role === 'admin';
   const isSupervisor = ['admin', 'kepala_madrasah', 'wakil_kepala'].includes(role);
 
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState<MainTab>('staff');
   const [monitorEventId, setMonitorEventId] = useState<string | null>(null);
+  const [focusEventId, setFocusEventId] = useState<string | null>(null);
 
   useEffect(() => {
     const evId = searchParams.get('eventId');
-    if (isSupervisor && evId) {
+    const focusId = searchParams.get('focusEventId');
+    if (focusId) {
+      setFocusEventId(focusId);
+      setActiveTab('staff');
+    } else if (isSupervisor && evId) {
       setMonitorEventId(evId);
       setActiveTab('monitoring');
     }
   }, [isSupervisor, searchParams]);
 
-  // Sinkronisasi token FCM untuk Pimpinan/Admin apabila dibuka di MANDALOTIM App Android
-  useEffect(() => {
-    if (!isSupervisor || !isNativeAndroidAttendanceSupported()) return;
-    let active = true;
-    (async () => {
-      try {
-        const plugin = getPresensiSecurityPlugin();
-        const [fcm, keyInfo] = await Promise.all([
-          plugin.getFcmToken().catch(() => ({ available: false, token: null })),
-          plugin.getDeviceKeyInfo().catch(() => null),
-        ]);
-        if (active && fcm.available && fcm.token) {
-          await extAttendanceApi.registerFcmToken(
-            fcm.token,
-            keyInfo?.deviceMeta?.model || undefined
-          );
-        }
-      } catch {
-        // Non-blocking: Firebase optional hingga google-services.json terpasang
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, [isSupervisor]);
+  const handleFocusConsumed = useCallback(() => {
+    setFocusEventId(null);
+    if (searchParams.get('focusEventId')) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('focusEventId');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   return (
     <div className="space-y-4 max-w-6xl mx-auto">
@@ -138,7 +121,12 @@ export const ExternalAttendancePage: React.FC = () => {
       </div>
 
       {activeTab === 'staff' && user && (
-        <StaffAttendanceView userId={user.id} userName={user.name} />
+        <StaffAttendanceView
+          userId={user.id}
+          userName={user.name}
+          focusEventId={focusEventId}
+          onFocusConsumed={handleFocusConsumed}
+        />
       )}
       {activeTab === 'monitoring' && isSupervisor && (
         <PimpinanMonitoringTab initialEventId={monitorEventId} />

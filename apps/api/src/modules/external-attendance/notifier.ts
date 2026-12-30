@@ -37,6 +37,137 @@ export function broadcastAttendanceSseNotification(
   }
 }
 
+export function broadcastReminderSseNotification(
+  targetUserIds: string[],
+  payload: Record<string, any>
+): number {
+  if (!Array.isArray(targetUserIds) || targetUserIds.length === 0) return 0;
+  const targetSet = new Set(targetUserIds);
+  const dataLine = `event: ext_attendance_reminder\ndata: ${JSON.stringify(payload)}\n\n`;
+  let delivered = 0;
+  for (const [id, client] of sseClients.entries()) {
+    if (!targetSet.has(client.userId)) continue;
+    try {
+      client.res.write(dataLine);
+      delivered++;
+    } catch {
+      sseClients.delete(id);
+    }
+  }
+  return delivered;
+}
+
+/**
+ * Mengirim push notification FCM HTTP v1 pengingat presensi kegiatan (fase awal / menjelang tutup)
+ * kepada daftar user peserta yang belum mencatat kehadiran.
+ */
+export async function dispatchParticipantReminderFcm(params: {
+  userIds: string[];
+  eventId: string;
+  eventTitle: string;
+  locationName: string;
+  openHmWita: string;
+  closeHmWita: string;
+  phase: "opening" | "closing_soon";
+  remainingMinutes: number;
+}): Promise<number> {
+  if (!Array.isArray(params.userIds) || params.userIds.length === 0) return 0;
+  let fcmSentCount = 0;
+
+  const isClosing = params.phase === "closing_soon";
+  const title = isClosing
+    ? `Segera! Presensi Ditutup ${Math.max(1, params.remainingMinutes)} Menit Lagi`
+    : "Presensi Kegiatan Sudah Dibuka";
+  const body = isClosing
+    ? `Anda belum presensi ${params.eventTitle}. Batas waktu presensi berakhir pukul ${params.closeHmWita} WITA.`
+    : `${params.eventTitle} dibuka (${params.openHmWita}–${params.closeHmWita} WITA) di ${params.locationName}. Ketuk untuk presensi.`;
+
+  try {
+    const creds = loadGoogleServiceAccount(
+      "FIREBASE_SERVICE_ACCOUNT_JSON",
+      "FIREBASE_SERVICE_ACCOUNT_PATH"
+    );
+    if (!creds || !creds.project_id) return 0;
+
+    const targetRows = await db
+      .select({
+        tokenId: fcmDeviceTokens.id,
+        fcmToken: fcmDeviceTokens.fcmToken,
+      })
+      .from(fcmDeviceTokens)
+      .where(
+        and(
+          eq(fcmDeviceTokens.isActive, true),
+          inArray(fcmDeviceTokens.userId, params.userIds)
+        )
+      );
+
+    if (targetRows.length === 0) return 0;
+
+    const accessToken = await mintGoogleOAuthAccessToken(
+      creds,
+      "https://www.googleapis.com/auth/firebase.messaging"
+    );
+    const fcmEndpoint = `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(
+      creds.project_id
+    )}/messages:send`;
+
+    const targetRoute = `/dashboard/presensi-kegiatan?focusEventId=${encodeURIComponent(params.eventId)}`;
+
+    for (const t of targetRows) {
+      try {
+        const resp = await fetch(fcmEndpoint, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            message: {
+              token: t.fcmToken,
+              notification: {
+                title,
+                body,
+              },
+              data: {
+                type: `reminder_${params.phase}`,
+                phase: params.phase,
+                eventId: params.eventId,
+                route: targetRoute,
+              },
+              android: {
+                priority: "HIGH",
+                notification: {
+                  channel_id: "mandaapp_presensi_eksternal",
+                  click_action: "OPEN_PRESENSI_KEGIATAN",
+                },
+              },
+            },
+          }),
+        });
+
+        if (resp.ok) {
+          fcmSentCount++;
+        } else if (resp.status === 404 || resp.status === 400) {
+          const errBody = await resp.text().catch(() => "");
+          if (/UNREGISTERED|NOT_FOUND|INVALID_ARGUMENT/i.test(errBody)) {
+            await db
+              .update(fcmDeviceTokens)
+              .set({ isActive: false })
+              .where(eq(fcmDeviceTokens.id, t.tokenId));
+          }
+        }
+      } catch (singleErr) {
+        logger.warn({ err: singleErr }, "[FCM Reminder] Failed pushing to one device token");
+      }
+    }
+  } catch (err) {
+    logger.warn({ err }, "[FCM Reminder] Push dispatch skipped gracefully");
+  }
+
+  return fcmSentCount;
+}
+
 /**
  * Mengirim push notification melalui FCM HTTP v1 API tanpa memuat foto selfie ataupun koordinat sensitif.
  * Berjalan non-blocking dan otomatis menonaktifkan token usang (404 / UNREGISTERED).

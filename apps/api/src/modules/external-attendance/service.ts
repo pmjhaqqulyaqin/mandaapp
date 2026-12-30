@@ -2,7 +2,7 @@ import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import sharp from "sharp";
-import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, lte, ne, notInArray, sql } from "drizzle-orm";
 import { db } from "../../db";
 import { getExtAttendancePrivateUploadDir } from "../../db/extAttendanceMigration";
 import {
@@ -19,6 +19,7 @@ import {
   extAttendanceParticipants,
   extAttendancePhotos,
   extAttendanceRecords,
+  extAttendanceReminderDispatches,
   extAttendanceSettings,
   fcmDeviceTokens,
   registeredDevices,
@@ -42,11 +43,16 @@ import {
 import {
   computeEventWindowStatus,
   evaluateAttendanceSecurityAndLocation,
+  evaluateParticipantReminderPhase,
   toWitaDateTimeStrings,
   type IntegrityCheckResult,
 } from "./geofence";
 import { verifyPlayIntegrityOnServer } from "./integrityVerifier";
-import { dispatchExternalAttendanceNotifications } from "./notifier";
+import {
+  broadcastReminderSseNotification,
+  dispatchExternalAttendanceNotifications,
+  dispatchParticipantReminderFcm,
+} from "./notifier";
 import {
   buildExternalAttendancePdfBuffer,
   buildExternalAttendancePdfFilename,
@@ -95,6 +101,9 @@ export class ExternalAttendanceService {
         photoRetentionDays: 180,
         livenessEnabled: false,
         notifyRoles: ["admin", "kepala_madrasah", "wakil_kepala"],
+        enableOpeningReminder: true,
+        enableClosingReminder: true,
+        closingReminderMinutes: 15,
       })
       .returning();
     return inserted;
@@ -114,6 +123,9 @@ export class ExternalAttendanceService {
       allowManualVerification: boolean;
       photoRetentionDays: number;
       notifyRoles: string[];
+      enableOpeningReminder: boolean;
+      enableClosingReminder: boolean;
+      closingReminderMinutes: number;
     }>,
     ipAddress?: string
   ) {
@@ -157,6 +169,11 @@ export class ExternalAttendanceService {
       ? payload.notifyRoles.filter((r) => validNotify.includes(r))
       : current.notifyRoles;
 
+    const closingMinutes =
+      payload.closingReminderMinutes !== undefined
+        ? Math.min(60, Math.max(5, Math.round(Number(payload.closingReminderMinutes))))
+        : current.closingReminderMinutes;
+
     const [updated] = await db
       .update(extAttendanceSettings)
       .set({
@@ -184,6 +201,15 @@ export class ExternalAttendanceService {
         photoRetentionDays: retention,
         livenessEnabled: false, // Terkunci nonaktif di Fase 1 (Keputusan #5)
         notifyRoles: notifyRoles.length > 0 ? notifyRoles : ["admin", "kepala_madrasah", "wakil_kepala"],
+        enableOpeningReminder:
+          payload.enableOpeningReminder !== undefined
+            ? Boolean(payload.enableOpeningReminder)
+            : current.enableOpeningReminder,
+        enableClosingReminder:
+          payload.enableClosingReminder !== undefined
+            ? Boolean(payload.enableClosingReminder)
+            : current.enableClosingReminder,
+        closingReminderMinutes: Number.isFinite(closingMinutes) ? closingMinutes : 15,
         updatedBy: adminUserId,
         updatedAt: new Date(),
       })
@@ -596,6 +622,8 @@ export class ExternalAttendanceService {
       ipAddress,
     });
 
+    this.runScheduledReminderTick().catch(() => {});
+
     return created;
   }
 
@@ -725,6 +753,8 @@ export class ExternalAttendanceService {
       details: JSON.stringify({ title: updated.title, status: updated.status }),
       ipAddress,
     });
+
+    this.runScheduledReminderTick().catch(() => {});
 
     return updated;
   }
@@ -2890,5 +2920,324 @@ export class ExternalAttendanceService {
       .from(extAttendanceNotifications)
       .orderBy(desc(extAttendanceNotifications.createdAt))
       .limit(30);
+  }
+
+  // ─── Scheduled & On-Demand Participant Attendance Reminders ───────────────
+
+  private static reminderTickRunning = false;
+
+  static async getActiveRemindersForUser(authUser: {
+    id: string;
+    name: string;
+    email: string;
+    role: string;
+  }) {
+    const now = new Date();
+    const settings = await this.getSettings();
+    if (!settings.enableOpeningReminder && !settings.enableClosingReminder) {
+      return { serverNowIso: now.toISOString(), reminders: [] };
+    }
+
+    const employee = await EmployeeService.resolveEmployeeForUser(
+      authUser.id,
+      authUser.name,
+      authUser.email
+    );
+    if (!employee || employee.status !== "active" || employee.deletedAt) {
+      return { serverNowIso: now.toISOString(), reminders: [] };
+    }
+
+    const openEvents = await db
+      .select()
+      .from(extAttendanceEvents)
+      .where(
+        and(
+          isNull(extAttendanceEvents.deletedAt),
+          notInArray(extAttendanceEvents.status, ["draft", "cancelled", "archived", "closed"]),
+          lte(extAttendanceEvents.checkinOpenAt, now),
+          gt(extAttendanceEvents.checkinCloseAt, now)
+        )
+      )
+      .orderBy(extAttendanceEvents.checkinCloseAt);
+
+    if (openEvents.length === 0) {
+      return { serverNowIso: now.toISOString(), reminders: [] };
+    }
+
+    const eventIds = openEvents.map((e) => e.id);
+    const [myParticipantRows, myRecords, myManuals] = await Promise.all([
+      db
+        .select({ eventId: extAttendanceParticipants.eventId })
+        .from(extAttendanceParticipants)
+        .where(
+          and(
+            eq(extAttendanceParticipants.employeeId, employee.id),
+            inArray(extAttendanceParticipants.eventId, eventIds)
+          )
+        ),
+      db
+        .select({ eventId: extAttendanceRecords.eventId, status: extAttendanceRecords.status })
+        .from(extAttendanceRecords)
+        .where(
+          and(
+            eq(extAttendanceRecords.employeeId, employee.id),
+            inArray(extAttendanceRecords.eventId, eventIds)
+          )
+        ),
+      db
+        .select({ eventId: extAttendanceManualRequests.eventId, status: extAttendanceManualRequests.status })
+        .from(extAttendanceManualRequests)
+        .where(
+          and(
+            eq(extAttendanceManualRequests.employeeId, employee.id),
+            inArray(extAttendanceManualRequests.eventId, eventIds)
+          )
+        ),
+    ]);
+
+    const participantEventSet = new Set(myParticipantRows.map((p) => p.eventId));
+    const reminders = [];
+
+    for (const ev of openEvents) {
+      const isEligible = ev.targetMode === "all_active_staff" || participantEventSet.has(ev.id);
+      if (!isEligible) continue;
+
+      const hasConfirmedAttendance = myRecords.some(
+        (r) => r.eventId === ev.id && r.status === "hadir"
+      );
+      const hasPendingManualRequest = myManuals.some(
+        (m) => m.eventId === ev.id && m.status === "pending"
+      );
+
+      const phase = evaluateParticipantReminderPhase({
+        eventStatus: ev.status,
+        checkinOpenAt: ev.checkinOpenAt,
+        checkinCloseAt: ev.checkinCloseAt,
+        now,
+        enableOpeningReminder: Boolean(settings.enableOpeningReminder),
+        enableClosingReminder: Boolean(settings.enableClosingReminder),
+        closingReminderMinutes: Number(settings.closingReminderMinutes || 15),
+        hasConfirmedAttendance,
+        hasPendingManualRequest,
+      });
+
+      if (!phase) continue;
+
+      const remainingMinutes = Math.max(
+        1,
+        Math.ceil((ev.checkinCloseAt.getTime() - now.getTime()) / 60_000)
+      );
+
+      reminders.push({
+        eventId: ev.id,
+        title: ev.title,
+        organizer: ev.organizer,
+        eventType: ev.eventType,
+        eventDate: ev.eventDate,
+        startTime: ev.startTime,
+        endTime: ev.endTime,
+        locationName: ev.locationNameSnapshot,
+        locationAddress: ev.locationAddressSnapshot,
+        checkinOpenAt: ev.checkinOpenAt.toISOString(),
+        checkinCloseAt: ev.checkinCloseAt.toISOString(),
+        openHmWita: toWitaDateTimeStrings(ev.checkinOpenAt).shortTimeStr,
+        closeHmWita: toWitaDateTimeStrings(ev.checkinCloseAt).shortTimeStr,
+        phase,
+        remainingMinutes,
+        closingReminderMinutes: Number(settings.closingReminderMinutes || 15),
+      });
+    }
+
+    reminders.sort((a, b) => {
+      if (a.phase !== b.phase) {
+        return a.phase === "closing_soon" ? -1 : 1;
+      }
+      return new Date(a.checkinCloseAt).getTime() - new Date(b.checkinCloseAt).getTime();
+    });
+
+    return {
+      serverNowIso: now.toISOString(),
+      reminders,
+    };
+  }
+
+  static async runScheduledReminderTick(): Promise<{ eventsChecked: number; dispatchedCount: number }> {
+    if (this.reminderTickRunning) {
+      return { eventsChecked: 0, dispatchedCount: 0 };
+    }
+    this.reminderTickRunning = true;
+
+    let dispatchedCount = 0;
+    let eventsChecked = 0;
+
+    try {
+      const now = new Date();
+      const settings = await this.getSettings();
+      if (!settings.enableOpeningReminder && !settings.enableClosingReminder) {
+        return { eventsChecked: 0, dispatchedCount: 0 };
+      }
+
+      const openEvents = await db
+        .select()
+        .from(extAttendanceEvents)
+        .where(
+          and(
+            isNull(extAttendanceEvents.deletedAt),
+            notInArray(extAttendanceEvents.status, ["draft", "cancelled", "archived", "closed"]),
+            lte(extAttendanceEvents.checkinOpenAt, now),
+            gt(extAttendanceEvents.checkinCloseAt, now)
+          )
+        );
+
+      if (openEvents.length === 0) {
+        return { eventsChecked: 0, dispatchedCount: 0 };
+      }
+
+      const activeEmployees = await db
+        .select({ id: employees.id, userId: employees.userId })
+        .from(employees)
+        .where(and(eq(employees.status, "active"), isNull(employees.deletedAt)));
+
+      const activeEmpUserMap = new Map<string, string>();
+      for (const emp of activeEmployees) {
+        if (emp.userId) activeEmpUserMap.set(emp.id, emp.userId);
+      }
+
+      for (const ev of openEvents) {
+        eventsChecked++;
+        const phase = evaluateParticipantReminderPhase({
+          eventStatus: ev.status,
+          checkinOpenAt: ev.checkinOpenAt,
+          checkinCloseAt: ev.checkinCloseAt,
+          now,
+          enableOpeningReminder: Boolean(settings.enableOpeningReminder),
+          enableClosingReminder: Boolean(settings.enableClosingReminder),
+          closingReminderMinutes: Number(settings.closingReminderMinutes || 15),
+          hasConfirmedAttendance: false,
+          hasPendingManualRequest: false,
+        });
+
+        if (!phase) continue;
+
+        let candidateEmpIds: string[];
+        if (ev.targetMode === "all_active_staff") {
+          candidateEmpIds = Array.from(activeEmpUserMap.keys());
+        } else {
+          const partRows = await db
+            .select({ employeeId: extAttendanceParticipants.employeeId })
+            .from(extAttendanceParticipants)
+            .where(eq(extAttendanceParticipants.eventId, ev.id));
+          candidateEmpIds = partRows
+            .map((p) => p.employeeId)
+            .filter((empId) => activeEmpUserMap.has(empId));
+        }
+
+        if (candidateEmpIds.length === 0) continue;
+
+        const [hadirRows, manualPendingRows] = await Promise.all([
+          db
+            .select({ employeeId: extAttendanceRecords.employeeId })
+            .from(extAttendanceRecords)
+            .where(
+              and(
+                eq(extAttendanceRecords.eventId, ev.id),
+                eq(extAttendanceRecords.status, "hadir")
+              )
+            ),
+          db
+            .select({ employeeId: extAttendanceManualRequests.employeeId })
+            .from(extAttendanceManualRequests)
+            .where(
+              and(
+                eq(extAttendanceManualRequests.eventId, ev.id),
+                eq(extAttendanceManualRequests.status, "pending")
+              )
+            ),
+        ]);
+
+        const excludedEmpSet = new Set<string>([
+          ...hadirRows.map((r) => r.employeeId),
+          ...manualPendingRows.map((m) => m.employeeId),
+        ]);
+
+        const targetUserIds = Array.from(
+          new Set(
+            candidateEmpIds
+              .filter((empId) => !excludedEmpSet.has(empId))
+              .map((empId) => activeEmpUserMap.get(empId)!)
+              .filter(Boolean)
+          )
+        );
+
+        if (targetUserIds.length === 0) continue;
+
+        const insertedRows = await db
+          .insert(extAttendanceReminderDispatches)
+          .values(
+            targetUserIds.map((uid) => ({
+              eventId: ev.id,
+              userId: uid,
+              phase,
+              sentVia: "fcm_sse",
+            }))
+          )
+          .onConflictDoNothing({
+            target: [
+              extAttendanceReminderDispatches.eventId,
+              extAttendanceReminderDispatches.userId,
+              extAttendanceReminderDispatches.phase,
+            ],
+          })
+          .returning({ userId: extAttendanceReminderDispatches.userId });
+
+        const newlyDispatchedUserIds = insertedRows.map((r) => r.userId);
+        if (newlyDispatchedUserIds.length === 0) continue;
+
+        dispatchedCount += newlyDispatchedUserIds.length;
+        const openHmWita = toWitaDateTimeStrings(ev.checkinOpenAt).shortTimeStr;
+        const closeHmWita = toWitaDateTimeStrings(ev.checkinCloseAt).shortTimeStr;
+        const remainingMinutes = Math.max(
+          1,
+          Math.ceil((ev.checkinCloseAt.getTime() - now.getTime()) / 60_000)
+        );
+
+        broadcastReminderSseNotification(newlyDispatchedUserIds, {
+          eventId: ev.id,
+          title: ev.title,
+          organizer: ev.organizer,
+          eventType: ev.eventType,
+          eventDate: ev.eventDate,
+          startTime: ev.startTime,
+          endTime: ev.endTime,
+          locationName: ev.locationNameSnapshot,
+          locationAddress: ev.locationAddressSnapshot,
+          checkinOpenAt: ev.checkinOpenAt.toISOString(),
+          checkinCloseAt: ev.checkinCloseAt.toISOString(),
+          openHmWita,
+          closeHmWita,
+          phase,
+          remainingMinutes,
+          closingReminderMinutes: Number(settings.closingReminderMinutes || 15),
+          serverNowIso: now.toISOString(),
+        });
+
+        await dispatchParticipantReminderFcm({
+          userIds: newlyDispatchedUserIds,
+          eventId: ev.id,
+          eventTitle: ev.title,
+          locationName: ev.locationNameSnapshot,
+          openHmWita,
+          closeHmWita,
+          phase,
+          remainingMinutes,
+        });
+      }
+    } catch (err) {
+      logger.warn({ err }, "[ExternalAttendance] Reminder tick error");
+    } finally {
+      this.reminderTickRunning = false;
+    }
+
+    return { eventsChecked, dispatchedCount };
   }
 }

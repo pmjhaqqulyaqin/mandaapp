@@ -431,6 +431,77 @@ export const DevicesAndSecurityTab: React.FC = () => {
             </div>
           </div>
 
+          {/* Pengingat Otomatis Peserta (2 Fase: Awal Buka & Menjelang Tutup) */}
+          <div className="rounded-xl border border-[#DCE5E0] dark:border-[#273B31] bg-[#F8FAF9] dark:bg-[#16241E] p-4 space-y-3">
+            <div>
+              <p className="font-bold text-sm text-text-primary dark:text-text-darkPrimary">
+                Pengingat Otomatis Presensi Kegiatan (In-App &amp; Push Notification HP)
+              </p>
+              <p className="text-text-secondary mt-0.5">
+                Hanya dikirim kepada guru &amp; pegawai yang terundang namun belum melakukan presensi
+                maupun pengajuan verifikasi manual.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <label className="flex items-start gap-2.5 p-3 rounded-xl border border-[#DCE5E0] dark:border-[#273B31] bg-white dark:bg-[#121D18] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={settings.enableOpeningReminder ?? true}
+                  onChange={(e) =>
+                    setSettings({ ...settings, enableOpeningReminder: e.target.checked })
+                  }
+                  className="mt-0.5"
+                />
+                <div>
+                  <p className="font-bold">Pengingat 1: Awal Presensi Dibuka</p>
+                  <p className="text-text-secondary mt-0.5">
+                    Muncul otomatis saat jendela presensi mulai aktif sesuai jadwal WITA.
+                  </p>
+                </div>
+              </label>
+
+              <label className="flex items-start gap-2.5 p-3 rounded-xl border border-[#DCE5E0] dark:border-[#273B31] bg-white dark:bg-[#121D18] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={settings.enableClosingReminder ?? true}
+                  onChange={(e) =>
+                    setSettings({ ...settings, enableClosingReminder: e.target.checked })
+                  }
+                  className="mt-0.5"
+                />
+                <div>
+                  <p className="font-bold">Pengingat 2: Menjelang Batas Berakhir</p>
+                  <p className="text-text-secondary mt-0.5">
+                    Notifikasi mendesak khusus peserta yang belum presensi menjelang penutupan.
+                  </p>
+                </div>
+              </label>
+            </div>
+
+            <div className="max-w-sm space-y-1">
+              <label className="font-bold">
+                Ambang Pengingat Menjelang Tutup (menit sebelum berakhir)
+              </label>
+              <input
+                type="number"
+                min={5}
+                max={60}
+                value={settings.closingReminderMinutes ?? 15}
+                onChange={(e) =>
+                  setSettings({
+                    ...settings,
+                    closingReminderMinutes: Number(e.target.value),
+                  })
+                }
+                className="w-full min-h-[40px] rounded-xl border border-[#DCE5E0] dark:border-[#273B31] bg-white dark:bg-[#182921] px-3"
+              />
+              <p className="text-[11px] text-text-secondary">
+                Rentang yang diizinkan: 5 – 60 menit (Default: 15 menit sebelum penutupan WITA).
+              </p>
+            </div>
+          </div>
+
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/40 p-3.5 text-xs space-y-1">
             <p className="font-bold">Catatan Liveness / Pengenalan Wajah Biometrik:</p>
             <p className="text-text-secondary">

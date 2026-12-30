@@ -146,6 +146,57 @@ export function computeEventWindowStatus(
   return eventStatus === "archived" ? "SELESAI" : "DITUTUP";
 }
 
+export type ReminderPhase = "opening" | "closing_soon";
+
+export interface ReminderEvaluationParams {
+  eventStatus: string;
+  checkinOpenAt: Date;
+  checkinCloseAt: Date;
+  now?: Date;
+  enableOpeningReminder: boolean;
+  enableClosingReminder: boolean;
+  closingReminderMinutes: number;
+  hasConfirmedAttendance: boolean;
+  hasPendingManualRequest: boolean;
+}
+
+/**
+ * Menentukan fase pengingat aktif ('opening' atau 'closing_soon') bagi peserta yang berhak.
+ * Mengembalikan null jika event tidak aktif, di luar jendela presensi, pengingat dimatikan,
+ * atau peserta sudah tercatat hadir / sudah mengajukan verifikasi manual pending.
+ */
+export function evaluateParticipantReminderPhase(params: ReminderEvaluationParams): ReminderPhase | null {
+  const inactiveStatuses = ["draft", "cancelled", "archived", "closed"];
+  if (inactiveStatuses.includes(params.eventStatus)) {
+    return null;
+  }
+  if (params.hasConfirmedAttendance || params.hasPendingManualRequest) {
+    return null;
+  }
+
+  const nowMs = (params.now ?? new Date()).getTime();
+  const openMs = params.checkinOpenAt.getTime();
+  const closeMs = params.checkinCloseAt.getTime();
+
+  // Pengingat hanya berlaku selama jendela presensi sedang berlangsung
+  if (nowMs < openMs || nowMs >= closeMs) {
+    return null;
+  }
+
+  const safeClosingMinutes = Math.min(60, Math.max(5, Math.round(params.closingReminderMinutes || 15)));
+  const remainingMs = closeMs - nowMs;
+
+  if (params.enableClosingReminder && remainingMs <= safeClosingMinutes * 60_000) {
+    return "closing_soon";
+  }
+
+  if (params.enableOpeningReminder) {
+    return "opening";
+  }
+
+  return null;
+}
+
 export function evaluateImpossibleTravelKmh(
   prevLat: number,
   prevLng: number,

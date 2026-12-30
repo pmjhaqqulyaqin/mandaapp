@@ -41,6 +41,8 @@ import type {
 interface Props {
   userId: string;
   userName: string;
+  focusEventId?: string | null;
+  onFocusConsumed?: () => void;
 }
 
 const WINDOW_BADGE_MAP: Record<string, { label: string; cls: string }> = {
@@ -89,7 +91,11 @@ function formatDateIndo(dateStr: string): string {
   }
 }
 
-export const StaffAttendanceView: React.FC<Props> = ({ userId }) => {
+export const StaffAttendanceView: React.FC<Props> = ({
+  userId,
+  focusEventId,
+  onFocusConsumed,
+}) => {
   const isNativeApk = useMemo(() => isNativeAndroidAttendanceSupported(), []);
   const [subTab, setSubTab] = useState<'events' | 'history'>('events');
   const [loading, setLoading] = useState(true);
@@ -170,6 +176,25 @@ export const StaffAttendanceView: React.FC<Props> = ({ userId }) => {
   useEffect(() => {
     loadAll();
   }, [loadAll]);
+
+  // Auto-buka lembaran check-in ketika user datang dari pengingat / FCM deep link (?focusEventId=...)
+  useEffect(() => {
+    if (!focusEventId || loading || !data?.events) return;
+    const targetEv = data.events.find((e) => e.id === focusEventId);
+    if (targetEv) {
+      setSubTab('events');
+      const isPresent = targetEv.myAttendance?.status === 'hadir';
+      const isPendingManual = targetEv.myManualRequest?.status === 'pending';
+      if (targetEv.windowStatus === 'SEDANG_BERLANGSUNG' && !isPresent && !isPendingManual) {
+        setActiveEvent(targetEv);
+        setStep('detail');
+        setGpsCheckResult(null);
+        setSelfieData(null);
+        setSubmittedRecord(null);
+      }
+    }
+    onFocusConsumed?.();
+  }, [focusEventId, loading, data, onFocusConsumed]);
 
   const handleRegisterDevice = async () => {
     if (!isNativeApk) {
@@ -367,6 +392,7 @@ export const StaffAttendanceView: React.FC<Props> = ({ userId }) => {
       setSubmittedRecord(created);
       setStep('submitted');
       toast.success('Presensi kegiatan berhasil dicatat!');
+      window.dispatchEvent(new CustomEvent('mandaapp:ext-attendance-changed'));
       await loadAll();
     } catch (err: any) {
       toast.error(err?.message || 'Gagal mengirim presensi. Silakan periksa lokasi ulang.');
@@ -418,6 +444,7 @@ export const StaffAttendanceView: React.FC<Props> = ({ userId }) => {
       }
       await extAttendanceApi.submitManualRequest(manualModalEvent.id, fd);
       toast.success('Pengajuan verifikasi manual berhasil dikirim ke Pimpinan/Admin.');
+      window.dispatchEvent(new CustomEvent('mandaapp:ext-attendance-changed'));
       setManualModalEvent(null);
       await loadAll();
     } catch (err: any) {

@@ -293,6 +293,33 @@ export async function ensureExternalAttendanceTables(): Promise<void> {
   await db.execute(sql`CREATE INDEX IF NOT EXISTS "idx_ext_att_sec_logs_event" ON "attendance_security_logs" ("event_id", "created_at" DESC);`);
   await db.execute(sql`CREATE INDEX IF NOT EXISTS "idx_ext_att_challenges_exp" ON "ext_attendance_challenges" ("expires_at");`);
 
+  // Pengingat peserta 2-fase (awal buka & menjelang tutup)
+  await db.execute(sql`
+    ALTER TABLE "ext_attendance_settings"
+      ADD COLUMN IF NOT EXISTS "enable_opening_reminder" boolean NOT NULL DEFAULT true,
+      ADD COLUMN IF NOT EXISTS "enable_closing_reminder" boolean NOT NULL DEFAULT true,
+      ADD COLUMN IF NOT EXISTS "closing_reminder_minutes" integer NOT NULL DEFAULT 15;
+  `);
+
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS "ext_attendance_reminder_dispatches" (
+      "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+      "event_id" uuid NOT NULL REFERENCES "ext_attendance_events"("id") ON DELETE CASCADE,
+      "user_id" text NOT NULL REFERENCES "user"("id") ON DELETE CASCADE,
+      "phase" varchar(30) NOT NULL,
+      "sent_via" varchar(30) NOT NULL DEFAULT 'fcm_sse',
+      "created_at" timestamptz DEFAULT now()
+    );
+  `);
+  await db.execute(sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS "uq_ext_att_reminder_event_user_phase"
+    ON "ext_attendance_reminder_dispatches" ("event_id", "user_id", "phase");
+  `);
+  await db.execute(sql`
+    CREATE INDEX IF NOT EXISTS "idx_ext_att_reminder_event"
+    ON "ext_attendance_reminder_dispatches" ("event_id", "phase");
+  `);
+
   // Seed default singleton settings row if empty
   try {
     const cnt = await db.execute(sql`SELECT COUNT(*) AS c FROM "ext_attendance_settings";`);

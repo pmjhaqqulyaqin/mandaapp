@@ -195,7 +195,34 @@ export interface ExtSecuritySettings {
   photoRetentionDays: number;
   livenessEnabled: boolean;
   notifyRoles: string[];
+  enableOpeningReminder: boolean;
+  enableClosingReminder: boolean;
+  closingReminderMinutes: number;
   updatedAt?: string;
+}
+
+export interface ExtActiveReminderItem {
+  eventId: string;
+  title: string;
+  organizer?: string | null;
+  eventType: string;
+  eventDate: string;
+  startTime: string;
+  endTime: string;
+  locationName: string;
+  locationAddress?: string | null;
+  checkinOpenAt: string;
+  checkinCloseAt: string;
+  openHmWita: string;
+  closeHmWita: string;
+  phase: 'opening' | 'closing_soon';
+  remainingMinutes: number;
+  closingReminderMinutes: number;
+}
+
+export interface ExtActiveRemindersResponse {
+  serverNowIso: string;
+  reminders: ExtActiveReminderItem[];
 }
 
 export interface ExtRegisteredDeviceItem {
