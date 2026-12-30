@@ -7,12 +7,12 @@ import { useAcademicPeriod } from '../contexts/AcademicPeriodContext';
 import { useWebsiteViewer } from '../contexts/WebsiteViewerContext';
 import { useSiteSettings } from '../hooks/api/useSettings';
 import { Breadcrumbs } from '@mandaapp/ui';
-import { ALL_MENU_ITEMS, type DashboardOutletContext } from '../layouts/menuConfig';
+import { ALL_MENU_ITEMS, getMenuTactileTileProps, type DashboardOutletContext } from '../layouts/menuConfig';
 import { computeMobileQuickActionSlots, rankQuickActionKeys } from '../lib/quickActionLayout';
 import { fetchAndSyncMenuUsage, readCachedMenuUsage, type MenuUsageEntry } from '../lib/menuUsage';
 import { 
   Users, GraduationCap, UserCheck, Mail, MailOpen, Ticket,
-  TrendingUp, Clock, BookOpen, CalendarDays, CalendarRange, Globe,
+  TrendingUp, Clock, BookOpen, CalendarDays, CalendarRange, Globe, LayoutGrid,
   CheckCircle2, XCircle, Scan, Activity, Archive, Lock, MapPin, Wallet,
   ChevronLeft, ChevronRight, ChevronUp, ChevronDown, QrCode, NotebookPen, UserPlus, FileCheck2
 } from 'lucide-react';
@@ -340,20 +340,25 @@ export const DashboardOverview = () => {
     });
   }, [user?.role, outletContext, menuUsage]);
 
+  const permanentWebsiteTile = useMemo(
+    () => ({
+      key: '__website__',
+      label: 'Website',
+      href: 'https://mandualotim.sch.id/',
+      icon: <Globe size={20} />,
+      isPermanentWebsite: true as const,
+    }),
+    []
+  );
+
   const mobileQuickLayout = useMemo(
     () =>
       computeMobileQuickActionSlots({
-        websiteTile: {
-          key: '__website__',
-          label: 'Website',
-          href: 'https://mandualotim.sch.id/',
-          icon: <Globe size={20} />,
-          isPermanentWebsite: true as const,
-        },
+        websiteTile: permanentWebsiteTile,
         rankedActions: quickActions,
         isExpanded: isMobileMoreExpanded,
       }),
-    [quickActions, isMobileMoreExpanded]
+    [permanentWebsiteTile, quickActions, isMobileMoreExpanded]
   );
 
   const hasMoreMobileActions = mobileQuickLayout.hasMore;
@@ -361,25 +366,26 @@ export const DashboardOverview = () => {
   const mobileExtraActions = mobileQuickLayout.extraTiles;
   const desktopQuickActions = quickActions.slice(0, 8);
 
-  const renderMobileQuickTile = (qa: (typeof mobilePrimaryActions)[number]) => (
-    <button
-      key={qa.key}
-      type="button"
-      onClick={() => (qa.isPermanentWebsite ? openWebsite() : navigate(qa.href))}
-      className={`min-w-0 min-h-[68px] bg-white dark:bg-[#121D18] border rounded-2xl py-2 px-1 flex flex-col items-center justify-center gap-1.5 shadow-sm hover:border-emerald-400 active:scale-95 transition-all ${
-        qa.isPermanentWebsite
-          ? 'border-emerald-400/70 dark:border-emerald-700/70'
-          : 'border-[#DCE5E0] dark:border-[#273B31]'
-      }`}
-    >
-      <div className="w-9 h-9 rounded-xl bg-[#D1FAE5] dark:bg-emerald-950/70 text-[#065F46] dark:text-emerald-300 flex items-center justify-center shrink-0 [&>svg]:w-[18px] [&>svg]:h-[18px]">
-        {qa.icon}
-      </div>
-      <span className="text-[10px] sm:text-[10.5px] font-bold text-text-primary dark:text-text-darkPrimary text-center leading-tight line-clamp-2 w-full px-0.5">
-        {qa.label}
-      </span>
-    </button>
-  );
+  const renderMobileQuickTile = (qa: (typeof mobilePrimaryActions)[number]) => {
+    const iconStyle = getMenuTactileTileProps(qa.key);
+    return (
+      <button
+        key={qa.key}
+        type="button"
+        onClick={() => (qa.isPermanentWebsite ? openWebsite() : navigate(qa.href))}
+        className="group min-w-0 min-h-[72px] rounded-2xl py-1 px-0.5 flex flex-col items-center justify-start gap-1.5 bg-transparent active:bg-black/[0.04] dark:active:bg-white/[0.06] active:scale-95 transition-all"
+      >
+        <div
+          className={`w-[46px] h-[46px] min-[375px]:w-12 min-[375px]:h-12 rounded-[15px] flex items-center justify-center shrink-0 transition-transform duration-150 group-active:translate-y-0.5 [&>svg]:w-[22px] [&>svg]:h-[22px] [&>svg]:stroke-[2.1] ${iconStyle.bg} ${iconStyle.text} ${iconStyle.shadow}`}
+        >
+          {qa.icon}
+        </div>
+        <span className="text-[10.5px] min-[375px]:text-[11px] font-semibold text-[#0D1F17] dark:text-[#ECF5F0] text-center leading-[1.22] line-clamp-2 w-full px-0.5">
+          {qa.label}
+        </span>
+      </button>
+    );
+  };
 
   useEffect(() => {
     if (!hasMoreMobileActions && isMobileMoreExpanded) {
@@ -495,83 +501,60 @@ export const DashboardOverview = () => {
         </div>
       </div>
 
-      {/* Mobile Dynamic Quick Action Grid (Permanent Website first tile + Dynamic 3/2/1 Rows sorted by Usage Frequency) */}
+      {/* Mobile Dynamic Quick Action Grid (Borderless Tactile 3D Icons + Dynamic 3/2/1 Rows sorted by Usage Frequency) */}
       {isPermissionsLoading ? (
-        <div className="md:hidden grid grid-cols-4 gap-2" aria-label="Memuat menu pintas">
-          <button
-            type="button"
-            onClick={() => openWebsite()}
-            className="min-w-0 min-h-[68px] bg-white dark:bg-[#121D18] border border-emerald-400/70 dark:border-emerald-700/70 rounded-2xl py-2 px-1 flex flex-col items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all"
-          >
-            <div className="w-9 h-9 rounded-xl bg-[#D1FAE5] dark:bg-emerald-950/70 text-[#065F46] dark:text-emerald-300 flex items-center justify-center shrink-0 [&>svg]:w-[18px] [&>svg]:h-[18px]">
-              <Globe size={20} />
-            </div>
-            <span className="text-[10px] sm:text-[10.5px] font-bold text-text-primary dark:text-text-darkPrimary text-center leading-tight line-clamp-2 w-full px-0.5">
-              Website
-            </span>
-          </button>
+        <div className="md:hidden grid grid-cols-4 gap-x-2 gap-y-2.5 pt-1 pb-0.5" aria-label="Memuat menu pintas">
+          {renderMobileQuickTile(permanentWebsiteTile)}
           {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((n) => (
-            <div
-              key={n}
-              className="min-h-[68px] rounded-2xl bg-white/80 dark:bg-[#121D18]/80 border border-[#DCE5E0] dark:border-[#273B31] animate-pulse"
-            />
+            <div key={n} className="min-h-[72px] py-1 px-0.5 flex flex-col items-center justify-start gap-1.5 animate-pulse">
+              <div className="w-[46px] h-[46px] min-[375px]:w-12 min-[375px]:h-12 rounded-[15px] bg-[#DCE5E0] dark:bg-[#1B2B23]" />
+              <div className="h-2.5 w-11 rounded-full bg-[#DCE5E0] dark:bg-[#1B2B23] mt-0.5" />
+            </div>
           ))}
         </div>
       ) : mobilePrimaryActions.length > 0 && (
         <div
           id="mobile-quick-actions-grid"
-          className={`md:hidden grid gap-2 ${mobileQuickLayout.gridColsClass}`}
+          className={`md:hidden grid gap-x-2 gap-y-2.5 pt-1 pb-0.5 ${mobileQuickLayout.gridColsClass}`}
         >
           {mobilePrimaryActions.map(renderMobileQuickTile)}
 
-          {hasMoreMobileActions && (
-            <button
-              type="button"
-              onClick={() => setIsMobileMoreExpanded((prev) => !prev)}
-              aria-expanded={isMobileMoreExpanded}
-              aria-controls="mobile-quick-actions-grid"
-              aria-label={isMobileMoreExpanded ? 'Tutup Menu Lainnya' : 'Lihat Lainnya'}
-              className={`min-w-0 min-h-[68px] rounded-2xl py-2 px-1 flex flex-col items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all border ${
-                isMobileMoreExpanded
-                  ? 'bg-[#EAF4EF] dark:bg-[#182921] border-emerald-400 dark:border-emerald-600'
-                  : 'bg-white dark:bg-[#121D18] border-[#DCE5E0] dark:border-[#273B31] hover:border-emerald-400'
-              }`}
-            >
-              <div
-                className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
-                  isMobileMoreExpanded
-                    ? 'bg-[#059669] text-white'
-                    : 'bg-[#F2F6F4] dark:bg-[#182921] text-[#475569] dark:text-emerald-300'
-                }`}
+          {hasMoreMobileActions && (() => {
+            const moreStyle = isMobileMoreExpanded
+              ? getMenuTactileTileProps('academic-periods')
+              : getMenuTactileTileProps('semua');
+            return (
+              <button
+                type="button"
+                onClick={() => setIsMobileMoreExpanded((prev) => !prev)}
+                aria-expanded={isMobileMoreExpanded}
+                aria-controls="mobile-quick-actions-grid"
+                aria-label={isMobileMoreExpanded ? 'Tutup Menu Lainnya' : 'Lihat Lainnya'}
+                className="group min-w-0 min-h-[72px] rounded-2xl py-1 px-0.5 flex flex-col items-center justify-start gap-1.5 bg-transparent active:bg-black/[0.04] dark:active:bg-white/[0.06] active:scale-95 transition-all"
               >
-                {isMobileMoreExpanded ? (
-                  <ChevronUp size={18} />
-                ) : (
-                  <svg viewBox="0 0 24 24" className="w-[18px] h-[18px]" fill="currentColor" aria-hidden="true">
-                    <circle cx="7.5" cy="7.5" r="3" />
-                    <circle cx="16.5" cy="7.5" r="3" />
-                    <circle cx="7.5" cy="16.5" r="3" />
-                    <circle cx="16.5" cy="16.5" r="3" />
-                  </svg>
-                )}
-              </div>
-              <span
-                className={`text-[10px] sm:text-[10.5px] font-bold text-center leading-tight line-clamp-2 w-full px-0.5 ${
-                  isMobileMoreExpanded
-                    ? 'text-[#065F46] dark:text-emerald-300'
-                    : 'text-text-primary dark:text-text-darkPrimary'
-                }`}
-              >
-                {isMobileMoreExpanded ? 'Tutup' : 'Lihat Lainnya'}
-              </span>
-            </button>
-          )}
+                <div
+                  className={`w-[46px] h-[46px] min-[375px]:w-12 min-[375px]:h-12 rounded-[15px] flex items-center justify-center shrink-0 transition-all duration-150 group-active:translate-y-0.5 [&>svg]:w-[21px] [&>svg]:h-[21px] [&>svg]:stroke-[2.2] ${moreStyle.bg} ${moreStyle.text} ${moreStyle.shadow}`}
+                >
+                  {isMobileMoreExpanded ? <ChevronUp size={21} /> : <LayoutGrid size={21} />}
+                </div>
+                <span
+                  className={`text-[10.5px] min-[375px]:text-[11px] text-center leading-[1.22] line-clamp-2 w-full px-0.5 ${
+                    isMobileMoreExpanded
+                      ? 'font-bold text-[#065F46] dark:text-emerald-300'
+                      : 'font-semibold text-[#0D1F17] dark:text-[#ECF5F0]'
+                  }`}
+                >
+                  {isMobileMoreExpanded ? 'Tutup' : 'Lihat Lainnya'}
+                </span>
+              </button>
+            );
+          })()}
 
           {hasMoreMobileActions && isMobileMoreExpanded && mobileExtraActions.map(renderMobileQuickTile)}
         </div>
       )}
 
-      {/* Desktop Preserved Quick Action Strip (>= 768px) */}
+      {/* Desktop Preserved Quick Action Strip (>= 768px) with Tactile 3D Colored Icons */}
       {isPermissionsLoading ? (
         <div className="hidden md:flex items-stretch gap-2.5 pb-0.5">
           {[1, 2, 3, 4, 5, 6].map((n) => (
@@ -583,21 +566,26 @@ export const DashboardOverview = () => {
         </div>
       ) : desktopQuickActions.length > 0 && (
         <div className="hidden md:flex items-stretch gap-2.5 overflow-x-auto hide-scrollbar pb-0.5">
-          {desktopQuickActions.map((qa) => (
-            <button
-              key={qa.key}
-              type="button"
-              onClick={() => navigate(qa.href)}
-              className="shrink-0 min-w-[92px] sm:min-w-[110px] bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl p-3 flex flex-col items-center justify-center gap-2 shadow-sm hover:border-emerald-400 active:scale-95 transition-all"
-            >
-              <div className="w-11 h-11 rounded-xl bg-[#D1FAE5] dark:bg-emerald-950/70 text-[#065F46] dark:text-emerald-300 flex items-center justify-center [&>svg]:w-[20px] [&>svg]:h-[20px]">
-                {qa.icon}
-              </div>
-              <span className="text-xs font-bold text-text-primary dark:text-text-darkPrimary whitespace-nowrap">
-                {qa.label}
-              </span>
-            </button>
-          ))}
+          {desktopQuickActions.map((qa) => {
+            const iconStyle = getMenuTactileTileProps(qa.key);
+            return (
+              <button
+                key={qa.key}
+                type="button"
+                onClick={() => navigate(qa.href)}
+                className="group shrink-0 min-w-[92px] sm:min-w-[110px] bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl p-3 flex flex-col items-center justify-center gap-2 shadow-sm hover:border-emerald-400 active:scale-95 transition-all"
+              >
+                <div
+                  className={`w-11 h-11 rounded-[14px] flex items-center justify-center transition-transform duration-150 group-hover:-translate-y-0.5 [&>svg]:w-[20px] [&>svg]:h-[20px] [&>svg]:stroke-[2.1] ${iconStyle.bg} ${iconStyle.text} ${iconStyle.shadow}`}
+                >
+                  {qa.icon}
+                </div>
+                <span className="text-xs font-bold text-text-primary dark:text-text-darkPrimary whitespace-nowrap">
+                  {qa.label}
+                </span>
+              </button>
+            );
+          })}
         </div>
       )}
 

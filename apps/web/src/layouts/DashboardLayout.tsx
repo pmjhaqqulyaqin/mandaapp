@@ -11,7 +11,6 @@ import { NetworkStatusBanner } from '../components/NetworkStatusBanner';
 import { ActionSheet, type ActionSheetItem } from '../components/mobile/ActionSheet';
 import {
   ALL_MENU_ITEMS,
-  MENU_ICON_COLORS,
   ROUTE_TO_MENU_KEY,
   SIDEBAR_CATEGORIES,
   MENU_CATEGORY_MAP,
@@ -19,6 +18,7 @@ import {
   MOBILE_MENU_SECTIONS,
   ROLE_BOTTOM_BAR_KEYS,
   BOTTOM_NAV_3D_STYLES,
+  getMenuTactileTileProps,
   getVisibleSubItems,
   type MenuItemConfig,
   type DashboardOutletContext,
@@ -1551,10 +1551,11 @@ export const DashboardLayout = () => {
             ? 'Kartu'
             : item.label.split(' ')[0];
 
+          const fallbackTile = getMenuTactileTileProps(item.key);
           const tileStyle = BOTTOM_NAV_3D_STYLES[item.key] || {
-            gradient: MENU_ICON_COLORS[item.key]?.bg || 'bg-gradient-to-br from-emerald-400 to-teal-600',
-            glow: 'shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.45),inset_0_-2.5px_0_rgba(0,0,0,0.2),0_4px_10px_-2px_rgba(16,185,129,0.38)]',
-            activeGlow: 'shadow-[inset_0_2px_1.5px_rgba(255,255,255,0.55),inset_0_-3px_0_rgba(0,0,0,0.22),0_8px_16px_-3px_rgba(16,185,129,0.5)] ring-2 ring-white dark:ring-[#121D18]',
+            gradient: fallbackTile.bg,
+            glow: fallbackTile.shadow,
+            activeGlow: `${fallbackTile.shadow} ring-2 ring-white dark:ring-[#121D18]`,
             activeText: 'text-[#065F46] dark:text-emerald-300',
             indicatorBg: 'bg-emerald-600 dark:bg-emerald-400',
           };
@@ -1767,7 +1768,7 @@ export const DashboardLayout = () => {
             }
 
             const renderMobileModuleCard = (item: MenuItemConfig) => {
-              const colors = MENU_ICON_COLORS[item.key] || { bg: 'bg-gradient-to-br from-emerald-500 to-teal-600', text: 'text-white' };
+              const colors = getMenuTactileTileProps(item.key);
               const visibleSubs = getVisibleSubItems(item, user?.role);
               const isCurrent = item.exact
                 ? location.pathname === item.href
@@ -1790,8 +1791,8 @@ export const DashboardLayout = () => {
                     }}
                     className="flex-1 min-w-0 flex items-center gap-3 p-3.5 text-left min-h-[64px] active:bg-[#F2F6F4]/70 dark:active:bg-[#182921]/70 transition-colors"
                   >
-                    <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${colors.bg} ${colors.text} shadow-sm`}>
-                      <div className="[&>svg]:w-5 [&>svg]:h-5">{item.icon}</div>
+                    <div className={`w-11 h-11 rounded-[13px] flex items-center justify-center shrink-0 ${colors.bg} ${colors.text} ${colors.shadow}`}>
+                      <div className="[&>svg]:w-5 [&>svg]:h-5 [&>svg]:stroke-[2.1]">{item.icon}</div>
                     </div>
                     <div className="flex-1 min-w-0">
                       <span className="block text-sm font-bold text-text-primary dark:text-text-darkPrimary leading-snug">

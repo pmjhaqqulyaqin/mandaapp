@@ -574,52 +574,57 @@ export const ALL_MENU_ITEMS: MenuItemConfig[] = [
   },
 ];
 
-// ── Colorful icon backgrounds for mobile bottom-sheet grid ──
+// ── Colorful icon backgrounds for mobile bottom-sheet grid & Overview quick actions ──
 export const MENU_ICON_COLORS: Record<string, { bg: string; text: string }> = {
-  'overview':      { bg: 'bg-gradient-to-br from-blue-500 to-blue-600',       text: 'text-white' },
-  'news':          { bg: 'bg-gradient-to-br from-orange-400 to-orange-500',    text: 'text-white' },
-  'gallery':       { bg: 'bg-gradient-to-br from-pink-400 to-rose-500',       text: 'text-white' },
-  'calendar':      { bg: 'bg-gradient-to-br from-red-400 to-red-500',         text: 'text-white' },
-  'student-card':  { bg: 'bg-gradient-to-br from-cyan-400 to-cyan-500',       text: 'text-white' },
-  'employees':     { bg: 'bg-gradient-to-br from-teal-400 to-teal-500',       text: 'text-white' },
-  'attendance':    { bg: 'bg-gradient-to-br from-emerald-400 to-emerald-500', text: 'text-white' },
-  'presensi-kegiatan': { bg: 'bg-gradient-to-br from-emerald-500 to-green-700', text: 'text-white' },
-  'jurnal':        { bg: 'bg-gradient-to-br from-lime-500 to-green-500',      text: 'text-white' },
-  'lkh-generator': { bg: 'bg-gradient-to-br from-teal-500 to-cyan-600',       text: 'text-white' },
-  'kbm':           { bg: 'bg-gradient-to-br from-amber-500 to-orange-500',    text: 'text-white' },
-  'rapor':         { bg: 'bg-gradient-to-br from-emerald-500 to-teal-600',    text: 'text-white' },
-  'subjects':      { bg: 'bg-gradient-to-br from-red-500 to-rose-600',        text: 'text-white' },
-  'nis':           { bg: 'bg-gradient-to-br from-violet-400 to-violet-500',   text: 'text-white' },
-  'students':      { bg: 'bg-gradient-to-br from-indigo-400 to-indigo-500',   text: 'text-white' },
-  'buku-induk':    { bg: 'bg-gradient-to-br from-blue-400 to-cyan-500',       text: 'text-white' },
-  'classes':       { bg: 'bg-gradient-to-br from-purple-400 to-indigo-500',   text: 'text-white' },
-  'e-office':      { bg: 'bg-gradient-to-br from-amber-400 to-amber-500',     text: 'text-white' },
-  'exams':         { bg: 'bg-gradient-to-br from-purple-500 to-purple-600',   text: 'text-white' },
-  'ppdb':          { bg: 'bg-gradient-to-br from-sky-400 to-sky-500',         text: 'text-white' },
-  'penilaian-pmb': { bg: 'bg-gradient-to-br from-yellow-400 to-amber-500',    text: 'text-white' },
-  'ijazah':        { bg: 'bg-gradient-to-br from-fuchsia-400 to-fuchsia-500', text: 'text-white' },
-  'ptsp':          { bg: 'bg-gradient-to-br from-blue-400 to-indigo-500',     text: 'text-white' },
-  'contacts':      { bg: 'bg-gradient-to-br from-green-400 to-emerald-500',   text: 'text-white' },
-  'announcements': { bg: 'bg-gradient-to-br from-amber-400 to-orange-500',    text: 'text-white' },
-  'alumni':        { bg: 'bg-gradient-to-br from-blue-400 to-indigo-500',     text: 'text-white' },
-  'mutasi':        { bg: 'bg-gradient-to-br from-rose-400 to-red-500',        text: 'text-white' },
+  '__website__':         { bg: 'bg-gradient-to-br from-sky-400 via-blue-500 to-blue-600',       text: 'text-white' },
+  'website':             { bg: 'bg-gradient-to-br from-sky-400 via-blue-500 to-blue-600',       text: 'text-white' },
+  'overview':            { bg: 'bg-gradient-to-br from-sky-400 via-blue-500 to-indigo-600',     text: 'text-white' },
+  'news':                { bg: 'bg-gradient-to-br from-orange-400 to-orange-500',              text: 'text-white' },
+  'gallery':             { bg: 'bg-gradient-to-br from-pink-400 to-rose-500',                 text: 'text-white' },
+  'calendar':            { bg: 'bg-gradient-to-br from-red-400 to-red-500',                   text: 'text-white' },
+  'teacher-duties':      { bg: 'bg-gradient-to-br from-cyan-500 to-blue-600',                 text: 'text-white' },
+  'student-card':        { bg: 'bg-gradient-to-br from-cyan-400 to-cyan-500',                 text: 'text-white' },
+  'employees':           { bg: 'bg-gradient-to-br from-teal-400 to-teal-500',                 text: 'text-white' },
+  'attendance':          { bg: 'bg-gradient-to-br from-violet-400 via-purple-500 to-indigo-600', text: 'text-white' },
+  'presensi-kegiatan':   { bg: 'bg-gradient-to-br from-rose-400 via-rose-500 to-red-600',     text: 'text-white' },
+  'jurnal':              { bg: 'bg-gradient-to-br from-amber-400 via-orange-500 to-orange-600', text: 'text-white' },
+  'lkh-generator':       { bg: 'bg-gradient-to-br from-emerald-400 via-teal-500 to-cyan-600', text: 'text-white' },
+  'kbm':                 { bg: 'bg-gradient-to-br from-amber-500 to-orange-500',              text: 'text-white' },
+  'rapor':               { bg: 'bg-gradient-to-br from-emerald-500 to-teal-600',              text: 'text-white' },
+  'subjects':            { bg: 'bg-gradient-to-br from-red-500 to-rose-600',                  text: 'text-white' },
+  'nis':                 { bg: 'bg-gradient-to-br from-violet-400 to-violet-500',             text: 'text-white' },
+  'students':            { bg: 'bg-gradient-to-br from-indigo-400 to-indigo-500',             text: 'text-white' },
+  'buku-induk':          { bg: 'bg-gradient-to-br from-blue-400 to-cyan-500',                 text: 'text-white' },
+  'classes':             { bg: 'bg-gradient-to-br from-purple-400 to-indigo-500',             text: 'text-white' },
+  'e-office':            { bg: 'bg-gradient-to-br from-amber-400 to-amber-500',               text: 'text-white' },
+  'exams':               { bg: 'bg-gradient-to-br from-purple-500 to-purple-600',             text: 'text-white' },
+  'ppdb':                { bg: 'bg-gradient-to-br from-sky-400 to-sky-500',                   text: 'text-white' },
+  'penilaian-pmb':       { bg: 'bg-gradient-to-br from-yellow-400 to-amber-500',              text: 'text-white' },
+  'ijazah':              { bg: 'bg-gradient-to-br from-fuchsia-400 to-fuchsia-500',           text: 'text-white' },
+  'ptsp':                { bg: 'bg-gradient-to-br from-blue-400 to-indigo-500',               text: 'text-white' },
+  'contacts':            { bg: 'bg-gradient-to-br from-green-400 to-emerald-500',             text: 'text-white' },
+  'announcements':       { bg: 'bg-gradient-to-br from-amber-400 to-orange-500',              text: 'text-white' },
+  'alumni':              { bg: 'bg-gradient-to-br from-blue-400 to-indigo-500',               text: 'text-white' },
+  'mutasi':              { bg: 'bg-gradient-to-br from-rose-400 to-red-500',                  text: 'text-white' },
   // Data Master
-  'academic-periods': { bg: 'bg-gradient-to-br from-emerald-500 to-teal-600', text: 'text-white' },
+  'academic-periods':    { bg: 'bg-gradient-to-br from-emerald-500 to-teal-600',              text: 'text-white' },
   // System
-  'pages':         { bg: 'bg-gradient-to-br from-slate-400 to-slate-500',     text: 'text-white' },
-  'menus':         { bg: 'bg-gradient-to-br from-stone-400 to-stone-500',     text: 'text-white' },
-  'settings':      { bg: 'bg-gradient-to-br from-gray-500 to-gray-600',       text: 'text-white' },
-  'users':         { bg: 'bg-gradient-to-br from-blue-500 to-indigo-600',     text: 'text-white' },
-  'updates':       { bg: 'bg-gradient-to-br from-emerald-500 to-teal-600',    text: 'text-white' },
-  'downloads':     { bg: 'bg-gradient-to-br from-sky-500 to-blue-600',         text: 'text-white' },
-  'integrations':  { bg: 'bg-gradient-to-br from-purple-500 to-indigo-600',   text: 'text-white' },
-  'wa-settings':   { bg: 'bg-gradient-to-br from-emerald-500 to-green-600',    text: 'text-white' },
-  'komite':              { bg: 'bg-gradient-to-br from-emerald-500 to-teal-700',     text: 'text-white' },
-  'wali-kelas':          { bg: 'bg-gradient-to-br from-emerald-500 to-green-700',    text: 'text-white' },
-  'guru-piket':          { bg: 'bg-gradient-to-br from-amber-500 to-orange-600',     text: 'text-white' },
-  'bimbingan-konseling': { bg: 'bg-gradient-to-br from-teal-600 to-indigo-700',      text: 'text-white' },
-  'kesiswaan-bk':        { bg: 'bg-gradient-to-br from-slate-700 to-emerald-800',    text: 'text-white' },
-  'guru-wali':           { bg: 'bg-gradient-to-br from-indigo-500 to-teal-600',      text: 'text-white' },
+  'pages':               { bg: 'bg-gradient-to-br from-slate-400 to-slate-500',               text: 'text-white' },
+  'menus':               { bg: 'bg-gradient-to-br from-stone-400 to-stone-500',               text: 'text-white' },
+  'settings':            { bg: 'bg-gradient-to-br from-gray-500 to-gray-600',                 text: 'text-white' },
+  'users':               { bg: 'bg-gradient-to-br from-blue-500 to-indigo-600',               text: 'text-white' },
+  'updates':             { bg: 'bg-gradient-to-br from-emerald-500 to-teal-600',              text: 'text-white' },
+  'downloads':           { bg: 'bg-gradient-to-br from-sky-500 to-blue-600',                   text: 'text-white' },
+  'integrations':        { bg: 'bg-gradient-to-br from-purple-500 to-indigo-600',             text: 'text-white' },
+  'wa-settings':         { bg: 'bg-gradient-to-br from-emerald-500 to-green-600',              text: 'text-white' },
+  'komite':              { bg: 'bg-gradient-to-br from-emerald-500 to-teal-700',              text: 'text-white' },
+  'wali-kelas':          { bg: 'bg-gradient-to-br from-emerald-500 to-green-700',             text: 'text-white' },
+  'guru-piket':          { bg: 'bg-gradient-to-br from-amber-500 to-orange-600',              text: 'text-white' },
+  'bimbingan-konseling': { bg: 'bg-gradient-to-br from-teal-600 to-indigo-700',                text: 'text-white' },
+  'kesiswaan-bk':        { bg: 'bg-gradient-to-br from-slate-700 to-emerald-800',             text: 'text-white' },
+  'guru-wali':           { bg: 'bg-gradient-to-br from-indigo-400 via-indigo-500 to-teal-600', text: 'text-white' },
+  'semua':               { bg: 'bg-gradient-to-br from-slate-600 via-slate-700 to-slate-900 dark:from-slate-500 dark:via-slate-600 dark:to-slate-800', text: 'text-white' },
+  '__more__':            { bg: 'bg-gradient-to-br from-slate-600 via-slate-700 to-slate-900 dark:from-slate-500 dark:via-slate-600 dark:to-slate-800', text: 'text-white' },
 };
 
 // Map route segments to menu keys for route protection
@@ -859,6 +864,27 @@ export const BOTTOM_NAV_3D_STYLES: Record<string, BottomNav3DStyle> = {
     indicatorBg: 'bg-slate-700 dark:bg-slate-300',
   },
 };
+
+export const TACTILE_ICON_3D_BASE =
+  'shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.48),inset_0_-2.5px_0_rgba(0,0,0,0.2),0_4px_10px_-2px_rgba(15,23,42,0.22)]';
+
+/**
+ * Mengembalikan kelas Tactile 3D (gradien, warna ikon, dan bevel shadow) yang konsisten
+ * antara BottomNav, Drawer "Semua", dan Menu Pintas Overview.
+ */
+export function getMenuTactileTileProps(menuKey: string): {
+  bg: string;
+  text: string;
+  shadow: string;
+} {
+  const bottomStyle = BOTTOM_NAV_3D_STYLES[menuKey];
+  const colorCfg = MENU_ICON_COLORS[menuKey];
+  return {
+    bg: bottomStyle?.gradient || colorCfg?.bg || 'bg-gradient-to-br from-emerald-500 to-teal-600',
+    text: colorCfg?.text || 'text-white',
+    shadow: bottomStyle?.glow || TACTILE_ICON_3D_BASE,
+  };
+}
 
 // ── Mobile Menu Sections for Searchable Launcher ──
 export const MOBILE_MENU_SECTIONS = [
