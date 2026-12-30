@@ -8,10 +8,12 @@ import { useWebsiteViewer } from '../contexts/WebsiteViewerContext';
 import { useSiteSettings } from '../hooks/api/useSettings';
 import { Breadcrumbs } from '@mandaapp/ui';
 import { ALL_MENU_ITEMS, type DashboardOutletContext } from '../layouts/menuConfig';
+import { computeMobileQuickActionSlots, rankQuickActionKeys } from '../lib/quickActionLayout';
+import { fetchAndSyncMenuUsage, readCachedMenuUsage, type MenuUsageEntry } from '../lib/menuUsage';
 import { 
   Users, GraduationCap, UserCheck, Mail, MailOpen, Ticket,
   TrendingUp, Clock, BookOpen, CalendarDays, CalendarRange, Globe,
-  CheckCircle2, XCircle, Scan, Activity, Archive, Lock, MapPin,
+  CheckCircle2, XCircle, Scan, Activity, Archive, Lock, MapPin, Wallet,
   ChevronLeft, ChevronRight, ChevronUp, ChevronDown, QrCode, NotebookPen, UserPlus, FileCheck2
 } from 'lucide-react';
 import {
@@ -23,8 +25,6 @@ import {
 const LazyCharts = lazyWithRetry(() => import('./DashboardCharts'));
 
 const COLORS = ['#059669', '#f59e0b', '#3b82f6', '#ef4444', '#8b5cf6'];
-
-const MAX_MOBILE_EXTRA_SHORTCUTS = 8;
 
 const ROLE_QUICK_ACTION_PRIORITY: Record<string, string[]> = {
   admin: [
@@ -101,13 +101,15 @@ const COMPACT_MENU_LABELS: Record<string, string> = {
   ppdb: 'PMB Baru',
   'penilaian-pmb': 'Nilai PMB',
   ptsp: 'PTSP',
+  komite: 'Keuangan Komite',
+  'academic-periods': 'Tahun Ajaran',
   employees: 'Data GTK',
   'student-card': 'Kartu Pelajar',
   calendar: 'Kalender',
   nis: 'Data NIS',
   'wali-kelas': 'Wali Kelas',
   'guru-piket': 'Guru Piket',
-  'bimbingan-konseling': 'Bimbingan BK',
+  'bimbingan-konseling': 'BK Siswa',
   'kesiswaan-bk': 'Supervisi BK',
   'guru-wali': 'Guru Wali',
   ijazah: 'Ijazah',
@@ -137,6 +139,8 @@ const COMPACT_ICON_OVERRIDES: Record<string, React.ReactNode> = {
   'e-office': <Mail size={20} />,
   ppdb: <UserPlus size={20} />,
   ptsp: <Ticket size={20} />,
+  komite: <Wallet size={20} />,
+  'academic-periods': <CalendarRange size={20} />,
   rapor: <BookOpen size={20} />,
   kbm: <Clock size={20} />,
   'student-card': <UserCheck size={20} />,
@@ -151,6 +155,31 @@ export const DashboardOverview = () => {
   const navigate = useNavigate();
   const outletContext = useOutletContext<DashboardOutletContext | null>();
   const [isMobileMoreExpanded, setIsMobileMoreExpanded] = useState(false);
+  const [menuUsage, setMenuUsage] = useState<MenuUsageEntry[]>(() =>
+    readCachedMenuUsage(user?.id)
+  );
+
+  useEffect(() => {
+    if (!user?.id) {
+      setMenuUsage([]);
+      return;
+    }
+    setMenuUsage(readCachedMenuUsage(user.id));
+    let cancelled = false;
+    fetchAndSyncMenuUsage(user.id).then((items) => {
+      if (!cancelled) setMenuUsage(items);
+    });
+    const onUsageUpdated = () => {
+      if (user?.id) {
+        setMenuUsage(readCachedMenuUsage(user.id));
+      }
+    };
+    window.addEventListener('mandaapp:menu-usage-updated', onUsageUpdated);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('mandaapp:menu-usage-updated', onUsageUpdated);
+    };
+  }, [user?.id]);
 
   const schoolName = getSiteSetting('school_name', 'MAN 2 Lombok Timur');
   const canSwitchPeriod = Boolean(
@@ -289,17 +318,11 @@ export const DashboardOverview = () => {
     const permittedItems = sourceItems.filter((item) => item.key !== 'overview');
     const itemByKey = new Map(permittedItems.map((item) => [item.key, item]));
 
-    const orderedKeys: string[] = [];
-    for (const k of priorityKeys) {
-      if (itemByKey.has(k) && !orderedKeys.includes(k)) {
-        orderedKeys.push(k);
-      }
-    }
-    for (const item of permittedItems) {
-      if (!orderedKeys.includes(item.key)) {
-        orderedKeys.push(item.key);
-      }
-    }
+    const orderedKeys = rankQuickActionKeys({
+      permittedKeys: permittedItems.map((item) => item.key),
+      rolePriorityKeys: priorityKeys,
+      usageEntries: menuUsage,
+    });
 
     return orderedKeys.map((key) => {
       const cfg = itemByKey.get(key)!;
@@ -312,32 +335,51 @@ export const DashboardOverview = () => {
         label: compactLabel,
         href: cfg.href,
         icon: COMPACT_ICON_OVERRIDES[key] || cfg.icon,
+        isPermanentWebsite: false as const,
       };
     });
-  }, [user?.role, outletContext]);
+  }, [user?.role, outletContext, menuUsage]);
 
-  const mobileAllActions = useMemo(
-    () => [
-      {
-        key: '__website__',
-        label: 'Website',
-        href: 'https://mandualotim.sch.id/',
-        icon: <Globe size={20} />,
-        isPermanentWebsite: true as const,
-      },
-      ...quickActions.map((qa) => ({ ...qa, isPermanentWebsite: false as const })),
-    ],
-    [quickActions]
+  const mobileQuickLayout = useMemo(
+    () =>
+      computeMobileQuickActionSlots({
+        websiteTile: {
+          key: '__website__',
+          label: 'Website',
+          href: 'https://mandualotim.sch.id/',
+          icon: <Globe size={20} />,
+          isPermanentWebsite: true as const,
+        },
+        rankedActions: quickActions,
+        isExpanded: isMobileMoreExpanded,
+      }),
+    [quickActions, isMobileMoreExpanded]
   );
 
-  const hasMoreMobileActions = mobileAllActions.length > 4;
-  const mobilePrimaryActions = hasMoreMobileActions
-    ? mobileAllActions.slice(0, 3)
-    : mobileAllActions;
-  const mobileExtraActions = hasMoreMobileActions
-    ? mobileAllActions.slice(3, 3 + MAX_MOBILE_EXTRA_SHORTCUTS)
-    : [];
-  const desktopQuickActions = quickActions.slice(0, 6);
+  const hasMoreMobileActions = mobileQuickLayout.hasMore;
+  const mobilePrimaryActions = mobileQuickLayout.primaryTiles;
+  const mobileExtraActions = mobileQuickLayout.extraTiles;
+  const desktopQuickActions = quickActions.slice(0, 8);
+
+  const renderMobileQuickTile = (qa: (typeof mobilePrimaryActions)[number]) => (
+    <button
+      key={qa.key}
+      type="button"
+      onClick={() => (qa.isPermanentWebsite ? openWebsite() : navigate(qa.href))}
+      className={`min-w-0 min-h-[68px] bg-white dark:bg-[#121D18] border rounded-2xl py-2 px-1 flex flex-col items-center justify-center gap-1.5 shadow-sm hover:border-emerald-400 active:scale-95 transition-all ${
+        qa.isPermanentWebsite
+          ? 'border-emerald-400/70 dark:border-emerald-700/70'
+          : 'border-[#DCE5E0] dark:border-[#273B31]'
+      }`}
+    >
+      <div className="w-9 h-9 rounded-xl bg-[#D1FAE5] dark:bg-emerald-950/70 text-[#065F46] dark:text-emerald-300 flex items-center justify-center shrink-0 [&>svg]:w-[18px] [&>svg]:h-[18px]">
+        {qa.icon}
+      </div>
+      <span className="text-[10px] sm:text-[10.5px] font-bold text-text-primary dark:text-text-darkPrimary text-center leading-tight line-clamp-2 w-full px-0.5">
+        {qa.label}
+      </span>
+    </button>
+  );
 
   useEffect(() => {
     if (!hasMoreMobileActions && isMobileMoreExpanded) {
@@ -453,13 +495,13 @@ export const DashboardOverview = () => {
         </div>
       </div>
 
-      {/* Mobile Compact Quick Action Grid (Permanent Website first tile + Inline Role-Filtered Expansion) */}
+      {/* Mobile Dynamic Quick Action Grid (Permanent Website first tile + Dynamic 3/2/1 Rows sorted by Usage Frequency) */}
       {isPermissionsLoading ? (
-        <div className="md:hidden grid grid-cols-4 gap-2" aria-label="Memuat menu cepat">
+        <div className="md:hidden grid grid-cols-4 gap-2" aria-label="Memuat menu pintas">
           <button
             type="button"
             onClick={() => openWebsite()}
-            className="min-w-0 min-h-[70px] bg-white dark:bg-[#121D18] border border-emerald-400/70 dark:border-emerald-700/70 rounded-2xl py-2 px-1 flex flex-col items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all"
+            className="min-w-0 min-h-[68px] bg-white dark:bg-[#121D18] border border-emerald-400/70 dark:border-emerald-700/70 rounded-2xl py-2 px-1 flex flex-col items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all"
           >
             <div className="w-9 h-9 rounded-xl bg-[#D1FAE5] dark:bg-emerald-950/70 text-[#065F46] dark:text-emerald-300 flex items-center justify-center shrink-0 [&>svg]:w-[18px] [&>svg]:h-[18px]">
               <Globe size={20} />
@@ -468,45 +510,19 @@ export const DashboardOverview = () => {
               Website
             </span>
           </button>
-          {[1, 2, 3].map((n) => (
+          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((n) => (
             <div
               key={n}
-              className="min-h-[70px] rounded-2xl bg-white/80 dark:bg-[#121D18]/80 border border-[#DCE5E0] dark:border-[#273B31] animate-pulse"
+              className="min-h-[68px] rounded-2xl bg-white/80 dark:bg-[#121D18]/80 border border-[#DCE5E0] dark:border-[#273B31] animate-pulse"
             />
           ))}
         </div>
-      ) : mobileAllActions.length > 0 && (
+      ) : mobilePrimaryActions.length > 0 && (
         <div
           id="mobile-quick-actions-grid"
-          className={`md:hidden grid gap-2 ${
-            hasMoreMobileActions
-              ? 'grid-cols-4'
-              : mobileAllActions.length === 2
-              ? 'grid-cols-2'
-              : mobileAllActions.length === 3
-              ? 'grid-cols-3'
-              : 'grid-cols-4'
-          }`}
+          className={`md:hidden grid gap-2 ${mobileQuickLayout.gridColsClass}`}
         >
-          {mobilePrimaryActions.map((qa) => (
-            <button
-              key={qa.key}
-              type="button"
-              onClick={() => (qa.isPermanentWebsite ? openWebsite() : navigate(qa.href))}
-              className={`min-w-0 min-h-[70px] bg-white dark:bg-[#121D18] border rounded-2xl py-2 px-1 flex flex-col items-center justify-center gap-1.5 shadow-sm hover:border-emerald-400 active:scale-95 transition-all ${
-                qa.isPermanentWebsite
-                  ? 'border-emerald-400/70 dark:border-emerald-700/70'
-                  : 'border-[#DCE5E0] dark:border-[#273B31]'
-              }`}
-            >
-              <div className="w-9 h-9 rounded-xl bg-[#D1FAE5] dark:bg-emerald-950/70 text-[#065F46] dark:text-emerald-300 flex items-center justify-center shrink-0 [&>svg]:w-[18px] [&>svg]:h-[18px]">
-                {qa.icon}
-              </div>
-              <span className="text-[10px] sm:text-[10.5px] font-bold text-text-primary dark:text-text-darkPrimary text-center leading-tight line-clamp-2 w-full px-0.5">
-                {qa.label}
-              </span>
-            </button>
-          ))}
+          {mobilePrimaryActions.map(renderMobileQuickTile)}
 
           {hasMoreMobileActions && (
             <button
@@ -515,7 +531,7 @@ export const DashboardOverview = () => {
               aria-expanded={isMobileMoreExpanded}
               aria-controls="mobile-quick-actions-grid"
               aria-label={isMobileMoreExpanded ? 'Tutup Menu Lainnya' : 'Lihat Lainnya'}
-              className={`min-w-0 min-h-[70px] rounded-2xl py-2 px-1 flex flex-col items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all border ${
+              className={`min-w-0 min-h-[68px] rounded-2xl py-2 px-1 flex flex-col items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all border ${
                 isMobileMoreExpanded
                   ? 'bg-[#EAF4EF] dark:bg-[#182921] border-emerald-400 dark:border-emerald-600'
                   : 'bg-white dark:bg-[#121D18] border-[#DCE5E0] dark:border-[#273B31] hover:border-emerald-400'
@@ -551,21 +567,7 @@ export const DashboardOverview = () => {
             </button>
           )}
 
-          {hasMoreMobileActions && isMobileMoreExpanded && mobileExtraActions.map((qa) => (
-            <button
-              key={qa.key}
-              type="button"
-              onClick={() => navigate(qa.href)}
-              className="min-w-0 min-h-[70px] bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] rounded-2xl py-2 px-1 flex flex-col items-center justify-center gap-1.5 shadow-sm hover:border-emerald-400 active:scale-95 transition-all"
-            >
-              <div className="w-9 h-9 rounded-xl bg-[#D1FAE5] dark:bg-emerald-950/70 text-[#065F46] dark:text-emerald-300 flex items-center justify-center shrink-0 [&>svg]:w-[18px] [&>svg]:h-[18px]">
-                {qa.icon}
-              </div>
-              <span className="text-[10px] sm:text-[10.5px] font-bold text-text-primary dark:text-text-darkPrimary text-center leading-tight line-clamp-2 w-full px-0.5">
-                {qa.label}
-              </span>
-            </button>
-          ))}
+          {hasMoreMobileActions && isMobileMoreExpanded && mobileExtraActions.map(renderMobileQuickTile)}
         </div>
       )}
 

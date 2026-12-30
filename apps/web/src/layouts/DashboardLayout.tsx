@@ -97,6 +97,8 @@ import { ProfileModal } from '../components/modals/ProfileModal';
 import { getRoleBadgeClass } from '../hooks/api/useUsers';
 import { ExternalAttendanceRealtimeNotifier } from '../components/ExternalAttendanceRealtimeNotifier';
 import { ExternalAttendanceReminderModal } from '../components/ExternalAttendanceReminderModal';
+import { resolveDashboardMenuKeyFromPath } from '../lib/quickActionLayout';
+import { fetchAndSyncMenuUsage, trackMenuUsage } from '../lib/menuUsage';
 import {
   getPresensiSecurityPlugin,
   isNativeAndroidAttendanceSupported,
@@ -462,6 +464,28 @@ export const DashboardLayout = () => {
   useEffect(() => {
     if (mainContentRef.current) mainContentRef.current.scrollTop = 0;
   }, [location.pathname]);
+
+  // Sinkronisasi & pelacakan kunjungan menu agar menu pintas menampilkan menu tersering user
+  const lastTrackedMenuRef = useRef<string>('');
+
+  useEffect(() => {
+    if (!user?.id) return;
+    fetchAndSyncMenuUsage(user.id).catch(() => {});
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!permissionsLoaded || !user?.id) return;
+    const menuKey = resolveDashboardMenuKeyFromPath(location.pathname, ROUTE_TO_MENU_KEY);
+    if (!menuKey || menuKey === 'overview') {
+      lastTrackedMenuRef.current = `${user.id}:overview`;
+      return;
+    }
+    if (!finalAllowedMenusForRender.includes(menuKey)) return;
+    const signature = `${user.id}:${menuKey}`;
+    if (lastTrackedMenuRef.current === signature) return;
+    lastTrackedMenuRef.current = signature;
+    trackMenuUsage(user.id, menuKey);
+  }, [permissionsLoaded, user?.id, location.pathname, finalAllowedMenusForRender]);
 
   // Tandai halaman ber-BottomNav agar modal/sheet mobile mengambang di antara Header & BottomNav
   useEffect(() => {

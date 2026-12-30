@@ -3,8 +3,8 @@ import { getAuditLogs, logAuditEvent } from "./service";
 import { auth } from "../auth";
 import { fromNodeHeaders } from "better-auth/node";
 import { db } from "../../db";
-import { user, employees, studentProfiles, parentLinks, auditLogs, pages, suratKeluars, suratMasuks, schoolEvents, nisActivityLogs, nisBatches, ppdbTesConfig, classSchedules, session, account, komitePetugasAkses, komitePengaturan, masterRoles, classes, employeeRegistrations } from "../../db/schema";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { user, employees, studentProfiles, parentLinks, auditLogs, pages, suratKeluars, suratMasuks, schoolEvents, nisActivityLogs, nisBatches, ppdbTesConfig, classSchedules, session, account, komitePetugasAkses, komitePengaturan, masterRoles, classes, employeeRegistrations, userMenuUsage } from "../../db/schema";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { SettingsService } from "../settings/service";
 import { decryptPendingSecret, encryptPendingSecret } from "../../lib/crypto";
 import {
@@ -1715,6 +1715,71 @@ export async function deleteUserHandler(req: Request, res: Response) {
   } catch (error: any) {
     console.error("Error deleting user:", error);
     res.status(500).json({ error: "Gagal menghapus pengguna karena masalah database. Detail: " + error.message });
+  }
+}
+
+// ─── User Menu Usage Tracking (untuk menu pintas dinamis berdasarkan frekuensi) ───
+
+export async function getMyMenuUsageHandler(req: Request, res: Response) {
+  try {
+    const userId = req.authUser?.id;
+    if (!userId) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+    const rows = await db
+      .select({
+        menuKey: userMenuUsage.menuKey,
+        hitCount: userMenuUsage.hitCount,
+        lastUsedAt: userMenuUsage.lastUsedAt,
+      })
+      .from(userMenuUsage)
+      .where(eq(userMenuUsage.userId, userId))
+      .orderBy(desc(userMenuUsage.hitCount), desc(userMenuUsage.lastUsedAt));
+
+    res.json({ items: rows });
+  } catch (error) {
+    console.error("Error fetching user menu usage:", error);
+    res.status(500).json({ error: "Gagal memuat statistik menu pintas" });
+  }
+}
+
+export async function trackMyMenuUsageHandler(req: Request, res: Response) {
+  try {
+    const userId = req.authUser?.id;
+    if (!userId) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+
+    const rawMenuKey = typeof req.body?.menuKey === "string" ? req.body.menuKey.trim() : "";
+    if (!rawMenuKey || rawMenuKey === "overview" || !ALL_MENU_KEYS.includes(rawMenuKey)) {
+      return res.status(400).json({ error: "menuKey tidak valid" });
+    }
+
+    const [upserted] = await db
+      .insert(userMenuUsage)
+      .values({
+        userId,
+        menuKey: rawMenuKey,
+        hitCount: 1,
+        lastUsedAt: new Date(),
+      })
+      .onConflictDoUpdate({
+        target: [userMenuUsage.userId, userMenuUsage.menuKey],
+        set: {
+          hitCount: sql`${userMenuUsage.hitCount} + 1`,
+          lastUsedAt: new Date(),
+        },
+      })
+      .returning({
+        menuKey: userMenuUsage.menuKey,
+        hitCount: userMenuUsage.hitCount,
+        lastUsedAt: userMenuUsage.lastUsedAt,
+      });
+
+    res.json({ ok: true, item: upserted });
+  } catch (error) {
+    console.error("Error tracking user menu usage:", error);
+    res.status(500).json({ error: "Gagal mencatat penggunaan menu" });
   }
 }
 

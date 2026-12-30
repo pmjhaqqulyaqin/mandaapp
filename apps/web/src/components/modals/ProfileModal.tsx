@@ -5,11 +5,16 @@ import { authClient } from '../../lib/auth-client';
 import { useMyEmployee, useLookupNip, useLinkNip, useUploadProfilePhoto, useUnlinkNip } from '../../hooks/api/useEmployeeProfile';
 import { compressImage } from '../../lib/imageCompressor';
 import { API_BASE_URL } from '../../lib/api';
-import { X, ChevronRight, ChevronLeft, Camera, User as UserIcon, Link2, Lock, LogOut, ShieldAlert, Check, Loader2, Mail, BadgeCheck, Briefcase, CalendarRange, Eye } from 'lucide-react';
+import {
+  checkMobileAppUpdateStatus,
+  openPlayStoreUrl,
+  type MobileAppUpdateSnapshot,
+} from '../../lib/mobileAppUpdate';
+import { X, ChevronRight, ChevronLeft, Camera, User as UserIcon, Link2, Lock, LogOut, ShieldAlert, Check, Loader2, Mail, BadgeCheck, Briefcase, CalendarRange, Eye, ArrowUpCircle, CheckCircle2, ExternalLink, RefreshCw, Smartphone } from 'lucide-react';
 
 const SERVER_BASE = API_BASE_URL.replace(/\/api$/, '');
 
-type View = 'main' | 'photo' | 'info' | 'link-nip' | 'password';
+type View = 'main' | 'photo' | 'info' | 'link-nip' | 'password' | 'app-update';
 
 interface ProfileModalProps {
   isOpen: boolean;
@@ -37,8 +42,23 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const { user, refreshSession, switchActiveRole } = useAuth();
   const [view, setView] = useState<View>('main');
   const { data: employee, refetch: refetchEmployee } = useMyEmployee();
+  const [updateSnapshot, setUpdateSnapshot] = useState<MobileAppUpdateSnapshot | null>(null);
 
-  useEffect(() => { if (isOpen) setView('main'); }, [isOpen]);
+  useEffect(() => {
+    if (!isOpen) return;
+    setView('main');
+    let active = true;
+    checkMobileAppUpdateStatus()
+      .then((snap) => {
+        if (active) setUpdateSnapshot(snap);
+      })
+      .catch(() => {
+        // Non-blocking bila offline saat membuka profil
+      });
+    return () => {
+      active = false;
+    };
+  }, [isOpen]);
 
   useEffect(() => {
     const closeOnNav = () => onClose();
@@ -80,6 +100,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 employee={employee} onClose={onClose} onLogout={onLogout}
                 onNavigate={setView} onSwitchRole={switchActiveRole}
                 canSwitchPeriod={canSwitchPeriod} onOpenPeriodSwitcher={onOpenPeriodSwitcher}
+                updateSnapshot={updateSnapshot}
               />
             </div>
             {/* RIGHT: Sub View */}
@@ -88,6 +109,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               {view === 'info' && <InfoView user={user} roleLabel={roleLabel} employee={employee} goBack={goBack} />}
               {view === 'link-nip' && <LinkNipView user={user} employee={employee} goBack={goBack} onLinked={() => { refetchEmployee(); refreshSession(); goBack(); }} />}
               {view === 'password' && <PasswordView goBack={goBack} />}
+              {view === 'app-update' && <AppUpdateView initialSnapshot={updateSnapshot} onSnapshotUpdated={setUpdateSnapshot} goBack={goBack} />}
             </div>
           </div>
         </div>
@@ -108,6 +130,7 @@ function MainView({
   onSwitchRole,
   canSwitchPeriod,
   onOpenPeriodSwitcher,
+  updateSnapshot,
 }: any) {
   const { viewingPeriod, isArchiveView } = useAcademicPeriod();
   const switchable = Array.isArray(user.switchableRoles) ? user.switchableRoles : [];
@@ -237,6 +260,26 @@ function MainView({
           badge={employee ? '✓' : undefined}
         />
         <MenuItem icon={<Lock size={16} />} label="Ubah Password" desc="Perbarui kata sandi Anda" onClick={() => onNavigate('password')} color="text-purple-500" />
+        <MenuItem
+          icon={<ArrowUpCircle size={16} />}
+          label="Update Aplikasi"
+          desc={
+            updateSnapshot?.availability === 'update_available'
+              ? `Versi ${updateSnapshot.remote.latestVersionName} tersedia di Play Store`
+              : updateSnapshot?.availability === 'up_to_date' && updateSnapshot.installed
+              ? `Versi terpasang v${updateSnapshot.installed.versionName} (Sudah terbaru)`
+              : updateSnapshot?.isNativeAndroid && updateSnapshot.installed
+              ? `Versi terpasang v${updateSnapshot.installed.versionName} • Ketuk untuk cek`
+              : 'Periksa rilis terbaru MANDALOTIM App di Play Store'
+          }
+          onClick={() => onNavigate('app-update')}
+          color="text-teal-600 dark:text-teal-400"
+          pill={
+            updateSnapshot?.availability === 'update_available'
+              ? `Baru v${updateSnapshot.remote.latestVersionName}`
+              : undefined
+          }
+        />
       </div>
 
       {/* Logout */}
@@ -251,7 +294,23 @@ function MainView({
   );
 }
 
-function MenuItem({ icon, label, desc, onClick, color, badge }: { icon: React.ReactNode; label: string; desc: string; onClick: () => void; color: string; badge?: string }) {
+function MenuItem({
+  icon,
+  label,
+  desc,
+  onClick,
+  color,
+  badge,
+  pill,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  desc: string;
+  onClick: () => void;
+  color: string;
+  badge?: string;
+  pill?: string;
+}) {
   return (
     <button onClick={onClick} className="w-full flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-gray-50 dark:hover:bg-white/5 transition-colors active:scale-[0.98] text-left">
       <div className={`w-8 h-8 rounded-lg bg-gray-100 dark:bg-gray-800 flex items-center justify-center ${color} shrink-0`}>{icon}</div>
@@ -259,8 +318,12 @@ function MenuItem({ icon, label, desc, onClick, color, badge }: { icon: React.Re
         <p className="text-[13px] font-semibold text-gray-900 dark:text-white truncate">{label}</p>
         <p className="text-[11px] text-gray-400 truncate">{desc}</p>
       </div>
-      {badge ? (
-        <span className="text-emerald-500 text-xs font-bold">{badge}</span>
+      {pill ? (
+        <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold tracking-tight shrink-0 shadow-xs">
+          {pill}
+        </span>
+      ) : badge ? (
+        <span className="text-emerald-500 text-xs font-bold shrink-0">{badge}</span>
       ) : (
         <ChevronRight size={16} className="text-gray-300 dark:text-gray-600 shrink-0" />
       )}
@@ -585,5 +648,190 @@ function PwField({ label, value, onChange }: { label: string; value: string; onC
         />
       </div>
     </div>
+  );
+}
+
+/* ━━━━━━━━ APP UPDATE VIEW ━━━━━━━━ */
+function AppUpdateView({
+  initialSnapshot,
+  onSnapshotUpdated,
+  goBack,
+}: {
+  initialSnapshot: MobileAppUpdateSnapshot | null;
+  onSnapshotUpdated: (snap: MobileAppUpdateSnapshot) => void;
+  goBack: () => void;
+}) {
+  const [checking, setChecking] = useState(true);
+  const [snapshot, setSnapshot] = useState<MobileAppUpdateSnapshot | null>(initialSnapshot);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const runCheck = React.useCallback(async () => {
+    setChecking(true);
+    setErrorMsg(null);
+    try {
+      const snap = await checkMobileAppUpdateStatus();
+      setSnapshot(snap);
+      onSnapshotUpdated(snap);
+    } catch {
+      setErrorMsg('Tidak dapat terhubung ke server untuk memeriksa pembaruan. Pastikan koneksi internet aktif.');
+    } finally {
+      setChecking(false);
+    }
+  }, [onSnapshotUpdated]);
+
+  useEffect(() => {
+    runCheck();
+  }, [runCheck]);
+
+  const avail = snapshot?.availability;
+  const remote = snapshot?.remote;
+  const installed = snapshot?.installed;
+
+  return (
+    <>
+      <SubHeader title="Update Aplikasi" onBack={goBack} />
+      <div className="px-4 py-5 flex-1 flex flex-col gap-4 overflow-y-auto">
+        {checking ? (
+          <div className="flex-1 flex flex-col items-center justify-center py-10 gap-3 text-center">
+            <div className="w-14 h-14 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/50 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
+              <Loader2 size={26} className="animate-spin" />
+            </div>
+            <div>
+              <p className="text-[13px] font-bold text-gray-900 dark:text-white">
+                Memeriksa Pembaruan Aplikasi...
+              </p>
+              <p className="text-[11px] text-gray-400 mt-0.5">
+                Menghubungi layanan rilis MANDALOTIM App
+              </p>
+            </div>
+          </div>
+        ) : errorMsg ? (
+          <div className="flex-1 flex flex-col items-center justify-center py-6 gap-4 text-center">
+            <div className="w-14 h-14 rounded-2xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800/50 flex items-center justify-center text-red-500">
+              <ShieldAlert size={26} />
+            </div>
+            <div className="space-y-1">
+              <p className="text-[13px] font-bold text-gray-900 dark:text-white">
+                Pemeriksaan Gagal
+              </p>
+              <p className="text-[11px] text-gray-500 dark:text-gray-400 leading-relaxed">
+                {errorMsg}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={runCheck}
+              className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[13px] font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-all"
+            >
+              <RefreshCw size={15} />
+              <span>Coba Periksa Lagi</span>
+            </button>
+          </div>
+        ) : snapshot && remote ? (
+          <>
+            {/* Status Card */}
+            <div className="rounded-2xl border border-[#DCE5E0] dark:border-[#273B31] bg-[#F8FBF9] dark:bg-[#16241E] p-4 flex items-start gap-3">
+              <div
+                className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 text-white ${
+                  avail === 'update_available'
+                    ? 'bg-gradient-to-br from-[#065F46] to-[#059669]'
+                    : avail === 'up_to_date'
+                    ? 'bg-emerald-600'
+                    : 'bg-teal-600'
+                }`}
+              >
+                {avail === 'update_available' ? (
+                  <ArrowUpCircle size={22} />
+                ) : avail === 'up_to_date' ? (
+                  <CheckCircle2 size={22} />
+                ) : (
+                  <Smartphone size={22} />
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-[13px] font-extrabold text-gray-900 dark:text-white leading-snug">
+                  {avail === 'update_available'
+                    ? remote.updateTitle || `Tersedia Versi ${remote.latestVersionName}`
+                    : avail === 'up_to_date'
+                    ? 'Aplikasi Sudah Versi Terbaru'
+                    : avail === 'disabled'
+                    ? 'Pemeriksaan Otomatis Dinonaktifkan'
+                    : `Rilis Terbaru v${remote.latestVersionName}`}
+                </p>
+                <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-1 leading-relaxed">
+                  {avail === 'update_available'
+                    ? remote.updateMessage
+                    : avail === 'up_to_date'
+                    ? `Anda telah menggunakan MANDALOTIM App versi terbaru (${installed?.versionName || remote.latestVersionName}).`
+                    : avail === 'disabled'
+                    ? 'Saat ini admin menonaktifkan pengingat pembaruan otomatis, namun Anda tetap dapat memeriksa halaman Play Store.'
+                    : 'Anda mengakses via browser web. Unduh atau perbarui aplikasi Android resmi melalui Google Play Store.'}
+                </p>
+              </div>
+            </div>
+
+            {/* Detail Versi */}
+            <div className="rounded-xl border border-gray-100 dark:border-gray-800 bg-gray-50 dark:bg-gray-900/50 divide-y divide-gray-100 dark:divide-gray-800 text-[12px]">
+              {snapshot.isNativeAndroid && installed && (
+                <div className="flex items-center justify-between px-3.5 py-2.5">
+                  <span className="text-gray-500">Versi Terpasang</span>
+                  <span className="font-mono font-bold text-gray-900 dark:text-white">
+                    v{installed.versionName} (Build {installed.versionCode})
+                  </span>
+                </div>
+              )}
+              <div className="flex items-center justify-between px-3.5 py-2.5">
+                <span className="text-gray-500">Versi Play Store</span>
+                <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
+                  v{remote.latestVersionName} (Build {remote.latestVersionCode})
+                </span>
+              </div>
+            </div>
+
+            {/* Changelog bila ada */}
+            {Array.isArray(remote.changelog) && remote.changelog.length > 0 && (
+              <div className="rounded-xl border border-[#DCE5E0] dark:border-[#273B31] bg-white dark:bg-[#141414] px-3.5 py-3 space-y-1.5">
+                <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
+                  Catatan Pembaruan v{remote.latestVersionName}:
+                </p>
+                <ul className="space-y-1">
+                  {remote.changelog.slice(0, 4).map((line, idx) => (
+                    <li key={idx} className="flex items-start gap-1.5 text-[11px] text-gray-600 dark:text-gray-300 leading-snug">
+                      <CheckCircle2 size={13} className="text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                      <span>{line}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {/* Primary CTA */}
+            {(avail === 'update_available' || avail === 'web_browser' || avail === 'disabled') ? (
+              <button
+                type="button"
+                onClick={() => openPlayStoreUrl(remote)}
+                className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#065F46] to-[#059669] hover:opacity-95 text-white text-[13px] font-extrabold flex items-center justify-center gap-2 shadow-md shadow-emerald-600/20 active:scale-[0.98] transition-all"
+              >
+                <span>
+                  {avail === 'update_available'
+                    ? 'Update di Google Play Store'
+                    : 'Buka Google Play Store'}
+                </span>
+                <ExternalLink size={15} />
+              </button>
+            ) : null}
+
+            <button
+              type="button"
+              onClick={runCheck}
+              className="w-full py-2.5 px-4 rounded-xl border border-gray-200 dark:border-gray-700 text-[12px] font-bold text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800/50 flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all"
+            >
+              <RefreshCw size={13} />
+              <span>Periksa Ulang Pembaruan</span>
+            </button>
+          </>
+        ) : null}
+      </div>
+    </>
   );
 }

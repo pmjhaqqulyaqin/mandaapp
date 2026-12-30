@@ -3025,5 +3025,25 @@ export const extAttendanceReminderDispatches = pgTable(
   })
 );
 
+export const userMenuUsage = pgTable(
+  "user_menu_usage",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .references(() => user.id, { onDelete: "cascade" })
+      .notNull(),
+    menuKey: varchar("menu_key", { length: 64 }).notNull(),
+    hitCount: integer("hit_count").notNull().default(0),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }).defaultNow().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => ({
+    uniqueUserMenuKey: uniqueIndex("uq_user_menu_usage_user_menu").on(
+      table.userId,
+      table.menuKey
+    ),
+  })
+);
+
 
 

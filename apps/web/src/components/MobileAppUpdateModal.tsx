@@ -1,97 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Capacitor } from '@capacitor/core';
 import { ArrowUpCircle, CheckCircle2, ExternalLink } from 'lucide-react';
 import { API_BASE_URL } from '../lib/api';
 import { useSiteSettings } from '../hooks/api/useSettings';
 import {
-  getPresensiSecurityPlugin,
-  isNativePresensiPluginAvailable,
-} from '../lib/nativePresensiSecurity';
-
-interface MobileAppVersionConfig {
-  enabled: boolean;
-  latestVersionCode: number;
-  latestVersionName: string;
-  minSupportedVersionCode: number;
-  updateTitle: string;
-  updateMessage: string;
-  changelog: string[];
-  playStoreUrl: string;
-  packageName: string;
-}
-
-interface InstalledAppVersion {
-  versionCode: number;
-  versionName: string;
-}
-
-const KNOWN_VERSION_NAME_TO_CODE: Record<string, number> = {
-  '1.0.0': 1,
-  '1.0.1': 3,
-  '1.0.2': 5,
-  '1.0.3': 6,
-  '1.0.4': 7,
-  '1.0.5': 8,
-  '1.0.6': 9,
-};
-
-function inferVersionCodeFromName(versionName?: string | null): number {
-  const clean = String(versionName || '').trim();
-  if (!clean) return 0;
-  if (KNOWN_VERSION_NAME_TO_CODE[clean]) return KNOWN_VERSION_NAME_TO_CODE[clean];
-  const parts = clean.split('.').map((p) => parseInt(p, 10));
-  if (parts.length === 3 && parts.every((n) => Number.isFinite(n))) {
-    // 1.0.x -> x + 3 heuristic for future builds
-    if (parts[0] === 1 && parts[1] === 0 && parts[2] >= 3) {
-      return parts[2] + 3;
-    }
-  }
-  return 0;
-}
-
-async function detectInstalledAndroidVersion(): Promise<InstalledAppVersion | null> {
-  if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') {
-    return null;
-  }
-
-  const nativeBridge = (window as Window & {
-    AndroidNativeBridge?: {
-      getAppVersionInfo?: () => string;
-      openPlayStore?: (url: string) => void;
-    };
-  }).AndroidNativeBridge;
-
-  // 1. Exact versionCode + versionName from MainActivity bridge (APK v1.0.6+)
-  if (nativeBridge && typeof nativeBridge.getAppVersionInfo === 'function') {
-    try {
-      const parsed = JSON.parse(nativeBridge.getAppVersionInfo());
-      const vCode = Number(parsed?.versionCode || 0);
-      const vName = String(parsed?.versionName || '').trim();
-      if (vCode > 0 && vName) {
-        return { versionCode: vCode, versionName: vName };
-      }
-    } catch {
-      // fall through
-    }
-  }
-
-  // 2. Fallback for APK v1.0.4 / v1.0.5 via PresensiSecurityPlugin.getDeviceKeyInfo()
-  if (isNativePresensiPluginAvailable()) {
-    try {
-      const info = await getPresensiSecurityPlugin().getDeviceKeyInfo();
-      const vName = String(info?.deviceMeta?.appVersion || '').trim();
-      const inferred = inferVersionCodeFromName(vName);
-      if (inferred > 0) {
-        return { versionCode: inferred, versionName: vName };
-      }
-    } catch {
-      // fall through
-    }
-  }
-
-  // 3. Fallback for legacy APK <= v1.0.3 (before PresensiSecurityPlugin existed)
-  return { versionCode: 6, versionName: '1.0.3' };
-}
+  detectInstalledAndroidVersion,
+  fetchMobileAppVersionConfig,
+  isAndroidNativeApp,
+  openPlayStoreUrl,
+  type InstalledAppVersion,
+  type MobileAppVersionConfig,
+} from '../lib/mobileAppUpdate';
 
 const SESSION_DISMISS_PREFIX = 'mandalotim_upd_dismissed_v_';
 
@@ -117,16 +35,15 @@ export const MobileAppUpdateModal: React.FC = () => {
     : '/pwa-icon-192x192.png';
 
   const checkForMobileUpdate = useCallback(async () => {
-    if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') {
+    if (!isAndroidNativeApp()) {
       return;
     }
     try {
-      const [inst, resp] = await Promise.all([
+      const [inst, remote] = await Promise.all([
         detectInstalledAndroidVersion(),
-        fetch(`${API_BASE_URL}/system/mobile-app-version`, { cache: 'no-store' }),
+        fetchMobileAppVersionConfig(),
       ]);
-      if (!inst || !resp.ok) return;
-      const remote = (await resp.json()) as MobileAppVersionConfig;
+      if (!inst || !remote) return;
       setInstalled(inst);
       setConfig(remote);
 
@@ -141,7 +58,7 @@ export const MobileAppUpdateModal: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') {
+    if (!isAndroidNativeApp()) {
       return;
     }
     checkForMobileUpdate();
@@ -205,31 +122,10 @@ export const MobileAppUpdateModal: React.FC = () => {
 
   const handleOpenPlayStore = () => {
     if (!config) return;
-    const playUrl =
-      config.playStoreUrl ||
-      `https://play.google.com/store/apps/details?id=${config.packageName || 'id.sch.mandualotim.app'}`;
-
-    const nativeBridge = (window as Window & {
-      AndroidNativeBridge?: { openPlayStore?: (url: string) => void };
-    }).AndroidNativeBridge;
-
-    if (nativeBridge && typeof nativeBridge.openPlayStore === 'function') {
-      nativeBridge.openPlayStore(playUrl);
-      return;
-    }
-
-    // Fallback untuk APK versi sebelumnya (v1.0.3–v1.0.5): BridgeWebViewClient.launchIntent
-    // otomatis melempar URL eksternal play.google.com keluar WebView menuju app Play Store / browser
-    const a = document.createElement('a');
-    a.href = playUrl;
-    a.target = '_blank';
-    a.rel = 'noopener noreferrer';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
+    openPlayStoreUrl(config);
   };
 
-  if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android' || !hasUpdate || !config) {
+  if (!isAndroidNativeApp() || !hasUpdate || !config) {
     return null;
   }
 

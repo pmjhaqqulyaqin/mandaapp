@@ -23,6 +23,8 @@ import {
   updateUserMenuPermissionsHandler,
   getUsersDropdownHandler,
   deleteUserHandler,
+  getMyMenuUsageHandler,
+  trackMyMenuUsageHandler,
 } from "./controller";
 import { requireAuth, requireAdmin, requireStaff } from "../auth/middleware";
 
@@ -35,6 +37,8 @@ router.post("/cancel-registration", requireAuth(), cancelPegawaiRegistrationHand
 router.get("/role-context", requireAuth(), getRoleContextHandler);
 router.post("/switch-role", requireAuth(), switchActiveRoleHandler);
 router.get("/my-permissions", requireAuth(), getMyMenuPermissionsHandler);
+router.get("/menu-usage", requireAuth(), getMyMenuUsageHandler);
+router.post("/menu-usage/track", requireAuth(), trackMyMenuUsageHandler);
 router.post("/select-role", requireAuth(), selectOwnRoleHandler);
 router.post("/setup-account", requireAuth(), setupAccountHandler);
 
