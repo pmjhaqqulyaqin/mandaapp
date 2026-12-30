@@ -49,6 +49,8 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import id.sch.mandualotim.app.presensi.PresensiSecurityPlugin;
+
 import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.browser.customtabs.CustomTabColorSchemeParams;
@@ -94,6 +96,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(PresensiSecurityPlugin.class);
         super.onCreate(savedInstanceState);
 
         setupEdgeToEdgeInsets();
@@ -110,6 +113,7 @@ public class MainActivity extends BridgeActivity {
         setupBackNavigation(webView);
         requestNotificationPermissionOnce();
         handleAuthDeepLink(getIntent(), webView, true);
+        handleNotificationRouteIntent(getIntent(), webView, true);
     }
 
     @Override
@@ -162,6 +166,30 @@ public class MainActivity extends BridgeActivity {
         setIntent(intent);
         WebView webView = getBridge() != null ? getBridge().getWebView() : null;
         handleAuthDeepLink(intent, webView, false);
+        handleNotificationRouteIntent(intent, webView, false);
+    }
+
+    private void handleNotificationRouteIntent(Intent intent, WebView webView, boolean isColdStart) {
+        if (intent == null || webView == null) {
+            return;
+        }
+        String route = intent.getStringExtra("mandaapp_route");
+        if (route == null || route.trim().isEmpty()) {
+            return;
+        }
+        intent.removeExtra("mandaapp_route");
+        final String cleanRoute = route.startsWith("/") ? route : ("/" + route);
+        final String fullUrl = APP_ORIGIN + cleanRoute;
+        if (isColdStart) {
+            mainHandler.postDelayed(() -> webView.loadUrl(fullUrl), 900L);
+            return;
+        }
+        String jsCall = "(function(){try{if(window.__mandaNavigate){window.__mandaNavigate(" + JSONObject.quote(cleanRoute) + ");return 'handled';}}catch(e){}return 'missing';})()";
+        webView.post(() -> webView.evaluateJavascript(jsCall, result -> {
+            if (!"\"handled\"".equals(result)) {
+                webView.loadUrl(fullUrl);
+            }
+        }));
     }
 
     @Override
@@ -232,7 +260,7 @@ public class MainActivity extends BridgeActivity {
         } catch (Exception ignored) {
             // Fallback below
         }
-        return "v1.0.2";
+        return "v1.0.4";
     }
 
     private void dismissSplashOverlay() {

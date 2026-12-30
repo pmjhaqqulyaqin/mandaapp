@@ -46,6 +46,7 @@ import { downloadsRoutes } from './modules/downloads/routes';
 import { integrationsRoutes } from './modules/integrations/routes';
 import { raporRoutes } from './modules/rapor/routes';
 import { lkhRoutes } from './modules/lkh/routes';
+import { externalAttendanceRoutes } from './modules/external-attendance/routes';
 import waRoutes from './modules/wa/routes';
 import komiteRoutes from './modules/komite/routes';
 import { kesiswaanBkRoutes, publicBkRoutes } from './modules/kesiswaan-bk/routes';
@@ -96,11 +97,13 @@ app.use(pinoHttp({
 app.set('trust proxy', 1);
 
 // Global rate limiting — 200 requests per 15 minutes per IP
+// Exclude /api/external-attendance which applies dedicated per-userId limiting for simultaneous field check-ins
 const globalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 200,
   standardHeaders: true,
   legacyHeaders: false,
+  skip: (req) => req.path.startsWith('/api/external-attendance'),
   message: { error: 'Terlalu banyak request. Silakan coba lagi nanti.' },
   validate: { trustProxy: false },
 });
@@ -175,7 +178,7 @@ app.use(cors({
       callback(new Error('Not allowed by CORS'));
     }
   },
-  allowedHeaders: ['Content-Type', 'Authorization', 'Accept'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'X-Device-Key-Id'],
   credentials: true
 }));
 
@@ -298,6 +301,7 @@ app.use("/api/downloads", downloadsRoutes);
 app.use("/api/integrations", integrationsRoutes);
 app.use("/api/rapor", raporRoutes);
 app.use("/api/lkh", lkhRoutes);
+app.use("/api/external-attendance", externalAttendanceRoutes);
 app.use("/api/komite", komiteRoutes);
 app.use("/api/kesiswaan-bk", kesiswaanBkRoutes);
 app.use("/api/bk-public", publicBkRoutes);
@@ -312,6 +316,8 @@ import { db } from './db';
 import { ensureKomiteTables } from './db/komiteMigration';
 import { ensureJurnalAndRaporIntegrity } from './db/jurnalRaporMigration';
 import { ensureEofficePma12Tables } from './db/eofficeMigration';
+import { ensureExternalAttendanceTables } from './db/extAttendanceMigration';
+import { ExternalAttendanceService } from './modules/external-attendance/service';
 import { ensureMutasiArchitectureAndReconcileV3, ensureMutasiSchemaColumns } from './db/mutasiMigration';
 import { reconcileMutasiPeriodData } from './db/kelasRombelMigration';
 import { sql } from 'drizzle-orm';
@@ -1194,6 +1200,7 @@ async function runAutoMigration() {
     await runMigrationStep("ensureMutasiArchitectureAndReconcileV3", ensureMutasiArchitectureAndReconcileV3);
     await runMigrationStep("ensureJurnalAndRaporIntegrity", ensureJurnalAndRaporIntegrity);
     await runMigrationStep("ensureEofficePma12Tables", ensureEofficePma12Tables);
+    await runMigrationStep("ensureExternalAttendanceTables", ensureExternalAttendanceTables);
     logger.info("Database indexes and module migrations verified.");
 
   } catch (err) {
@@ -1216,6 +1223,13 @@ app.use((err: any, _req: express.Request, res: express.Response, _next: express.
 
 (async () => {
   await runAutoMigration();
+  // Jalankan pembersihan retensi UU PDP (180 hari bawaan) secara aman setiap 12 jam
+  setTimeout(() => {
+    ExternalAttendanceService.purgeExpiredPiiRetention().catch(() => {});
+  }, 15_000);
+  setInterval(() => {
+    ExternalAttendanceService.purgeExpiredPiiRetention().catch(() => {});
+  }, 12 * 60 * 60 * 1000);
   app.listen(PORT, () => {
     logger.info({ port: PORT }, `Server is running on port ${PORT}`);
   });

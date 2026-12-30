@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, boolean, uuid, varchar, date, integer, time, jsonb, uniqueIndex, index, AnyPgColumn } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp, boolean, uuid, varchar, date, integer, time, jsonb, uniqueIndex, index, doublePrecision, AnyPgColumn } from "drizzle-orm/pg-core";
 
 // Users (Integrated with better-auth)
 export const user = pgTable("user", {
@@ -2766,5 +2766,242 @@ export const gwStudentSelfTokens = pgTable("gw_student_self_tokens", {
   revoked: boolean("revoked").notNull().default(false),
   createdAt: timestamp("created_at").defaultNow(),
 });
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Modul Presensi Kegiatan Eksternal Guru & Pegawai (Hybrid + Android Native)
+// ═══════════════════════════════════════════════════════════════════════════
+
+export const extAttendanceSettings = pgTable("ext_attendance_settings", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  requireDeviceBinding: boolean("require_device_binding").notNull().default(true),
+  autoApproveFirstDevice: boolean("auto_approve_first_device").notNull().default(false),
+  allowUnregisteredMenuNavigation: boolean("allow_unregistered_menu_navigation").notNull().default(true),
+  defaultRadiusMeters: integer("default_radius_meters").notNull().default(100),
+  maxAccuracyMeters: integer("max_accuracy_meters").notNull().default(50),
+  maxLocationAgeSeconds: integer("max_location_age_seconds").notNull().default(30),
+  mockLocationPolicy: varchar("mock_location_policy", { length: 30 }).notNull().default("reject"), // reject | flag
+  playIntegrityPolicy: varchar("play_integrity_policy", { length: 40 }).notNull().default("require_device"), // require_strong | require_device | require_basic_or_review | lenient_staging
+  requireLiveSelfie: boolean("require_live_selfie").notNull().default(true),
+  allowManualVerification: boolean("allow_manual_verification").notNull().default(true),
+  photoRetentionDays: integer("photo_retention_days").notNull().default(180),
+  livenessEnabled: boolean("liveness_enabled").notNull().default(false),
+  notifyRoles: jsonb("notify_roles").$type<string[]>().notNull().default(["admin", "kepala_madrasah", "wakil_kepala"]),
+  updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const extAttendanceLocations = pgTable("ext_attendance_locations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: varchar("name", { length: 180 }).notNull(),
+  address: text("address"),
+  latitude: doublePrecision("latitude").notNull(),
+  longitude: doublePrecision("longitude").notNull(),
+  radiusMeters: integer("radius_meters").notNull().default(100),
+  maxAccuracyMeters: integer("max_accuracy_meters").notNull().default(50),
+  notes: text("notes"),
+  isActive: boolean("is_active").notNull().default(true),
+  createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const extAttendanceEvents = pgTable("ext_attendance_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  title: varchar("title", { length: 220 }).notNull(),
+  description: text("description"),
+  eventType: varchar("event_type", { length: 60 }).notNull().default("dinas"), // apel | upacara | doa_bersama | dinas | rakor | workshop | lainnya
+  organizer: varchar("organizer", { length: 160 }),
+  eventDate: date("event_date").notNull(),
+  startTime: varchar("start_time", { length: 10 }).notNull(), // HH:mm
+  endTime: varchar("end_time", { length: 10 }).notNull(), // HH:mm
+  checkinOpenAt: timestamp("checkin_open_at", { withTimezone: true }).notNull(),
+  checkinCloseAt: timestamp("checkin_close_at", { withTimezone: true }).notNull(),
+  timezone: varchar("timezone", { length: 50 }).notNull().default("Asia/Makassar"),
+  locationId: uuid("location_id").references(() => extAttendanceLocations.id, { onDelete: "set null" }),
+  locationNameSnapshot: varchar("location_name_snapshot", { length: 180 }).notNull(),
+  locationAddressSnapshot: text("location_address_snapshot"),
+  snapshotLat: doublePrecision("snapshot_lat").notNull(),
+  snapshotLng: doublePrecision("snapshot_lng").notNull(),
+  snapshotRadiusMeters: integer("snapshot_radius_meters").notNull().default(100),
+  maxAccuracyOverride: integer("max_accuracy_override"),
+  targetMode: varchar("target_mode", { length: 30 }).notNull().default("selected"), // all_active_staff | selected
+  attachmentUrl: text("attachment_url"),
+  attachmentName: varchar("attachment_name", { length: 255 }),
+  status: varchar("status", { length: 30 }).notNull().default("active"), // draft | active | cancelled | archived
+  createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+  deletedAt: timestamp("deleted_at"),
+});
+
+export const extAttendanceParticipants = pgTable(
+  "ext_attendance_participants",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    eventId: uuid("event_id").references(() => extAttendanceEvents.id, { onDelete: "cascade" }).notNull(),
+    employeeId: uuid("employee_id").references(() => employees.id, { onDelete: "cascade" }).notNull(),
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+    isRequired: boolean("is_required").notNull().default(true),
+    createdAt: timestamp("created_at").defaultNow(),
+  },
+  (table) => ({
+    eventEmployeeUnique: uniqueIndex("uq_ext_att_participants_event_emp").on(table.eventId, table.employeeId),
+  })
+);
+
+export const registeredDevices = pgTable("registered_devices", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: text("user_id").references(() => user.id, { onDelete: "cascade" }).notNull(),
+  employeeId: uuid("employee_id").references(() => employees.id, { onDelete: "set null" }),
+  deviceKeyId: varchar("device_key_id", { length: 80 }).notNull(), // SHA-256 hex of SPKI public key
+  publicKeyPem: text("public_key_pem").notNull(),
+  keyAttestationLevel: varchar("key_attestation_level", { length: 30 }).notNull().default("unknown"), // strongbox | tee | software | unknown
+  attestationVerified: boolean("attestation_verified").notNull().default(false),
+  deviceModel: varchar("device_model", { length: 140 }),
+  deviceManufacturer: varchar("device_manufacturer", { length: 100 }),
+  osVersion: varchar("os_version", { length: 40 }),
+  sdkInt: integer("sdk_int"),
+  appVersion: varchar("app_version", { length: 40 }),
+  integrityStatusOnRegister: varchar("integrity_status_on_register", { length: 50 }),
+  registrationReason: text("registration_reason"),
+  status: varchar("status", { length: 30 }).notNull().default("pending"), // pending | active | blocked | revoked
+  registeredAt: timestamp("registered_at", { withTimezone: true }).defaultNow(),
+  approvedBy: text("approved_by").references(() => user.id, { onDelete: "set null" }),
+  approvedAt: timestamp("approved_at", { withTimezone: true }),
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  revokedBy: text("revoked_by").references(() => user.id, { onDelete: "set null" }),
+  revokeReason: text("revoke_reason"),
+});
+
+export const deviceBindingLogs = pgTable("device_binding_logs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+  action: varchar("action", { length: 50 }).notNull(), // register_request | approved | rejected | blocked | reset | reinstall_recovery | reactivated
+  oldDeviceId: uuid("old_device_id"),
+  newDeviceId: uuid("new_device_id"),
+  oldKeyMasked: varchar("old_key_masked", { length: 40 }),
+  newKeyMasked: varchar("new_key_masked", { length: 40 }),
+  reason: text("reason").notNull(),
+  actorUserId: text("actor_user_id").references(() => user.id, { onDelete: "set null" }),
+  ipAddress: varchar("ip_address", { length: 80 }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+});
+
+export const extAttendanceChallenges = pgTable("ext_attendance_challenges", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  nonce: varchar("nonce", { length: 96 }).unique().notNull(),
+  userId: text("user_id").references(() => user.id, { onDelete: "cascade" }).notNull(),
+  eventId: uuid("event_id").references(() => extAttendanceEvents.id, { onDelete: "cascade" }),
+  purpose: varchar("purpose", { length: 40 }).notNull(), // device_register | attendance_check
+  deviceKeyId: varchar("device_key_id", { length: 80 }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+});
+
+export const extAttendancePhotos = pgTable("ext_attendance_photos", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  eventId: uuid("event_id").references(() => extAttendanceEvents.id, { onDelete: "cascade" }).notNull(),
+  employeeId: uuid("employee_id").references(() => employees.id, { onDelete: "cascade" }).notNull(),
+  userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+  fileName: varchar("file_name", { length: 255 }).notNull(),
+  storedPath: text("stored_path").notNull(),
+  sha256Hash: varchar("sha256_hash", { length: 64 }).notNull(),
+  mimeType: varchar("mime_type", { length: 60 }).notNull().default("image/jpeg"),
+  fileSize: integer("file_size").notNull().default(0),
+  capturedSource: varchar("captured_source", { length: 40 }).notNull().default("camerax_front"),
+  purgedAt: timestamp("purged_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+});
+
+export const extAttendanceRecords = pgTable("ext_attendance_records", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  eventId: uuid("event_id").references(() => extAttendanceEvents.id, { onDelete: "cascade" }).notNull(),
+  employeeId: uuid("employee_id").references(() => employees.id, { onDelete: "cascade" }).notNull(),
+  userId: text("user_id").references(() => user.id, { onDelete: "set null" }).notNull(),
+  registeredDeviceId: uuid("registered_device_id").references(() => registeredDevices.id, { onDelete: "set null" }),
+  attendanceMode: varchar("attendance_mode", { length: 30 }).notNull().default("gps_native"), // gps_native | manual_approved
+  status: varchar("status", { length: 30 }).notNull().default("hadir"), // hadir | ditolak | perlu_pemeriksaan | batal
+  idempotencyKey: varchar("idempotency_key", { length: 96 }).unique().notNull(),
+  checkedInAt: timestamp("checked_in_at", { withTimezone: true }).notNull(),
+  submittedLat: doublePrecision("submitted_lat"),
+  submittedLng: doublePrecision("submitted_lng"),
+  gpsAccuracyMeters: doublePrecision("gps_accuracy_meters"),
+  distanceMeters: doublePrecision("distance_meters"),
+  locationCapturedAt: timestamp("location_captured_at", { withTimezone: true }),
+  isMockReported: boolean("is_mock_reported").notNull().default(false),
+  integrityVerdict: varchar("integrity_verdict", { length: 60 }),
+  integrityStatus: varchar("integrity_status", { length: 40 }).notNull().default("unverified"), // verified | rejected | warning_review | unavailable_technical
+  photoId: uuid("photo_id").references(() => extAttendancePhotos.id, { onDelete: "set null" }),
+  manualRequestId: uuid("manual_request_id"),
+  signatureVerified: boolean("signature_verified").notNull().default(false),
+  verifiedByUserId: text("verified_by_user_id").references(() => user.id, { onDelete: "set null" }),
+  verifiedAt: timestamp("verified_at", { withTimezone: true }),
+  verificationNotes: text("verification_notes"),
+  rejectionReason: text("rejection_reason"),
+  retainedUntil: timestamp("retained_until", { withTimezone: true }).notNull(),
+  piiPurgedAt: timestamp("pii_purged_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
+});
+
+export const extAttendanceManualRequests = pgTable("ext_attendance_manual_requests", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  eventId: uuid("event_id").references(() => extAttendanceEvents.id, { onDelete: "cascade" }).notNull(),
+  employeeId: uuid("employee_id").references(() => employees.id, { onDelete: "cascade" }).notNull(),
+  userId: text("user_id").references(() => user.id, { onDelete: "cascade" }).notNull(),
+  technicalIssueType: varchar("technical_issue_type", { length: 50 }).notNull(), // gps_unavailable | gps_inaccurate | network_error | integrity_unavailable | camera_error | device_issue | other
+  reason: text("reason").notNull(),
+  evidencePhotoId: uuid("evidence_photo_id").references(() => extAttendancePhotos.id, { onDelete: "set null" }),
+  reportedLat: doublePrecision("reported_lat"),
+  reportedLng: doublePrecision("reported_lng"),
+  status: varchar("status", { length: 30 }).notNull().default("pending"), // pending | approved | rejected
+  reviewedBy: text("reviewed_by").references(() => user.id, { onDelete: "set null" }),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  reviewNotes: text("review_notes"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
+});
+
+export const attendanceSecurityLogs = pgTable("attendance_security_logs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+  employeeId: uuid("employee_id").references(() => employees.id, { onDelete: "set null" }),
+  eventId: uuid("event_id").references(() => extAttendanceEvents.id, { onDelete: "set null" }),
+  registeredDeviceId: uuid("registered_device_id").references(() => registeredDevices.id, { onDelete: "set null" }),
+  eventCode: varchar("event_code", { length: 60 }).notNull(),
+  severity: varchar("severity", { length: 20 }).notNull().default("warning"), // info | warning | high | critical
+  outcome: varchar("outcome", { length: 40 }).notNull(), // DITERIMA | DITOLAK | PERLU_PEMERIKSAAN | TIDAK_DAPAT_DIVERIFIKASI
+  details: jsonb("details").$type<Record<string, any>>().default({}),
+  ipAddress: varchar("ip_address", { length: 80 }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+});
+
+export const extAttendanceNotifications = pgTable("ext_attendance_notifications", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  eventId: uuid("event_id").references(() => extAttendanceEvents.id, { onDelete: "cascade" }).notNull(),
+  recordId: uuid("record_id").references(() => extAttendanceRecords.id, { onDelete: "set null" }),
+  actorUserId: text("actor_user_id").references(() => user.id, { onDelete: "set null" }),
+  actorName: varchar("actor_name", { length: 180 }).notNull(),
+  eventTitle: varchar("event_title", { length: 220 }).notNull(),
+  notifType: varchar("notif_type", { length: 40 }).notNull().default("attendance_checkin"), // attendance_checkin | manual_request | security_alert
+  message: text("message").notNull(),
+  timeLabelWita: varchar("time_label_wita", { length: 30 }).notNull(),
+  fcmSentCount: integer("fcm_sent_count").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+});
+
+export const fcmDeviceTokens = pgTable("fcm_device_tokens", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: text("user_id").references(() => user.id, { onDelete: "cascade" }).notNull(),
+  fcmToken: text("fcm_token").unique().notNull(),
+  platform: varchar("platform", { length: 30 }).notNull().default("android"),
+  appVersion: varchar("app_version", { length: 40 }),
+  isActive: boolean("is_active").notNull().default(true),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).defaultNow(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+});
+
 
 

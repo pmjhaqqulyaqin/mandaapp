@@ -289,6 +289,14 @@ export const ALL_MENU_ITEMS: MenuItemConfig[] = [
     group: 'main',
   },
   {
+    key: 'presensi-kegiatan',
+    label: 'Presensi Kegiatan',
+    desc: 'Presensi GPS geofence + selfie langsung kegiatan dinas luar',
+    href: '/dashboard/presensi-kegiatan',
+    icon: <MapPin size={16} />,
+    group: 'main',
+  },
+  {
     key: 'jurnal',
     label: 'Jurnal Mengajar',
     desc: 'Catat materi KBM berbasis jadwal real-time guru',
@@ -575,6 +583,7 @@ export const MENU_ICON_COLORS: Record<string, { bg: string; text: string }> = {
   'student-card':  { bg: 'bg-gradient-to-br from-cyan-400 to-cyan-500',       text: 'text-white' },
   'employees':     { bg: 'bg-gradient-to-br from-teal-400 to-teal-500',       text: 'text-white' },
   'attendance':    { bg: 'bg-gradient-to-br from-emerald-400 to-emerald-500', text: 'text-white' },
+  'presensi-kegiatan': { bg: 'bg-gradient-to-br from-emerald-500 to-green-700', text: 'text-white' },
   'jurnal':        { bg: 'bg-gradient-to-br from-lime-500 to-green-500',      text: 'text-white' },
   'lkh-generator': { bg: 'bg-gradient-to-br from-teal-500 to-cyan-600',       text: 'text-white' },
   'kbm':           { bg: 'bg-gradient-to-br from-amber-500 to-orange-500',    text: 'text-white' },
@@ -637,6 +646,7 @@ export const ROUTE_TO_MENU_KEY: Record<string, string> = {
   'subjects': 'subjects',
   'employees': 'employees',
   'attendance': 'attendance',
+  'presensi-kegiatan': 'presensi-kegiatan',
   'jurnal': 'jurnal',
   'lkh-generator': 'lkh-generator',
   'kbm': 'kbm',
@@ -687,6 +697,7 @@ export const MENU_CATEGORY_MAP: Record<string, MenuCategory> = {
   'student-card': 'app-dashboard',
   'employees': 'data-master',
   'attendance': 'app-dashboard',
+  'presensi-kegiatan': 'app-dashboard',
   'jurnal': 'app-dashboard',
   'lkh-generator': 'app-dashboard',
   'komite': 'app-dashboard',
@@ -852,7 +863,7 @@ export const BOTTOM_NAV_3D_STYLES: Record<string, BottomNav3DStyle> = {
 // ── Mobile Menu Sections for Searchable Launcher ──
 export const MOBILE_MENU_SECTIONS = [
   { title: 'App Master & Layanan', keys: ['overview', 'guru-wali', 'wali-kelas', 'guru-piket', 'bimbingan-konseling', 'kesiswaan-bk', 'komite', 'lkh-generator', 'ptsp', 'e-office', 'teacher-duties'] },
-  { title: 'Akademik & Presensi', keys: ['jurnal', 'attendance', 'kbm', 'rapor', 'exams', 'subjects'] },
+  { title: 'Akademik & Presensi', keys: ['jurnal', 'attendance', 'presensi-kegiatan', 'kbm', 'rapor', 'exams', 'subjects'] },
   { title: 'Kesiswaan & Master Data', keys: ['academic-periods', 'students', 'classes', 'student-card', 'nis', 'employees'] },
   { title: 'Mutasi, PMB & Alumni', keys: ['ppdb', 'penilaian-pmb', 'mutasi', 'ijazah', 'alumni'] },
   { title: 'Portal & Publikasi', keys: ['news', 'announcements', 'calendar', 'gallery', 'downloads', 'contacts', 'pages', 'menus'] },

@@ -95,6 +95,7 @@ import {
 import { toast } from 'sonner';
 import { ProfileModal } from '../components/modals/ProfileModal';
 import { getRoleBadgeClass } from '../hooks/api/useUsers';
+import { ExternalAttendanceRealtimeNotifier } from '../components/ExternalAttendanceRealtimeNotifier';
 
 // ── Standalone Network Status Icon ──
 const NetworkStatusIcon = () => {
@@ -392,6 +393,17 @@ export const DashboardLayout = () => {
     window.addEventListener('mandaapp:close-mobile-overlays', closeOnOverlayEvent);
     return () => window.removeEventListener('mandaapp:close-mobile-overlays', closeOnOverlayEvent);
   }, []);
+
+  useEffect(() => {
+    (window as any).__mandaNavigate = (routePath: string) => {
+      if (typeof routePath === 'string' && routePath.trim()) {
+        navigate(routePath);
+      }
+    };
+    return () => {
+      delete (window as any).__mandaNavigate;
+    };
+  }, [navigate]);
 
   const openPeriodSwitcher = useCallback(() => {
     if (!canSwitchPeriod) return;
@@ -1969,6 +1981,8 @@ export const DashboardLayout = () => {
         canSwitchPeriod={canSwitchPeriod}
         onOpenPeriodSwitcher={openPeriodSwitcher}
       />
+
+      <ExternalAttendanceRealtimeNotifier role={user?.role} />
 
       {/* CSS for sidebar link hover */}
       <style>{`

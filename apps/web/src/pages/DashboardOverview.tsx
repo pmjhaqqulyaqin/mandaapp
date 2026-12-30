@@ -11,7 +11,7 @@ import { ALL_MENU_ITEMS, type DashboardOutletContext } from '../layouts/menuConf
 import { 
   Users, GraduationCap, UserCheck, Mail, MailOpen, Ticket,
   TrendingUp, Clock, BookOpen, CalendarDays, CalendarRange, Globe,
-  CheckCircle2, XCircle, Scan, Activity, Archive, Lock,
+  CheckCircle2, XCircle, Scan, Activity, Archive, Lock, MapPin,
   ChevronLeft, ChevronRight, ChevronUp, ChevronDown, QrCode, NotebookPen, UserPlus, FileCheck2
 } from 'lucide-react';
 import {
@@ -28,51 +28,51 @@ const MAX_MOBILE_EXTRA_SHORTCUTS = 8;
 
 const ROLE_QUICK_ACTION_PRIORITY: Record<string, string[]> = {
   admin: [
-    'attendance', 'jurnal', 'students', 'guru-wali',
+    'attendance', 'presensi-kegiatan', 'jurnal', 'students', 'guru-wali',
     'lkh-generator', 'e-office', 'ppdb', 'ptsp', 'rapor', 'exams', 'kbm', 'employees',
   ],
   kepala_madrasah: [
-    'attendance', 'jurnal', 'guru-wali', 'students',
+    'presensi-kegiatan', 'attendance', 'jurnal', 'guru-wali', 'students',
     'lkh-generator', 'e-office', 'exams', 'kbm', 'ppdb', 'employees', 'classes', 'calendar',
   ],
   wakil_kepala: [
-    'kbm', 'guru-wali', 'jurnal', 'attendance',
+    'kbm', 'presensi-kegiatan', 'guru-wali', 'jurnal', 'attendance',
     'lkh-generator', 'students', 'exams', 'teacher-duties', 'classes', 'e-office', 'ppdb', 'calendar',
   ],
   guru: [
-    'jurnal', 'attendance', 'rapor',
+    'jurnal', 'presensi-kegiatan', 'attendance', 'rapor',
     'lkh-generator', 'exams', 'teacher-duties', 'student-card', 'calendar', 'news', 'downloads',
   ],
   guru_bk: [
-    'bimbingan-konseling', 'guru-wali', 'kesiswaan-bk', 'jurnal', 'lkh-generator',
+    'bimbingan-konseling', 'presensi-kegiatan', 'guru-wali', 'kesiswaan-bk', 'jurnal', 'lkh-generator',
     'attendance', 'students', 'teacher-duties', 'classes', 'calendar', 'downloads',
   ],
   guru_wali: [
-    'guru-wali', 'jurnal', 'rapor', 'lkh-generator',
+    'guru-wali', 'presensi-kegiatan', 'jurnal', 'rapor', 'lkh-generator',
     'attendance', 'teacher-duties', 'student-card', 'calendar', 'news', 'downloads',
   ],
   wali_kelas: [
-    'jurnal', 'attendance', 'rapor',
+    'jurnal', 'presensi-kegiatan', 'attendance', 'rapor',
     'lkh-generator', 'students', 'exams', 'ijazah', 'teacher-duties', 'student-card', 'calendar', 'news',
   ],
   kepala_tu: [
-    'e-office', 'students', 'attendance',
+    'e-office', 'presensi-kegiatan', 'students', 'attendance',
     'lkh-generator', 'ppdb', 'employees', 'ijazah', 'mutasi', 'alumni', 'classes', 'exams',
   ],
   pegawai_tu: [
-    'e-office', 'students', 'attendance',
+    'e-office', 'presensi-kegiatan', 'students', 'attendance',
     'lkh-generator', 'ppdb', 'employees', 'ijazah', 'mutasi', 'alumni', 'kbm', 'calendar',
   ],
   operator: [
-    'students', 'e-office', 'guru-wali', 'attendance',
+    'students', 'presensi-kegiatan', 'e-office', 'guru-wali', 'attendance',
     'lkh-generator', 'employees', 'ppdb', 'ijazah', 'mutasi', 'alumni', 'kbm', 'calendar',
   ],
   kepala_unit: [
-    'attendance', 'exams', 'teacher-duties',
+    'attendance', 'presensi-kegiatan', 'exams', 'teacher-duties',
     'lkh-generator', 'student-card', 'calendar', 'news', 'gallery', 'contacts', 'downloads',
   ],
   pembina_ekstra: [
-    'teacher-duties', 'student-card', 'calendar',
+    'teacher-duties', 'presensi-kegiatan', 'student-card', 'calendar',
     'lkh-generator', 'news', 'gallery', 'downloads', 'penilaian-pmb',
   ],
   student: [
@@ -87,6 +87,7 @@ const ROLE_QUICK_ACTION_PRIORITY: Record<string, string[]> = {
 
 const COMPACT_MENU_LABELS: Record<string, string> = {
   attendance: 'Scan QR',
+  'presensi-kegiatan': 'Presensi Kegiatan',
   jurnal: 'Isi Jurnal',
   'lkh-generator': 'LKH Generator',
   students: 'Data Siswa',
@@ -129,6 +130,7 @@ const COMPACT_MENU_LABELS: Record<string, string> = {
 
 const COMPACT_ICON_OVERRIDES: Record<string, React.ReactNode> = {
   attendance: <QrCode size={20} />,
+  'presensi-kegiatan': <MapPin size={20} />,
   jurnal: <NotebookPen size={20} />,
   'lkh-generator': <FileCheck2 size={20} />,
   students: <GraduationCap size={20} />,

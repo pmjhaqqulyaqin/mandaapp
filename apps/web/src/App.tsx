@@ -213,6 +213,7 @@ const PublicSelfUpdatePage = lazyWithRetry(() => import('./pages/PublicSelfUpdat
 const IntegrationsPage = lazyWithRetry(() => import('./pages/integrations/IntegrationsPage').then(m => ({ default: m.IntegrationsPage })));
 const WaSettingsPage = lazyWithRetry(() => import('./pages/wa/WaSettingsPage').then(m => ({ default: m.WaSettingsPage })));
 const DashboardRapor = lazyWithRetry(() => import('./pages/rapor/DashboardRapor').then(m => ({ default: m.DashboardRapor })));
+const ExternalAttendancePage = lazyWithRetry(() => import('./pages/presensi-kegiatan/ExternalAttendancePage').then(m => ({ default: m.ExternalAttendancePage })));
 const LkhModuleShell = lazyWithRetry(() => import('./pages/lkh/LkhModuleShell').then(m => ({ default: m.LkhModuleShell })));
 const DashboardLkhPage = lazyWithRetry(() => import('./pages/lkh/DashboardLkhPage').then(m => ({ default: m.DashboardLkhPage })));
 const GeneratorLkhPage = lazyWithRetry(() => import('./pages/lkh/GeneratorLkhPage').then(m => ({ default: m.GeneratorLkhPage })));
@@ -431,6 +432,7 @@ function App() {
               <Route path="e-office" element={<EOfficePage />} />
               <Route path="exams/*" element={<ExamManagementPage />} />
               <Route path="attendance" element={<DashboardAttendance />} />
+              <Route path="presensi-kegiatan/*" element={<ExternalAttendancePage />} />
               <Route path="jurnal" element={<DashboardJurnal />} />
               <Route path="kbm/*" element={<DashboardKBM />} />
               <Route path="komite/*" element={<KomiteModulePage />} />

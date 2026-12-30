@@ -76,3 +76,30 @@ Setiap kali mengerjakan fitur, perbaikan bug, migrasi database, UI/UX, atau inte
    - Cache `student_profiles.classId`, `student_profiles.className`, dan `classes.homeroomTeacherId` tetap disinkronkan untuk periode aktif berjalan.
 5. **Pola Eksekusi Bertahap & Pemeliharaan Checklist**:
    - Eksekusi bertahap (**Tahap 1 → Tahap 2 → Tahap 3 → Tahap 4**) dan perbarui checklist `[ ]` -> `[x]` pada Bagian 8 `docs/kelas-rombel-architecture-blueprint.md` setiap kali sub-tahap selesai.
+
+---
+
+## Aturan Khusus Modul Presensi Kegiatan Eksternal Guru dan Pegawai (Hybrid Capacitor + Android Native)
+
+Setiap kali mengerjakan, mengimplementasikan, mengaudit, atau memverifikasi modul **Presensi Kegiatan Eksternal (`apps/api/src/modules/external-attendance/`, `apps/web/src/pages/presensi-kegiatan/` atau komponen terkait, serta Capacitor Android Native Security Plugin di `apps/web/android/`)**, Anda **WAJIB** terlebih dahulu membaca dan mematuhi dokumen acuan permanen:
+
+- `docs/presensi-kegiatan-eksternal-blueprint.md`
+- Serta dokumen kajian rincian pada `docs/audit-presensi-kegiatan-eksternal/` (`01` s.d. `14`) sesuai tahap yang dikerjakan.
+
+### Ringkasan Ketentuan Wajib (Sudah Disetujui Pemilik Sistem — Jangan Ditanyakan Ulang)
+1. **Arsitektur Hybrid Disetujui & Minimum SDK**:
+   - Pertahankan Web/Backend MandaApp + APK tunggal `id.sch.mandualotim.app` (`minSdkVersion 24` / Android 7.0+); tambahkan modul keamanan native Kotlin (**Capacitor Local Plugin `PresensiSecurityPlugin.kt`**) untuk **FusedLocationProvider + `LocationCompat.isMock()` + Play Integrity Standard API + AndroidKeyStore (ECDSA P-256) + CameraX (kamera depan tanpa galeri) + FCM HTTP v1**.
+   - **Dilarang** mengizinkan aksi check-in presensi GPS/selfie lapangan langsung dari browser/PWA biasa tanpa bukti kriptografis native.
+2. **Keamanan GPS, Waktu Otoritatif & Anti-Fraud**:
+   - Semua validasi jarak (`Haversine` default radius `100 m`, konf. `25–1000 m`, batas akurasi `50 m`, umur koordinat `<= 30 dtk`), jam buka/tutup (`NOW()` server `Asia/Makassar`), challenge nonce single-use, ECDSA signature, dan transaksi atomik (`SELECT ... FOR UPDATE` + Partial Unique Index) wajib diputus oleh server.
+   - **Dilarang** membuat auto-approve offline; gangguan teknis wajib menampilkan alasan jujur + jalur **Verifikasi Manual**.
+3. **Device Binding & Kebijakan Akses Menu Lain**:
+   - 1 akun = maksimal 1 perangkat presensi aktif (memakai alias fisik `mandaapp_physical_device_key` di `AndroidKeyStore`, **bukan IMEI**). Logout tidak melepas ikatan; login akun lain pada HP terikat wajib ditolak; ganti HP/install ulang butuh approval/reset Admin + alasan wajib + audit trail.
+   - **Selama HP baru belum terdaftar/disetujui admin, aplikasi tetap dapat dipakai normal untuk menu lain, KECUALI menu Presensi Kegiatan ini.**
+4. **Liveness, Privasi Foto & Retensi UU No. 27/2022**:
+   - Fase 1 **belum mengaktifkan** liveness/face recognition (pakai CameraX depan live tanpa galeri + audit visual pimpinan).
+   - Foto selfie wajib disimpan secara privat di **`/app/private_uploads/external-attendance/`** (bukan `/uploads/` publik), hanya diakses via endpoint berotorisasi teraudit, tidak dikirim lewat push notification, dan otomatis dibersihkan (bersama koordinat rinci) setelah retensi **`180 hari`** (konfigurabel).
+5. **Hak Akses & Pemeliharaan Progres**:
+   - Hak akses **Kepala Madrasah (`kepala_madrasah`) dan Wakil Kepala Madrasah (`wakil_kepala`) disamakan** untuk monitoring real-time, klik drill-down, melihat foto/koordinat, persetujuan verifikasi manual, notifikasi SSE+FCM, dan cetak PDF resmi Kop MAN 2 Lombok Timur; `admin` mengelola kegiatan/lokasi/perangkat/keamanan; `orang_tua`/siswa diblokir.
+   - Jangan menyentuh presensi siswa reguler (`apps/api/src/modules/attendance/`).
+   - Setiap selesai satu tahap (`Tahap 1` s.d. `Tahap 10`), **wajib** memperbarui checklist `[ ]` -> `[x]` pada Bagian 4 `docs/presensi-kegiatan-eksternal-blueprint.md`.

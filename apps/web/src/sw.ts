@@ -2,7 +2,7 @@
 import { cleanupOutdatedCaches, precacheAndRoute } from 'workbox-precaching';
 import { clientsClaim } from 'workbox-core';
 import { registerRoute, NavigationRoute } from 'workbox-routing';
-import { NetworkFirst } from 'workbox-strategies';
+import { NetworkFirst, NetworkOnly } from 'workbox-strategies';
 
 declare let self: ServiceWorkerGlobalScope;
 
@@ -10,6 +10,12 @@ declare let self: ServiceWorkerGlobalScope;
 // Automatically caches ALL build assets (JS, CSS, HTML, images)
 cleanupOutdatedCaches();
 precacheAndRoute(self.__WB_MANIFEST);
+
+// Pastikan seluruh endpoint Presensi Kegiatan Eksternal (time window, geofence, selfie, SSE) tidak pernah di-cache SW
+registerRoute(
+  ({ url }) => url.pathname.startsWith('/api/external-attendance/'),
+  new NetworkOnly()
+);
 
 // ━━ SPA Navigation Fallback ━━
 // For any navigation request (e.g. /dashboard, /jurnal), serve index.html

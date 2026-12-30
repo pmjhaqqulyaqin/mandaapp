@@ -5,10 +5,18 @@
 
 # App native bridge & WebView JavascriptInterface methods
 -keep class id.sch.mandualotim.app.** { *; }
+-keep class id.sch.mandualotim.app.presensi.** { *; }
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;
 }
 -keep class android.webkit.** { *; }
+
+# CameraX, Play Integrity & Firebase Messaging Release R8 Rules
+-keep class androidx.camera.** { *; }
+-keep class com.google.android.play.core.integrity.** { *; }
+-keep class com.google.firebase.messaging.** { *; }
+-dontwarn com.google.errorprone.annotations.**
+-dontwarn javax.annotation.**
 
 # Capacitor core & plugins
 -keep class com.getcapacitor.** { *; }
