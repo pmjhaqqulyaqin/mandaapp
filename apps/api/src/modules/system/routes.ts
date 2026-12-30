@@ -40,6 +40,7 @@ const upload = multer({
 
 // Public
 router.get('/status', systemController.getSystemStatus);
+router.get('/mobile-app-version', systemController.getMobileAppVersion);
 
 // Staff — image upload for Jodit/Editor
 router.post('/upload/image', requireStaff, upload.any(), systemController.uploadImageHandler);

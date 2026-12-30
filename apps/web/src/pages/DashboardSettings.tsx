@@ -109,6 +109,30 @@ const systemFields = [
   { key: 'hero_slider_duration', label: 'Jeda Geser Banner Slider (Detik)', type: 'number', placeholder: '8' },
 ];
 
+const MOBILE_UPDATE_KEYS = [
+  'mobile_update_enabled',
+  'mobile_latest_version_code',
+  'mobile_latest_version_name',
+  'mobile_min_supported_version_code',
+  'mobile_update_title',
+  'mobile_update_message',
+  'mobile_update_changelog',
+  'mobile_playstore_url',
+];
+
+const MOBILE_UPDATE_DEFAULTS: Record<string, string> = {
+  mobile_update_enabled: 'false',
+  mobile_latest_version_code: '8',
+  mobile_latest_version_name: '1.0.5',
+  mobile_min_supported_version_code: '1',
+  mobile_update_title: 'Pembaruan Aplikasi Tersedia',
+  mobile_update_message:
+    'Agar fitur presensi, e-Office, dan keamanan akun bekerja optimal, perbarui MANDALOTIM App ke versi terbaru lewat Google Play Store.',
+  mobile_update_changelog:
+    'Presensi Kegiatan Eksternal GPS & Selfie Langsung\nNotifikasi real-time & stabilitas sistem',
+  mobile_playstore_url: 'https://play.google.com/store/apps/details?id=id.sch.mandualotim.app',
+};
+
 interface WebsiteLink {
   label: string;
   url: string;
@@ -366,6 +390,11 @@ export const DashboardSettings = () => {
       queryAll.data.forEach((s: any) => {
         data[s.key] = s.value || '';
       });
+      for (const [k, defVal] of Object.entries(MOBILE_UPDATE_DEFAULTS)) {
+        if (!data[k]) {
+          data[k] = defVal;
+        }
+      }
       setFormData(data);
 
       // Parse website links
@@ -568,7 +597,8 @@ export const DashboardSettings = () => {
     else if (group === 'social') handleSave('social', socialFields.map((f) => f.key));
     else if (group === 'map') handleSave('map', ['map_embed_url', 'latitude', 'longitude']);
     else if (group === 'links') handleSaveLinks();
-    else if (group === 'system') handleSave('system', systemFields.map((f) => f.key));
+    else if (group === 'system')
+      handleSave('system', [...systemFields.map((f) => f.key), ...MOBILE_UPDATE_KEYS]);
   };
 
   if (queryAll.isLoading) {
@@ -1165,6 +1195,149 @@ export const DashboardSettings = () => {
                       options={(field as any).options}
                     />
                   ))}
+                </div>
+
+                {/* Kontrol Notifikasi Update Aplikasi Android Play Store (Prototype C) */}
+                <div className="mt-8 mb-6 p-5 sm:p-6 rounded-xl border border-emerald-200 dark:border-emerald-900/40 bg-emerald-50/40 dark:bg-emerald-900/10 space-y-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <div className="flex items-center gap-2 mb-1">
+                        <span className="text-lg">📱</span>
+                        <h3 className="text-sm font-bold text-text-primary dark:text-text-darkPrimary">
+                          Notifikasi Update Aplikasi Android (Play Store)
+                        </h3>
+                      </div>
+                      <p className="text-[11px] text-text-secondary">
+                        Tampilkan overlay redup Prototype C saat user membuka MANDALOTIM App Android versi lama agar langsung diarahkan ke Google Play Store.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setValue(
+                          'mobile_update_enabled',
+                          getValue('mobile_update_enabled') === 'true' ? 'false' : 'true'
+                        )
+                      }
+                      aria-label="Aktifkan notifikasi update aplikasi Android"
+                      className={`relative w-12 h-6 rounded-full transition-colors duration-200 shrink-0 ${
+                        getValue('mobile_update_enabled') === 'true'
+                          ? 'bg-emerald-600'
+                          : 'bg-gray-300 dark:bg-gray-600'
+                      }`}
+                    >
+                      <div
+                        className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow-md transition-transform duration-200 ${
+                          getValue('mobile_update_enabled') === 'true'
+                            ? 'translate-x-6'
+                            : 'translate-x-0.5'
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-xs font-semibold text-text-primary dark:text-text-darkPrimary">
+                        Version Code Terbaru (Play Store)
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={getValue('mobile_latest_version_code')}
+                        onChange={(e) => setValue('mobile_latest_version_code', e.target.value)}
+                        placeholder="8"
+                        className="w-full px-3.5 py-2 rounded-lg border border-border-light dark:border-border-dark bg-white dark:bg-[#111] text-sm"
+                      />
+                      <span className="text-[10px] text-text-secondary">
+                        v1.0.3=6, v1.0.4=7, v1.0.5=8, v1.0.6=9
+                      </span>
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-xs font-semibold text-text-primary dark:text-text-darkPrimary">
+                        Nama Versi Terbaru (versionName)
+                      </label>
+                      <input
+                        type="text"
+                        value={getValue('mobile_latest_version_name')}
+                        onChange={(e) => setValue('mobile_latest_version_name', e.target.value)}
+                        placeholder="1.0.5"
+                        className="w-full px-3.5 py-2 rounded-lg border border-border-light dark:border-border-dark bg-white dark:bg-[#111] text-sm"
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-xs font-semibold text-text-primary dark:text-text-darkPrimary">
+                        Batas Minimum Version Code (Wajib Update)
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={getValue('mobile_min_supported_version_code')}
+                        onChange={(e) => setValue('mobile_min_supported_version_code', e.target.value)}
+                        placeholder="1"
+                        className="w-full px-3.5 py-2 rounded-lg border border-border-light dark:border-border-dark bg-white dark:bg-[#111] text-sm"
+                      />
+                      <span className="text-[10px] text-text-secondary">
+                        APK di bawah angka ini wajib update (tanpa tombol Lewati)
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-xs font-semibold text-text-primary dark:text-text-darkPrimary">
+                        Judul Notifikasi
+                      </label>
+                      <input
+                        type="text"
+                        value={getValue('mobile_update_title')}
+                        onChange={(e) => setValue('mobile_update_title', e.target.value)}
+                        placeholder="Pembaruan Aplikasi Tersedia"
+                        className="w-full px-3.5 py-2 rounded-lg border border-border-light dark:border-border-dark bg-white dark:bg-[#111] text-sm"
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-xs font-semibold text-text-primary dark:text-text-darkPrimary">
+                        URL Google Play Store Aplikasi
+                      </label>
+                      <input
+                        type="url"
+                        value={getValue('mobile_playstore_url')}
+                        onChange={(e) => setValue('mobile_playstore_url', e.target.value)}
+                        placeholder="https://play.google.com/store/apps/details?id=id.sch.mandualotim.app"
+                        className="w-full px-3.5 py-2 rounded-lg border border-border-light dark:border-border-dark bg-white dark:bg-[#111] text-sm"
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-xs font-semibold text-text-primary dark:text-text-darkPrimary">
+                        Kalimat Ajakan Update
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={getValue('mobile_update_message')}
+                        onChange={(e) => setValue('mobile_update_message', e.target.value)}
+                        placeholder="Perbarui MANDALOTIM App ke versi terbaru lewat Google Play Store."
+                        className="w-full px-3.5 py-2 rounded-lg border border-border-light dark:border-border-dark bg-white dark:bg-[#111] text-sm"
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-xs font-semibold text-text-primary dark:text-text-darkPrimary">
+                        Poin Pembaruan &quot;Apa yang Baru&quot; (1 baris per poin)
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={getValue('mobile_update_changelog')}
+                        onChange={(e) => setValue('mobile_update_changelog', e.target.value)}
+                        placeholder="Presensi Kegiatan Eksternal GPS & Selfie Langsung"
+                        className="w-full px-3.5 py-2 rounded-lg border border-border-light dark:border-border-dark bg-white dark:bg-[#111] text-sm"
+                      />
+                    </div>
+                  </div>
                 </div>
 
                 <div className="mt-10 mb-6 p-6 rounded-xl border border-border-light dark:border-border-dark bg-gray-50/50 dark:bg-white/5">

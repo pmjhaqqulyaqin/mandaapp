@@ -73,6 +73,16 @@ export const getSystemStatus = async (req: Request, res: Response) => {
   }
 };
 
+export const getMobileAppVersion = async (_req: Request, res: Response) => {
+  try {
+    const config = await systemService.getMobileAppVersionConfig();
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.json(config);
+  } catch (error: any) {
+    res.status(500).json({ error: error?.message || 'Gagal memuat info versi aplikasi.' });
+  }
+};
+
 export const syncGithubUpdate = async (req: Request, res: Response) => {
   try {
     const result = await systemService.syncGithubUpdate();

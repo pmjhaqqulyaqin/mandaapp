@@ -51,6 +51,14 @@ const PUBLIC_SETTING_KEYS = new Set([
   "hero_image_3",
   "hero_image_4",
   "hero_background_url",
+  "mobile_update_enabled",
+  "mobile_latest_version_code",
+  "mobile_latest_version_name",
+  "mobile_min_supported_version_code",
+  "mobile_update_title",
+  "mobile_update_message",
+  "mobile_update_changelog",
+  "mobile_playstore_url",
 ]);
 
 export class SettingsController {

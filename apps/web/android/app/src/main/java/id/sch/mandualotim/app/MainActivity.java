@@ -5,6 +5,7 @@ import android.app.DownloadManager;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.ActivityNotFoundException;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
@@ -60,6 +61,7 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
+import androidx.core.content.pm.PackageInfoCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -317,10 +319,16 @@ public class MainActivity extends BridgeActivity {
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri url = request != null ? request.getUrl() : null;
                 if (url != null) {
+                    String scheme = url.getScheme();
                     String host = url.getHost();
                     String path = url.getPath();
+                    if ("market".equalsIgnoreCase(scheme)
+                        || (host != null && "play.google.com".equalsIgnoreCase(host) && path != null && path.startsWith("/store/apps"))) {
+                        launchPlayStoreListing(url.toString());
+                        return true;
+                    }
                     if ("accounts.google.com".equalsIgnoreCase(host)
-                        || (APP_ORIGIN.equalsIgnoreCase(url.getScheme() + "://" + host)
+                        || (APP_ORIGIN.equalsIgnoreCase(scheme + "://" + host)
                             && "/api/native-auth/google".equals(path))) {
                         launchAuthCustomTab(APP_ORIGIN + "/api/native-auth/google");
                         return true;
@@ -791,5 +799,73 @@ public class MainActivity extends BridgeActivity {
         public void saveBase64File(String base64OrDataUrl, String filename, String mimeType) {
             saveBase64ToDownloads(base64OrDataUrl, filename, mimeType);
         }
+
+        @JavascriptInterface
+        public String getAppVersionInfo() {
+            try {
+                PackageInfo pInfo = getPackageManager().getPackageInfo(getPackageName(), 0);
+                JSONObject json = new JSONObject();
+                json.put("versionCode", PackageInfoCompat.getLongVersionCode(pInfo));
+                json.put("versionName", pInfo.versionName != null ? pInfo.versionName : "1.0.0");
+                json.put("packageName", getPackageName());
+                return json.toString();
+            } catch (Exception e) {
+                return "{\"versionCode\":0,\"versionName\":\"0.0.0\",\"packageName\":\"" + getPackageName() + "\"}";
+            }
+        }
+
+        @JavascriptInterface
+        public void openPlayStore(String targetUrl) {
+            launchPlayStoreListing(targetUrl);
+        }
+    }
+
+    private void launchPlayStoreListing(String rawUrl) {
+        runOnUiThread(() -> {
+            String pkgId = getPackageName();
+            if (rawUrl != null && !rawUrl.trim().isEmpty()) {
+                try {
+                    Uri parsed = Uri.parse(rawUrl.trim());
+                    String idParam = parsed.getQueryParameter("id");
+                    if (idParam != null && !idParam.trim().isEmpty()) {
+                        pkgId = idParam.trim();
+                    }
+                } catch (Exception ignored) {
+                    // Fallback to package name
+                }
+            }
+
+            Uri marketUri = Uri.parse("market://details?id=" + Uri.encode(pkgId));
+            String webUrl = (rawUrl != null && rawUrl.startsWith("https://"))
+                ? rawUrl.trim()
+                : ("https://play.google.com/store/apps/details?id=" + Uri.encode(pkgId));
+
+            try {
+                Intent playIntent = new Intent(Intent.ACTION_VIEW, marketUri);
+                playIntent.setPackage("com.android.vending");
+                playIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(playIntent);
+                return;
+            } catch (ActivityNotFoundException ignored) {
+                // Fall back to any store or browser
+            }
+
+            try {
+                Intent storeIntent = new Intent(Intent.ACTION_VIEW, marketUri);
+                storeIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(storeIntent);
+                return;
+            } catch (ActivityNotFoundException ignored) {
+                // Fall back to HTTPS Play Store listing in browser
+            }
+
+            try {
+                Intent browserIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(webUrl));
+                browserIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(browserIntent);
+            } catch (Exception e) {
+                Toast.makeText(MainActivity.this, "Tidak dapat membuka Google Play Store", Toast.LENGTH_SHORT).show();
+            }
+        });
     }
 }

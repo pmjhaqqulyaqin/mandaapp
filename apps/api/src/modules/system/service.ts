@@ -1,5 +1,6 @@
 import { db } from '../../db';
 import { auditLogs, studentProfiles, educationHistory, physicalData, parentProfiles, bukuIndukGrades, bukuIndukAttendance, bukuIndukExtracurriculars, bukuIndukP5, bukuIndukFinalStatus, user } from '../../db/schema';
+import { SettingsService } from '../settings/service';
 import { desc, eq } from 'drizzle-orm';
 import fs from 'fs';
 import path from 'path';
@@ -29,6 +30,60 @@ export const getSystemStatus = async () => {
     environment: process.env.NODE_ENV || 'production',
     uptime: process.uptime(),
     lastUpdate: null,
+  };
+};
+
+export interface MobileAppVersionConfig {
+  enabled: boolean;
+  latestVersionCode: number;
+  latestVersionName: string;
+  minSupportedVersionCode: number;
+  updateTitle: string;
+  updateMessage: string;
+  changelog: string[];
+  playStoreUrl: string;
+  packageName: string;
+}
+
+export const getMobileAppVersionConfig = async (): Promise<MobileAppVersionConfig> => {
+  const rows = await SettingsService.getAll();
+  const map: Record<string, string> = {};
+  for (const row of rows) {
+    if (row.value !== null && row.value !== undefined) {
+      map[row.key] = String(row.value);
+    }
+  }
+
+  const parsedLatestCode = parseInt(map['mobile_latest_version_code'] || '8', 10);
+  const parsedMinCode = parseInt(map['mobile_min_supported_version_code'] || '1', 10);
+  const rawChangelog = (map['mobile_update_changelog'] || '').trim();
+  const changelog = rawChangelog
+    ? rawChangelog
+        .split(/\r?\n/)
+        .map((line) => line.replace(/^[-•*]\s*/, '').trim())
+        .filter(Boolean)
+    : [
+        'Presensi Kegiatan Eksternal GPS & Selfie Langsung',
+        'Notifikasi real-time & stabilitas sistem',
+      ];
+
+  const latestVersionName = (map['mobile_latest_version_name'] || '').trim() || '1.0.5';
+  const playStoreUrl =
+    (map['mobile_playstore_url'] || '').trim() ||
+    'https://play.google.com/store/apps/details?id=id.sch.mandualotim.app';
+
+  return {
+    enabled: map['mobile_update_enabled'] === 'true',
+    latestVersionCode: Number.isFinite(parsedLatestCode) && parsedLatestCode > 0 ? parsedLatestCode : 8,
+    latestVersionName,
+    minSupportedVersionCode: Number.isFinite(parsedMinCode) && parsedMinCode > 0 ? parsedMinCode : 1,
+    updateTitle: (map['mobile_update_title'] || '').trim() || 'Pembaruan Aplikasi Tersedia',
+    updateMessage:
+      (map['mobile_update_message'] || '').trim() ||
+      'Agar fitur presensi, e-Office, dan keamanan akun bekerja optimal, perbarui MANDALOTIM App ke versi terbaru lewat Google Play Store.',
+    changelog,
+    playStoreUrl,
+    packageName: 'id.sch.mandualotim.app',
   };
 };
 

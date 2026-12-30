@@ -13,6 +13,7 @@ import { useFavicon } from './hooks/useFavicon';
 import { ScrollToTopButton } from '@mandaapp/ui/src/components/ScrollToTopButton';
 import { Toaster, toast } from 'sonner';
 import { PwaInstallPrompt } from './components/PwaInstallPrompt';
+import { MobileAppUpdateModal } from './components/MobileAppUpdateModal';
 import { lazyWithRetry } from './lib/lazyWithRetry';
 import { WEBSITE_URL } from './lib/domainConfig';
 import { apiClient } from './lib/api';
@@ -33,8 +34,12 @@ function NativeBackHandler() {
     const win = window as Window & {
       __onAndroidBackPressed?: () => boolean;
       __onNativeAuthCallback?: (code: string | null, error: string | null) => void;
+      __handleMobileUpdateBack?: () => boolean;
     };
     win.__onAndroidBackPressed = () => {
+      if (win.__handleMobileUpdateBack?.()) {
+        return true;
+      }
       if (isWebsiteViewerOpen) {
         closeWebsite();
         return true;
@@ -472,6 +477,7 @@ function App() {
         <PublicScrollToTop />
         <Toaster richColors position="top-center" toastOptions={{ className: 'text-sm', style: { maxWidth: '92vw' } }} />
         <ConditionalPwaPrompt />
+        <MobileAppUpdateModal />
     </>
   );
 

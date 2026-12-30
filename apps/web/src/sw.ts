@@ -11,9 +11,11 @@ declare let self: ServiceWorkerGlobalScope;
 cleanupOutdatedCaches();
 precacheAndRoute(self.__WB_MANIFEST);
 
-// Pastikan seluruh endpoint Presensi Kegiatan Eksternal (time window, geofence, selfie, SSE) tidak pernah di-cache SW
+// Pastikan seluruh endpoint Presensi Kegiatan Eksternal & cek versi APK tidak pernah di-cache SW
 registerRoute(
-  ({ url }) => url.pathname.startsWith('/api/external-attendance/'),
+  ({ url }) =>
+    url.pathname.startsWith('/api/external-attendance/') ||
+    url.pathname === '/api/system/mobile-app-version',
   new NetworkOnly()
 );
 
