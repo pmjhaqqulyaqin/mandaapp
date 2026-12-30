@@ -68,7 +68,8 @@ export class ExternalAttendanceController {
         req.authUser!.id,
         "device_register",
         null,
-        req.body?.deviceKeyId || null
+        req.body?.deviceKeyId || null,
+        { name: req.authUser!.name, email: req.authUser!.email }
       );
       res.json(data);
     } catch (err) {

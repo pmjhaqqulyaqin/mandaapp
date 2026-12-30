@@ -197,6 +197,124 @@ export function evaluateParticipantReminderPhase(params: ReminderEvaluationParam
   return null;
 }
 
+export interface DeviceRegistrationPolicyInput {
+  hasLinkedEmployee: boolean;
+  isEmployeeActive: boolean;
+  keyBoundToOtherUser: boolean;
+  hasExistingActiveDeviceForUser: boolean;
+  hasBlockedDeviceForUser: boolean;
+  hasPriorRevokedDeviceForUser: boolean;
+  autoApproveFirstDevice: boolean;
+  playIntegrityPolicy: string;
+  integrityStatus: "verified" | "warning_review" | "rejected" | "unavailable_technical";
+}
+
+export type DeviceRegistrationPolicyOutcome =
+  | {
+      allowed: false;
+      httpStatus: number;
+      code: string;
+      message: string;
+    }
+  | {
+      allowed: true;
+      targetStatus: "active" | "pending";
+      bindingLogAction: string;
+    };
+
+/**
+ * Mengevaluasi aturan pendaftaran perangkat Presensi Kegiatan Eksternal:
+ * 1) Wajib terhubung dengan data GTK aktif (`employees`).
+ * 2) Tolak jika kunci fisik sudah dimiliki akun lain (`409 DEVICE_BOUND_TO_OTHER_USER`).
+ * 3) Jika akun masih punya perangkat aktif lain (reset/ganti HP), tolak & minta hubungi Admin.
+ * 4) Jika perangkat pertama (atau slot baru setelah Reset Binding Admin) & lolos Play Integrity
+ *    + `autoApproveFirstDevice = true`, langsung aktif tanpa persetujuan Admin.
+ * 5) Bila integritas gagal (`rejected`) di produksi, tolak keras; bila kendala teknis sementara,
+ *    masukkan status `pending` untuk ditinjau Admin.
+ */
+export function evaluateDeviceRegistrationPolicy(
+  input: DeviceRegistrationPolicyInput
+): DeviceRegistrationPolicyOutcome {
+  if (!input.hasLinkedEmployee) {
+    return {
+      allowed: false,
+      httpStatus: 403,
+      code: "EMPLOYEE_NOT_LINKED",
+      message:
+        "Akun Anda belum terhubung dengan Data Pegawai (GTK). Silakan tautkan data pegawai Anda di menu Profil terlebih dahulu, lalu kembali untuk mendaftarkan HP ini.",
+    };
+  }
+
+  if (!input.isEmployeeActive) {
+    return {
+      allowed: false,
+      httpStatus: 403,
+      code: "EMPLOYEE_INACTIVE",
+      message:
+        "Data Pegawai (GTK) Anda berstatus tidak aktif sehingga tidak dapat mendaftarkan perangkat presensi.",
+    };
+  }
+
+  if (input.keyBoundToOtherUser) {
+    return {
+      allowed: false,
+      httpStatus: 409,
+      code: "DEVICE_BOUND_TO_OTHER_USER",
+      message:
+        "Perangkat ini telah terdaftar untuk akun lain. Presensi menggunakan akun ini tidak dapat dilakukan. Silakan hubungi administrator untuk proses pergantian perangkat.",
+    };
+  }
+
+  if (input.hasBlockedDeviceForUser) {
+    return {
+      allowed: false,
+      httpStatus: 403,
+      code: "DEVICE_BLOCKED",
+      message:
+        "Ikatan perangkat akun Anda sedang diblokir oleh Administrator. Silakan hubungi Administrator untuk pemulihan akses.",
+    };
+  }
+
+  if (input.hasExistingActiveDeviceForUser) {
+    return {
+      allowed: false,
+      httpStatus: 403,
+      code: "DEVICE_RESET_CONTACT_ADMIN",
+      message:
+        "Akun Anda sudah terikat pada perangkat terdaftar sebelumnya. Jika Anda mereset HP, menghapus data aplikasi, menginstal ulang, atau berganti HP, silakan hubungi Administrator untuk mereset daftar HP Anda.",
+    };
+  }
+
+  if (input.integrityStatus === "rejected" && input.playIntegrityPolicy !== "lenient_staging") {
+    return {
+      allowed: false,
+      httpStatus: 403,
+      code: "DEVICE_INTEGRITY_REJECTED",
+      message:
+        "Perangkat tidak lolos pemeriksaan integritas Android resmi (terindikasi root/bootloader/modifikasi). Hubungi Administrator bila memerlukan bantuan.",
+    };
+  }
+
+  const integrityApproved =
+    input.integrityStatus === "verified" || input.playIntegrityPolicy === "lenient_staging";
+
+  if (input.autoApproveFirstDevice && integrityApproved) {
+    return {
+      allowed: true,
+      targetStatus: "active",
+      bindingLogAction: input.hasPriorRevokedDeviceForUser
+        ? "reinstall_recovery_auto"
+        : "auto_approved_first_device",
+    };
+  }
+
+  return {
+    allowed: true,
+    targetStatus: "pending",
+    bindingLogAction: "register_request",
+  };
+}
+
 export function evaluateImpossibleTravelKmh(
   prevLat: number,
   prevLng: number,

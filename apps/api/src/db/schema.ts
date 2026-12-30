@@ -2774,7 +2774,7 @@ export const gwStudentSelfTokens = pgTable("gw_student_self_tokens", {
 export const extAttendanceSettings = pgTable("ext_attendance_settings", {
   id: uuid("id").primaryKey().defaultRandom(),
   requireDeviceBinding: boolean("require_device_binding").notNull().default(true),
-  autoApproveFirstDevice: boolean("auto_approve_first_device").notNull().default(false),
+  autoApproveFirstDevice: boolean("auto_approve_first_device").notNull().default(true),
   allowUnregisteredMenuNavigation: boolean("allow_unregistered_menu_navigation").notNull().default(true),
   defaultRadiusMeters: integer("default_radius_meters").notNull().default(100),
   maxAccuracyMeters: integer("max_accuracy_meters").notNull().default(50),

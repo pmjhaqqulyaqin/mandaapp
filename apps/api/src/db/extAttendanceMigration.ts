@@ -23,7 +23,7 @@ export async function ensureExternalAttendanceTables(): Promise<void> {
     CREATE TABLE IF NOT EXISTS "ext_attendance_settings" (
       "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
       "require_device_binding" boolean NOT NULL DEFAULT true,
-      "auto_approve_first_device" boolean NOT NULL DEFAULT false,
+      "auto_approve_first_device" boolean NOT NULL DEFAULT true,
       "allow_unregistered_menu_navigation" boolean NOT NULL DEFAULT true,
       "default_radius_meters" integer NOT NULL DEFAULT 100,
       "max_accuracy_meters" integer NOT NULL DEFAULT 50,
@@ -332,7 +332,7 @@ export async function ensureExternalAttendanceTables(): Promise<void> {
           "mock_location_policy", "play_integrity_policy", "require_live_selfie",
           "allow_manual_verification", "photo_retention_days", "liveness_enabled", "notify_roles"
         ) VALUES (
-          true, false, true,
+          true, true, true,
           100, 50, 30,
           'reject', 'require_device', true,
           true, 180, false, '["admin","kepala_madrasah","wakil_kepala"]'::jsonb
@@ -341,6 +341,28 @@ export async function ensureExternalAttendanceTables(): Promise<void> {
     }
   } catch (err) {
     logger.warn({ err }, "[ext-attendance] Seed default settings skipped/failed");
+  }
+
+  // Migrasi satu kali (idempoten): aktifkan auto_approve_first_device untuk GTK terhubung
+  try {
+    await db.execute(sql`
+      ALTER TABLE "ext_attendance_settings"
+        ALTER COLUMN "auto_approve_first_device" SET DEFAULT true;
+    `);
+    const migCheck = await db.execute(
+      sql`SELECT "key" FROM "site_settings" WHERE "key" = 'ext_att_auto_approve_first_device_v1' LIMIT 1;`
+    );
+    const migRows = (migCheck as any).rows || migCheck;
+    if (!migRows || migRows.length === 0) {
+      await db.execute(sql`UPDATE "ext_attendance_settings" SET "auto_approve_first_device" = true;`);
+      await db.execute(sql`
+        INSERT INTO "site_settings" ("key", "value", "group")
+        VALUES ('ext_att_auto_approve_first_device_v1', 'done', 'system')
+        ON CONFLICT ("key") DO NOTHING;
+      `);
+    }
+  } catch (err) {
+    logger.warn({ err }, "[ext-attendance] Auto-approve migration check skipped");
   }
 
   logger.info("External Attendance tables ready.");

@@ -43,6 +43,7 @@ import {
 import {
   computeEventWindowStatus,
   evaluateAttendanceSecurityAndLocation,
+  evaluateDeviceRegistrationPolicy,
   evaluateParticipantReminderPhase,
   toWitaDateTimeStrings,
   type IntegrityCheckResult,
@@ -89,7 +90,7 @@ export class ExternalAttendanceService {
       .insert(extAttendanceSettings)
       .values({
         requireDeviceBinding: true,
-        autoApproveFirstDevice: false,
+        autoApproveFirstDevice: true,
         allowUnregisteredMenuNavigation: true,
         defaultRadiusMeters: 100,
         maxAccuracyMeters: 50,
@@ -905,23 +906,39 @@ export class ExternalAttendanceService {
 
   // ─── Staff Events & Personal Status ─────────────────────────────────────
 
+  private static async resolveActiveEmployeeForUser(authUser: {
+    id: string;
+    name: string;
+    email: string;
+  }) {
+    const employee = await EmployeeService.resolveEmployeeForUser(
+      authUser.id,
+      authUser.name,
+      authUser.email
+    );
+    if (!employee) {
+      return { employee: null, linkState: "unlinked" as const };
+    }
+    if (employee.deletedAt || employee.status !== "active") {
+      return { employee: null, linkState: "inactive" as const };
+    }
+    return { employee, linkState: "linked_active" as const };
+  }
+
   static async listEventsForUser(
     authUser: { id: string; name: string; email: string; role: string },
     deviceKeyId?: string | null
   ) {
     const now = new Date();
     const settings = await this.getSettings();
-    const employee = await EmployeeService.resolveEmployeeForUser(
-      authUser.id,
-      authUser.name,
-      authUser.email
-    );
+    const { employee, linkState } = await this.resolveActiveEmployeeForUser(authUser);
     const deviceStatus = await this.getDeviceStatusForUser(authUser.id, deviceKeyId || undefined);
 
     if (!employee) {
       return {
         serverNowIso: now.toISOString(),
         needsEmployeeLink: true,
+        employeeLinkState: linkState,
         employee: null,
         deviceStatus,
         settings: {
@@ -980,6 +997,7 @@ export class ExternalAttendanceService {
     return {
       serverNowIso: now.toISOString(),
       needsEmployeeLink: false,
+      employeeLinkState: "linked_active" as const,
       employee: {
         id: employee.id,
         name: employee.name,
@@ -1167,11 +1185,11 @@ export class ExternalAttendanceService {
     }
 
     if (myActive) {
-      // Akun sudah punya HP aktif A di server, tetapi perangkat saat ini belum punya kunci (install ulang / ganti HP)
+      // Akun sudah punya HP aktif A di server, tetapi perangkat saat ini belum punya kunci (reset HP / install ulang / ganti HP)
       return {
         bindingState: "reinstall_or_new_device" as const,
         message:
-          "Akun Anda terikat pada perangkat terdaftar sebelumnya. Jika Anda baru mengganti HP atau menginstal ulang aplikasi, ajukan pemulihan perangkat kepada Administrator.",
+          "Akun Anda sudah terikat pada perangkat terdaftar sebelumnya. Jika Anda mereset HP, menginstal ulang aplikasi, atau berganti perangkat baru, silakan hubungi Administrator untuk mereset daftar HP Anda.",
         myActiveDevice: {
           id: myActive.id,
           maskedKey: maskDeviceKeyId(myActive.deviceKeyId),
@@ -1195,8 +1213,48 @@ export class ExternalAttendanceService {
     userId: string,
     purpose: "device_register" | "attendance_check",
     eventId?: string | null,
-    deviceKeyId?: string | null
+    deviceKeyId?: string | null,
+    authUserContext?: { name: string; email: string }
   ) {
+    if (purpose === "device_register" && authUserContext) {
+      const { employee, linkState } = await this.resolveActiveEmployeeForUser({
+        id: userId,
+        name: authUserContext.name,
+        email: authUserContext.email,
+      });
+      if (!employee) {
+        throw new ExtAttendanceError(
+          linkState === "inactive"
+            ? "Data Pegawai (GTK) Anda berstatus tidak aktif sehingga tidak dapat mendaftarkan perangkat presensi."
+            : "Akun Anda belum terhubung dengan Data Pegawai (GTK). Silakan tautkan data pegawai Anda di menu Profil terlebih dahulu, lalu kembali untuk mendaftarkan HP ini.",
+          403,
+          linkState === "inactive" ? "EMPLOYEE_INACTIVE" : "EMPLOYEE_NOT_LINKED"
+        );
+      }
+
+      const existingRows = await db
+        .select({ status: registeredDevices.status, deviceKeyId: registeredDevices.deviceKeyId })
+        .from(registeredDevices)
+        .where(eq(registeredDevices.userId, userId));
+
+      const cleanKey = String(deviceKeyId || "").trim().toLowerCase();
+      if (existingRows.some((d) => d.status === "blocked")) {
+        throw new ExtAttendanceError(
+          "Ikatan perangkat akun Anda sedang diblokir oleh Administrator. Silakan hubungi Administrator.",
+          403,
+          "DEVICE_BLOCKED"
+        );
+      }
+      const activeRow = existingRows.find((d) => d.status === "active");
+      if (activeRow && activeRow.deviceKeyId !== cleanKey) {
+        throw new ExtAttendanceError(
+          "Akun Anda sudah terikat pada perangkat terdaftar sebelumnya. Jika Anda mereset HP, menginstal ulang aplikasi, atau berganti HP, silakan hubungi Administrator untuk mereset daftar HP Anda.",
+          403,
+          "DEVICE_RESET_CONTACT_ADMIN"
+        );
+      }
+    }
+
     const nonce = crypto.randomBytes(32).toString("hex");
     const ttlMs = purpose === "device_register" ? 180_000 : 120_000;
     const expiresAt = new Date(Date.now() + ttlMs);
@@ -1250,11 +1308,17 @@ export class ExternalAttendanceService {
     }
 
     const settings = await this.getSettings();
-    const employee = await EmployeeService.resolveEmployeeForUser(
-      authUser.id,
-      authUser.name,
-      authUser.email
-    );
+    const { employee, linkState } = await this.resolveActiveEmployeeForUser(authUser);
+
+    if (!employee) {
+      throw new ExtAttendanceError(
+        linkState === "inactive"
+          ? "Data Pegawai (GTK) Anda berstatus tidak aktif sehingga tidak dapat mendaftarkan perangkat presensi."
+          : "Akun Anda belum terhubung dengan Data Pegawai (GTK). Silakan tautkan data pegawai Anda di menu Profil terlebih dahulu, lalu kembali untuk mendaftarkan HP ini.",
+        403,
+        linkState === "inactive" ? "EMPLOYEE_INACTIVE" : "EMPLOYEE_NOT_LINKED"
+      );
+    }
 
     const result = await db.transaction(async (tx) => {
       // 1. Verifikasi challenge nonce single-use
@@ -1314,7 +1378,7 @@ export class ExternalAttendanceService {
       if (existingKeyOwner && existingKeyOwner.userId !== authUser.id) {
         await this.logSecurityEvent({
           userId: authUser.id,
-          employeeId: employee?.id || null,
+          employeeId: employee.id,
           registeredDeviceId: existingKeyOwner.id,
           eventCode: "DEVICE_KEY_COLLISION_OTHER_USER",
           severity: "high",
@@ -1329,18 +1393,26 @@ export class ExternalAttendanceService {
         );
       }
 
-      if (existingKeyOwner && existingKeyOwner.userId === authUser.id) {
-        return existingKeyOwner;
-      }
-
-      // 3. Cek apakah user sudah punya device aktif sebelumnya (ganti HP / install ulang -> harus pending approval admin!)
-      const [existingUserActive] = await tx
+      // 3. Evaluasi riwayat perangkat akun saat ini
+      const allUserDevices = await tx
         .select()
         .from(registeredDevices)
-        .where(
-          and(eq(registeredDevices.userId, authUser.id), eq(registeredDevices.status, "active"))
-        )
-        .limit(1);
+        .where(eq(registeredDevices.userId, authUser.id));
+
+      const existingUserActive = allUserDevices.find((d) => d.status === "active") || null;
+      const hasBlockedDevice = allUserDevices.some((d) => d.status === "blocked");
+      const hasPriorRevoked = allUserDevices.some((d) => d.status === "revoked");
+
+      if (existingKeyOwner && existingKeyOwner.userId === authUser.id) {
+        if (existingKeyOwner.status === "blocked") {
+          throw new ExtAttendanceError(
+            "Perangkat ini sedang diblokir oleh Administrator. Silakan hubungi Administrator.",
+            403,
+            "DEVICE_BLOCKED"
+          );
+        }
+        return existingKeyOwner;
+      }
 
       const attestation = inspectKeyAttestationChain(body.attestationChain, challenge.nonce);
       const reqHash = computeIntegrityRequestHash(canonical);
@@ -1350,27 +1422,47 @@ export class ExternalAttendanceService {
         policy: settings.playIntegrityPolicy,
       });
 
-      const isReplacement = Boolean(existingUserActive);
-      if (isReplacement && (!body.reason || body.reason.trim().length < 5)) {
+      const policyDecision = evaluateDeviceRegistrationPolicy({
+        hasLinkedEmployee: true,
+        isEmployeeActive: true,
+        keyBoundToOtherUser: false,
+        hasExistingActiveDeviceForUser: Boolean(existingUserActive),
+        hasBlockedDeviceForUser: hasBlockedDevice,
+        hasPriorRevokedDeviceForUser: hasPriorRevoked,
+        autoApproveFirstDevice: Boolean(settings.autoApproveFirstDevice),
+        playIntegrityPolicy: settings.playIntegrityPolicy,
+        integrityStatus: integrity.status,
+      });
+
+      if (!policyDecision.allowed) {
+        await this.logSecurityEvent({
+          userId: authUser.id,
+          employeeId: employee.id,
+          registeredDeviceId: existingUserActive?.id || null,
+          eventCode: policyDecision.code,
+          severity: policyDecision.code === "DEVICE_INTEGRITY_REJECTED" ? "high" : "warning",
+          outcome: "DITOLAK",
+          details: {
+            maskedKey: maskDeviceKeyId(derivedDeviceKeyId),
+            integrityVerdict: integrity.verdictLabel,
+            reason: policyDecision.message,
+          },
+          ipAddress,
+        });
         throw new ExtAttendanceError(
-          "Sertakan alasan pergantian / instal ulang perangkat (minimal 5 karakter).",
-          400,
-          "REASON_REQUIRED"
+          policyDecision.message,
+          policyDecision.httpStatus,
+          policyDecision.code
         );
       }
 
-      const canAutoApprove =
-        !isReplacement &&
-        settings.autoApproveFirstDevice &&
-        (integrity.status === "verified" || settings.playIntegrityPolicy === "lenient_staging");
-
-      const statusToSet = canAutoApprove ? "active" : "pending";
+      const statusToSet = policyDecision.targetStatus;
 
       const [inserted] = await tx
         .insert(registeredDevices)
         .values({
           userId: authUser.id,
-          employeeId: employee?.id || null,
+          employeeId: employee.id,
           deviceKeyId: derivedDeviceKeyId,
           publicKeyPem: pem,
           keyAttestationLevel: attestation.securityLevel,
@@ -1381,19 +1473,23 @@ export class ExternalAttendanceService {
           sdkInt: body.deviceMeta?.sdkInt ? Number(body.deviceMeta.sdkInt) : null,
           appVersion: body.deviceMeta?.appVersion?.slice(0, 40) || null,
           integrityStatusOnRegister: integrity.verdictLabel,
-          registrationReason: body.reason?.trim() || (isReplacement ? "Pergantian / Instal Ulang Perangkat" : "Registrasi Perangkat Awal"),
+          registrationReason:
+            body.reason?.trim() ||
+            (hasPriorRevoked
+              ? "Registrasi Ulang Setelah Reset Admin (GTK Terverifikasi)"
+              : "Registrasi Perangkat Pertama (GTK Terverifikasi)"),
           status: statusToSet,
-          approvedBy: canAutoApprove ? authUser.id : null,
-          approvedAt: canAutoApprove ? new Date() : null,
+          approvedBy: statusToSet === "active" ? authUser.id : null,
+          approvedAt: statusToSet === "active" ? new Date() : null,
         })
         .returning();
 
       await tx.insert(deviceBindingLogs).values({
         userId: authUser.id,
-        action: isReplacement ? "reinstall_recovery" : canAutoApprove ? "approved" : "register_request",
-        oldDeviceId: existingUserActive?.id || null,
+        action: policyDecision.bindingLogAction,
+        oldDeviceId: null,
         newDeviceId: inserted.id,
-        oldKeyMasked: existingUserActive ? maskDeviceKeyId(existingUserActive.deviceKeyId) : null,
+        oldKeyMasked: null,
         newKeyMasked: maskDeviceKeyId(derivedDeviceKeyId),
         reason: inserted.registrationReason || "Registrasi perangkat",
         actorUserId: authUser.id,
@@ -1617,16 +1713,14 @@ export class ExternalAttendanceService {
     authUser: { id: string; name: string; email: string },
     eventId: string
   ) {
-    const employee = await EmployeeService.resolveEmployeeForUser(
-      authUser.id,
-      authUser.name,
-      authUser.email
-    );
+    const { employee, linkState } = await this.resolveActiveEmployeeForUser(authUser);
     if (!employee) {
       throw new ExtAttendanceError(
-        "Akun Anda belum ditautkan dengan profil Data Pegawai (NIP). Hubungi Admin atau tautkan NIP di menu Profil.",
+        linkState === "inactive"
+          ? "Data Pegawai (GTK) Anda berstatus tidak aktif."
+          : "Akun Anda belum ditautkan dengan profil Data Pegawai (NIP). Silakan tautkan data pegawai di menu Profil terlebih dahulu.",
         403,
-        "EMPLOYEE_NOT_LINKED"
+        linkState === "inactive" ? "EMPLOYEE_INACTIVE" : "EMPLOYEE_NOT_LINKED"
       );
     }
 

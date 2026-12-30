@@ -22,6 +22,7 @@ interface ProfileModalProps {
   onLogout?: () => void;
   canSwitchPeriod?: boolean;
   onOpenPeriodSwitcher?: () => void;
+  initialView?: View;
 }
 
 const ROLE_LABELS: Record<string, string> = {
@@ -38,6 +39,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   onLogout,
   canSwitchPeriod = false,
   onOpenPeriodSwitcher,
+  initialView = 'main',
 }) => {
   const { user, refreshSession, switchActiveRole } = useAuth();
   const [view, setView] = useState<View>('main');
@@ -46,7 +48,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    setView('main');
+    setView(initialView || 'main');
     let active = true;
     checkMobileAppUpdateStatus()
       .then((snap) => {
@@ -107,7 +109,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             <div className="w-1/2 flex flex-col overflow-y-auto">
               {view === 'photo' && <PhotoView user={user} avatarUrl={avatarUrl} employee={employee} goBack={goBack} onDone={() => { refetchEmployee(); refreshSession(); }} />}
               {view === 'info' && <InfoView user={user} roleLabel={roleLabel} employee={employee} goBack={goBack} />}
-              {view === 'link-nip' && <LinkNipView user={user} employee={employee} goBack={goBack} onLinked={() => { refetchEmployee(); refreshSession(); goBack(); }} />}
+              {view === 'link-nip' && <LinkNipView user={user} employee={employee} goBack={goBack} onLinked={() => { refetchEmployee(); refreshSession(); window.dispatchEvent(new CustomEvent('mandaapp:employee-linked')); goBack(); }} />}
               {view === 'password' && <PasswordView goBack={goBack} />}
               {view === 'app-update' && <AppUpdateView initialSnapshot={updateSnapshot} onSnapshotUpdated={setUpdateSnapshot} goBack={goBack} />}
             </div>

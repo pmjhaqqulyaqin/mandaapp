@@ -4,6 +4,7 @@ import {
   calculateHaversineDistanceMeters,
   computeEventWindowStatus,
   evaluateAttendanceSecurityAndLocation,
+  evaluateDeviceRegistrationPolicy,
   evaluateImpossibleTravelKmh,
   evaluateParticipantReminderPhase,
 } from "./geofence";
@@ -233,6 +234,90 @@ function runUnitTests() {
     }),
     null
   );
+
+  // 6. Device Registration Policy (Auto-approve first GTK device, Block unlinked GTK, Contact Admin on reset)
+  const baseDevPolicy = {
+    hasLinkedEmployee: true,
+    isEmployeeActive: true,
+    keyBoundToOtherUser: false,
+    hasExistingActiveDeviceForUser: false,
+    hasBlockedDeviceForUser: false,
+    hasPriorRevokedDeviceForUser: false,
+    autoApproveFirstDevice: true,
+    playIntegrityPolicy: "require_device",
+    integrityStatus: "verified" as const,
+  };
+
+  // 6a. GTK aktif pertama kali + Play Integrity verified -> langsung aktif
+  const firstGtkOk = evaluateDeviceRegistrationPolicy(baseDevPolicy);
+  assert.equal(firstGtkOk.allowed, true);
+  if (firstGtkOk.allowed) {
+    assert.equal(firstGtkOk.targetStatus, "active");
+    assert.equal(firstGtkOk.bindingLogAction, "auto_approved_first_device");
+  }
+
+  // 6b. GTK aktif pasca-Reset Binding Admin -> slot kosong, langsung aktif sekali urus (Opsi 1A)
+  const postResetOk = evaluateDeviceRegistrationPolicy({
+    ...baseDevPolicy,
+    hasPriorRevokedDeviceForUser: true,
+  });
+  assert.equal(postResetOk.allowed, true);
+  if (postResetOk.allowed) {
+    assert.equal(postResetOk.targetStatus, "active");
+    assert.equal(postResetOk.bindingLogAction, "reinstall_recovery_auto");
+  }
+
+  // 6c. User belum terlink data pegawai -> ditolak EMPLOYEE_NOT_LINKED
+  const unlinkedGtk = evaluateDeviceRegistrationPolicy({
+    ...baseDevPolicy,
+    hasLinkedEmployee: false,
+    isEmployeeActive: false,
+  });
+  assert.equal(unlinkedGtk.allowed, false);
+  if (!unlinkedGtk.allowed) {
+    assert.equal(unlinkedGtk.code, "EMPLOYEE_NOT_LINKED");
+  }
+
+  // 6d. User terlink ke pegawai nonaktif -> ditolak EMPLOYEE_INACTIVE
+  const inactiveGtk = evaluateDeviceRegistrationPolicy({
+    ...baseDevPolicy,
+    hasLinkedEmployee: true,
+    isEmployeeActive: false,
+  });
+  assert.equal(inactiveGtk.allowed, false);
+  if (!inactiveGtk.allowed) {
+    assert.equal(inactiveGtk.code, "EMPLOYEE_INACTIVE");
+  }
+
+  // 6e. User reset HP / ganti HP sementara HP lama masih aktif -> ditolak & disuruh hubungi Admin
+  const resetContactAdmin = evaluateDeviceRegistrationPolicy({
+    ...baseDevPolicy,
+    hasExistingActiveDeviceForUser: true,
+  });
+  assert.equal(resetContactAdmin.allowed, false);
+  if (!resetContactAdmin.allowed) {
+    assert.equal(resetContactAdmin.code, "DEVICE_RESET_CONTACT_ADMIN");
+  }
+
+  // 6f. Integrity gangguan teknis -> masuk pending untuk tinjauan Admin (Opsi 2A)
+  const techPending = evaluateDeviceRegistrationPolicy({
+    ...baseDevPolicy,
+    integrityStatus: "unavailable_technical",
+  });
+  assert.equal(techPending.allowed, true);
+  if (techPending.allowed) {
+    assert.equal(techPending.targetStatus, "pending");
+  }
+
+  // 6g. Integrity gagal nyata (rooted/spoofed) -> ditolak DEVICE_INTEGRITY_REJECTED
+  const rejectedInt = evaluateDeviceRegistrationPolicy({
+    ...baseDevPolicy,
+    integrityStatus: "rejected",
+  });
+  assert.equal(rejectedInt.allowed, false);
+  if (!rejectedInt.allowed) {
+    assert.equal(rejectedInt.code, "DEVICE_INTEGRITY_REJECTED");
+  }
 
   console.log("ALL_EXTERNAL_ATTENDANCE_UNIT_TESTS_PASSED");
 }

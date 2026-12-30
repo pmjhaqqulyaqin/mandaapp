@@ -153,6 +153,7 @@ export const DashboardLayout = () => {
   const [isPeriodSwitcherOpen, setIsPeriodSwitcherOpen] = useState(false);
   const [switchingRole, setSwitchingRole] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+  const [profileInitialView, setProfileInitialView] = useState<'main' | 'link-nip'>('main');
   const [activeBottomSheet, setActiveBottomSheet] = useState<'menu' | null>(null);
   const [menuSearchQuery, setMenuSearchQuery] = useState('');
   const [openCollapsedPopover, setOpenCollapsedPopover] = useState<string | null>(null);
@@ -427,6 +428,19 @@ export const DashboardLayout = () => {
     const closeOnOverlayEvent = () => setIsPeriodSwitcherOpen(false);
     window.addEventListener('mandaapp:close-mobile-overlays', closeOnOverlayEvent);
     return () => window.removeEventListener('mandaapp:close-mobile-overlays', closeOnOverlayEvent);
+  }, []);
+
+  useEffect(() => {
+    const openProfileListener = (evt: Event) => {
+      const targetView = (evt as CustomEvent<{ view?: 'main' | 'link-nip' }>)?.detail?.view;
+      setActiveBottomSheet(null);
+      setSubMenuSheetItem(null);
+      setIsPeriodSwitcherOpen(false);
+      setProfileInitialView(targetView === 'link-nip' ? 'link-nip' : 'main');
+      setIsProfileModalOpen(true);
+    };
+    window.addEventListener('mandaapp:open-profile-modal', openProfileListener);
+    return () => window.removeEventListener('mandaapp:open-profile-modal', openProfileListener);
   }, []);
 
   useEffect(() => {
@@ -2033,7 +2047,11 @@ export const DashboardLayout = () => {
 
       <ProfileModal
         isOpen={isProfileModalOpen}
-        onClose={() => setIsProfileModalOpen(false)}
+        initialView={profileInitialView}
+        onClose={() => {
+          setIsProfileModalOpen(false);
+          setProfileInitialView('main');
+        }}
         onLogout={handleLogout}
         canSwitchPeriod={canSwitchPeriod}
         onOpenPeriodSwitcher={openPeriodSwitcher}

@@ -10,6 +10,8 @@ export type DeviceBindingState =
   | 'bound_to_other_user'
   | 'pending_approval'
   | 'blocked'
+  | 'reinstall_or_new_device'
+  | 'unbound'
   | 'unregistered';
 
 export interface ExtDeviceStatusResponse {
@@ -116,6 +118,7 @@ export interface ExtAttendanceEventItem {
 export interface ExtEventsListResponse {
   serverNowIso: string;
   needsEmployeeLink: boolean;
+  employeeLinkState?: 'linked_active' | 'unlinked' | 'inactive';
   employee: {
     id: string;
     name: string;

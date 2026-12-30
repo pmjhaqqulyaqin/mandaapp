@@ -328,10 +328,11 @@ export const DevicesAndSecurityTab: React.FC = () => {
                 className="mt-0.5"
               />
               <div>
-                <p className="font-bold text-sm">Otomatis Setujui HP Pertama</p>
+                <p className="font-bold text-sm">Otomatis Aktifkan HP Pertama (GTK Terhubung)</p>
                 <p className="text-text-secondary mt-0.5">
-                  Jika nonaktif (disarankan), HP pertama tetap butuh persetujuan Admin. Ganti HP baru
-                  SELALU menunggu Admin.
+                  Aktif bawaan: GTK yang sudah menautkan data pegawai otomatis aktif tanpa persetujuan
+                  Admin saat mendaftarkan HP pertama (termasuk slot pasca-Reset Binding Admin) jika lolos
+                  Play Integrity. Reset / ganti HP tetap wajib menghubungi Admin.
                 </p>
               </div>
             </label>

@@ -106,8 +106,6 @@ export const StaffAttendanceView: React.FC<Props> = ({
   }>({ records: [], manualRequests: [] });
 
   const [nativeKeyInfo, setNativeKeyInfo] = useState<DeviceKeyInfoResult | null>(null);
-  const [registerModalOpen, setRegisterModalOpen] = useState(false);
-  const [registerReason, setRegisterReason] = useState('');
   const [registerBusy, setRegisterBusy] = useState(false);
 
   // Active check-in sheet state
@@ -177,6 +175,14 @@ export const StaffAttendanceView: React.FC<Props> = ({
     loadAll();
   }, [loadAll]);
 
+  useEffect(() => {
+    const onEmployeeLinked = () => {
+      loadAll();
+    };
+    window.addEventListener('mandaapp:employee-linked', onEmployeeLinked);
+    return () => window.removeEventListener('mandaapp:employee-linked', onEmployeeLinked);
+  }, [loadAll]);
+
   // Auto-buka lembaran check-in ketika user datang dari pengingat / FCM deep link (?focusEventId=...)
   useEffect(() => {
     if (!focusEventId || loading || !data?.events) return;
@@ -197,14 +203,16 @@ export const StaffAttendanceView: React.FC<Props> = ({
   }, [focusEventId, loading, data, onFocusConsumed]);
 
   const handleRegisterDevice = async () => {
-    if (!isNativeApk) {
-      toast.error('Pendaftaran perangkat hanya dapat dilakukan dari aplikasi Android MANDALOTIM App.');
+    if (data?.needsEmployeeLink) {
+      toast.error('Tautkan Data Pegawai (GTK) Anda di menu Profil terlebih dahulu.');
+      window.dispatchEvent(
+        new CustomEvent('mandaapp:open-profile-modal', { detail: { view: 'link-nip' } })
+      );
       return;
     }
 
-    const isReplacement = Boolean(data?.deviceStatus?.myActiveDevice);
-    if (isReplacement && registerReason.trim().length < 5) {
-      toast.error('Mohon isi alasan pergantian HP atau instal ulang aplikasi (min. 5 karakter).');
+    if (!isNativeApk) {
+      toast.error('Pendaftaran perangkat hanya dapat dilakukan dari aplikasi Android MANDALOTIM App.');
       return;
     }
 
@@ -225,22 +233,20 @@ export const StaffAttendanceView: React.FC<Props> = ({
         signature: signed.signature,
         attestationChain: signed.attestationChain,
         integrityToken: signed.integrityToken,
-        reason: registerReason.trim() || undefined,
         deviceMeta: signed.deviceMeta,
       });
 
-      setRegisterModalOpen(false);
-      setRegisterReason('');
       if (res.status === 'active') {
-        toast.success('Perangkat berhasil didaftarkan & diaktifkan untuk presensi.');
+        toast.success('Perangkat berhasil didaftarkan & langsung aktif untuk presensi!');
       } else {
-        toast.success(
-          'Permintaan pendaftaran perangkat dikirim. Menunggu persetujuan Administrator — menu lain tetap aktif.'
+        toast.info(
+          'Pendaftaran perangkat dicatat. Menunggu tinjauan Admin karena validasi integritas perangkat belum terverifikasi otomatis.'
         );
       }
       await loadAll();
     } catch (err: any) {
       toast.error(err?.message || 'Gagal mendaftarkan perangkat.');
+      await loadAll();
     } finally {
       setRegisterBusy(false);
     }
@@ -560,8 +566,41 @@ export const StaffAttendanceView: React.FC<Props> = ({
       );
     }
 
-    // unregistered
-    const hasPreviousActivePhone = Boolean(st.myActiveDevice);
+    if (st.bindingState === 'reinstall_or_new_device') {
+      return (
+        <div className="rounded-2xl border border-amber-300 bg-amber-50 dark:bg-amber-950/35 dark:border-amber-800/60 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+              <ShieldAlert size={20} />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-amber-900 dark:text-amber-200">
+                Perangkat Sebelumnya Sudah Terdaftar
+              </p>
+              <p className="text-xs text-amber-800/90 dark:text-amber-300/90 mt-1 leading-relaxed">
+                Akun Anda sudah terikat pada perangkat{' '}
+                <b>{st.myActiveDevice?.deviceModel || 'terdaftar sebelumnya'}</b>{' '}
+                {st.myActiveDevice?.maskedKey && (
+                  <span className="font-mono">({st.myActiveDevice.maskedKey})</span>
+                )}
+                . Jika Anda mereset HP, menghapus data aplikasi, menginstal ulang, atau berganti
+                perangkat baru, <b>silakan hubungi Administrator</b> untuk mereset daftar HP Anda.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={loadAll}
+            className="min-h-[40px] px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shrink-0"
+          >
+            <RefreshCw size={14} />
+            <span>Cek Status Ulang</span>
+          </button>
+        </div>
+      );
+    }
+
+    // First-time registration (or freshly reset by Admin)
     return (
       <div className="rounded-2xl border border-emerald-200 bg-white dark:bg-[#121D18] dark:border-[#273B31] p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-start gap-3 min-w-0">
@@ -570,31 +609,22 @@ export const StaffAttendanceView: React.FC<Props> = ({
           </div>
           <div className="min-w-0">
             <p className="text-sm font-bold text-text-primary dark:text-text-darkPrimary">
-              {hasPreviousActivePhone
-                ? 'Perangkat Baru / Instal Ulang Terdeteksi'
-                : 'Daftarkan Perangkat Anda untuk Presensi'}
+              Daftarkan Perangkat Anda untuk Presensi
             </p>
             <p className="text-xs text-text-secondary dark:text-text-darkSecondary mt-0.5 leading-relaxed">
-              {hasPreviousActivePhone
-                ? `Akun Anda sebelumnya terikat pada ${st.myActiveDevice?.deviceModel} (${st.myActiveDevice?.maskedKey}). Ajukan pemulihan perangkat jika Anda berganti HP.`
-                : 'Satu akun hanya diikat pada satu HP fisik. Menu MandaApp lain (LKH, Jurnal, dll.) tetap dapat dipakai normal.'}
+              Akun GTK Anda sudah terhubung. Pendaftaran HP pertama akan langsung aktif otomatis
+              tanpa persetujuan Admin. Satu akun hanya diikat pada satu HP fisik.
             </p>
           </div>
         </div>
         <button
           type="button"
-          onClick={() => {
-            if (hasPreviousActivePhone) {
-              setRegisterModalOpen(true);
-            } else {
-              handleRegisterDevice();
-            }
-          }}
+          onClick={handleRegisterDevice}
           disabled={registerBusy}
           className="min-h-[44px] px-4 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold flex items-center justify-center gap-2 shrink-0 disabled:opacity-60"
         >
           <KeyRound size={15} />
-          <span>{registerBusy ? 'Memproses...' : hasPreviousActivePhone ? 'Ajukan Ganti HP' : 'Daftarkan HP Ini'}</span>
+          <span>{registerBusy ? 'Memproses...' : 'Daftarkan HP Ini'}</span>
         </button>
       </div>
     );
@@ -615,16 +645,43 @@ export const StaffAttendanceView: React.FC<Props> = ({
 
   return (
     <div className="space-y-4">
-      {renderDeviceBindingCard()}
+      {data?.needsEmployeeLink ? (
+        <div className="rounded-2xl border border-amber-300 bg-amber-50 dark:bg-amber-950/35 dark:border-amber-800/60 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+              <ShieldAlert size={20} />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-amber-900 dark:text-amber-200">
+                {data.employeeLinkState === 'inactive'
+                  ? 'Data Pegawai (GTK) Berstatus Tidak Aktif'
+                  : 'Tautkan Data Pegawai (GTK) Terlebih Dahulu'}
+              </p>
+              <p className="text-xs text-amber-800/90 dark:text-amber-300/90 mt-1 leading-relaxed">
+                {data.employeeLinkState === 'inactive'
+                  ? 'Akun Anda terhubung ke data pegawai yang tidak aktif di menu Data Pegawai (GTK), sehingga tidak dapat mendaftarkan HP atau melakukan presensi kegiatan. Silakan hubungi Administrator.'
+                  : 'Akun Anda belum tertaut dengan data pegawai (GTK), sehingga belum dapat mendaftarkan HP ini. Silakan tautkan data pegawai Anda di menu Profil terlebih dahulu, lalu kembali lagi untuk mendaftarkan HP.'}
+              </p>
+            </div>
+          </div>
 
-      {data?.needsEmployeeLink && (
-        <div className="rounded-2xl border border-amber-200 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800/50 p-4 text-xs text-amber-900 dark:text-amber-200">
-          <p className="font-bold text-sm">Akun Belum Terhubung ke Data Kepegawaian</p>
-          <p className="mt-1">
-            Hubungi Operator/Admin Madrasah untuk menautkan akun email Anda dengan data Guru/Pegawai
-            agar dapat mengikuti Presensi Kegiatan Eksternal.
-          </p>
+          {data.employeeLinkState !== 'inactive' && (
+            <button
+              type="button"
+              onClick={() =>
+                window.dispatchEvent(
+                  new CustomEvent('mandaapp:open-profile-modal', { detail: { view: 'link-nip' } })
+                )
+              }
+              className="min-h-[42px] px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shrink-0 shadow-xs"
+            >
+              <KeyRound size={14} />
+              <span>Tautkan di Menu Profil</span>
+            </button>
+          )}
         </div>
+      ) : (
+        renderDeviceBindingCard()
       )}
 
       {/* Segmented Sub-Navigation */}
@@ -909,71 +966,6 @@ export const StaffAttendanceView: React.FC<Props> = ({
               ))}
             </>
           )}
-        </div>
-      )}
-
-      {/* DEVICE REPLACEMENT / REINSTALL REASON MODAL */}
-      {registerModalOpen && (
-        <div
-          className="mp-mobile-overlay-center fixed inset-0 z-[2100] flex items-center justify-center p-4"
-          onClick={() => !registerBusy && setRegisterModalOpen(false)}
-        >
-          <div className="fixed inset-0 bg-black/55 backdrop-blur-sm" aria-hidden="true" />
-          <div
-            data-mp-modal="true"
-            onClick={(e) => e.stopPropagation()}
-            className="relative z-10 w-full max-w-md rounded-2xl bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] p-5 shadow-2xl space-y-4"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h3 className="text-base font-bold text-text-primary dark:text-text-darkPrimary">
-                  Ajukan Pemulihan / Ganti Perangkat
-                </h3>
-                <p className="text-xs text-text-secondary mt-0.5">
-                  Perangkat lama akan digantikan setelah disetujui Administrator.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setRegisterModalOpen(false)}
-                className="p-2 rounded-lg text-gray-400 hover:text-gray-600"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-text-primary dark:text-text-darkPrimary">
-                Alasan Pergantian HP / Instal Ulang *
-              </label>
-              <textarea
-                rows={3}
-                value={registerReason}
-                onChange={(e) => setRegisterReason(e.target.value)}
-                placeholder="Contoh: Mengganti ke HP baru karena HP sebelumnya rusak / di-reset pabrik"
-                className="w-full rounded-xl border border-[#DCE5E0] dark:border-[#273B31] bg-white dark:bg-[#182921] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40"
-              />
-            </div>
-
-            <div className="flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setRegisterModalOpen(false)}
-                disabled={registerBusy}
-                className="min-h-[42px] px-4 py-2 rounded-xl border border-[#DCE5E0] dark:border-[#273B31] text-xs font-bold"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={handleRegisterDevice}
-                disabled={registerBusy}
-                className="min-h-[42px] px-4 py-2 rounded-xl bg-primary text-white text-xs font-bold disabled:opacity-60"
-              >
-                {registerBusy ? 'Mengirim...' : 'Kirim Permintaan Perangkat'}
-              </button>
-            </div>
-          </div>
         </div>
       )}
 
