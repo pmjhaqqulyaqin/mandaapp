@@ -54,7 +54,7 @@ export const getMobileAppVersionConfig = async (): Promise<MobileAppVersionConfi
     }
   }
 
-  const parsedLatestCode = parseInt(map['mobile_latest_version_code'] || '10', 10);
+  const parsedLatestCode = parseInt(map['mobile_latest_version_code'] || '11', 10);
   const parsedMinCode = parseInt(map['mobile_min_supported_version_code'] || '1', 10);
   const rawChangelog = (map['mobile_update_changelog'] || '').trim();
   const changelog = rawChangelog
@@ -63,19 +63,19 @@ export const getMobileAppVersionConfig = async (): Promise<MobileAppVersionConfi
         .map((line) => line.replace(/^[-•*]\s*/, '').trim())
         .filter(Boolean)
     : [
-        'Android App Links: link aplikasi langsung terbuka di MANDALOTIM App',
-        'Navigasi deep-link langsung ke menu tujuan dengan pemulihan pasca-login',
-        'Notifikasi penolakan hak akses & penyempurnaan antarmuka mobile',
+        'Kompresi selfie CameraX WebP 640px hemat kuota & cepat saat presensi kegiatan',
+        'Manajemen arsip foto & hapus massal/individu pada dashboard Admin dan Pimpinan',
+        'Optimasi penyimpanan VPS, pembersihan berkas yatim otomatis & Android App Links',
       ];
 
-  const latestVersionName = (map['mobile_latest_version_name'] || '').trim() || '1.0.7';
+  const latestVersionName = (map['mobile_latest_version_name'] || '').trim() || '1.0.8';
   const playStoreUrl =
     (map['mobile_playstore_url'] || '').trim() ||
     'https://play.google.com/store/apps/details?id=id.sch.mandualotim.app';
 
   return {
     enabled: map['mobile_update_enabled'] === 'true',
-    latestVersionCode: Number.isFinite(parsedLatestCode) && parsedLatestCode > 0 ? parsedLatestCode : 10,
+    latestVersionCode: Number.isFinite(parsedLatestCode) && parsedLatestCode > 0 ? parsedLatestCode : 11,
     latestVersionName,
     minSupportedVersionCode: Number.isFinite(parsedMinCode) && parsedMinCode > 0 ? parsedMinCode : 1,
     updateTitle: (map['mobile_update_title'] || '').trim() || 'Pembaruan Aplikasi Tersedia',

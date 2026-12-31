@@ -49,8 +49,8 @@ class SelfieCaptureActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_EVENT_TITLE = "extra_event_title"
         const val EXTRA_PHOTO_PATH = "extra_photo_path"
-        const val MAX_IMAGE_DIM = 960
-        const val JPEG_QUALITY = 82
+        const val MAX_IMAGE_DIM = 640
+        const val WEBP_QUALITY = 68
     }
 
     private lateinit var previewView: PreviewView
@@ -271,8 +271,17 @@ class SelfieCaptureActivity : AppCompatActivity() {
                 val preview = Preview.Builder().build().also {
                     it.surfaceProvider = previewView.surfaceProvider
                 }
+                val resolutionSelector = androidx.camera.core.resolutionselector.ResolutionSelector.Builder()
+                    .setResolutionStrategy(
+                        androidx.camera.core.resolutionselector.ResolutionStrategy(
+                            android.util.Size(720, 960),
+                            androidx.camera.core.resolutionselector.ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
+                        )
+                    )
+                    .build()
                 imageCapture = ImageCapture.Builder()
                     .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                    .setResolutionSelector(resolutionSelector)
                     .build()
 
                 val selector = CameraSelector.DEFAULT_FRONT_CAMERA
@@ -369,10 +378,16 @@ class SelfieCaptureActivity : AppCompatActivity() {
             }
 
             val outStream = ByteArrayOutputStream()
-            bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, outStream)
+            val compressFormat = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                Bitmap.CompressFormat.WEBP_LOSSY
+            } else {
+                @Suppress("DEPRECATION")
+                Bitmap.CompressFormat.WEBP
+            }
+            bitmap.compress(compressFormat, WEBP_QUALITY, outStream)
             bitmap.recycle()
 
-            val file = File(cacheDir, "selfie_presensi_${System.currentTimeMillis()}.jpg")
+            val file = File(cacheDir, "selfie_presensi_${System.currentTimeMillis()}.webp")
             FileOutputStream(file).use { fos ->
                 fos.write(outStream.toByteArray())
             }

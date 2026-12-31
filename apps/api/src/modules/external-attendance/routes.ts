@@ -84,6 +84,10 @@ router.delete("/admin/locations/:id", requireSupervisor, ExternalAttendanceContr
 router.get("/admin/settings", requireSupervisor, ExternalAttendanceController.getSettings);
 router.put("/admin/settings", requireSupervisor, ExternalAttendanceController.updateSettings);
 router.post("/admin/maintenance/purge-retention", requireSupervisor, ExternalAttendanceController.runRetentionCleanup);
+router.get("/admin/storage/stats", requireSupervisor, ExternalAttendanceController.getStorageStats);
+router.post("/admin/maintenance/optimize-photos", requireSupervisor, ExternalAttendanceController.optimizeLegacyPhotos);
+router.delete("/admin/events/:eventId/photos", requireSupervisor, ExternalAttendanceController.purgeEventPhotos);
+router.delete("/admin/photos/:photoId", requireSupervisor, ExternalAttendanceController.purgeSinglePhoto);
 
 router.get("/admin/devices", requireSupervisor, ExternalAttendanceController.listDevices);
 router.post("/admin/devices/:deviceId/approve", requireSupervisor, ExternalAttendanceController.approveDevice);

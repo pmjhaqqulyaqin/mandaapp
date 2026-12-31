@@ -367,9 +367,11 @@ export const StaffAttendanceView: React.FC<Props> = ({
         photoHash: selfieData.photoHash,
       });
 
+      const selfieExt = selfieData.mimeType === 'image/webp' ? 'webp' : 'jpg';
       const selfieFile = base64ToSelfieFile(
         selfieData.photoBase64,
-        `selfie_${activeEvent.id.slice(0, 8)}.jpg`
+        `selfie_${activeEvent.id.slice(0, 8)}.${selfieExt}`,
+        selfieData.mimeType || 'image/jpeg'
       );
       const fd = new FormData();
       fd.append('selfie', selfieFile);
@@ -443,9 +445,14 @@ export const StaffAttendanceView: React.FC<Props> = ({
         fd.append('reportedLng', String(gpsCheckResult.nativeLoc.lng));
       }
       if (manualEvidenceSelfie) {
+        const evidenceExt = manualEvidenceSelfie.mimeType === 'image/webp' ? 'webp' : 'jpg';
         fd.append(
           'evidencePhoto',
-          base64ToSelfieFile(manualEvidenceSelfie.photoBase64, 'manual_evidence.jpg')
+          base64ToSelfieFile(
+            manualEvidenceSelfie.photoBase64,
+            `manual_evidence.${evidenceExt}`,
+            manualEvidenceSelfie.mimeType || 'image/jpeg'
+          )
         );
       }
       await extAttendanceApi.submitManualRequest(manualModalEvent.id, fd);
@@ -1181,7 +1188,7 @@ export const StaffAttendanceView: React.FC<Props> = ({
                 <div className="space-y-4">
                   <div className="rounded-2xl overflow-hidden border border-[#DCE5E0] dark:border-[#273B31] bg-black aspect-[4/3] max-h-64 mx-auto">
                     <img
-                      src={`data:image/jpeg;base64,${selfieData.photoBase64}`}
+                      src={`data:${selfieData.mimeType || 'image/jpeg'};base64,${selfieData.photoBase64}`}
                       alt="Pratinjau Selfie Presensi"
                       className="w-full h-full object-contain"
                     />
@@ -1314,7 +1321,7 @@ export const StaffAttendanceView: React.FC<Props> = ({
                   {manualEvidenceSelfie ? (
                     <div className="flex items-center gap-3">
                       <img
-                        src={`data:image/jpeg;base64,${manualEvidenceSelfie.photoBase64}`}
+                        src={`data:${manualEvidenceSelfie.mimeType || 'image/jpeg'};base64,${manualEvidenceSelfie.photoBase64}`}
                         alt="Bukti manual"
                         className="w-16 h-16 rounded-xl object-cover border"
                       />

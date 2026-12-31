@@ -78,9 +78,9 @@ echo ""
 # 4. Build API + App Web (SKIP database!)
 # Website Publik (mandualotim.sch.id) sudah dipindah ke repo mandiri /root/mandaweb
 echo "🔨 [4/7] Rebuild image API dan App Web..."
-echo "    -> Membersihkan cache builder kadaluarsa (> 7 hari) agar I/O cepat & bebas lock..."
-docker builder prune --filter "until=168h" -f >/dev/null 2>&1 || true
-docker image prune -f --filter "until=168h" >/dev/null 2>&1 || true
+echo "    -> Membersihkan cache builder & image dangling (> 24 jam) agar disk VPS tetap hemat..."
+docker builder prune --filter "until=24h" -f >/dev/null 2>&1 || true
+docker image prune -f >/dev/null 2>&1 || true
 
 # Build berurutan (api lalu web) untuk mencegah containerd mount lock contention & lonjakan I/O VPS
 echo "    -> Building image API..."

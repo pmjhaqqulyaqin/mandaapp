@@ -1,13 +1,17 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   Ban,
   CheckCircle2,
+  HardDrive,
+  ImageOff,
   KeyRound,
   RefreshCw,
   RotateCcw,
   Save,
   Shield,
   Smartphone,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -15,17 +19,31 @@ import { toast } from 'sonner';
 import { extAttendanceApi } from './api';
 import type {
   ExtDeviceBindingLogItem,
+  ExtPhotoStorageEventBreakdown,
+  ExtPhotoStorageStats,
   ExtRegisteredDeviceItem,
   ExtSecuritySettings,
 } from './types';
 
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  if (bytes < 1024) return `${Math.round(bytes)} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
 export const DevicesAndSecurityTab: React.FC = () => {
-  const [subTab, setSubTab] = useState<'devices' | 'logs' | 'settings'>('devices');
+  const [subTab, setSubTab] = useState<'devices' | 'logs' | 'settings' | 'storage'>('devices');
   const [loading, setLoading] = useState(true);
   const [devices, setDevices] = useState<ExtRegisteredDeviceItem[]>([]);
   const [logs, setLogs] = useState<ExtDeviceBindingLogItem[]>([]);
   const [settings, setSettings] = useState<ExtSecuritySettings | null>(null);
   const [savingSettings, setSavingSettings] = useState(false);
+
+  // Storage stats & photo archive cleanup state
+  const [storageStats, setStorageStats] = useState<ExtPhotoStorageStats | null>(null);
+  const [storageActionBusy, setStorageActionBusy] = useState<'optimize' | 'retention' | 'purge' | null>(null);
+  const [purgeConfirmEvent, setPurgeConfirmEvent] = useState<ExtPhotoStorageEventBreakdown | null>(null);
 
   // Action reason modal for block / reset
   const [actionTarget, setActionTarget] = useState<{
@@ -38,13 +56,15 @@ export const DevicesAndSecurityTab: React.FC = () => {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [devRes, setRes] = await Promise.all([
+      const [devRes, setRes, statsRes] = await Promise.all([
         extAttendanceApi.listDevices(),
         extAttendanceApi.getSettings(),
+        extAttendanceApi.getStorageStats().catch(() => null),
       ]);
       setDevices(devRes.devices);
       setLogs(devRes.logs);
       setSettings(setRes);
+      if (statsRes) setStorageStats(statsRes);
     } catch (err: any) {
       toast.error(err?.message || 'Gagal memuat manajemen perangkat dan keamanan.');
     } finally {
@@ -107,20 +127,63 @@ export const DevicesAndSecurityTab: React.FC = () => {
   };
 
   const handleRunRetention = async () => {
+    setStorageActionBusy('retention');
     try {
       const res = await extAttendanceApi.runRetentionCleanup();
       toast.success(
-        `Retensi selesai: ${res.purgedPhotos} foto kedaluwarsa dihapus, ${res.scrubbedRecords} koordinat disamarkan.`
+        `Retensi selesai: ${res.deletedFiles} foto & ${res.deletedOrphans || 0} file yatim dihapus, ${res.purgedRecords} koordinat disamarkan (${formatBytes(res.freedBytes || 0)} dibebaskan).`
       );
+      const freshStats = await extAttendanceApi.getStorageStats().catch(() => null);
+      if (freshStats) setStorageStats(freshStats);
     } catch (err: any) {
       toast.error(err?.message || 'Gagal menjalankan pembersihan retensi.');
+    } finally {
+      setStorageActionBusy(null);
+    }
+  };
+
+  const handleOptimizeLegacyPhotos = async () => {
+    setStorageActionBusy('optimize');
+    try {
+      const res = await extAttendanceApi.optimizeLegacyPhotos();
+      if (res.candidates === 0) {
+        toast.info('Seluruh foto selfie di disk sudah menggunakan format WebP hemat ruang.');
+      } else {
+        toast.success(
+          `Optimasi selesai: ${res.convertedCount} foto diubah ke WebP (hemat ${formatBytes(res.savedBytes)} dari ${formatBytes(res.beforeBytes)}).`
+        );
+      }
+      const freshStats = await extAttendanceApi.getStorageStats().catch(() => null);
+      if (freshStats) setStorageStats(freshStats);
+    } catch (err: any) {
+      toast.error(err?.message || 'Gagal mengoptimalkan foto ke WebP.');
+    } finally {
+      setStorageActionBusy(null);
+    }
+  };
+
+  const handleConfirmPurgeEventPhotos = async () => {
+    if (!purgeConfirmEvent) return;
+    setStorageActionBusy('purge');
+    try {
+      const res = await extAttendanceApi.purgeEventPhotos(purgeConfirmEvent.eventId);
+      toast.success(
+        `${res.deletedPhotos || 0} foto arsip kegiatan "${purgeConfirmEvent.title}" berhasil dihapus (${formatBytes(res.freedBytes)} dibebaskan). Status hadir & laporan tetap utuh.`
+      );
+      setPurgeConfirmEvent(null);
+      const freshStats = await extAttendanceApi.getStorageStats().catch(() => null);
+      if (freshStats) setStorageStats(freshStats);
+    } catch (err: any) {
+      toast.error(err?.message || 'Gagal menghapus arsip foto kegiatan.');
+    } finally {
+      setStorageActionBusy(null);
     }
   };
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <div className="inline-flex p-1 rounded-xl bg-[#EEF3F0] dark:bg-[#182921] border border-[#DCE5E0] dark:border-[#273B31]">
+        <div className="inline-flex flex-wrap p-1 rounded-xl bg-[#EEF3F0] dark:bg-[#182921] border border-[#DCE5E0] dark:border-[#273B31] gap-0.5">
           <button
             type="button"
             onClick={() => setSubTab('devices')}
@@ -158,6 +221,21 @@ export const DevicesAndSecurityTab: React.FC = () => {
           >
             <Shield size={14} />
             <span>Kebijakan Keamanan</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('storage')}
+            className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 ${
+              subTab === 'storage'
+                ? 'bg-white dark:bg-[#121D18] text-primary shadow-sm'
+                : 'text-text-secondary'
+            }`}
+          >
+            <HardDrive size={14} />
+            <span>
+              Arsip Foto &amp; Disk
+              {storageStats ? ` (${formatBytes(storageStats.totalBytes)})` : ''}
+            </span>
           </button>
         </div>
 
@@ -421,7 +499,7 @@ export const DevicesAndSecurityTab: React.FC = () => {
               <label className="font-bold">Retensi Foto Selfie &amp; Koordinat Mentah (hari - UU PDP)</label>
               <input
                 type="number"
-                min={30}
+                min={7}
                 max={730}
                 value={settings.photoRetentionDays}
                 onChange={(e) =>
@@ -429,6 +507,9 @@ export const DevicesAndSecurityTab: React.FC = () => {
                 }
                 className="w-full min-h-[40px] rounded-xl border border-[#DCE5E0] dark:border-[#273B31] bg-white dark:bg-[#182921] px-3"
               />
+              <p className="text-[11px] text-text-secondary">
+                Rentang 7–730 hari (default 180 hari). Foto kedaluwarsa dihapus otomatis dari VPS.
+              </p>
             </div>
           </div>
 
@@ -534,6 +615,200 @@ export const DevicesAndSecurityTab: React.FC = () => {
         </form>
       )}
 
+      {/* STORAGE & PHOTO ARCHIVE MANAGEMENT TAB */}
+      {subTab === 'storage' && (
+        <div className="space-y-4">
+          {/* KPI Storage Summary */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+            <div className="rounded-2xl border border-[#DCE5E0] dark:border-[#273B31] bg-white dark:bg-[#121D18] p-3.5">
+              <p className="text-[11px] font-bold text-text-secondary">Ruang Disk Terpakai</p>
+              <p className="text-xl font-extrabold text-primary mt-1 tabular-nums">
+                {formatBytes(storageStats?.totalBytes || 0)}
+              </p>
+              <p className="text-[11px] text-text-secondary mt-0.5">
+                {storageStats?.totalFilesOnDisk || 0} berkas di folder privat
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-[#DCE5E0] dark:border-[#273B31] bg-white dark:bg-[#121D18] p-3.5">
+              <p className="text-[11px] font-bold text-text-secondary">Foto Aktif Terarsip</p>
+              <p className="text-xl font-extrabold text-text-primary dark:text-text-darkPrimary mt-1 tabular-nums">
+                {storageStats?.activeFileCount || 0} foto
+              </p>
+              <p className="text-[11px] text-text-secondary mt-0.5">
+                Rata-rata {formatBytes(storageStats?.avgBytesPerFile || 0)}/foto
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-[#DCE5E0] dark:border-[#273B31] bg-white dark:bg-[#121D18] p-3.5">
+              <p className="text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                Foto Lama (Non-WebP)
+              </p>
+              <p className="text-xl font-extrabold text-amber-700 dark:text-amber-300 mt-1 tabular-nums">
+                {storageStats?.legacyFileCount || 0} foto
+              </p>
+              <p className="text-[11px] text-text-secondary mt-0.5">
+                {formatBytes(storageStats?.legacyBytes || 0)} dapat dikompres
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-[#DCE5E0] dark:border-[#273B31] bg-white dark:bg-[#121D18] p-3.5">
+              <p className="text-[11px] font-bold text-text-secondary">Berkas Yatim / Sisa</p>
+              <p className="text-xl font-extrabold text-text-primary dark:text-text-darkPrimary mt-1 tabular-nums">
+                {storageStats?.orphanFileCount || 0} berkas
+              </p>
+              <p className="text-[11px] text-text-secondary mt-0.5">
+                {formatBytes(storageStats?.orphanBytes || 0)} di luar arsip aktif
+              </p>
+            </div>
+          </div>
+
+          {/* Maintenance Actions */}
+          <div className="rounded-2xl border border-[#DCE5E0] dark:border-[#273B31] bg-white dark:bg-[#121D18] p-4 space-y-3">
+            <div className="text-xs space-y-1">
+              <p className="font-bold text-sm text-text-primary dark:text-text-darkPrimary">
+                Efisiensi Disk &amp; Pembersihan Arsip Foto Kegiatan
+              </p>
+              <p className="text-text-secondary leading-relaxed">
+                Menghapus arsip foto selfie lama hanya membersihkan berkas gambar di disk VPS agar
+                hemat ruang. <b>Data kehadiran (status Hadir, jam masuk WITA, jarak GPS, dan cetak
+                PDF Daftar Hadir) tetap utuh dan tidak ikut terhapus.</b>
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                disabled={storageActionBusy !== null || (storageStats?.legacyFileCount || 0) === 0}
+                onClick={handleOptimizeLegacyPhotos}
+                className="min-h-[40px] px-4 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <Sparkles size={14} />
+                <span>
+                  {storageActionBusy === 'optimize'
+                    ? 'Mengoptimalkan ke WebP...'
+                    : `Optimalkan Foto Lama ke WebP (${storageStats?.legacyFileCount || 0})`}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                disabled={storageActionBusy !== null}
+                onClick={handleRunRetention}
+                className="min-h-[40px] px-4 rounded-xl border border-[#DCE5E0] dark:border-[#273B31] text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <Trash2 size={14} />
+                <span>
+                  {storageActionBusy === 'retention'
+                    ? 'Membersihkan...'
+                    : 'Jalankan Retensi & File Yatim'}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          {/* Per-Event Photo Breakdown */}
+          <div className="rounded-2xl border border-[#DCE5E0] dark:border-[#273B31] bg-white dark:bg-[#121D18] overflow-hidden">
+            <div className="px-4 py-3 border-b border-[#DCE5E0] dark:border-[#273B31] flex items-center justify-between gap-2">
+              <h4 className="text-sm font-bold">Arsip Foto Per Kegiatan</h4>
+              <span className="text-xs text-text-secondary">
+                {storageStats?.events.length || 0} kegiatan memiliki foto
+              </span>
+            </div>
+
+            {!storageStats || storageStats.events.length === 0 ? (
+              <div className="p-8 text-center text-xs text-text-secondary flex flex-col items-center gap-2">
+                <ImageOff size={24} className="opacity-40" />
+                <span>Belum ada arsip foto presensi aktif tersimpan di server.</span>
+              </div>
+            ) : (
+              <>
+                {/* Mobile Cards */}
+                <div className="divide-y divide-[#DCE5E0] dark:divide-[#273B31] md:hidden">
+                  {storageStats.events.map((ev) => (
+                    <div key={ev.eventId} className="p-3.5 space-y-2.5 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-bold text-sm text-text-primary dark:text-text-darkPrimary line-clamp-2">
+                            {ev.title}
+                          </p>
+                          <p className="text-[11px] text-text-secondary mt-0.5">
+                            {ev.eventDate} • {ev.photoCount} foto ({formatBytes(ev.totalBytes)})
+                          </p>
+                        </div>
+                        {ev.legacyCount > 0 && (
+                          <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold shrink-0">
+                            {ev.legacyCount} JPEG
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={storageActionBusy !== null}
+                        onClick={() => setPurgeConfirmEvent(ev)}
+                        className="w-full min-h-[38px] px-3 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs font-bold flex items-center justify-center gap-1.5"
+                      >
+                        <Trash2 size={13} />
+                        <span>Hapus Massal Foto Kegiatan ({ev.photoCount})</span>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Desktop Table */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-[#F8FAF9] dark:bg-[#16231D] text-text-secondary uppercase text-[11px]">
+                      <tr>
+                        <th className="px-4 py-2.5">Kegiatan</th>
+                        <th className="px-3 py-2.5">Tanggal</th>
+                        <th className="px-3 py-2.5">Jumlah Foto</th>
+                        <th className="px-3 py-2.5">Ukuran Disk</th>
+                        <th className="px-4 py-2.5 text-right">Aksi Arsip</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#DCE5E0] dark:divide-[#273B31]">
+                      {storageStats.events.map((ev) => (
+                        <tr key={ev.eventId} className="hover:bg-[#F8FAF9]/60 dark:hover:bg-[#182921]/50">
+                          <td className="px-4 py-2.5 font-bold text-text-primary dark:text-text-darkPrimary">
+                            {ev.title}
+                          </td>
+                          <td className="px-3 py-2.5 tabular-nums text-text-secondary">
+                            {ev.eventDate}
+                          </td>
+                          <td className="px-3 py-2.5">
+                            <span className="font-semibold">{ev.photoCount} foto</span>
+                            {ev.legacyCount > 0 && (
+                              <span className="ml-2 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
+                                {ev.legacyCount} JPEG
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2.5 font-bold tabular-nums">
+                            {formatBytes(ev.totalBytes)}
+                          </td>
+                          <td className="px-4 py-2.5 text-right">
+                            <button
+                              type="button"
+                              disabled={storageActionBusy !== null}
+                              onClick={() => setPurgeConfirmEvent(ev)}
+                              className="px-3 py-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 font-bold inline-flex items-center gap-1"
+                            >
+                              <Trash2 size={13} />
+                              <span>Hapus Massal Foto</span>
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* BLOCK / RESET DEVICE REASON MODAL */}
       {actionTarget && (
         <div
@@ -597,6 +872,65 @@ export const DevicesAndSecurityTab: React.FC = () => {
                 }`}
               >
                 {actionBusy ? 'Memproses...' : 'Konfirmasi'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* BULK PURGE EVENT PHOTOS CONFIRMATION MODAL */}
+      {purgeConfirmEvent && (
+        <div
+          className="mp-mobile-overlay-center fixed inset-0 z-[2100] flex items-center justify-center p-4"
+          onClick={() => storageActionBusy !== 'purge' && setPurgeConfirmEvent(null)}
+        >
+          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm" aria-hidden="true" />
+          <div
+            data-mp-modal="true"
+            onClick={(e) => e.stopPropagation()}
+            className="relative z-10 w-full max-w-md rounded-2xl bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-red-100 text-red-600 flex items-center justify-center shrink-0">
+                <AlertTriangle size={20} />
+              </div>
+              <div className="flex-1 min-w-0">
+                <h3 className="text-base font-bold text-text-primary dark:text-text-darkPrimary">
+                  Hapus Arsip Foto Kegiatan Ini?
+                </h3>
+                <p className="text-xs text-text-secondary mt-1">
+                  Anda akan menghapus permanen <b>{purgeConfirmEvent.photoCount} foto selfie</b> (
+                  <b>{formatBytes(purgeConfirmEvent.totalBytes)}</b>) milik kegiatan:
+                </p>
+                <p className="text-xs font-bold text-text-primary dark:text-text-darkPrimary mt-1">
+                  “{purgeConfirmEvent.title}” ({purgeConfirmEvent.eventDate})
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/50 p-3 text-[11px] text-emerald-900 dark:text-emerald-200">
+              Data presensi (status <b>Hadir</b>, waktu WITA, jarak GPS, dan PDF Daftar Hadir) tetap
+              utuh tersimpan. Aksi ini tercatat dalam Audit Log administrator.
+            </div>
+
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={storageActionBusy === 'purge'}
+                onClick={() => setPurgeConfirmEvent(null)}
+                className="min-h-[40px] px-4 rounded-xl border border-[#DCE5E0] text-xs font-bold"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={storageActionBusy === 'purge'}
+                onClick={handleConfirmPurgeEventPhotos}
+                className="min-h-[40px] px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-60"
+              >
+                <Trash2 size={14} />
+                <span>
+                  {storageActionBusy === 'purge' ? 'Menghapus Foto...' : 'Ya, Hapus Permanen'}
+                </span>
               </button>
             </div>
           </div>

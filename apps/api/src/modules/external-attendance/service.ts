@@ -1,10 +1,19 @@
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
-import sharp from "sharp";
-import { and, desc, eq, gt, inArray, isNull, lte, ne, notInArray, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, notInArray, sql } from "drizzle-orm";
 import { db } from "../../db";
 import { getExtAttendancePrivateUploadDir } from "../../db/extAttendanceMigration";
+import {
+  compressAttendancePhotoToWebp,
+  isInsideUploadRoot,
+  purgeOrphanUploadFiles,
+  removeDirIfEmpty,
+  removeEventUploadDirRecursive,
+  safeUnlinkPhotoFile,
+  sanitizeRetentionDays,
+  scanUploadDirectory,
+} from "./photoStorage";
 import {
   attendanceSecurityLogs,
   cardSettings,
@@ -143,10 +152,7 @@ export class ExternalAttendanceService {
       payload.maxLocationAgeSeconds !== undefined
         ? Math.min(180, Math.max(5, Number(payload.maxLocationAgeSeconds)))
         : current.maxLocationAgeSeconds;
-    const retention =
-      payload.photoRetentionDays !== undefined
-        ? Math.min(730, Math.max(30, Number(payload.photoRetentionDays)))
-        : current.photoRetentionDays;
+    const retention = sanitizeRetentionDays(payload.photoRetentionDays, current.photoRetentionDays);
 
     const allowedIntegrity = [
       "require_strong",
@@ -232,60 +238,97 @@ export class ExternalAttendanceService {
   /**
    * Pembersihan data pribadi terjadwal sesuai UU No. 27/2022 (retensi foto selfie & koordinat rinci).
    */
-  static async purgeExpiredPiiRetention(): Promise<{ purgedRecords: number; deletedFiles: number }> {
+  static async purgeExpiredPiiRetention(): Promise<{
+    purgedRecords: number;
+    deletedFiles: number;
+    deletedOrphans: number;
+    freedBytes: number;
+  }> {
     const now = new Date();
+    const settings = await this.getSettings();
+    const uploadRoot = getExtAttendancePrivateUploadDir();
+
     const expired = await db
       .select({
         recordId: extAttendanceRecords.id,
         photoId: extAttendanceRecords.photoId,
-        storedPath: extAttendancePhotos.storedPath,
       })
       .from(extAttendanceRecords)
-      .leftJoin(extAttendancePhotos, eq(extAttendanceRecords.photoId, extAttendancePhotos.id))
       .where(
         and(
           isNull(extAttendanceRecords.piiPurgedAt),
           sql`${extAttendanceRecords.retainedUntil} <= ${now}`
         )
       )
-      .limit(250);
+      .limit(500);
 
     let purgedRecords = 0;
     let deletedFiles = 0;
+    let freedBytes = 0;
 
-    for (const row of expired) {
-      try {
-        if (row.storedPath && fs.existsSync(row.storedPath)) {
-          fs.unlinkSync(row.storedPath);
-          deletedFiles++;
-        }
-        if (row.photoId) {
-          await db
-            .update(extAttendancePhotos)
-            .set({ purgedAt: now })
-            .where(eq(extAttendancePhotos.id, row.photoId));
-        }
-        await db
-          .update(extAttendanceRecords)
-          .set({
-            submittedLat: null,
-            submittedLng: null,
-            piiPurgedAt: now,
-            updatedAt: now,
-          })
-          .where(eq(extAttendanceRecords.id, row.recordId));
-        purgedRecords++;
-      } catch (err) {
-        logger.warn({ err, recordId: row.recordId }, "[ext-attendance] Retention cleanup warning");
-      }
+    if (expired.length > 0) {
+      const expiredRecordIds = expired.map((r) => r.recordId);
+      const expiredPhotoIds = expired.map((r) => r.photoId).filter((id): id is string => Boolean(id));
+      const photoRes = await this.purgePhotoRowsAndFiles(expiredPhotoIds);
+      deletedFiles += photoRes.deletedFiles;
+      freedBytes += photoRes.freedBytes;
+
+      await db
+        .update(extAttendanceRecords)
+        .set({
+          submittedLat: null,
+          submittedLng: null,
+          photoId: null,
+          piiPurgedAt: now,
+          updatedAt: now,
+        })
+        .where(inArray(extAttendanceRecords.id, expiredRecordIds));
+      purgedRecords = expiredRecordIds.length;
     }
+
+    // Bersihkan foto bukti pengajuan manual yang ditolak setelah melewati masa retensi
+    const cutoff = new Date(now.getTime() - settings.photoRetentionDays * 86_400_000);
+    const expiredRejectedManuals = await db
+      .select({ evidencePhotoId: extAttendanceManualRequests.evidencePhotoId })
+      .from(extAttendanceManualRequests)
+      .where(
+        and(
+          eq(extAttendanceManualRequests.status, "rejected"),
+          isNotNull(extAttendanceManualRequests.evidencePhotoId),
+          lte(extAttendanceManualRequests.createdAt, cutoff)
+        )
+      )
+      .limit(500);
+
+    const rejectedPhotoIds = expiredRejectedManuals
+      .map((m) => m.evidencePhotoId)
+      .filter((id): id is string => Boolean(id));
+    if (rejectedPhotoIds.length > 0) {
+      const manualRes = await this.purgePhotoRowsAndFiles(rejectedPhotoIds);
+      deletedFiles += manualRes.deletedFiles;
+      freedBytes += manualRes.freedBytes;
+    }
+
+    // Sapu file yatim (orphan) & folder kosong yang tidak lagi dirujuk oleh arsip foto aktif
+    const activePhotos = await db
+      .select({ storedPath: extAttendancePhotos.storedPath })
+      .from(extAttendancePhotos)
+      .where(isNull(extAttendancePhotos.purgedAt));
+    const activePathSet = new Set(activePhotos.map((p) => path.resolve(p.storedPath)));
+    const orphanRes = purgeOrphanUploadFiles(uploadRoot, activePathSet, now.getTime());
+    freedBytes += orphanRes.orphanBytesFreed;
 
     // Also prune expired challenges older than 24 hours
     await db
       .delete(extAttendanceChallenges)
       .where(sql`${extAttendanceChallenges.expiresAt} < ${new Date(Date.now() - 86_400_000)}`);
 
-    return { purgedRecords, deletedFiles };
+    return {
+      purgedRecords,
+      deletedFiles,
+      deletedOrphans: orphanRes.orphanFilesDeleted,
+      freedBytes,
+    };
   }
 
   // ─── Security Logging Helper ────────────────────────────────────────────
@@ -832,6 +875,9 @@ export class ExternalAttendanceService {
       .where(eq(extAttendanceEvents.id, eventId))
       .returning();
     if (!deleted) throw new ExtAttendanceError("Kegiatan tidak ditemukan.", 404);
+
+    // Pastikan direktori foto sisa (mis. bukti pengajuan manual/file yatim) ikut terhapus saat hard-delete
+    removeEventUploadDirRecursive(getExtAttendancePrivateUploadDir(), eventId);
 
     await logAuditEvent({
       userId,
@@ -2252,18 +2298,17 @@ export class ExternalAttendanceService {
       });
     }
 
-    // Re-encode JPEG via Sharp untuk menghilangkan script/polyglot file berbahaya
-    const sanitizedBuffer = await sharp(file.buffer)
-      .rotate()
-      .resize(1080, 1080, { fit: "inside", withoutEnlargement: true })
-      .jpeg({ quality: 82 })
-      .toBuffer();
+    // Re-encode WebP terkompresi via Sharp (640px, Q65) untuk menghapus EXIF/polyglot & hemat disk
+    const { buffer: sanitizedBuffer, mimeType: photoMimeType } = await compressAttendancePhotoToWebp(
+      file.buffer,
+      "gps_selfie"
+    );
 
     const eventPhotoDir = path.join(getExtAttendancePrivateUploadDir(), eventId);
     if (!fs.existsSync(eventPhotoDir)) {
       fs.mkdirSync(eventPhotoDir, { recursive: true });
     }
-    const photoFileName = `selfie_${crypto.randomUUID()}.jpg`;
+    const photoFileName = `selfie_${crypto.randomUUID()}.webp`;
     const storedPath = path.join(eventPhotoDir, photoFileName);
 
     let committedRecord: any;
@@ -2328,7 +2373,7 @@ export class ExternalAttendanceService {
             fileName: photoFileName,
             storedPath,
             sha256Hash: actualPhotoHash,
-            mimeType: "image/jpeg",
+            mimeType: photoMimeType,
             fileSize: sanitizedBuffer.length,
             capturedSource: "camerax_front",
           })
@@ -2473,15 +2518,14 @@ export class ExternalAttendanceService {
 
     let evidencePhotoId: string | null = null;
     if (file?.buffer && file.buffer.length > 0) {
-      const sanitized = await sharp(file.buffer)
-        .rotate()
-        .resize(1280, 1280, { fit: "inside", withoutEnlargement: true })
-        .jpeg({ quality: 82 })
-        .toBuffer();
+      const { buffer: sanitized, mimeType: evidenceMimeType } = await compressAttendancePhotoToWebp(
+        file.buffer,
+        "manual_evidence"
+      );
 
       const evDir = path.join(getExtAttendancePrivateUploadDir(), eventId);
       if (!fs.existsSync(evDir)) fs.mkdirSync(evDir, { recursive: true });
-      const fileName = `manual_${crypto.randomUUID()}.jpg`;
+      const fileName = `manual_${crypto.randomUUID()}.webp`;
       const storedPath = path.join(evDir, fileName);
       fs.writeFileSync(storedPath, sanitized);
 
@@ -2495,7 +2539,7 @@ export class ExternalAttendanceService {
           fileName,
           storedPath,
           sha256Hash: sha,
-          mimeType: "image/jpeg",
+          mimeType: evidenceMimeType,
           fileSize: sanitized.length,
           capturedSource: "manual_evidence",
         })
@@ -2919,7 +2963,8 @@ export class ExternalAttendanceService {
           const photoRow = p.photoId ? photoMap.get(p.photoId) : null;
           if (targetRow && photoRow && !photoRow.purgedAt && fs.existsSync(photoRow.storedPath)) {
             const buf = fs.readFileSync(photoRow.storedPath);
-            targetRow.photoDataUrl = `data:image/jpeg;base64,${buf.toString("base64")}`;
+            const resolvedMime = photoRow.mimeType || "image/jpeg";
+            targetRow.photoDataUrl = `data:${resolvedMime};base64,${buf.toString("base64")}`;
           }
           void idx;
         });
@@ -3333,5 +3378,387 @@ export class ExternalAttendanceService {
     }
 
     return { eventsChecked, dispatchedCount };
+  }
+
+  // ─── Photo Archive Management, WebP Optimization & Storage Analytics ─────────
+
+  private static async purgePhotoRowsAndFiles(photoIds: string[]): Promise<{
+    deletedPhotos: number;
+    deletedFiles: number;
+    freedBytes: number;
+  }> {
+    const uniqueIds = Array.from(new Set(photoIds.filter(Boolean)));
+    if (uniqueIds.length === 0) {
+      return { deletedPhotos: 0, deletedFiles: 0, freedBytes: 0 };
+    }
+
+    const uploadRoot = getExtAttendancePrivateUploadDir();
+    const rows = await db
+      .select({
+        id: extAttendancePhotos.id,
+        storedPath: extAttendancePhotos.storedPath,
+        purgedAt: extAttendancePhotos.purgedAt,
+      })
+      .from(extAttendancePhotos)
+      .where(inArray(extAttendancePhotos.id, uniqueIds));
+
+    const activeRows = rows.filter((r) => !r.purgedAt);
+    const activeIds = activeRows.map((r) => r.id);
+    if (activeIds.length === 0) {
+      return { deletedPhotos: 0, deletedFiles: 0, freedBytes: 0 };
+    }
+
+    const now = new Date();
+    await db.transaction(async (tx) => {
+      await tx
+        .update(extAttendanceRecords)
+        .set({ photoId: null, updatedAt: now })
+        .where(inArray(extAttendanceRecords.photoId, activeIds));
+
+      await tx
+        .update(extAttendanceManualRequests)
+        .set({ evidencePhotoId: null, updatedAt: now })
+        .where(inArray(extAttendanceManualRequests.evidencePhotoId, activeIds));
+
+      await tx
+        .update(extAttendancePhotos)
+        .set({ purgedAt: now, fileSize: 0 })
+        .where(inArray(extAttendancePhotos.id, activeIds));
+    });
+
+    let deletedFiles = 0;
+    let freedBytes = 0;
+    const touchedDirs = new Set<string>();
+
+    for (const row of activeRows) {
+      if (row.storedPath) {
+        touchedDirs.add(path.dirname(row.storedPath));
+        const res = safeUnlinkPhotoFile(uploadRoot, row.storedPath);
+        if (res.removed) {
+          deletedFiles += 1;
+          freedBytes += res.freedBytes;
+        }
+      }
+    }
+
+    for (const dir of touchedDirs) {
+      removeDirIfEmpty(uploadRoot, dir);
+    }
+
+    return {
+      deletedPhotos: activeIds.length,
+      deletedFiles,
+      freedBytes,
+    };
+  }
+
+  static async getPhotoStorageStats() {
+    const uploadRoot = getExtAttendancePrivateUploadDir();
+    const scan = scanUploadDirectory(uploadRoot);
+
+    const activePhotoRows = await db
+      .select({
+        id: extAttendancePhotos.id,
+        eventId: extAttendancePhotos.eventId,
+        fileName: extAttendancePhotos.fileName,
+        storedPath: extAttendancePhotos.storedPath,
+        mimeType: extAttendancePhotos.mimeType,
+        fileSize: extAttendancePhotos.fileSize,
+        eventTitle: extAttendanceEvents.title,
+        eventDate: extAttendanceEvents.eventDate,
+        eventStatus: extAttendanceEvents.status,
+      })
+      .from(extAttendancePhotos)
+      .leftJoin(extAttendanceEvents, eq(extAttendancePhotos.eventId, extAttendanceEvents.id))
+      .where(isNull(extAttendancePhotos.purgedAt));
+
+    const activeResolvedPaths = new Set<string>();
+    const diskSizeMap = new Map<string, number>();
+    for (const f of scan.files) {
+      diskSizeMap.set(path.resolve(f.fullPath), f.size);
+    }
+
+    let activeFileCount = 0;
+    let activeTotalBytes = 0;
+    let legacyFileCount = 0;
+    let legacyBytes = 0;
+
+    const byEvent = new Map<
+      string,
+      {
+        eventId: string;
+        title: string;
+        eventDate: string;
+        status: string;
+        photoCount: number;
+        totalBytes: number;
+        legacyCount: number;
+      }
+    >();
+
+    for (const row of activePhotoRows) {
+      const resolved = path.resolve(row.storedPath);
+      activeResolvedPaths.add(resolved);
+      const diskSize = diskSizeMap.get(resolved) ?? Number(row.fileSize || 0);
+      const isWebp =
+        row.mimeType === "image/webp" && row.fileName.toLowerCase().endsWith(".webp");
+
+      activeFileCount += 1;
+      activeTotalBytes += diskSize;
+      if (!isWebp) {
+        legacyFileCount += 1;
+        legacyBytes += diskSize;
+      }
+
+      const existing = byEvent.get(row.eventId) || {
+        eventId: row.eventId,
+        title: row.eventTitle || "Kegiatan Tanpa Judul",
+        eventDate: row.eventDate || "-",
+        status: row.eventStatus || "archived",
+        photoCount: 0,
+        totalBytes: 0,
+        legacyCount: 0,
+      };
+      existing.photoCount += 1;
+      existing.totalBytes += diskSize;
+      if (!isWebp) existing.legacyCount += 1;
+      byEvent.set(row.eventId, existing);
+    }
+
+    let orphanFileCount = 0;
+    let orphanBytes = 0;
+    for (const f of scan.files) {
+      if (!activeResolvedPaths.has(path.resolve(f.fullPath))) {
+        orphanFileCount += 1;
+        orphanBytes += f.size;
+      }
+    }
+
+    const events = Array.from(byEvent.values()).sort((a, b) => {
+      if (b.totalBytes !== a.totalBytes) return b.totalBytes - a.totalBytes;
+      return b.eventDate.localeCompare(a.eventDate);
+    });
+
+    return {
+      activeFileCount,
+      totalFilesOnDisk: scan.totalFiles,
+      totalBytes: scan.totalBytes,
+      activeTotalBytes,
+      avgBytesPerFile: activeFileCount > 0 ? Math.round(activeTotalBytes / activeFileCount) : 0,
+      legacyFileCount,
+      legacyBytes,
+      orphanFileCount,
+      orphanBytes,
+      events,
+    };
+  }
+
+  static async optimizeLegacyPhotos(adminUserId: string, ipAddress?: string) {
+    const uploadRoot = getExtAttendancePrivateUploadDir();
+    const activeRows = await db
+      .select({
+        id: extAttendancePhotos.id,
+        eventId: extAttendancePhotos.eventId,
+        fileName: extAttendancePhotos.fileName,
+        storedPath: extAttendancePhotos.storedPath,
+        mimeType: extAttendancePhotos.mimeType,
+        fileSize: extAttendancePhotos.fileSize,
+        capturedSource: extAttendancePhotos.capturedSource,
+      })
+      .from(extAttendancePhotos)
+      .where(isNull(extAttendancePhotos.purgedAt));
+
+    const candidates = activeRows.filter(
+      (r) => r.mimeType !== "image/webp" || !r.fileName.toLowerCase().endsWith(".webp")
+    );
+
+    let convertedCount = 0;
+    let skippedCount = 0;
+    let beforeBytes = 0;
+    let afterBytes = 0;
+
+    for (const row of candidates) {
+      try {
+        if (
+          !row.storedPath ||
+          !isInsideUploadRoot(uploadRoot, row.storedPath) ||
+          !fs.existsSync(row.storedPath)
+        ) {
+          skippedCount += 1;
+          continue;
+        }
+        const origBuf = fs.readFileSync(row.storedPath);
+        beforeBytes += origBuf.length;
+
+        const kind =
+          row.capturedSource === "manual_evidence" ? "manual_evidence" : "gps_selfie";
+        const compressed = await compressAttendancePhotoToWebp(origBuf, kind);
+
+        const baseName = path.basename(row.fileName, path.extname(row.fileName)) || row.id;
+        const newFileName = `${baseName}.webp`;
+        const newStoredPath = path.join(path.dirname(row.storedPath), newFileName);
+
+        fs.writeFileSync(newStoredPath, compressed.buffer);
+        await db
+          .update(extAttendancePhotos)
+          .set({
+            fileName: newFileName,
+            storedPath: newStoredPath,
+            mimeType: compressed.mimeType,
+            fileSize: compressed.buffer.length,
+          })
+          .where(eq(extAttendancePhotos.id, row.id));
+
+        if (path.resolve(newStoredPath) !== path.resolve(row.storedPath)) {
+          safeUnlinkPhotoFile(uploadRoot, row.storedPath);
+        }
+
+        convertedCount += 1;
+        afterBytes += compressed.buffer.length;
+      } catch (err) {
+        logger.warn({ err, photoId: row.id }, "[ext-attendance] Failed optimizing legacy photo");
+        skippedCount += 1;
+      }
+    }
+
+    const savedBytes = Math.max(0, beforeBytes - afterBytes);
+    if (convertedCount > 0) {
+      await logAuditEvent({
+        userId: adminUserId,
+        action: "EXT_ATTENDANCE_PHOTOS_OPTIMIZED",
+        targetType: "ext_attendance_photos",
+        targetId: "batch-webp",
+        details: JSON.stringify({
+          candidates: candidates.length,
+          convertedCount,
+          skippedCount,
+          beforeBytes,
+          afterBytes,
+          savedBytes,
+        }),
+        ipAddress,
+      });
+    }
+
+    return {
+      ok: true,
+      candidates: candidates.length,
+      convertedCount,
+      skippedCount,
+      beforeBytes,
+      afterBytes,
+      savedBytes,
+    };
+  }
+
+  static async purgeEventPhotos(eventId: string, adminUserId: string, ipAddress?: string) {
+    const [ev] = await db
+      .select({ id: extAttendanceEvents.id, title: extAttendanceEvents.title })
+      .from(extAttendanceEvents)
+      .where(eq(extAttendanceEvents.id, eventId))
+      .limit(1);
+
+    if (!ev) {
+      throw new ExtAttendanceError("Kegiatan eksternal tidak ditemukan.", 404);
+    }
+
+    const photoRows = await db
+      .select({ id: extAttendancePhotos.id })
+      .from(extAttendancePhotos)
+      .where(
+        and(eq(extAttendancePhotos.eventId, eventId), isNull(extAttendancePhotos.purgedAt))
+      );
+
+    const purgeRes = await this.purgePhotoRowsAndFiles(photoRows.map((p) => p.id));
+    const dirCleanup = removeEventUploadDirRecursive(getExtAttendancePrivateUploadDir(), eventId);
+
+    const deletedFiles = purgeRes.deletedFiles + dirCleanup.removedFiles;
+    const freedBytes = purgeRes.freedBytes + dirCleanup.freedBytes;
+
+    await logAuditEvent({
+      userId: adminUserId,
+      action: "EXT_ATTENDANCE_EVENT_PHOTOS_PURGED",
+      targetType: "ext_attendance_events",
+      targetId: eventId,
+      details: JSON.stringify({
+        eventTitle: ev.title,
+        deletedPhotos: purgeRes.deletedPhotos,
+        deletedFiles,
+        freedBytes,
+      }),
+      ipAddress,
+    });
+
+    return {
+      ok: true,
+      eventId,
+      eventTitle: ev.title,
+      deletedPhotos: purgeRes.deletedPhotos,
+      deletedFiles,
+      freedBytes,
+    };
+  }
+
+  static async purgeSinglePhoto(photoId: string, adminUserId: string, ipAddress?: string) {
+    const [photoRow] = await db
+      .select({
+        id: extAttendancePhotos.id,
+        eventId: extAttendancePhotos.eventId,
+        fileName: extAttendancePhotos.fileName,
+        storedPath: extAttendancePhotos.storedPath,
+        purgedAt: extAttendancePhotos.purgedAt,
+      })
+      .from(extAttendancePhotos)
+      .where(eq(extAttendancePhotos.id, photoId))
+      .limit(1);
+
+    if (!photoRow) {
+      throw new ExtAttendanceError("Arsip foto tidak ditemukan.", 404);
+    }
+
+    if (photoRow.purgedAt) {
+      const uploadRoot = getExtAttendancePrivateUploadDir();
+      const extra = safeUnlinkPhotoFile(uploadRoot, photoRow.storedPath);
+      return {
+        ok: true,
+        alreadyPurged: true,
+        photoId,
+        eventId: photoRow.eventId,
+        deletedPhotos: 0,
+        deletedFiles: extra.removed ? 1 : 0,
+        freedBytes: extra.freedBytes,
+      };
+    }
+
+    const res = await this.purgePhotoRowsAndFiles([photoId]);
+    const [ev] = await db
+      .select({ title: extAttendanceEvents.title })
+      .from(extAttendanceEvents)
+      .where(eq(extAttendanceEvents.id, photoRow.eventId))
+      .limit(1);
+
+    await logAuditEvent({
+      userId: adminUserId,
+      action: "EXT_ATTENDANCE_PHOTO_PURGED",
+      targetType: "ext_attendance_photos",
+      targetId: photoId,
+      details: JSON.stringify({
+        eventId: photoRow.eventId,
+        eventTitle: ev?.title || "-",
+        fileName: photoRow.fileName,
+        freedBytes: res.freedBytes,
+      }),
+      ipAddress,
+    });
+
+    return {
+      ok: true,
+      alreadyPurged: false,
+      photoId,
+      eventId: photoRow.eventId,
+      deletedPhotos: res.deletedPhotos,
+      deletedFiles: res.deletedFiles,
+      freedBytes: res.freedBytes,
+    };
   }
 }

@@ -118,14 +118,25 @@ export function getPresensiSecurityPlugin(): PresensiSecurityPluginInterface {
   return NativePresensiPlugin;
 }
 
-export function base64ToSelfieFile(base64: string, filename = 'selfie_presensi.jpg'): File {
-  const clean = base64.replace(/^data:[^;]+;base64,/, '');
-  const binary = atob(clean);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) {
-    bytes[i] = binary.charCodeAt(i);
+export function base64ToSelfieFile(
+  base64: string,
+  filename?: string,
+  mimeType = 'image/jpeg'
+): File {
+  const cleanMime = mimeType === 'image/webp' ? 'image/webp' : 'image/jpeg';
+  const ext = cleanMime === 'image/webp' ? 'webp' : 'jpg';
+  const resolvedFilename = filename
+    ? cleanMime === 'image/webp'
+      ? filename.replace(/\.jpe?g$/i, '.webp')
+      : filename
+    : `selfie_presensi.${ext}`;
+  const cleanBase64 = base64.replace(/^data:image\/\w+;base64,/, '');
+  const binaryString = atob(cleanBase64);
+  const bytes = new Uint8Array(binaryString.length);
+  for (let i = 0; i < binaryString.length; i += 1) {
+    bytes[i] = binaryString.charCodeAt(i);
   }
-  return new File([bytes], filename, { type: 'image/jpeg' });
+  return new File([bytes], resolvedFilename, { type: cleanMime });
 }
 
 export function generateUuidV4(): string {

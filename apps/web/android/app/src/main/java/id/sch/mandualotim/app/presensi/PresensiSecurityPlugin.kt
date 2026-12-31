@@ -343,13 +343,14 @@ class PresensiSecurityPlugin : Plugin() {
                 val bytes = file.readBytes()
                 val hashHex = sha256HexLower(bytes)
                 val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
+                val resolvedMime = if (file.name.lowercase().endsWith(".webp")) "image/webp" else "image/jpeg"
                 file.delete()
 
                 call.resolve(
                     JSObject().apply {
                         put("photoHash", hashHex)
                         put("photoBase64", b64)
-                        put("mimeType", "image/jpeg")
+                        put("mimeType", resolvedMime)
                         put("sizeBytes", bytes.size)
                         put("capturedAtMs", System.currentTimeMillis())
                     }

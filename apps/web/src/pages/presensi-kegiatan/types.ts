@@ -277,3 +277,47 @@ export interface ExtNotificationEventPayload {
   message: string;
   createdAt?: string;
 }
+
+export interface ExtPhotoStorageEventBreakdown {
+  eventId: string;
+  title: string;
+  eventDate: string;
+  status: string;
+  photoCount: number;
+  totalBytes: number;
+  legacyCount: number;
+}
+
+export interface ExtPhotoStorageStats {
+  activeFileCount: number;
+  totalFilesOnDisk: number;
+  totalBytes: number;
+  activeTotalBytes: number;
+  avgBytesPerFile: number;
+  legacyFileCount: number;
+  legacyBytes: number;
+  orphanFileCount: number;
+  orphanBytes: number;
+  events: ExtPhotoStorageEventBreakdown[];
+}
+
+export interface ExtOptimizePhotosResult {
+  ok: boolean;
+  candidates: number;
+  convertedCount: number;
+  skippedCount: number;
+  beforeBytes: number;
+  afterBytes: number;
+  savedBytes: number;
+}
+
+export interface ExtPurgePhotosResult {
+  ok: boolean;
+  alreadyPurged?: boolean;
+  photoId?: string;
+  eventId: string;
+  eventTitle?: string;
+  deletedPhotos?: number;
+  deletedFiles: number;
+  freedBytes: number;
+}

@@ -10,6 +10,7 @@ import {
   MapPin,
   RefreshCw,
   ShieldAlert,
+  Trash2,
   Users,
   X,
 } from 'lucide-react';
@@ -45,6 +46,14 @@ export const PimpinanMonitoringTab: React.FC<Props> = ({ initialEventId }) => {
   const [reviewReq, setReviewReq] = useState<ExtManualRequestItem | null>(null);
   const [reviewNotes, setReviewNotes] = useState('');
   const [reviewBusy, setReviewBusy] = useState(false);
+
+  // Photo archive deletion confirmation modal (per event or per individual)
+  const [purgeConfirm, setPurgeConfirm] = useState<
+    | { mode: 'event'; eventId: string; eventTitle: string; photoCount: number }
+    | { mode: 'single'; photoId: string; employeeName: string; label: string }
+    | null
+  >(null);
+  const [purgeBusy, setPurgeBusy] = useState(false);
 
   useEffect(() => {
     if (initialEventId) setSelectedEventId(initialEventId);
@@ -129,6 +138,42 @@ export const PimpinanMonitoringTab: React.FC<Props> = ({ initialEventId }) => {
       setReviewBusy(false);
     }
   };
+
+  const formatBytesShort = (bytes: number) => {
+    if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+    if (bytes < 1024) return `${Math.round(bytes)} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  };
+
+  const handleConfirmPurgePhotos = async () => {
+    if (!purgeConfirm) return;
+    setPurgeBusy(true);
+    try {
+      if (purgeConfirm.mode === 'event') {
+        const res = await extAttendanceApi.purgeEventPhotos(purgeConfirm.eventId);
+        toast.success(
+          `${res.deletedPhotos || 0} foto arsip kegiatan "${purgeConfirm.eventTitle}" dihapus (${formatBytesShort(res.freedBytes)} dibebaskan). Data hadir tetap utuh.`
+        );
+      } else {
+        const res = await extAttendanceApi.purgeSinglePhoto(purgeConfirm.photoId);
+        toast.success(
+          `Foto ${purgeConfirm.employeeName} dihapus dari arsip (${formatBytesShort(res.freedBytes)} dibebaskan). Status presensi tetap utuh.`
+        );
+      }
+      setPurgeConfirm(null);
+      if (selectedEventId) await loadMonitoringDetail(selectedEventId);
+    } catch (err: any) {
+      toast.error(err?.message || 'Gagal menghapus arsip foto presensi.');
+    } finally {
+      setPurgeBusy(false);
+    }
+  };
+
+  const activePhotoCount = detail
+    ? detail.presentList.filter((r) => Boolean(r.photoId)).length +
+      detail.manualQueue.filter((m) => Boolean(m.evidencePhotoId)).length
+    : 0;
 
   return (
     <div className="space-y-4">
@@ -292,9 +337,31 @@ export const PimpinanMonitoringTab: React.FC<Props> = ({ initialEventId }) => {
           {/* Drilldown Lists (Responsive Mobile Cards + Desktop Table) */}
           {filterTab === 'present' && (
             <div className="rounded-2xl border border-[#DCE5E0] dark:border-[#273B31] bg-white dark:bg-[#121D18] overflow-hidden shadow-sm">
-              <div className="px-4 py-3 border-b border-[#DCE5E0] dark:border-[#273B31] flex items-center justify-between">
-                <h4 className="text-sm font-bold">Daftar Pegawai Sudah Presensi</h4>
-                <span className="text-xs text-text-secondary">{detail.presentList.length} orang</span>
+              <div className="px-4 py-3 border-b border-[#DCE5E0] dark:border-[#273B31] flex items-center justify-between gap-2 flex-wrap">
+                <div>
+                  <h4 className="text-sm font-bold">Daftar Pegawai Sudah Presensi</h4>
+                  <span className="text-xs text-text-secondary">
+                    {detail.presentList.length} orang
+                    {activePhotoCount > 0 ? ` • ${activePhotoCount} arsip foto` : ''}
+                  </span>
+                </div>
+                {activePhotoCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPurgeConfirm({
+                        mode: 'event',
+                        eventId: detail.event.id,
+                        eventTitle: detail.event.title,
+                        photoCount: activePhotoCount,
+                      })
+                    }
+                    className="min-h-[34px] px-3 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold flex items-center gap-1.5"
+                  >
+                    <Trash2 size={13} />
+                    <span>Hapus Semua Foto ({activePhotoCount})</span>
+                  </button>
+                )}
               </div>
 
               {detail.presentList.length === 0 ? (
@@ -336,19 +403,37 @@ export const PimpinanMonitoringTab: React.FC<Props> = ({ initialEventId }) => {
                               : 'Verifikasi Manual'}
                           </span>
                           {r.photoId && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setZoomPhoto({
-                                  url: extAttendanceApi.getPhotoUrl(r.photoId!),
-                                  caption: `${r.employeeName} (${r.checkedInTimeWita})`,
-                                })
-                              }
-                              className="px-2.5 py-1 rounded-lg bg-[#ECFDF5] text-emerald-800 font-bold flex items-center gap-1"
-                            >
-                              <Camera size={12} />
-                              <span>Foto</span>
-                            </button>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setZoomPhoto({
+                                    url: extAttendanceApi.getPhotoUrl(r.photoId!),
+                                    caption: `${r.employeeName} (${r.checkedInTimeWita})`,
+                                  })
+                                }
+                                className="px-2.5 py-1 rounded-lg bg-[#ECFDF5] text-emerald-800 font-bold flex items-center gap-1"
+                              >
+                                <Camera size={12} />
+                                <span>Foto</span>
+                              </button>
+                              <button
+                                type="button"
+                                title="Hapus arsip foto individu"
+                                onClick={() =>
+                                  setPurgeConfirm({
+                                    mode: 'single',
+                                    photoId: r.photoId!,
+                                    employeeName: r.employeeName,
+                                    label: `Selfie presensi (${r.checkedInTimeWita})`,
+                                  })
+                                }
+                                className="px-2 py-1 rounded-lg border border-red-200 bg-red-50 text-red-700 font-bold flex items-center gap-1"
+                              >
+                                <Trash2 size={12} />
+                                <span>Hapus</span>
+                              </button>
+                            </div>
                           )}
                         </div>
                       </div>
@@ -408,19 +493,37 @@ export const PimpinanMonitoringTab: React.FC<Props> = ({ initialEventId }) => {
                             </td>
                             <td className="px-4 py-2.5 text-right">
                               {r.photoId ? (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setZoomPhoto({
-                                      url: extAttendanceApi.getPhotoUrl(r.photoId!),
-                                      caption: `${r.employeeName} • ${r.checkedInTimeWita}`,
-                                    })
-                                  }
-                                  className="px-3 py-1 rounded-lg bg-[#ECFDF5] text-emerald-800 font-bold inline-flex items-center gap-1 hover:bg-emerald-100"
-                                >
-                                  <Camera size={13} />
-                                  <span>Lihat Foto</span>
-                                </button>
+                                <div className="inline-flex items-center justify-end gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setZoomPhoto({
+                                        url: extAttendanceApi.getPhotoUrl(r.photoId!),
+                                        caption: `${r.employeeName} • ${r.checkedInTimeWita}`,
+                                      })
+                                    }
+                                    className="px-3 py-1 rounded-lg bg-[#ECFDF5] text-emerald-800 font-bold inline-flex items-center gap-1 hover:bg-emerald-100"
+                                  >
+                                    <Camera size={13} />
+                                    <span>Lihat Foto</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    title="Hapus arsip foto individu (data hadir tetap utuh)"
+                                    onClick={() =>
+                                      setPurgeConfirm({
+                                        mode: 'single',
+                                        photoId: r.photoId!,
+                                        employeeName: r.employeeName,
+                                        label: `Selfie presensi (${r.checkedInTimeWita})`,
+                                      })
+                                    }
+                                    className="px-2.5 py-1 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 font-bold inline-flex items-center gap-1"
+                                  >
+                                    <Trash2 size={13} />
+                                    <span>Hapus</span>
+                                  </button>
+                                </div>
                               ) : (
                                 <span className="text-text-secondary">-</span>
                               )}
@@ -508,18 +611,36 @@ export const PimpinanMonitoringTab: React.FC<Props> = ({ initialEventId }) => {
 
                     <div className="flex items-center gap-2 shrink-0">
                       {m.evidencePhotoId && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setZoomPhoto({
-                              url: extAttendanceApi.getPhotoUrl(m.evidencePhotoId!),
-                              caption: `Bukti Manual: ${m.employeeName}`,
-                            })
-                          }
-                          className="min-h-[38px] px-3 rounded-xl border border-[#DCE5E0] text-xs font-bold"
-                        >
-                          Foto Bukti
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setZoomPhoto({
+                                url: extAttendanceApi.getPhotoUrl(m.evidencePhotoId!),
+                                caption: `Bukti Manual: ${m.employeeName}`,
+                              })
+                            }
+                            className="min-h-[38px] px-3 rounded-xl border border-[#DCE5E0] text-xs font-bold"
+                          >
+                            Foto Bukti
+                          </button>
+                          <button
+                            type="button"
+                            title="Hapus foto bukti"
+                            onClick={() =>
+                              setPurgeConfirm({
+                                mode: 'single',
+                                photoId: m.evidencePhotoId!,
+                                employeeName: m.employeeName,
+                                label: 'Foto bukti verifikasi manual',
+                              })
+                            }
+                            className="min-h-[38px] px-2.5 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs font-bold inline-flex items-center gap-1"
+                          >
+                            <Trash2 size={13} />
+                            <span>Hapus Foto</span>
+                          </button>
+                        </>
                       )}
                       {m.status === 'pending' && (
                         <button
@@ -579,6 +700,77 @@ export const PimpinanMonitoringTab: React.FC<Props> = ({ initialEventId }) => {
             </div>
           )}
         </>
+      )}
+
+      {/* PHOTO ARCHIVE DELETE CONFIRMATION DIALOG */}
+      {purgeConfirm && (
+        <div
+          className="mp-mobile-overlay-center fixed inset-0 z-[2100] flex items-center justify-center p-4"
+          onClick={() => !purgeBusy && setPurgeConfirm(null)}
+        >
+          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm" aria-hidden="true" />
+          <div
+            data-mp-modal="true"
+            onClick={(e) => e.stopPropagation()}
+            className="relative z-10 w-full max-w-md rounded-2xl bg-white dark:bg-[#121D18] border border-[#DCE5E0] dark:border-[#273B31] p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="text-base font-bold text-text-primary dark:text-text-darkPrimary">
+                  {purgeConfirm.mode === 'event'
+                    ? 'Hapus Semua Arsip Foto Kegiatan?'
+                    : 'Hapus Foto Presensi Individu?'}
+                </h3>
+                <p className="text-xs text-text-secondary mt-1">
+                  {purgeConfirm.mode === 'event' ? (
+                    <>
+                      Sebanyak <b>{purgeConfirm.photoCount} foto selfie</b> pada kegiatan{' '}
+                      <b>“{purgeConfirm.eventTitle}”</b> akan dihapus permanen dari penyimpanan VPS.
+                    </>
+                  ) : (
+                    <>
+                      {purgeConfirm.label} milik <b>{purgeConfirm.employeeName}</b> akan dihapus
+                      permanen dari penyimpanan VPS.
+                    </>
+                  )}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={purgeBusy}
+                onClick={() => setPurgeConfirm(null)}
+                className="p-1.5 text-gray-400"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/50 p-3 text-[11px] text-emerald-900 dark:text-emerald-200">
+              Catatan: Data kehadiran (status <b>Hadir</b>, waktu WITA, jarak GPS, dan cetak PDF
+              Daftar Hadir) <b>tidak akan terhapus</b>. Penghapusan tercatat di Audit Log.
+            </div>
+
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={purgeBusy}
+                onClick={() => setPurgeConfirm(null)}
+                className="min-h-[40px] px-4 rounded-xl border border-[#DCE5E0] text-xs font-bold"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={purgeBusy}
+                onClick={handleConfirmPurgePhotos}
+                className="min-h-[40px] px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-60"
+              >
+                <Trash2 size={14} />
+                <span>{purgeBusy ? 'Menghapus...' : 'Ya, Hapus Foto'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* MANUAL REVIEW DIALOG */}

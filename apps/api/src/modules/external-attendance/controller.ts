@@ -461,4 +461,48 @@ export class ExternalAttendanceController {
       handleError(res, err, "Gagal mereset device binding.");
     }
   }
+
+  static async getStorageStats(_req: Request, res: Response) {
+    try {
+      const data = await ExternalAttendanceService.getPhotoStorageStats();
+      res.json(data);
+    } catch (err) {
+      handleError(res, err, "Gagal memuat statistik penyimpanan foto presensi.");
+    }
+  }
+
+  static async optimizeLegacyPhotos(req: Request, res: Response) {
+    try {
+      const data = await ExternalAttendanceService.optimizeLegacyPhotos(req.authUser!.id, req.ip);
+      res.json(data);
+    } catch (err) {
+      handleError(res, err, "Gagal mengoptimalkan foto presensi ke WebP.");
+    }
+  }
+
+  static async purgeEventPhotos(req: Request, res: Response) {
+    try {
+      const data = await ExternalAttendanceService.purgeEventPhotos(
+        req.params.eventId,
+        req.authUser!.id,
+        req.ip
+      );
+      res.json(data);
+    } catch (err) {
+      handleError(res, err, "Gagal menghapus arsip foto kegiatan.");
+    }
+  }
+
+  static async purgeSinglePhoto(req: Request, res: Response) {
+    try {
+      const data = await ExternalAttendanceService.purgeSinglePhoto(
+        req.params.photoId,
+        req.authUser!.id,
+        req.ip
+      );
+      res.json(data);
+    } catch (err) {
+      handleError(res, err, "Gagal menghapus foto presensi.");
+    }
+  }
 }

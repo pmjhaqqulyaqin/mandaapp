@@ -10,6 +10,9 @@ import type {
   ExtLocationMaster,
   ExtManualRequestItem,
   ExtMonitoringEventDetail,
+  ExtOptimizePhotosResult,
+  ExtPhotoStorageStats,
+  ExtPurgePhotosResult,
   ExtRegisteredDeviceItem,
   ExtSecuritySettings,
 } from './types';
@@ -228,8 +231,30 @@ export const extAttendanceApi = {
     extFetch<ExtSecuritySettings>('/admin/settings', { method: 'PUT', data: payload }),
 
   runRetentionCleanup: () =>
-    extFetch<{ purgedPhotos: number; scrubbedRecords: number }>('/admin/maintenance/purge-retention', {
+    extFetch<{
+      purgedRecords: number;
+      deletedFiles: number;
+      deletedOrphans?: number;
+      freedBytes?: number;
+    }>('/admin/maintenance/purge-retention', {
       data: {},
+    }),
+
+  getStorageStats: () => extFetch<ExtPhotoStorageStats>('/admin/storage/stats'),
+
+  optimizeLegacyPhotos: () =>
+    extFetch<ExtOptimizePhotosResult>('/admin/maintenance/optimize-photos', {
+      data: {},
+    }),
+
+  purgeEventPhotos: (eventId: string) =>
+    extFetch<ExtPurgePhotosResult>(`/admin/events/${eventId}/photos`, {
+      method: 'DELETE',
+    }),
+
+  purgeSinglePhoto: (photoId: string) =>
+    extFetch<ExtPurgePhotosResult>(`/admin/photos/${photoId}`, {
+      method: 'DELETE',
     }),
 
   listDevices: () =>
