@@ -31,6 +31,7 @@ import { CameraCapture } from '../components/CameraCapture';
 import { galleryService } from '../lib/services/gallery';
 import { Edit2, Image as ImageIcon, Camera, X, Loader2, Eye, History, Palette, Printer, CreditCard, Settings as SettingsIcon } from 'lucide-react';
 import { ModuleHeaderChips } from '../components/mobile/ModuleHeaderChips';
+import { showNavigationNotice } from '../lib/pendingRedirect';
 
 export const DashboardStudentCard = () => {
   const { user } = useAuth();
@@ -259,6 +260,18 @@ export const DashboardStudentCard = () => {
   const isAdmin = ['admin', 'kepala_madrasah', 'wakil_kepala'].includes(user?.role || '');
   const isStaff = Boolean(user?.role && user.role !== 'orang_tua');
   const isTeacher = isStaff && !isAdmin;
+
+  useEffect(() => {
+    if (!user?.role) return;
+    if ((activeTab === 'settings' || activeTab === 'templates') && !isAdmin) {
+      showNavigationNotice(
+        'error',
+        'Anda tidak memiliki hak akses untuk membuka pengaturan atau template kartu pelajar.',
+        'student-card-admin-denied'
+      );
+      navigate('/dashboard/student-card', { replace: true });
+    }
+  }, [user?.role, activeTab, isAdmin, navigate]);
 
   const uniqueClasses = useMemo(
     () =>

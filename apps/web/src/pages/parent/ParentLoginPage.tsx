@@ -1,9 +1,15 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useSiteSettings } from '../../hooks/api/useSettings';
 import { API_BASE_URL } from '../../lib/api';
 import { hasCachedCredentials } from '../../lib/offlineAuth';
+import {
+  clearPendingRedirect,
+  consumePendingRedirect,
+  formatLocationPath,
+  isSafeInternalRedirectPath,
+} from '../../lib/pendingRedirect';
 import {
   UserSquare2,
   Lock,
@@ -44,6 +50,16 @@ export const ParentLoginPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { get } = useSiteSettings();
+  const resolvedDestRef = useRef<string | null>(null);
+
+  const resolveParentDest = useCallback(() => {
+    const stateFrom = formatLocationPath((location.state as any)?.from);
+    if (isSafeInternalRedirectPath(stateFrom) && stateFrom.startsWith('/portal-ortu')) {
+      clearPendingRedirect();
+      return stateFrom;
+    }
+    return consumePendingRedirect((p) => p.startsWith('/portal-ortu')) || '/portal-ortu';
+  }, [location.state]);
 
   // Keep NISN synced if query param arrives
   useEffect(() => {
@@ -56,14 +72,15 @@ export const ParentLoginPage = () => {
   useEffect(() => {
     if (isAuthenticated && user) {
       if (user.role === 'orang_tua') {
-        const from = (location.state as any)?.from?.pathname;
-        const target = from && from.startsWith('/portal-ortu') && from !== '/portal-ortu/login' ? from : '/portal-ortu';
+        const target = resolvedDestRef.current || resolveParentDest();
+        resolvedDestRef.current = target;
         navigate(target, { replace: true });
       } else {
-        navigate('/dashboard', { replace: true });
+        const staffTarget = consumePendingRedirect((p) => !p.startsWith('/portal-ortu'));
+        navigate(staffTarget || '/dashboard', { replace: true });
       }
     }
-  }, [isAuthenticated, user, navigate, location.state]);
+  }, [isAuthenticated, user, navigate, resolveParentDest]);
 
   // Track online/offline status
   useEffect(() => {
@@ -114,7 +131,9 @@ export const ParentLoginPage = () => {
         }
       } catch {}
 
-      navigate('/portal-ortu', { replace: true });
+      const target = resolvedDestRef.current || resolveParentDest();
+      resolvedDestRef.current = target;
+      navigate(target, { replace: true });
     } catch (err: any) {
       const msg = err?.message || '';
       if (msg === 'OFFLINE_NO_CACHE') {
@@ -129,7 +148,7 @@ export const ParentLoginPage = () => {
     } finally {
       setIsSubmitting(false);
     }
-  }, [nisn, password, rememberMe, loginParent, navigate]);
+  }, [nisn, password, rememberMe, loginParent, resolveParentDest, navigate]);
 
   const busy = isSubmitting || authLoading;
 

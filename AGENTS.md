@@ -101,5 +101,27 @@ Setiap kali mengerjakan, mengimplementasikan, mengaudit, atau memverifikasi modu
    - Foto selfie wajib disimpan secara privat di **`/app/private_uploads/external-attendance/`** (bukan `/uploads/` publik), hanya diakses via endpoint berotorisasi teraudit, tidak dikirim lewat push notification, dan otomatis dibersihkan (bersama koordinat rinci) setelah retensi **`180 hari`** (konfigurabel).
 5. **Hak Akses & Pemeliharaan Progres**:
    - Hak akses **Kepala Madrasah (`kepala_madrasah`) dan Wakil Kepala Madrasah (`wakil_kepala`) disamakan** untuk monitoring real-time, klik drill-down, melihat foto/koordinat, persetujuan verifikasi manual, notifikasi SSE+FCM, dan cetak PDF resmi Kop MAN 2 Lombok Timur; `admin` mengelola kegiatan/lokasi/perangkat/keamanan; `orang_tua`/siswa diblokir.
-   - Jangan menyentuh presensi siswa reguler (`apps/api/src/modules/attendance/`).
-   - Setiap selesai satu tahap (`Tahap 1` s.d. `Tahap 10`), **wajib** memperbarui checklist `[ ]` -> `[x]` pada Bagian 4 `docs/presensi-kegiatan-eksternal-blueprint.md`.
+- Jangan menyentuh presensi siswa reguler (`apps/api/src/modules/attendance/`).
+- Setiap selesai satu tahap (`Tahap 1` s.d. `Tahap 10`), **wajib** memperbarui checklist `[ ]` -> `[x]` pada Bagian 4 `docs/presensi-kegiatan-eksternal-blueprint.md`.
+
+---
+
+## Aturan Khusus Android App Links, Deep Link Navigasi Menu, & Guard Hak Akses (`https://app.mandualotim.sch.id`)
+
+Setiap kali mengerjakan, mengaudit, atau memodifikasi navigasi deep link Android, Google OAuth Custom Tabs (`native-auth`), `AndroidManifest.xml`, `MainActivity.java`, `nginx.conf`, `sw.ts`, `ProtectedRoute.tsx`, `LoginPage.tsx`, maupun proteksi rute `DashboardLayout.tsx`, Anda **WAJIB** terlebih dahulu membaca dan mematuhi dokumen acuan permanen:
+
+- `docs/android-applinks-deeproute-blueprint.md`
+
+### Ringkasan Ketentuan Wajib (Sudah Disetujui Pemilik Sistem — Jangan Ditanyakan Ulang)
+1. **Domain & Pembatasan Path**:
+   - Hanya host aplikasi **`app.mandualotim.sch.id`** yang diklaim sebagai Android App Link (`android:autoVerify="true"`). **Dilarang** mengklaim domain publik `mandualotim.sch.id`.
+   - Rute `/api/*` (khususnya `/api/native-auth/callback`) dan `/.well-known/*` **dilarang** masuk `intent-filter` maupun interceptor deep link `MainActivity.java` agar login Google Custom Tabs tidak terbajak.
+2. **Digital Asset Links (`/.well-known/assetlinks.json`)**:
+   - Wajib disajikan pada `https://app.mandualotim.sch.id/.well-known/assetlinks.json` dengan HTTP `200 OK`, `Content-Type: application/json`, bebas redirect & challenge bot, masuk `denylist` Service Worker (`apps/web/src/sw.ts`), dan mencantumkan **Play App Signing SHA-256** (untuk user Play Store) beserta Upload Key SHA-256 lokal.
+3. **Pelestarian Rute Tujuan Login & Status Sesi**:
+   - Bila pengguna belum login / sudah logout atau terkena HTTP `401` sesi berakhir di server, rute tujuan awal (`pathname + search + hash`) wajib disimpan lewat `pendingRedirect` dan dipulihkan otomatis setelah login sukses (termasuk login Email/Password, Portal Ortu, maupun Google OAuth Custom Tabs via `NativeAuthCompletePage` / `SelectRolePage`).
+   - Mode offline pada `AuthContext` tetap dipertahankan saat jaringan putus (`!navigator.onLine`); hanya HTTP `401` eksplisit dari server yang memicu pembersihan sesi usang.
+4. **Blokir Tegas + Notifikasi Jelas (Anti Silent Redirect)**:
+   - Setiap penolakan hak akses rute menu (`DashboardLayout`), portal role (`ProtectedRoute`), maupun sub-tab admin/pimpinan (`ExternalAttendancePage`, `DashboardStudentCard`) **wajib** menahan rendering konten terlarang dan menampilkan pesan notifikasi yang jelas bagi pengguna.
+5. **Pemeliharaan Progres**:
+   - Setiap selesai satu fase, **wajib** memperbarui checklist `[ ]` -> `[x]` pada Bagian 5 `docs/android-applinks-deeproute-blueprint.md`.

@@ -54,7 +54,7 @@ export const getMobileAppVersionConfig = async (): Promise<MobileAppVersionConfi
     }
   }
 
-  const parsedLatestCode = parseInt(map['mobile_latest_version_code'] || '9', 10);
+  const parsedLatestCode = parseInt(map['mobile_latest_version_code'] || '10', 10);
   const parsedMinCode = parseInt(map['mobile_min_supported_version_code'] || '1', 10);
   const rawChangelog = (map['mobile_update_changelog'] || '').trim();
   const changelog = rawChangelog
@@ -63,19 +63,19 @@ export const getMobileAppVersionConfig = async (): Promise<MobileAppVersionConfi
         .map((line) => line.replace(/^[-•*]\s*/, '').trim())
         .filter(Boolean)
     : [
-        'Pengingat otomatis Presensi Kegiatan Eksternal (In-App & FCM)',
-        'Menu Pintas 3 baris dinamis sesuai kebiasaan akses user',
-        'Tombol Periksa Update & jembatan langsung Google Play Store',
+        'Android App Links: link aplikasi langsung terbuka di MANDALOTIM App',
+        'Navigasi deep-link langsung ke menu tujuan dengan pemulihan pasca-login',
+        'Notifikasi penolakan hak akses & penyempurnaan antarmuka mobile',
       ];
 
-  const latestVersionName = (map['mobile_latest_version_name'] || '').trim() || '1.0.6';
+  const latestVersionName = (map['mobile_latest_version_name'] || '').trim() || '1.0.7';
   const playStoreUrl =
     (map['mobile_playstore_url'] || '').trim() ||
     'https://play.google.com/store/apps/details?id=id.sch.mandualotim.app';
 
   return {
     enabled: map['mobile_update_enabled'] === 'true',
-    latestVersionCode: Number.isFinite(parsedLatestCode) && parsedLatestCode > 0 ? parsedLatestCode : 9,
+    latestVersionCode: Number.isFinite(parsedLatestCode) && parsedLatestCode > 0 ? parsedLatestCode : 10,
     latestVersionName,
     minSupportedVersionCode: Number.isFinite(parsedMinCode) && parsedMinCode > 0 ? parsedMinCode : 1,
     updateTitle: (map['mobile_update_title'] || '').trim() || 'Pembaruan Aplikasi Tersedia',

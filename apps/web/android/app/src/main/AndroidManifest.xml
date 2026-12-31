@@ -31,6 +31,32 @@
                 <data android:scheme="@string/custom_url_scheme" android:host="auth-callback" />
             </intent-filter>
 
+            <!-- Android App Links untuk https://app.mandualotim.sch.id (mengecualikan /api/* agar OAuth Custom Tabs aman) -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="app.mandualotim.sch.id" android:path="" />
+                <data android:scheme="https" android:host="app.mandualotim.sch.id" android:path="/" />
+                <data android:scheme="https" android:host="app.mandualotim.sch.id" android:pathPrefix="/dashboard" />
+                <data android:scheme="https" android:host="app.mandualotim.sch.id" android:pathPrefix="/portal-ortu" />
+                <data android:scheme="https" android:host="app.mandualotim.sch.id" android:pathPrefix="/login" />
+                <data android:scheme="https" android:host="app.mandualotim.sch.id" android:pathPrefix="/select-role" />
+                <data android:scheme="https" android:host="app.mandualotim.sch.id" android:pathPrefix="/attendance" />
+                <data android:scheme="https" android:host="app.mandualotim.sch.id" android:pathPrefix="/ppdb" />
+                <data android:scheme="https" android:host="app.mandualotim.sch.id" android:pathPrefix="/services" />
+                <data android:scheme="https" android:host="app.mandualotim.sch.id" android:pathPrefix="/lkh-generator" />
+                <data android:scheme="https" android:host="app.mandualotim.sch.id" android:pathPrefix="/update-data-siswa" />
+                <data android:scheme="https" android:host="app.mandualotim.sch.id" android:pathPrefix="/alumni-public" />
+                <data android:scheme="https" android:host="app.mandualotim.sch.id" android:pathPrefix="/bk-curhat" />
+                <data android:scheme="https" android:host="app.mandualotim.sch.id" android:pathPrefix="/guru-wali-mandiri" />
+                <data android:scheme="https" android:host="app.mandualotim.sch.id" android:pathPrefix="/news" />
+                <data android:scheme="https" android:host="app.mandualotim.sch.id" android:pathPrefix="/gallery" />
+                <data android:scheme="https" android:host="app.mandualotim.sch.id" android:pathPrefix="/page" />
+                <data android:scheme="https" android:host="app.mandualotim.sch.id" android:pathPrefix="/privacy" />
+                <data android:scheme="https" android:host="app.mandualotim.sch.id" android:pathPrefix="/data-deletion" />
+            </intent-filter>
+
         </activity>
 
         <activity

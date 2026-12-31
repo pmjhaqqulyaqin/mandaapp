@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CalendarRange, MapPin, ShieldCheck, Users } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { showNavigationNotice } from '@/lib/pendingRedirect';
 import { AdminEventsAndLocationsTab } from './AdminEventsAndLocationsTab';
 import { DevicesAndSecurityTab } from './DevicesAndSecurityTab';
 import { PimpinanMonitoringTab } from './PimpinanMonitoringTab';
@@ -26,11 +27,22 @@ export const ExternalAttendancePage: React.FC = () => {
     if (focusId) {
       setFocusEventId(focusId);
       setActiveTab('staff');
-    } else if (isSupervisor && evId) {
-      setMonitorEventId(evId);
-      setActiveTab('monitoring');
+    } else if (evId) {
+      if (isSupervisor) {
+        setMonitorEventId(evId);
+        setActiveTab('monitoring');
+      } else if (role) {
+        showNavigationNotice(
+          'error',
+          'Akses ditolak: Anda tidak memiliki hak akses monitoring pimpinan pada kegiatan ini.',
+          'ext-attendance-monitor-denied'
+        );
+        const next = new URLSearchParams(searchParams);
+        next.delete('eventId');
+        setSearchParams(next, { replace: true });
+      }
     }
-  }, [isSupervisor, searchParams]);
+  }, [isSupervisor, role, searchParams, setSearchParams]);
 
   const handleFocusConsumed = useCallback(() => {
     setFocusEventId(null);

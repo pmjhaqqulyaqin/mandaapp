@@ -17,6 +17,7 @@ import { MobileAppUpdateModal } from './components/MobileAppUpdateModal';
 import { lazyWithRetry } from './lib/lazyWithRetry';
 import { WEBSITE_URL } from './lib/domainConfig';
 import { apiClient } from './lib/api';
+import { showNavigationNotice } from './lib/pendingRedirect';
 
 /**
  * AppRootRedirect: "/" on the APP subdomain.
@@ -35,6 +36,12 @@ function NativeBackHandler() {
       __onAndroidBackPressed?: () => boolean;
       __onNativeAuthCallback?: (code: string | null, error: string | null) => void;
       __handleMobileUpdateBack?: () => boolean;
+      __mandaNavigate?: (routePath: string) => void;
+    };
+    win.__mandaNavigate = (routePath: string) => {
+      if (typeof routePath === 'string' && routePath.trim()) {
+        navigate(routePath);
+      }
     };
     win.__onAndroidBackPressed = () => {
       if (win.__handleMobileUpdateBack?.()) {
@@ -69,9 +76,23 @@ function NativeBackHandler() {
     return () => {
       delete win.__onAndroidBackPressed;
       delete win.__onNativeAuthCallback;
+      delete win.__mandaNavigate;
     };
   }, [location.pathname, navigate, isWebsiteViewerOpen, closeWebsite, logout]);
 
+  return null;
+}
+
+function DashboardNotFoundRedirect() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    showNavigationNotice(
+      'error',
+      'Menu atau halaman dashboard tidak ditemukan.',
+      'dashboard-route-not-found'
+    );
+    navigate('/dashboard', { replace: true });
+  }, [navigate]);
   return null;
 }
 
@@ -468,6 +489,7 @@ function App() {
 
               <Route path="ppdb/penilaian" element={<PPDBPenilaianPage />} />
               <Route path="ppdb/*" element={<PPDBAdminPage />} />
+              <Route path="*" element={<DashboardNotFoundRedirect />} />
             </Route>
             <Route path="/lkh-generator" element={<Navigate to="/dashboard/lkh-generator" replace />} />
             <Route path="/lkh-generator/*" element={<LkhLegacyRedirect />} />

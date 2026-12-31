@@ -32,6 +32,15 @@ interface ApiRequestOptions extends RequestInit {
   data?: unknown;
 }
 
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
 export async function apiClient<T>(
   endpoint: string,
   options: ApiRequestOptions = {}
@@ -78,7 +87,7 @@ export async function apiClient<T>(
       } catch {
         errorMessage = response.statusText;
       }
-      throw new Error(errorMessage);
+      throw new ApiError(errorMessage, response.status);
     }
 
     // Handle empty responses

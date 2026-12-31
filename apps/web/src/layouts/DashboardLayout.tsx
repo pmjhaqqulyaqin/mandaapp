@@ -3,7 +3,13 @@ import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { ThemeToggle } from '@mandaapp/ui';
 import { useAuth } from '../contexts/AuthContext';
 import { useAcademicPeriod, canUserSwitchAcademicPeriod } from '../contexts/AcademicPeriodContext';
-import { apiClient, API_BASE_URL } from '../lib/api';
+import { apiClient, ApiError, API_BASE_URL } from '../lib/api';
+import {
+  clearPendingRedirect,
+  formatLocationPath,
+  savePendingRedirect,
+  showNavigationNotice,
+} from '../lib/pendingRedirect';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
 import { getUnsyncedLkhCount } from '../lib/lkhOfflineDb';
 import { useSiteSettings } from '../hooks/api/useSettings';
@@ -328,12 +334,24 @@ export const DashboardLayout = () => {
         setHasUserOverride(Boolean(result.hasUserOverride));
       })
       .catch((err) => {
+        if (err instanceof ApiError && err.status === 401 && navigator.onLine) {
+          savePendingRedirect(formatLocationPath(location));
+          showNavigationNotice(
+            'warning',
+            'Sesi login Anda telah berakhir. Silakan login kembali untuk melanjutkan.',
+            'session-expired-notice'
+          );
+          logout().finally(() => {
+            navigate('/login', { replace: true });
+          });
+          return;
+        }
         console.error('Failed to fetch permissions:', err);
-        // Safe minimal fallback — never expose restricted admin menus on failure
+        // Safe minimal fallback — never expose restricted admin menus on network/transient error
         setAllowedMenus((prev) => (prev.length > 0 ? prev : ['overview']));
       })
       .finally(() => setPermissionsLoaded(true));
-  }, [user?.id, user?.role]);
+  }, [user?.id, user?.role, location, logout, navigate]);
 
   // Fetch user menu permissions + penilaian tests in PARALLEL, and refresh on permission updates / tab return
   useEffect(() => {
@@ -462,16 +480,7 @@ export const DashboardLayout = () => {
     return () => window.removeEventListener('mandaapp:open-profile-modal', openProfileListener);
   }, []);
 
-  useEffect(() => {
-    (window as any).__mandaNavigate = (routePath: string) => {
-      if (typeof routePath === 'string' && routePath.trim()) {
-        navigate(routePath);
-      }
-    };
-    return () => {
-      delete (window as any).__mandaNavigate;
-    };
-  }, [navigate]);
+  // Navigation from native notifications / App Links is handled globally in App.tsx NativeBackHandler
 
   const openPeriodSwitcher = useCallback(() => {
     if (!canSwitchPeriod) return;
@@ -565,11 +574,19 @@ export const DashboardLayout = () => {
     allVisibleMenuItems,
   ]);
 
-  // Route protection: redirect immediately once permissions settle
+  // Route protection: redirect immediately once permissions settle with explicit denial toast
   useEffect(() => {
     if (!routeAccess.settled) return;
-    if (!routeAccess.allowed && routeAccess.fallbackHref && routeAccess.fallbackHref !== location.pathname) {
-      navigate(routeAccess.fallbackHref, { replace: true });
+    if (!routeAccess.allowed) {
+      showNavigationNotice(
+        'error',
+        'Anda tidak memiliki hak akses untuk membuka menu ini.',
+        'menu-access-denied'
+      );
+      const target = routeAccess.fallbackHref || '/dashboard';
+      if (target !== location.pathname) {
+        navigate(target, { replace: true });
+      }
     }
   }, [routeAccess, location.pathname, navigate]);
 
@@ -588,6 +605,7 @@ export const DashboardLayout = () => {
         // Ignore IndexedDB unavailability during logout
       }
     }
+    clearPendingRedirect();
     logout();
     navigate('/login');
   };

@@ -758,9 +758,9 @@ class PresensiSecurityPlugin : Plugin() {
                 @Suppress("DEPRECATION")
                 context.packageManager.getPackageInfo(context.packageName, 0)
             }
-            pInfo.versionName ?: "1.0.6"
+            pInfo.versionName ?: "1.0.7"
         } catch (_: Exception) {
-            "1.0.6"
+            "1.0.7"
         }
         return JSObject().apply {
             put("model", "${Build.MANUFACTURER} ${Build.MODEL}".trim())

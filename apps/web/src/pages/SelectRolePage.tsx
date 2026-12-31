@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { apiClient } from '../lib/api';
+import { consumePendingRedirect } from '../lib/pendingRedirect';
 import {
   Eye,
   EyeOff,
@@ -76,14 +77,16 @@ export const SelectRolePage = () => {
       // If parent account somehow lands here, send straight to Parent Portal
       if (dbRole === 'orang_tua') {
         await refreshSession();
-        navigate('/portal-ortu', { replace: true });
+        const parentTarget = consumePendingRedirect((p) => p.startsWith('/portal-ortu'));
+        navigate(parentTarget || '/portal-ortu', { replace: true });
         return;
       }
 
-      // Existing/approved staff (Rule 3): skip onboarding & enter dashboard freely
+      // Existing/approved staff (Rule 3): skip onboarding & enter dashboard or pending target
       if (status.approvalStatus === 'approved' && dbRole) {
         await refreshSession();
-        navigate('/dashboard', { replace: true });
+        const staffTarget = consumePendingRedirect((p) => !p.startsWith('/portal-ortu'));
+        navigate(staffTarget || '/dashboard', { replace: true });
         return;
       }
 

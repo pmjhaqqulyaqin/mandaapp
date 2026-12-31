@@ -1,0 +1,15 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "id.sch.mandualotim.app",
+      "sha256_cert_fingerprints": [
+        "E3:D9:6D:E2:8F:F8:8F:80:B3:0D:4A:9A:33:E3:85:27:4E:F8:43:46:C9:17:33:27:B3:B3:FD:11:18:3B:3A:22",
+        "92:A9:BB:CC:F9:C4:2F:25:A0:DB:DD:55:94:F2:E4:CD:67:3E:E7:FF:58:FD:13:95:52:84:1F:23:E8:C7:3E:58"
+      ]
+    }
+  }
+]

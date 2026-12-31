@@ -1,10 +1,16 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { useAuth } from '../contexts/AuthContext';
 import { useNavigate, useLocation, useSearchParams, Link } from 'react-router-dom';
 import { useSiteSettings } from '../hooks/api/useSettings';
 import { API_BASE_URL } from '../lib/api';
 import { hasCachedCredentials } from '../lib/offlineAuth';
+import {
+  clearPendingRedirect,
+  consumePendingRedirect,
+  formatLocationPath,
+  isSafeInternalRedirectPath,
+} from '../lib/pendingRedirect';
 import {
   Mail,
   Lock,
@@ -35,6 +41,35 @@ export const LoginPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
+  const resolvedDestRef = useRef<string | null>(null);
+
+  const resolvePostLoginDest = useCallback(
+    (targetUser: { role?: string | null; approvalStatus?: string | null } | null) => {
+      const role = targetUser?.role;
+      const isApproved = !targetUser?.approvalStatus || targetUser.approvalStatus === 'approved';
+      const stateFrom = formatLocationPath((location.state as any)?.from);
+
+      if (role === 'orang_tua') {
+        if (isSafeInternalRedirectPath(stateFrom) && stateFrom.startsWith('/portal-ortu')) {
+          clearPendingRedirect();
+          return stateFrom;
+        }
+        return consumePendingRedirect((p) => p.startsWith('/portal-ortu')) || '/portal-ortu';
+      }
+
+      if (!role || !isApproved) {
+        // Keep pendingRedirect stored so SelectRolePage restores it once approved
+        return '/select-role';
+      }
+
+      if (isSafeInternalRedirectPath(stateFrom) && !stateFrom.startsWith('/portal-ortu')) {
+        clearPendingRedirect();
+        return stateFrom;
+      }
+      return consumePendingRedirect((p) => !p.startsWith('/portal-ortu')) || '/dashboard';
+    },
+    [location.state]
+  );
   const [authTab, setAuthTab] = useState<'masuk' | 'daftar'>(() =>
     searchParams.get('tab') === 'daftar' ? 'daftar' : 'masuk'
   );
@@ -57,15 +92,11 @@ export const LoginPage = () => {
   // Auto-redirect if already authenticated
   useEffect(() => {
     if (isAuthenticated && user) {
-      if (user.role === 'orang_tua') {
-        navigate('/portal-ortu', { replace: true });
-      } else if (!user.role || (user.approvalStatus && user.approvalStatus !== 'approved')) {
-        navigate('/select-role', { replace: true });
-      } else {
-        navigate('/dashboard', { replace: true });
-      }
+      const dest = resolvedDestRef.current || resolvePostLoginDest(user);
+      resolvedDestRef.current = dest;
+      navigate(dest, { replace: true });
     }
-  }, [isAuthenticated, user, navigate]);
+  }, [isAuthenticated, user, navigate, resolvePostLoginDest]);
 
   // Handle OAuth error parameters
   useEffect(() => {
@@ -112,15 +143,9 @@ export const LoginPage = () => {
       await login(email, password);
       const savedUser = localStorage.getItem('mandualotim_user');
       const parsedUser = savedUser ? JSON.parse(savedUser) : null;
-      const parsedRole = parsedUser?.role;
-      const isApproved = !parsedUser?.approvalStatus || parsedUser.approvalStatus === 'approved';
-      const defaultDest = parsedRole === 'orang_tua'
-        ? '/portal-ortu'
-        : (!parsedRole || !isApproved)
-          ? '/select-role'
-          : '/dashboard';
-      const from = (!parsedRole || !isApproved) ? defaultDest : ((location.state as any)?.from?.pathname || defaultDest);
-      navigate(from, { replace: true });
+      const dest = resolvedDestRef.current || resolvePostLoginDest(parsedUser);
+      resolvedDestRef.current = dest;
+      navigate(dest, { replace: true });
     } catch (err: any) {
       const msg = err?.message || '';
       const msgLower = msg.toLowerCase();
@@ -139,7 +164,7 @@ export const LoginPage = () => {
     } finally {
       setIsLoadingState(false);
     }
-  }, [email, password, login, location.state, navigate]);
+  }, [email, password, login, resolvePostLoginDest, navigate]);
 
   const handleGoogleLogin = useCallback(async (mode: 'login' | 'register' = 'login') => {
     setError('');

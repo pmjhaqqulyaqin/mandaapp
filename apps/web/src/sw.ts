@@ -28,7 +28,7 @@ const navigationRoute = new NavigationRoute(
     networkTimeoutSeconds: 3,
   }),
   {
-    denylist: [/^\/api\//, /^\/auth\//, /^\/uploads\//],
+    denylist: [/^\/api\//, /^\/auth\//, /^\/uploads\//, /^\/\.well-known\//],
   }
 );
 registerRoute(navigationRoute);

@@ -91,6 +91,7 @@ public class MainActivity extends BridgeActivity {
     private long lastBackPressTime = 0L;
     private long splashStartTimeMs = 0L;
     private boolean hasLoadedAppOnce = false;
+    private boolean isConstructing = false;
     private View splashOverlay = null;
     private volatile String pendingNotifFileName = null;
     private volatile Uri pendingNotifUri = null;
@@ -98,6 +99,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        isConstructing = true;
         registerPlugin(PresensiSecurityPlugin.class);
         super.onCreate(savedInstanceState);
 
@@ -115,7 +117,9 @@ public class MainActivity extends BridgeActivity {
         setupBackNavigation(webView);
         requestNotificationPermissionOnce();
         handleAuthDeepLink(getIntent(), webView, true);
+        handleAppLinkIntent(getIntent(), webView, true);
         handleNotificationRouteIntent(getIntent(), webView, true);
+        isConstructing = false;
     }
 
     @Override
@@ -166,9 +170,52 @@ public class MainActivity extends BridgeActivity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        if (isConstructing) {
+            return;
+        }
         WebView webView = getBridge() != null ? getBridge().getWebView() : null;
         handleAuthDeepLink(intent, webView, false);
+        handleAppLinkIntent(intent, webView, false);
         handleNotificationRouteIntent(intent, webView, false);
+    }
+
+    private String extractAppLinkRoute(Intent intent) {
+        if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) {
+            return null;
+        }
+        Uri data = intent.getData();
+        if (data == null) {
+            return null;
+        }
+        String scheme = data.getScheme();
+        String host = data.getHost();
+        if (!"https".equalsIgnoreCase(scheme) || !"app.mandualotim.sch.id".equalsIgnoreCase(host)) {
+            return null;
+        }
+        String rawPath = data.getEncodedPath();
+        String path = (rawPath == null || rawPath.isEmpty()) ? "/" : rawPath;
+        if (path.startsWith("/api/") || "/api".equals(path) || path.startsWith("/.well-known/")) {
+            return null;
+        }
+        StringBuilder route = new StringBuilder(path);
+        String query = data.getEncodedQuery();
+        if (query != null && !query.isEmpty()) {
+            route.append('?').append(query);
+        }
+        String fragment = data.getEncodedFragment();
+        if (fragment != null && !fragment.isEmpty()) {
+            route.append('#').append(fragment);
+        }
+        return route.toString();
+    }
+
+    private void handleAppLinkIntent(Intent intent, WebView webView, boolean isColdStart) {
+        String cleanRoute = extractAppLinkRoute(intent);
+        if (cleanRoute == null || webView == null) {
+            return;
+        }
+        intent.setData(null);
+        navigateToAppRoute(webView, cleanRoute, isColdStart);
     }
 
     private void handleNotificationRouteIntent(Intent intent, WebView webView, boolean isColdStart) {
@@ -181,12 +228,25 @@ public class MainActivity extends BridgeActivity {
         }
         intent.removeExtra("mandaapp_route");
         final String cleanRoute = route.startsWith("/") ? route : ("/" + route);
-        final String fullUrl = APP_ORIGIN + cleanRoute;
-        if (isColdStart) {
-            mainHandler.postDelayed(() -> webView.loadUrl(fullUrl), 900L);
+        navigateToAppRoute(webView, cleanRoute, isColdStart);
+    }
+
+    private void navigateToAppRoute(WebView webView, String cleanRoute, boolean isColdStart) {
+        final String normalizedRoute = (cleanRoute == null || cleanRoute.isEmpty())
+            ? "/"
+            : (cleanRoute.startsWith("/") ? cleanRoute : ("/" + cleanRoute));
+        final String fullUrl = APP_ORIGIN + normalizedRoute;
+
+        if (isColdStart || !hasLoadedAppOnce) {
+            if ("/".equals(normalizedRoute)) {
+                return;
+            }
+            webView.stopLoading();
+            webView.loadUrl(fullUrl);
             return;
         }
-        String jsCall = "(function(){try{if(window.__mandaNavigate){window.__mandaNavigate(" + JSONObject.quote(cleanRoute) + ");return 'handled';}}catch(e){}return 'missing';})()";
+
+        String jsCall = "(function(){try{if(window.__mandaNavigate){window.__mandaNavigate(" + JSONObject.quote(normalizedRoute) + ");return 'handled';}}catch(e){}return 'missing';})()";
         webView.post(() -> webView.evaluateJavascript(jsCall, result -> {
             if (!"\"handled\"".equals(result)) {
                 webView.loadUrl(fullUrl);
@@ -262,7 +322,7 @@ public class MainActivity extends BridgeActivity {
         } catch (Exception ignored) {
             // Fallback below
         }
-        return "v1.0.6";
+        return "v1.0.7";
     }
 
     private void dismissSplashOverlay() {
@@ -285,6 +345,10 @@ public class MainActivity extends BridgeActivity {
                     ViewGroup parent = (ViewGroup) target.getParent();
                     if (parent != null) {
                         parent.removeView(target);
+                    }
+                    WebView wv = getBridge() != null ? getBridge().getWebView() : null;
+                    if (wv != null) {
+                        wv.evaluateJavascript("try{window.__mandaSplashDismissed=true;window.dispatchEvent(new CustomEvent('mandaapp:splash-dismissed'));}catch(e){}", null);
                     }
                 })
                 .start();
