@@ -11,6 +11,7 @@ import {
   useMasterRolesAdmin,
   useRoles,
 } from '../../hooks/api/useUsers';
+import { useAuth } from '../../contexts/AuthContext';
 
 interface MasterRoleModalProps {
   isOpen: boolean;
@@ -33,6 +34,8 @@ const COLOR_OPTIONS = [
 ];
 
 export const MasterRoleModal: React.FC<MasterRoleModalProps> = ({ isOpen, onClose, onRolesChanged }) => {
+  const { user: currentUser } = useAuth();
+  const isSuperAdminActor = currentUser?.role === 'admin';
   const { roles, loading, fetchRoles } = useRoles();
   const { saving, createMasterRole, updateMasterRole, deleteMasterRole } = useMasterRolesAdmin();
 
@@ -223,14 +226,16 @@ export const MasterRoleModal: React.FC<MasterRoleModalProps> = ({ isOpen, onClos
                         </div>
                       ) : (
                         <>
-                          <button
-                            type="button"
-                            onClick={() => openEdit(r)}
-                            className="h-8 w-8 inline-flex items-center justify-center rounded-lg text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950/30"
-                            title="Edit nama tugas tambahan"
-                          >
-                            <Edit2 size={15} />
-                          </button>
+                          {(slug !== 'admin' || isSuperAdminActor) && (
+                            <button
+                              type="button"
+                              onClick={() => openEdit(r)}
+                              className="h-8 w-8 inline-flex items-center justify-center rounded-lg text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950/30"
+                              title="Edit nama tugas tambahan"
+                            >
+                              <Edit2 size={15} />
+                            </button>
+                          )}
                           {!r.isSystem && (
                             <button
                               type="button"

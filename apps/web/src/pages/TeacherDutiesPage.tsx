@@ -36,7 +36,7 @@ export const TeacherDutiesPage: React.FC = () => {
   const academicYear = viewingPeriod?.tahunAjaran || activePeriodYear || systemActivePeriod?.tahunAjaran || settingYear || `${new Date().getFullYear()}/${new Date().getFullYear() + 1}`;
   const { data: duties, isLoading } = useTeacherDuties({ academicYear });
   const { user } = useAuth();
-  const isRoleAdmin = user?.role === 'admin' || user?.role === 'superadmin' || user?.role === 'kepsek';
+  const isRoleAdmin = ['admin', 'kepala_madrasah', 'wakil_kepala'].includes(user?.role || '');
   const isYearLocked = isYearFullyLocked(academicYear);
   const isYearArchive = !isYearSystemActive(academicYear);
   const isReadOnlyArchive = isYearLocked || isYearArchive;

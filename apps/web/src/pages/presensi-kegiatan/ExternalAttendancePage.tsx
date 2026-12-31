@@ -100,9 +100,9 @@ export const ExternalAttendancePage: React.FC = () => {
               }`}
             >
               <CalendarRange size={14} />
-              <span>{isAdmin ? 'Kelola Kegiatan & Lokasi' : 'Jadwal & Lokasi'}</span>
+              <span>{isSupervisor ? 'Kelola Kegiatan & Lokasi' : 'Jadwal & Lokasi'}</span>
             </button>
-            {isAdmin && (
+            {isSupervisor && (
               <button
                 type="button"
                 onClick={() => setActiveTab('security')}
@@ -133,14 +133,14 @@ export const ExternalAttendancePage: React.FC = () => {
       )}
       {activeTab === 'events_locations' && isSupervisor && (
         <AdminEventsAndLocationsTab
-          isAdmin={isAdmin}
+          isAdmin={isSupervisor}
           onSelectEventForMonitor={(eventId) => {
             setMonitorEventId(eventId);
             setActiveTab('monitoring');
           }}
         />
       )}
-      {activeTab === 'security' && isAdmin && <DevicesAndSecurityTab />}
+      {activeTab === 'security' && isSupervisor && <DevicesAndSecurityTab />}
     </div>
   );
 };

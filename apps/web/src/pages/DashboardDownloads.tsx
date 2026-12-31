@@ -464,7 +464,23 @@ export const DashboardDownloads = () => {
                   </td>
                 </tr>
               )}
-              {!adminQuery.isLoading && items.length === 0 && (
+              {!adminQuery.isLoading && adminQuery.isError && (
+                <tr>
+                  <td colSpan={6} className="py-12 px-4 text-center">
+                    <p className="text-sm font-medium text-red-600 dark:text-red-400">
+                      {(adminQuery.error as Error)?.message || 'Gagal memuat daftar unduhan. Pastikan Anda memiliki akses menu Unduhan.'}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => adminQuery.refetch()}
+                      className="mt-3 px-4 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700"
+                    >
+                      Coba Lagi
+                    </button>
+                  </td>
+                </tr>
+              )}
+              {!adminQuery.isLoading && !adminQuery.isError && items.length === 0 && (
                 <tr>
                   <td colSpan={6} className="py-16 text-center text-gray-400 text-sm">
                     Belum ada dokumen. Klik "Upload File Baru" untuk memulai.

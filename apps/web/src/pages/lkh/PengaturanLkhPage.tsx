@@ -28,7 +28,7 @@ function resolveFileUrl(url?: string | null): string {
 
 export const PengaturanLkhPage: React.FC = () => {
   const { userRole, bootstrap, syncSnap, refreshAll, triggerSync } = useLkh();
-  const isAdmin = userRole === 'admin';
+  const isAdmin = ['admin', 'kepala_madrasah', 'wakil_kepala'].includes(userRole || '');
 
   // Preferences state
   const [workingDaysMode, setWorkingDaysMode] = useState<'mon_sat' | 'mon_fri'>('mon_sat');
@@ -540,7 +540,7 @@ export const PengaturanLkhPage: React.FC = () => {
           <div className="flex items-center gap-2">
             <Shield size={17} className="text-indigo-600" />
             <h3 className="text-sm font-extrabold text-indigo-950 dark:text-indigo-200">
-              Kebijakan Global LKH Madrasah (Khusus Administrator)
+              Kebijakan Global LKH Madrasah (Admin &amp; Pimpinan)
             </h3>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

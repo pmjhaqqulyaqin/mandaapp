@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { isAdminOrLeadershipRole } from "../auth/middleware";
 import { EmployeeService } from "./service";
 import * as xlsx from "xlsx";
 
@@ -99,9 +100,9 @@ export class EmployeeController {
       const user = req.authUser;
       if (!user) return res.status(401).json({ error: "Unauthorized" });
 
-      // Only admin can reset links
-      if (user.role !== 'admin') {
-        return res.status(403).json({ error: "Hanya admin yang dapat mereset link pegawai" });
+      // Admin & Pimpinan (Kamad / Wakamad) can reset links
+      if (!isAdminOrLeadershipRole(user.role)) {
+        return res.status(403).json({ error: "Hanya admin atau pimpinan yang dapat mereset link pegawai" });
       }
 
       const employeeId = req.params.id;

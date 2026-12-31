@@ -69,7 +69,7 @@ export const DashboardCalendar = () => {
     isYearSystemActive,
     resetToSystemActive,
   } = useAcademicPeriod();
-  const isRoleAdmin = user?.role === 'admin';
+  const isRoleAdmin = ['admin', 'kepala_madrasah', 'wakil_kepala'].includes(user?.role || '');
 
   // Academic year from global period context / settings
   const activeAcademicYear = systemActivePeriod?.tahunAjaran || get('active_academic_year', '2025/2026');

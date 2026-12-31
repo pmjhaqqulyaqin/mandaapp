@@ -1,5 +1,4 @@
 import { useState, useCallback } from 'react';
-import { authClient } from '../../lib/auth-client';
 import { apiClient } from '../../lib/api';
 import { invalidateApiCache } from '../../lib/apiCache';
 
@@ -138,27 +137,23 @@ export function useListUsers() {
   }) => {
     setLoading(true);
     try {
-      const { data, error } = await (authClient.admin as any).listUsers({
-        query: {
-          limit: params?.limit || 20,
-          offset: params?.offset || 0,
-          ...(params?.searchValue ? {
-            searchValue: params.searchValue,
-            searchField: params.searchField || 'name',
-            searchOperator: 'contains',
-          } : {}),
-          ...(params?.filterField && params?.filterValue ? {
-            filterField: params.filterField,
-            filterValue: params.filterValue,
-            filterOperator: 'eq',
-          } : {}),
-          sortBy: params?.sortBy || 'createdAt',
-          sortDirection: params?.sortDirection || 'desc',
-        },
-      });
-      if (error) throw new Error(error.message);
-      setUsers(data?.users || []);
-      setTotal(data?.total || 0);
+      const queryParams = new URLSearchParams();
+      queryParams.set('limit', String(params?.limit || 20));
+      queryParams.set('offset', String(params?.offset || 0));
+      if (params?.searchValue) {
+        queryParams.set('searchValue', params.searchValue);
+        queryParams.set('searchField', params.searchField || 'name');
+      }
+      if (params?.filterField && params?.filterValue) {
+        queryParams.set('filterField', params.filterField);
+        queryParams.set('filterValue', params.filterValue);
+      }
+      if (params?.sortBy) queryParams.set('sortBy', params.sortBy);
+      if (params?.sortDirection) queryParams.set('sortDirection', params.sortDirection);
+
+      const data = await apiClient<{ users: UserItem[]; total: number }>(`/users?${queryParams.toString()}`);
+      setUsers(Array.isArray(data?.users) ? data.users : []);
+      setTotal(Number(data?.total || 0));
     } catch (err) {
       console.error('Failed to fetch users:', err);
     } finally {
@@ -202,28 +197,11 @@ export function useCreateUser() {
   }) => {
     setLoading(true);
     try {
-      const builtInRoles = new Set([
-        'admin', 'kepala_madrasah', 'wakil_kepala', 'kepala_unit',
-        'wali_kelas', 'pembina_ekstra', 'guru', 'guru_bk', 'kepala_tu',
-        'pegawai_tu', 'operator', 'orang_tua',
-      ]);
-      const initialRole = builtInRoles.has(params.role) ? params.role : 'guru';
-      const { data, error } = await (authClient.admin as any).createUser({
-        email: params.email,
-        password: params.password,
-        name: params.name,
-        role: initialRole,
+      return await apiClient<{ user: UserItem }>('/users', {
+        method: 'POST',
+        body: JSON.stringify(params),
+        headers: { 'Content-Type': 'application/json' },
       });
-      if (error) throw new Error(error.message);
-
-      if (!builtInRoles.has(params.role) && data?.user?.id) {
-        await apiClient(`/users/${data.user.id}/role`, {
-          method: 'PUT',
-          body: JSON.stringify({ role: params.role }),
-          headers: { 'Content-Type': 'application/json' },
-        });
-      }
-      return data;
     } finally {
       setLoading(false);
     }
@@ -331,12 +309,11 @@ export function useSetUserPassword() {
   const setPassword = useCallback(async (userId: string, newPassword: string) => {
     setLoading(true);
     try {
-      const { data, error } = await (authClient.admin as any).setUserPassword({
-        userId,
-        newPassword,
+      return await apiClient<{ success: boolean; status: boolean }>(`/users/${userId}/password`, {
+        method: 'PUT',
+        body: JSON.stringify({ newPassword }),
+        headers: { 'Content-Type': 'application/json' },
       });
-      if (error) throw new Error(error.message);
-      return data;
     } finally {
       setLoading(false);
     }
@@ -352,12 +329,14 @@ export function useBanUser() {
   const banUser = useCallback(async (userId: string, banReason?: string, banExpiresIn?: number) => {
     setLoading(true);
     try {
-      const { error } = await (authClient.admin as any).banUser({
-        userId,
-        ...(banReason ? { banReason } : {}),
-        ...(banExpiresIn ? { banExpiresIn } : {}),
+      await apiClient<{ success: boolean }>(`/users/${userId}/ban`, {
+        method: 'POST',
+        body: JSON.stringify({
+          ...(banReason ? { banReason } : {}),
+          ...(banExpiresIn ? { banExpiresIn } : {}),
+        }),
+        headers: { 'Content-Type': 'application/json' },
       });
-      if (error) throw new Error(error.message);
     } finally {
       setLoading(false);
     }
@@ -372,8 +351,9 @@ export function useUnbanUser() {
   const unbanUser = useCallback(async (userId: string) => {
     setLoading(true);
     try {
-      const { error } = await (authClient.admin as any).unbanUser({ userId });
-      if (error) throw new Error(error.message);
+      await apiClient<{ success: boolean }>(`/users/${userId}/unban`, {
+        method: 'POST',
+      });
     } finally {
       setLoading(false);
     }
@@ -390,9 +370,7 @@ export function useListUserSessions() {
   const fetchSessions = useCallback(async (userId: string) => {
     setLoading(true);
     try {
-      const { data, error } = await (authClient.admin as any).listUserSessions({ userId });
-      if (error) throw new Error(error.message);
-      // BetterAuth may return { sessions: [...] } or a plain array
+      const data = await apiClient<{ sessions: SessionItem[] }>(`/users/${userId}/sessions`);
       const list = Array.isArray(data) ? data : Array.isArray(data?.sessions) ? data.sessions : [];
       setSessions(list);
     } catch (err) {
@@ -403,10 +381,11 @@ export function useListUserSessions() {
     }
   }, []);
 
-  const revokeSession = useCallback(async (sessionToken: string) => {
+  const revokeSession = useCallback(async (sessionId: string) => {
     try {
-      const { error } = await (authClient.admin as any).revokeUserSession({ sessionToken });
-      if (error) throw new Error(error.message);
+      await apiClient<{ success: boolean }>(`/users/sessions/${sessionId}`, {
+        method: 'DELETE',
+      });
     } catch (err) {
       console.error('Failed to revoke session:', err);
       throw err;
@@ -415,8 +394,9 @@ export function useListUserSessions() {
 
   const revokeAllSessions = useCallback(async (userId: string) => {
     try {
-      const { error } = await (authClient.admin as any).revokeUserSessions({ userId });
-      if (error) throw new Error(error.message);
+      await apiClient<{ success: boolean }>(`/users/${userId}/sessions`, {
+        method: 'DELETE',
+      });
     } catch (err) {
       console.error('Failed to revoke all sessions:', err);
       throw err;

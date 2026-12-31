@@ -420,7 +420,7 @@ function App() {
               <Route path="gallery" element={<DashboardGallery />} />
               <Route path="contacts" element={<DashboardContacts />} />
               <Route path="settings/*" element={<DashboardSettings />} />
-              <Route path="users/*" element={<ProtectedRoute allowedRoles={['admin']}><DashboardUsers /></ProtectedRoute>} />
+              <Route path="users/*" element={<DashboardUsers />} />
               <Route path="subjects" element={<DashboardSubjects />} />
               <Route path="students" element={<DashboardStudents />} />
               <Route path="students/classes" element={<DashboardStudents />} />
@@ -459,12 +459,12 @@ function App() {
                 <Route path="pengaturan" element={<PengaturanLkhPage />} />
                 <Route path="bantuan" element={<BantuanLkhPage />} />
               </Route>
-              <Route path="updates" element={<ProtectedRoute allowedRoles={['admin']}><SystemUpdateCenter /></ProtectedRoute>} />
+              <Route path="updates" element={<SystemUpdateCenter />} />
               <Route path="services" element={<DashboardServices />} />
               <Route path="announcements" element={<DashboardAnnouncements />} />
               <Route path="downloads" element={<DashboardDownloads />} />
-              <Route path="integrations" element={<ProtectedRoute allowedRoles={['admin']}><IntegrationsPage /></ProtectedRoute>} />
-              <Route path="wa" element={<ProtectedRoute allowedRoles={['admin']}><WaSettingsPage /></ProtectedRoute>} />
+              <Route path="integrations" element={<IntegrationsPage />} />
+              <Route path="wa" element={<WaSettingsPage />} />
 
               <Route path="ppdb/penilaian" element={<PPDBPenilaianPage />} />
               <Route path="ppdb/*" element={<PPDBAdminPage />} />

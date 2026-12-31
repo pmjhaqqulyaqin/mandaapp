@@ -1,22 +1,24 @@
 import { Router } from "express";
 import { WaController } from "./controller";
-import { requireAdmin } from "../auth/middleware";
+import { requireStaff } from "../auth/middleware";
+import { requireMenuPermission } from "../users/controller";
 
 const router = Router();
+const requireWaMenu = [requireStaff, requireMenuPermission("wa-settings")];
 
-// All WA admin routes require admin authentication
-router.get("/settings",            requireAdmin, WaController.getSettings);
-router.put("/settings",            requireAdmin, WaController.saveSettings);
-router.get("/status",              requireAdmin, WaController.getStatus);
-router.get("/stats",               requireAdmin, WaController.getStats);
-router.get("/logs",                requireAdmin, WaController.getLogs);
-router.post("/test",               requireAdmin, WaController.testSend);
-router.post("/retry/:logId",       requireAdmin, WaController.retryFailed);
-router.get("/coverage",            requireAdmin, WaController.getCoverage);
-router.get("/template",            requireAdmin, WaController.getTemplate);
-router.put("/template",            requireAdmin, WaController.saveTemplate);
-router.post("/template/reset",     requireAdmin, WaController.resetTemplate);
-router.post("/template/preview",   requireAdmin, WaController.previewTemplate);
-router.get("/diagnose",            requireAdmin, WaController.diagnose);
+// All WA settings routes require staff authentication + "wa-settings" menu permission
+router.get("/settings",            ...requireWaMenu, WaController.getSettings);
+router.put("/settings",            ...requireWaMenu, WaController.saveSettings);
+router.get("/status",              ...requireWaMenu, WaController.getStatus);
+router.get("/stats",               ...requireWaMenu, WaController.getStats);
+router.get("/logs",                ...requireWaMenu, WaController.getLogs);
+router.post("/test",               ...requireWaMenu, WaController.testSend);
+router.post("/retry/:logId",       ...requireWaMenu, WaController.retryFailed);
+router.get("/coverage",            ...requireWaMenu, WaController.getCoverage);
+router.get("/template",            ...requireWaMenu, WaController.getTemplate);
+router.put("/template",            ...requireWaMenu, WaController.saveTemplate);
+router.post("/template/reset",     ...requireWaMenu, WaController.resetTemplate);
+router.post("/template/preview",   ...requireWaMenu, WaController.previewTemplate);
+router.get("/diagnose",            ...requireWaMenu, WaController.diagnose);
 
 export default router;

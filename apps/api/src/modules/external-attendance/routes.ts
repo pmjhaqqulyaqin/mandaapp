@@ -1,7 +1,7 @@
 import { Router } from "express";
 import multer from "multer";
 import rateLimit from "express-rate-limit";
-import { requireAdmin, requireAuth, requireStaff } from "../auth/middleware";
+import { requireAuth, requireStaff } from "../auth/middleware";
 import { ExternalAttendanceController } from "./controller";
 import { EXT_ATTENDANCE_SUPERVISOR_ROLES } from "./service";
 
@@ -69,25 +69,25 @@ router.post("/notifications/fcm-token", ExternalAttendanceController.registerFcm
 router.get("/notifications/recent", requireSupervisor, ExternalAttendanceController.listRecentNotifications);
 router.get("/notifications/stream", ExternalAttendanceController.streamNotifications);
 
-// ─── Admin Governance: Events, Locations, Security Policy, Devices ───
+// ─── Admin & Pimpinan Governance: Events, Locations, Security Policy, Devices ───
 router.get("/admin/events", requireSupervisor, ExternalAttendanceController.listAdminEvents);
-router.post("/admin/events", requireAdmin, ExternalAttendanceController.createEvent);
-router.put("/admin/events/:id", requireAdmin, ExternalAttendanceController.updateEvent);
-router.post("/admin/events/:id/duplicate", requireAdmin, ExternalAttendanceController.duplicateEvent);
-router.delete("/admin/events/:id", requireAdmin, ExternalAttendanceController.deleteEvent);
+router.post("/admin/events", requireSupervisor, ExternalAttendanceController.createEvent);
+router.put("/admin/events/:id", requireSupervisor, ExternalAttendanceController.updateEvent);
+router.post("/admin/events/:id/duplicate", requireSupervisor, ExternalAttendanceController.duplicateEvent);
+router.delete("/admin/events/:id", requireSupervisor, ExternalAttendanceController.deleteEvent);
 
 router.get("/admin/locations", requireSupervisor, ExternalAttendanceController.listLocations);
-router.post("/admin/locations", requireAdmin, ExternalAttendanceController.createLocation);
-router.put("/admin/locations/:id", requireAdmin, ExternalAttendanceController.updateLocation);
-router.delete("/admin/locations/:id", requireAdmin, ExternalAttendanceController.deleteLocation);
+router.post("/admin/locations", requireSupervisor, ExternalAttendanceController.createLocation);
+router.put("/admin/locations/:id", requireSupervisor, ExternalAttendanceController.updateLocation);
+router.delete("/admin/locations/:id", requireSupervisor, ExternalAttendanceController.deleteLocation);
 
 router.get("/admin/settings", requireSupervisor, ExternalAttendanceController.getSettings);
-router.put("/admin/settings", requireAdmin, ExternalAttendanceController.updateSettings);
-router.post("/admin/maintenance/purge-retention", requireAdmin, ExternalAttendanceController.runRetentionCleanup);
+router.put("/admin/settings", requireSupervisor, ExternalAttendanceController.updateSettings);
+router.post("/admin/maintenance/purge-retention", requireSupervisor, ExternalAttendanceController.runRetentionCleanup);
 
-router.get("/admin/devices", requireAdmin, ExternalAttendanceController.listDevices);
-router.post("/admin/devices/:deviceId/approve", requireAdmin, ExternalAttendanceController.approveDevice);
-router.post("/admin/devices/:deviceId/block", requireAdmin, ExternalAttendanceController.blockDevice);
-router.post("/admin/devices/:deviceId/reset", requireAdmin, ExternalAttendanceController.resetDevice);
+router.get("/admin/devices", requireSupervisor, ExternalAttendanceController.listDevices);
+router.post("/admin/devices/:deviceId/approve", requireSupervisor, ExternalAttendanceController.approveDevice);
+router.post("/admin/devices/:deviceId/block", requireSupervisor, ExternalAttendanceController.blockDevice);
+router.post("/admin/devices/:deviceId/reset", requireSupervisor, ExternalAttendanceController.resetDevice);
 
 export { router as externalAttendanceRoutes };

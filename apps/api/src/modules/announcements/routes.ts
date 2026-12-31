@@ -4,6 +4,7 @@ import path from "path";
 import fs from "fs";
 import { AnnouncementController } from "./controller";
 import { requireStaff } from "../auth/middleware";
+import { requireMenuPermission } from "../users/controller";
 
 const router = Router();
 
@@ -37,12 +38,13 @@ const upload = multer({
 // Public
 router.get("/active", AnnouncementController.getActive);
 
-// Protected (staff only)
-router.get("/", requireStaff, AnnouncementController.getAll);
-router.post("/", requireStaff, AnnouncementController.create);
-router.put("/:id", requireStaff, AnnouncementController.update);
-router.delete("/:id", requireStaff, AnnouncementController.delete);
-router.patch("/:id/toggle", requireStaff, AnnouncementController.toggleActive);
-router.post("/upload", requireStaff, upload.single("image"), AnnouncementController.uploadImage);
+// Protected (staff with "announcements" menu access)
+const requireAnnouncementsMenu = [requireStaff, requireMenuPermission("announcements")];
+router.get("/", ...requireAnnouncementsMenu, AnnouncementController.getAll);
+router.post("/", ...requireAnnouncementsMenu, AnnouncementController.create);
+router.put("/:id", ...requireAnnouncementsMenu, AnnouncementController.update);
+router.delete("/:id", ...requireAnnouncementsMenu, AnnouncementController.delete);
+router.patch("/:id/toggle", ...requireAnnouncementsMenu, AnnouncementController.toggleActive);
+router.post("/upload", ...requireAnnouncementsMenu, upload.single("image"), AnnouncementController.uploadImage);
 
 export const announcementsRoutes = router;

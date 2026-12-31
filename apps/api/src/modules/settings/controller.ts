@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { SettingsService } from "./service";
 import { invalidateCache } from "../../middlewares/cache";
 import { AcademicPeriodError, AcademicPeriodService, PERIOD_MANAGER_ROLES } from "../academic-periods/service";
+import { resolveAllowedMenusForUser } from "../users/controller";
 import fs from "fs";
 import path from "path";
 
@@ -143,11 +144,25 @@ export class SettingsController {
       const periodItems = settings.filter((s: any) => periodKeys.has(s?.key));
       const regularItems = settings.filter((s: any) => !periodKeys.has(s?.key));
 
+      const authUser = req.authUser;
+      const userRole = authUser?.role || "";
+      const allowedMenus =
+        authUser && userRole !== "admin"
+          ? (await resolveAllowedMenusForUser(authUser.id, userRole)).allowedMenus
+          : null;
+
+      if (regularItems.length > 0 && userRole !== "admin" && !allowedMenus?.includes("settings")) {
+        return res.status(403).json({ error: "Anda tidak memiliki hak akses untuk mengubah pengaturan situs." });
+      }
+
       const results = regularItems.length > 0 ? await SettingsService.bulkUpsert(regularItems) : [];
 
       if (periodItems.length > 0) {
-        const userRole = req.authUser?.role || "";
-        if (!PERIOD_MANAGER_ROLES.includes(userRole)) {
+        const canManagePeriod =
+          userRole === "admin" ||
+          PERIOD_MANAGER_ROLES.includes(userRole) ||
+          Boolean(allowedMenus?.includes("academic-periods"));
+        if (!canManagePeriod) {
           return res.status(403).json({ error: "Anda tidak berwenang mengubah periode akademik aktif." });
         }
         const currentActive = await AcademicPeriodService.getActivePeriod();

@@ -1,6 +1,6 @@
 import { Router } from "express";
 import multer from "multer";
-import { requireAdmin, requireStaff } from "../auth/middleware";
+import { requireAdminOrLeadership, requireStaff } from "../auth/middleware";
 import { LkhController } from "./controller";
 
 const router = Router();
@@ -63,8 +63,8 @@ router.put("/preferences", LkhController.updatePreferences);
 router.post("/signature", uploadSignature.single("signature"), LkhController.uploadSignature);
 router.delete("/signature", LkhController.deleteSignature);
 
-// Global Admin LKH Configuration
-router.put("/admin/settings", requireAdmin, LkhController.updateAdminSettings);
+// Global Admin & Pimpinan LKH Configuration
+router.put("/admin/settings", requireAdminOrLeadership, LkhController.updateAdminSettings);
 
 // Batch Offline Sync
 router.post("/sync/push", LkhController.syncPush);

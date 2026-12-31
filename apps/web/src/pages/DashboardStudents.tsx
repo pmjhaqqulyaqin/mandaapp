@@ -71,7 +71,8 @@ const StatusBadge = ({ status }: { status: string }) => {
 const DEFAULT_ITEMS_PER_PAGE = 10;
 
 export const DashboardStudents = () => {
-  const { user, isAdmin } = useAuth();
+  const { user } = useAuth();
+  const canManagePrivileged = ['admin', 'kepala_madrasah', 'wakil_kepala'].includes(user?.role || '');
   const { viewingPeriod, isReadOnlyArchive } = useAcademicPeriod();
   const isWaliKelasScope = user?.role === 'wali_kelas';
   const ownedClassIdSet = useMemo(() => new Set(user?.homeroomClassIds || []), [user?.homeroomClassIds]);
@@ -210,7 +211,7 @@ export const DashboardStudents = () => {
 
   // Handlers
   const handleDelete = (id: string, name: string) => {
-    if (!isAdmin) {
+    if (!canManagePrivileged) {
       toast.error('Fitur hapus dinonaktifkan untuk role Anda.');
       return;
     }
@@ -686,13 +687,13 @@ export const DashboardStudents = () => {
                       <button
                         type="button"
                         onClick={() => handleDelete(s.id, s.fullName)}
-                        disabled={!isAdmin}
+                        disabled={!canManagePrivileged}
                         className={`h-9 w-9 inline-flex items-center justify-center rounded-lg transition-colors ${
-                          isAdmin
+                          canManagePrivileged
                             ? 'hover:bg-red-50 dark:hover:bg-red-950/30 text-[#4A6156] hover:text-red-600'
                             : 'text-gray-300 dark:text-gray-600 cursor-not-allowed opacity-50'
                         }`}
-                        title={isAdmin ? 'Hapus' : 'Akses Ditolak'}
+                        title={canManagePrivileged ? 'Hapus' : 'Khusus Admin / Pimpinan'}
                         aria-label="Hapus Siswa"
                       >
                         <Trash2 size={15} />
@@ -744,7 +745,7 @@ export const DashboardStudents = () => {
           loading={loading}
           onRefresh={fetchAll}
           apiClient={apiClient}
-          isAdmin={isAdmin}
+          isAdmin={canManagePrivileged}
           academicYearId={viewingPeriod?.academicYearId}
           semester={viewingPeriod?.semester}
           periodLabel={periodLabel}
@@ -857,10 +858,10 @@ export const DashboardStudents = () => {
                       {
                         id: 'delete',
                         label: 'Hapus Siswa',
-                        description: isAdmin ? 'Hapus permanen data siswa ini' : 'Khusus Administrator',
+                        description: canManagePrivileged ? 'Hapus permanen data siswa ini' : 'Khusus Admin / Pimpinan',
                         icon: <Trash2 size={18} />,
                         variant: 'danger' as const,
-                        disabled: !isAdmin,
+                        disabled: !canManagePrivileged,
                         onClick: () => handleDelete(actionStudent.id, actionStudent.fullName),
                       },
                     ]

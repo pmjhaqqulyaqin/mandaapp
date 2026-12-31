@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import * as systemController from './controller';
-import { requireStaff, requireAdmin } from '../auth/middleware';
+import { requireStaff } from '../auth/middleware';
+import { requireMenuPermission } from '../users/controller';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
@@ -48,14 +49,14 @@ router.post('/upload/image', requireStaff, upload.any(), systemController.upload
 // Staff — serve files (SEC-01: validateFilenameParam + rate limit)
 router.get('/file/:filename', fileRateLimiter, validateFilenameParam, systemController.serveFileHandler);
 
-// Admin only — system updates
-router.get('/check-updates', requireAdmin, systemController.checkForUpdates);
-router.post('/sync-github', requireAdmin, systemController.syncGithubUpdate);
-router.post('/upload-update', requireAdmin, upload.single('package'), systemController.uploadUpdatePackage);
-router.post('/rollback', requireAdmin, systemController.rollbackUpdatePackage);
+// System updates (Super Admin or staff granted "updates" menu access)
+router.get('/check-updates', requireStaff, requireMenuPermission('updates'), systemController.checkForUpdates);
+router.post('/sync-github', requireStaff, requireMenuPermission('updates'), systemController.syncGithubUpdate);
+router.post('/upload-update', requireStaff, requireMenuPermission('updates'), upload.single('package'), systemController.uploadUpdatePackage);
+router.post('/rollback', requireStaff, requireMenuPermission('updates'), systemController.rollbackUpdatePackage);
 
-// Audit & Backup
-router.get('/audit-logs', requireAdmin, systemController.getAuditLogs);
-router.get('/backup', requireAdmin, systemController.downloadBackup);
+// Audit & Backup (follows "users" & "settings" menu permissions)
+router.get('/audit-logs', requireStaff, requireMenuPermission('users'), systemController.getAuditLogs);
+router.get('/backup', requireStaff, requireMenuPermission('settings'), systemController.downloadBackup);
 
 export const systemRoutes = router;

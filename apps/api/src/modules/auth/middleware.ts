@@ -112,6 +112,21 @@ export function requireAuth(allowedRoles?: UserRole[]) {
 export const requireAdmin = requireAuth(['admin']);
 
 /**
+ * Shortcut: shared leadership roles allowed to manage school-wide sub-features in shared modules
+ */
+export const ADMIN_AND_LEADERSHIP_ROLES: UserRole[] = [
+  'admin',
+  'kepala_madrasah',
+  'wakil_kepala',
+];
+
+export const requireAdminOrLeadership = requireAuth(ADMIN_AND_LEADERSHIP_ROLES);
+
+export function isAdminOrLeadershipRole(role?: string | null): boolean {
+  return Boolean(role && ADMIN_AND_LEADERSHIP_ROLES.includes(role as UserRole));
+}
+
+/**
  * Shortcut: require any authenticated & approved staff role (supports built-in & custom master roles, excludes orang_tua/unassigned/pending)
  */
 export async function requireStaff(req: Request, res: Response, next: NextFunction) {

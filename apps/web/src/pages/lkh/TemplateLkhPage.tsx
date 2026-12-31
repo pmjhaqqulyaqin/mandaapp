@@ -51,7 +51,7 @@ export const TemplateLkhPage: React.FC = () => {
 
   const [deleteTarget, setDeleteTarget] = useState<LkhTemplateRecord | null>(null);
 
-  const isAdmin = userRole === 'admin';
+  const isAdmin = ['admin', 'kepala_madrasah', 'wakil_kepala'].includes(userRole || '');
 
   const categoryChoices = useMemo(() => {
     const base = bootstrap?.preferences?.customCategories || bootstrap?.globalLkhConfig?.defaultCategories || ['KBM', 'Tugas Tambahan', 'Tugas Lainnya'];

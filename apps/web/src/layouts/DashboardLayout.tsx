@@ -316,8 +316,11 @@ export const DashboardLayout = () => {
   const schoolName = get('school_name');
   const schoolNpsn = get('npsn');
 
+  const lastPermSyncRef = useRef<number>(0);
+
   const loadMyPermissions = useCallback(() => {
     if (!user) return;
+    lastPermSyncRef.current = Date.now();
     apiClient<{ allowedMenus: string[]; hasUserOverride?: boolean; role?: string }>('/users/my-permissions')
       .then((result) => {
         const nextMenus = Array.isArray(result.allowedMenus) ? result.allowedMenus : [];
@@ -332,7 +335,7 @@ export const DashboardLayout = () => {
       .finally(() => setPermissionsLoaded(true));
   }, [user?.id, user?.role]);
 
-  // Fetch user menu permissions + penilaian tests in PARALLEL, and refresh on permission updates
+  // Fetch user menu permissions + penilaian tests in PARALLEL, and refresh on permission updates / tab return
   useEffect(() => {
     if (!user) return;
     setPermissionsLoaded(false);
@@ -354,9 +357,18 @@ export const DashboardLayout = () => {
       loadMyPermissions();
       refreshPengujiTests();
     };
+    const handleFocusOrVisible = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (Date.now() - lastPermSyncRef.current < 8000) return;
+      loadMyPermissions();
+    };
     window.addEventListener('mandaapp:permissions-updated', handlePermissionsUpdated);
+    window.addEventListener('focus', handleFocusOrVisible);
+    document.addEventListener('visibilitychange', handleFocusOrVisible);
     return () => {
       window.removeEventListener('mandaapp:permissions-updated', handlePermissionsUpdated);
+      window.removeEventListener('focus', handleFocusOrVisible);
+      document.removeEventListener('visibilitychange', handleFocusOrVisible);
     };
   }, [user?.id, user?.role, loadMyPermissions]);
 
@@ -520,42 +532,46 @@ export const DashboardLayout = () => {
     // Bottom navigation stays persistently visible (no autohide on scroll across any menu)
   }, []);
 
-  // Route protection: redirect immediately once permissions settle
-  useEffect(() => {
-    if (!permissionsLoaded || !user) return;
-    if (!hasUserOverride && hasPenilaianTests === null && user.role !== 'admin') return;
-
+  const routeAccess = useMemo(() => {
+    const cleanSubPath = location.pathname.split('?')[0].replace(/^\/dashboard\/?/, '');
+    const isOverviewRoute = cleanSubPath === '' || cleanSubPath === 'index';
     const fallbackHref = finalAllowedMenusForRender.includes('overview')
       ? '/dashboard'
       : allVisibleMenuItems[0]?.href;
 
-    const cleanSubPath = location.pathname.replace(/^\/dashboard\/?/, '');
-    const pathSegment = cleanSubPath.split('/')[0] || '';
+    if (!user || !permissionsLoaded) {
+      return { settled: false, allowed: isOverviewRoute, fallbackHref };
+    }
 
-    // Handle sub-routes mapped to distinct menu keys before generic segment mapping
+    const waitingForTests = !hasUserOverride && hasPenilaianTests === null && user.role !== 'admin';
+
     if (location.pathname.startsWith('/dashboard/settings')) {
       const canAccessSettings = location.pathname === '/dashboard/settings'
         ? finalAllowedMenusForRender.includes('settings') || finalAllowedMenusForRender.includes('identity')
         : finalAllowedMenusForRender.includes('settings');
-      if (!canAccessSettings && fallbackHref && fallbackHref !== location.pathname) {
-        navigate(fallbackHref, { replace: true });
-      }
-      return;
+      return { settled: !waitingForTests, allowed: canAccessSettings, fallbackHref };
     }
 
-    let menuKey = ROUTE_TO_MENU_KEY[pathSegment];
-    if (location.pathname.startsWith('/dashboard/ppdb/penilaian')) {
-      menuKey = 'penilaian-pmb';
-    } else if (location.pathname.startsWith('/dashboard/students/classes')) {
-      menuKey = 'classes';
-    }
+    const menuKey = resolveDashboardMenuKeyFromPath(location.pathname, ROUTE_TO_MENU_KEY);
+    const allowed = !menuKey || finalAllowedMenusForRender.includes(menuKey);
+    return { settled: !waitingForTests, allowed, fallbackHref };
+  }, [
+    location.pathname,
+    user,
+    permissionsLoaded,
+    hasUserOverride,
+    hasPenilaianTests,
+    finalAllowedMenusForRender,
+    allVisibleMenuItems,
+  ]);
 
-    if (menuKey && !finalAllowedMenusForRender.includes(menuKey)) {
-      if (fallbackHref && fallbackHref !== location.pathname) {
-        navigate(fallbackHref, { replace: true });
-      }
+  // Route protection: redirect immediately once permissions settle
+  useEffect(() => {
+    if (!routeAccess.settled) return;
+    if (!routeAccess.allowed && routeAccess.fallbackHref && routeAccess.fallbackHref !== location.pathname) {
+      navigate(routeAccess.fallbackHref, { replace: true });
     }
-  }, [permissionsLoaded, finalAllowedMenusForRender, allVisibleMenuItems, hasUserOverride, hasPenilaianTests, location.pathname, navigate, user]);
+  }, [routeAccess, location.pathname, navigate]);
 
   const handleLogout = async (e: React.MouseEvent) => {
     e.preventDefault();
@@ -1499,7 +1515,13 @@ export const DashboardLayout = () => {
           tabIndex={-1}
           className="flex-1 px-3.5 pt-3 pb-28 md:p-5 md:pb-6 print:p-0 overflow-auto print:overflow-visible print:block custom-scrollbar"
         >
-          <Outlet context={outletContext} />
+          {routeAccess.allowed ? (
+            <Outlet context={outletContext} />
+          ) : (
+            <div className="flex min-h-[45vh] items-center justify-center">
+              <Loader2 className="h-7 w-7 animate-spin text-primary" />
+            </div>
+          )}
         </div>
       </main>
 

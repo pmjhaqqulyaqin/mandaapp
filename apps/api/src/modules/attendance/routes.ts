@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { AttendanceController } from "./controller";
-import { requireStaff, requireAdmin } from "../auth/middleware";
+import { requireStaff, requireAdminOrLeadership } from "../auth/middleware";
 
 const router = Router();
 
@@ -14,7 +14,7 @@ router.get("/today/belum", AttendanceController.getBelumList);
 router.get("/today/belum-export", requireStaff, AttendanceController.getBelumAbsenExportData);
 router.get("/today/belum-export-xlsx", requireStaff, AttendanceController.exportBelumAbsenExcel);
 
-router.post("/retroactive-fill", requireAdmin, AttendanceController.retroactiveFillHadir);
+router.post("/retroactive-fill", requireAdminOrLeadership, AttendanceController.retroactiveFillHadir);
 router.post("/manual/bulk", requireStaff, AttendanceController.manualBulkInput);
 router.post("/manual", requireStaff, AttendanceController.manualInput);
 router.get("/weekly-stats", requireStaff, AttendanceController.getWeeklyStats);
@@ -25,11 +25,11 @@ router.get("/recap/semester", requireStaff, AttendanceController.getSemesterReca
 router.get("/recap/semester-export", requireStaff, AttendanceController.exportSemesterExcel);
 router.get("/student/:id", requireStaff, AttendanceController.getStudentHistory);
 
-// ─── Settings (admin only) ───────────────────────────────────────────────
+// ─── Settings (Admin + Pimpinan) ──────────────────────────────────────────
 // NOTE: Settings routes MUST be defined BEFORE /:id to prevent Express
 // from matching "/settings" as a parameter value for /:id
 router.get("/settings", requireStaff, AttendanceController.getSettings);
-router.put("/settings", requireAdmin, AttendanceController.updateSettings);
+router.put("/settings", requireAdminOrLeadership, AttendanceController.updateSettings);
 
 router.put("/:id", requireStaff, AttendanceController.updateRecord);
 router.delete("/:id", requireStaff, AttendanceController.deleteRecord);

@@ -13,6 +13,7 @@ import {
   serveDownloadHandler,
 } from './controller';
 import { requireStaff } from '../auth/middleware';
+import { requireMenuPermission } from '../users/controller';
 
 const router = Router();
 
@@ -50,15 +51,16 @@ const upload = multer({
 // Public routes
 router.get('/', getPublicDownloadsHandler);
 
-// Protected routes (staff only) — static paths MUST come before /:id
-router.get('/admin', requireStaff, getAdminDownloadsHandler);
-router.get('/stats', requireStaff, getStatsHandler);
-router.post('/upload', requireStaff, upload.single('file'), uploadHandler);
+// Protected routes (staff with "downloads" menu access) — static paths MUST come before /:id
+const requireDownloadsMenu = [requireStaff, requireMenuPermission('downloads')];
+router.get('/admin', ...requireDownloadsMenu, getAdminDownloadsHandler);
+router.get('/stats', ...requireDownloadsMenu, getStatsHandler);
+router.post('/upload', ...requireDownloadsMenu, upload.single('file'), uploadHandler);
 
 // Dynamic param routes (must be after static routes)
 router.get('/:id/file', serveDownloadHandler); // Public: serves file + counts download atomically
 router.post('/:id/hit', hitDownloadHandler);
-router.patch('/:id', requireStaff, updateHandler);
-router.delete('/:id', requireStaff, deleteHandler);
+router.patch('/:id', ...requireDownloadsMenu, updateHandler);
+router.delete('/:id', ...requireDownloadsMenu, deleteHandler);
 
 export const downloadsRoutes = router;

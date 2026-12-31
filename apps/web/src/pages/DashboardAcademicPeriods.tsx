@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useOutletContext } from 'react-router-dom';
+import type { DashboardOutletContext } from '../layouts/menuConfig';
 import { Breadcrumbs } from '@mandaapp/ui/src/components/Breadcrumbs';
 import { Button } from '@mandaapp/ui/src/components/Button';
 import { Input } from '@mandaapp/ui/src/components/Input';
@@ -110,8 +111,13 @@ function suggestDatesFromTahun(tahunAjaran: string) {
 
 export const DashboardAcademicPeriods: React.FC = () => {
   const { user } = useAuth();
+  const outletContext = useOutletContext<DashboardOutletContext | undefined>();
   const { refreshPeriods } = useAcademicPeriod();
-  const canManage = MANAGER_ROLES.has(user?.role || '');
+  const canManage = Boolean(
+    user?.role === 'admin' ||
+    outletContext?.allowedMenuKeys?.includes('academic-periods') ||
+    MANAGER_ROLES.has(user?.role || '')
+  );
   const location = useLocation();
   const navigate = useNavigate();
 

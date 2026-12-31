@@ -23,10 +23,19 @@ import {
   updateUserMenuPermissionsHandler,
   getUsersDropdownHandler,
   deleteUserHandler,
+  listUsersHandler,
+  createUserHandler,
+  setUserPasswordHandler,
+  banUserHandler,
+  unbanUserHandler,
+  listUserSessionsHandler,
+  revokeSessionByIdHandler,
+  revokeAllUserSessionsHandler,
   getMyMenuUsageHandler,
   trackMyMenuUsageHandler,
+  requireMenuPermission,
 } from "./controller";
-import { requireAuth, requireAdmin, requireStaff } from "../auth/middleware";
+import { requireAuth, requireStaff } from "../auth/middleware";
 
 const router = Router();
 
@@ -42,23 +51,34 @@ router.post("/menu-usage/track", requireAuth(), trackMyMenuUsageHandler);
 router.post("/select-role", requireAuth(), selectOwnRoleHandler);
 router.post("/setup-account", requireAuth(), setupAccountHandler);
 
-// Authenticated roles metadata + staff operations
+// Authenticated roles metadata + staff dropdown
 router.get("/roles", requireAuth(), getRolesHandler);
-router.get("/audit-logs", requireStaff, getAuditLogsHandler);
 router.get("/dropdown", requireStaff, getUsersDropdownHandler);
 
-// Admin only — Pegawai Registration Approval, Master Roles CRUD & Permissions
-router.get("/registrations", requireAdmin, getRegistrationsHandler);
-router.post("/registrations/:id/approve", requireAdmin, approveRegistrationHandler);
-router.post("/registrations/:id/reject", requireAdmin, rejectRegistrationHandler);
-router.post("/roles", requireAdmin, createMasterRoleHandler);
-router.put("/roles/:slug", requireAdmin, updateMasterRoleHandler);
-router.delete("/roles/:slug", requireAdmin, deleteMasterRoleHandler);
-router.put("/:id/role", requireAdmin, adminSetUserRoleHandler);
-router.get("/role-permissions", requireAdmin, getRoleMenuPermissionsHandler);
-router.get("/user-permissions", requireAdmin, getUserMenuPermissionsHandler);
-router.put("/role-permissions", requireAdmin, updateRoleMenuPermissionsHandler);
-router.put("/user-permissions", requireAdmin, updateUserMenuPermissionsHandler);
-router.delete("/:id", requireAdmin, deleteUserHandler);
+// Staff with "users" menu access (enforces anti-privilege-escalation against Super Admin targets in controller)
+const requireUsersMenu = [requireStaff, requireMenuPermission("users")];
+
+router.get("/audit-logs", ...requireUsersMenu, getAuditLogsHandler);
+router.get("/registrations", ...requireUsersMenu, getRegistrationsHandler);
+router.post("/registrations/:id/approve", ...requireUsersMenu, approveRegistrationHandler);
+router.post("/registrations/:id/reject", ...requireUsersMenu, rejectRegistrationHandler);
+router.post("/roles", ...requireUsersMenu, createMasterRoleHandler);
+router.put("/roles/:slug", ...requireUsersMenu, updateMasterRoleHandler);
+router.delete("/roles/:slug", ...requireUsersMenu, deleteMasterRoleHandler);
+router.get("/role-permissions", ...requireUsersMenu, getRoleMenuPermissionsHandler);
+router.get("/user-permissions", ...requireUsersMenu, getUserMenuPermissionsHandler);
+router.put("/role-permissions", ...requireUsersMenu, updateRoleMenuPermissionsHandler);
+router.put("/user-permissions", ...requireUsersMenu, updateUserMenuPermissionsHandler);
+router.delete("/sessions/:sessionId", ...requireUsersMenu, revokeSessionByIdHandler);
+
+router.get("/", ...requireUsersMenu, listUsersHandler);
+router.post("/", ...requireUsersMenu, createUserHandler);
+router.put("/:id/role", ...requireUsersMenu, adminSetUserRoleHandler);
+router.put("/:id/password", ...requireUsersMenu, setUserPasswordHandler);
+router.post("/:id/ban", ...requireUsersMenu, banUserHandler);
+router.post("/:id/unban", ...requireUsersMenu, unbanUserHandler);
+router.get("/:id/sessions", ...requireUsersMenu, listUserSessionsHandler);
+router.delete("/:id/sessions", ...requireUsersMenu, revokeAllUserSessionsHandler);
+router.delete("/:id", ...requireUsersMenu, deleteUserHandler);
 
 export const usersRoutes = router;

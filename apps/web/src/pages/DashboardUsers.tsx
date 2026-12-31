@@ -9,6 +9,7 @@ import { ModuleHeaderChips } from '../components/mobile/ModuleHeaderChips';
 import { ConfirmSheet } from '../components/mobile/ConfirmSheet';
 import { ALL_MENU_ITEMS } from '../layouts/menuConfig';
 import { MasterRoleModal } from '../components/modals/MasterRoleModal';
+import { useAuth } from '../contexts/AuthContext';
 import {
   useListUsers,
   useUsersDropdown,
@@ -163,6 +164,8 @@ export const DashboardUsers = () => {
 // TAB 1: DAFTAR PENGGUNA
 // ══════════════════════════════════════════
 function UsersTab() {
+  const { user: currentUser } = useAuth();
+  const isSuperAdminActor = currentUser?.role === 'admin';
   const { users, total, loading, fetchUsers } = useListUsers();
   const { roles, fetchRoles } = useRoles();
   const [search, setSearch] = useState('');
@@ -249,7 +252,9 @@ function UsersTab() {
           ) : users.length === 0 ? (
             <div className="text-center py-10 text-sm text-[#4A6156] dark:text-[#9BB2A7]">Belum ada pengguna terdaftar.</div>
           ) : (
-            users.map((u) => (
+            users.map((u) => {
+              const canManageRow = isSuperAdminActor || u.role !== 'admin';
+              return (
               <div key={u.id} className="p-3.5 space-y-2.5">
                 <div className="flex items-start justify-between gap-2.5">
                   <div className="flex items-center gap-2.5 min-w-0">
@@ -293,14 +298,15 @@ function UsersTab() {
                   </span>
                 </div>
                 <div className="grid grid-cols-5 gap-1.5 pt-1">
-                  <button type="button" onClick={() => setShowEditRoleModal(u)} title="Ubah Role" className="min-h-[40px] flex items-center justify-center rounded-xl border border-[#DCE5E0] dark:border-[#273B31] text-[#065F46] dark:text-emerald-300 hover:bg-[#EAF4EF] dark:hover:bg-[#182921]"><ShieldIcon /></button>
-                  <button type="button" onClick={() => setShowResetPwModal(u)} title="Reset Password" className="min-h-[40px] flex items-center justify-center rounded-xl border border-[#DCE5E0] dark:border-[#273B31] text-[#065F46] dark:text-emerald-300 hover:bg-[#EAF4EF] dark:hover:bg-[#182921]"><KeyIcon /></button>
-                  <button type="button" onClick={() => setShowSessionsModal(u)} title="Lihat Sessions" className="min-h-[40px] flex items-center justify-center rounded-xl border border-[#DCE5E0] dark:border-[#273B31] text-[#065F46] dark:text-emerald-300 hover:bg-[#EAF4EF] dark:hover:bg-[#182921]"><MonitorIcon /></button>
-                  <button type="button" onClick={() => setShowBanModal(u)} title={u.banned ? 'Unban' : 'Ban'} className={`min-h-[40px] flex items-center justify-center rounded-xl border border-[#DCE5E0] dark:border-[#273B31] ${u.banned ? 'text-green-600' : 'text-orange-600'}`}>{u.banned ? <UnlockIcon /> : <BanIcon />}</button>
-                  <button type="button" onClick={() => setShowDeleteConfirm(u)} title="Hapus" className="min-h-[40px] flex items-center justify-center rounded-xl border border-red-200 dark:border-red-900/50 text-red-600"><TrashIcon /></button>
+                  <button type="button" disabled={!canManageRow} onClick={() => setShowEditRoleModal(u)} title={canManageRow ? 'Ubah Role' : 'Khusus Super Admin'} className="min-h-[40px] flex items-center justify-center rounded-xl border border-[#DCE5E0] dark:border-[#273B31] text-[#065F46] dark:text-emerald-300 hover:bg-[#EAF4EF] dark:hover:bg-[#182921] disabled:opacity-40 disabled:cursor-not-allowed"><ShieldIcon /></button>
+                  <button type="button" disabled={!canManageRow} onClick={() => setShowResetPwModal(u)} title={canManageRow ? 'Reset Password' : 'Khusus Super Admin'} className="min-h-[40px] flex items-center justify-center rounded-xl border border-[#DCE5E0] dark:border-[#273B31] text-[#065F46] dark:text-emerald-300 hover:bg-[#EAF4EF] dark:hover:bg-[#182921] disabled:opacity-40 disabled:cursor-not-allowed"><KeyIcon /></button>
+                  <button type="button" disabled={!canManageRow} onClick={() => setShowSessionsModal(u)} title={canManageRow ? 'Lihat Sessions' : 'Khusus Super Admin'} className="min-h-[40px] flex items-center justify-center rounded-xl border border-[#DCE5E0] dark:border-[#273B31] text-[#065F46] dark:text-emerald-300 hover:bg-[#EAF4EF] dark:hover:bg-[#182921] disabled:opacity-40 disabled:cursor-not-allowed"><MonitorIcon /></button>
+                  <button type="button" disabled={!canManageRow} onClick={() => setShowBanModal(u)} title={canManageRow ? (u.banned ? 'Unban' : 'Ban') : 'Khusus Super Admin'} className={`min-h-[40px] flex items-center justify-center rounded-xl border border-[#DCE5E0] dark:border-[#273B31] ${u.banned ? 'text-green-600' : 'text-orange-600'} disabled:opacity-40 disabled:cursor-not-allowed`}>{u.banned ? <UnlockIcon /> : <BanIcon />}</button>
+                  <button type="button" disabled={!canManageRow} onClick={() => setShowDeleteConfirm(u)} title={canManageRow ? 'Hapus' : 'Khusus Super Admin'} className="min-h-[40px] flex items-center justify-center rounded-xl border border-red-200 dark:border-red-900/50 text-red-600 disabled:opacity-40 disabled:cursor-not-allowed"><TrashIcon /></button>
                 </div>
               </div>
-            ))
+              );
+            })
           )}
         </div>
         <div className="hidden md:block overflow-x-auto">
@@ -335,7 +341,9 @@ function UsersTab() {
                   </td>
                 </tr>
               ) : (
-                users.map((u) => (
+                users.map((u) => {
+                  const canManageRow = isSuperAdminActor || u.role !== 'admin';
+                  return (
                   <tr key={u.id} className="border-b border-border-light dark:border-border-dark hover:bg-gray-50 dark:hover:bg-[#111] transition-colors">
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
@@ -380,31 +388,32 @@ function UsersTab() {
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center justify-end gap-1">
-                        <ActionButton title="Ubah Role" onClick={() => setShowEditRoleModal(u)}>
+                        <ActionButton disabled={!canManageRow} title={canManageRow ? 'Ubah Role' : 'Khusus Super Admin'} onClick={() => setShowEditRoleModal(u)}>
                           <ShieldIcon />
                         </ActionButton>
-                        <ActionButton title="Reset Password" onClick={() => setShowResetPwModal(u)}>
+                        <ActionButton disabled={!canManageRow} title={canManageRow ? 'Reset Password' : 'Khusus Super Admin'} onClick={() => setShowResetPwModal(u)}>
                           <KeyIcon />
                         </ActionButton>
-                        <ActionButton title="Lihat Sessions" onClick={() => setShowSessionsModal(u)}>
+                        <ActionButton disabled={!canManageRow} title={canManageRow ? 'Lihat Sessions' : 'Khusus Super Admin'} onClick={() => setShowSessionsModal(u)}>
                           <MonitorIcon />
                         </ActionButton>
                         {u.banned ? (
-                          <ActionButton title="Unban" onClick={() => setShowBanModal(u)} className="text-green-600 hover:bg-green-50 dark:hover:bg-green-900/20">
+                          <ActionButton disabled={!canManageRow} title={canManageRow ? 'Unban' : 'Khusus Super Admin'} onClick={() => setShowBanModal(u)} className="text-green-600 hover:bg-green-50 dark:hover:bg-green-900/20">
                             <UnlockIcon />
                           </ActionButton>
                         ) : (
-                          <ActionButton title="Ban" onClick={() => setShowBanModal(u)} className="text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-900/20">
+                          <ActionButton disabled={!canManageRow} title={canManageRow ? 'Ban' : 'Khusus Super Admin'} onClick={() => setShowBanModal(u)} className="text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-900/20">
                             <BanIcon />
                           </ActionButton>
                         )}
-                        <ActionButton title="Hapus" onClick={() => setShowDeleteConfirm(u)} className="text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20">
+                        <ActionButton disabled={!canManageRow} title={canManageRow ? 'Hapus' : 'Khusus Super Admin'} onClick={() => setShowDeleteConfirm(u)} className="text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20">
                           <TrashIcon />
                         </ActionButton>
                       </div>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -438,10 +447,10 @@ function UsersTab() {
 
       {/* Modals */}
       {showCreateModal && (
-        <CreateUserModal roles={roles} onClose={() => setShowCreateModal(false)} onSuccess={loadUsers} />
+        <CreateUserModal roles={roles} isSuperAdminActor={isSuperAdminActor} onClose={() => setShowCreateModal(false)} onSuccess={loadUsers} />
       )}
       {showEditRoleModal && (
-        <EditRoleModal user={showEditRoleModal} roles={roles} onClose={() => setShowEditRoleModal(null)} onSuccess={loadUsers} />
+        <EditRoleModal user={showEditRoleModal} roles={roles} isSuperAdminActor={isSuperAdminActor} onClose={() => setShowEditRoleModal(null)} onSuccess={loadUsers} />
       )}
       {showResetPwModal && (
         <ResetPasswordModal user={showResetPwModal} onClose={() => setShowResetPwModal(null)} />
@@ -592,11 +601,15 @@ function AuditTab() {
 // TAB 3: SESSIONS AKTIF
 // ══════════════════════════════════════════
 function SessionsTab() {
+  const { user: currentUser } = useAuth();
+  const isSuperAdminActor = currentUser?.role === 'admin';
   const { users, loading: usersLoading, fetchUsers } = useListUsers();
   const { sessions, loading: sessionsLoading, fetchSessions, revokeSession, revokeAllSessions } = useListUserSessions();
   const [selectedUser, setSelectedUser] = useState<string>('');
-  const [confirmAction, setConfirmAction] = useState<{ type: 'single' | 'all'; token?: string } | null>(null);
+  const [confirmAction, setConfirmAction] = useState<{ type: 'single' | 'all'; sessionId?: string } | null>(null);
   const [revoking, setRevoking] = useState(false);
+
+  const selectableUsers = users.filter((u) => isSuperAdminActor || u.role !== 'admin');
 
   useEffect(() => {
     fetchUsers({ limit: 100 });
@@ -606,8 +619,8 @@ function SessionsTab() {
     if (selectedUser) fetchSessions(selectedUser);
   }, [selectedUser, fetchSessions]);
 
-  const handleRevoke = (token: string) => {
-    setConfirmAction({ type: 'single', token });
+  const handleRevoke = (sessionId: string) => {
+    setConfirmAction({ type: 'single', sessionId });
   };
 
   const handleRevokeAll = () => {
@@ -619,8 +632,8 @@ function SessionsTab() {
     if (!confirmAction) return;
     setRevoking(true);
     try {
-      if (confirmAction.type === 'single' && confirmAction.token) {
-        await revokeSession(confirmAction.token);
+      if (confirmAction.type === 'single' && confirmAction.sessionId) {
+        await revokeSession(confirmAction.sessionId);
       } else if (confirmAction.type === 'all' && selectedUser) {
         await revokeAllSessions(selectedUser);
       }
@@ -640,7 +653,7 @@ function SessionsTab() {
           className="px-3 min-h-[44px] sm:min-h-[38px] rounded-xl border border-[#DCE5E0] dark:border-[#273B31] bg-[#F2F6F4] dark:bg-[#0A110E] text-[#0F1F18] dark:text-[#EDF4F0] text-base md:text-sm focus:outline-none focus:ring-2 focus:ring-[#059669]/30 min-w-[200px] flex-1 sm:flex-initial"
         >
           <option value="">Pilih pengguna...</option>
-          {users.map((u) => (
+          {selectableUsers.map((u) => (
             <option key={u.id} value={u.id}>{u.name} ({u.email})</option>
           ))}
         </select>
@@ -677,7 +690,7 @@ function SessionsTab() {
                 <span className="text-[11px] text-[#4A6156] dark:text-[#9BB2A7]">Exp: {new Date(s.expiresAt).toLocaleString('id-ID')}</span>
                 <button
                   type="button"
-                  onClick={() => handleRevoke(s.token)}
+                  onClick={() => handleRevoke(s.id)}
                   className="px-3 min-h-[40px] text-xs font-semibold text-red-600 border border-red-200 dark:border-red-800 rounded-xl hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
                 >
                   Revoke
@@ -716,7 +729,7 @@ function SessionsTab() {
                   <td className="px-4 py-3 text-text-secondary text-xs">{new Date(s.expiresAt).toLocaleString('id-ID')}</td>
                   <td className="px-4 py-3 text-right">
                     <button
-                      onClick={() => handleRevoke(s.token)}
+                      onClick={() => handleRevoke(s.id)}
                       className="px-2.5 py-1 text-xs font-medium text-red-600 border border-red-200 dark:border-red-800 rounded-md hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
                     >
                       Revoke
@@ -764,10 +777,11 @@ function ModalOverlay({ children, onClose }: { children: React.ReactNode; onClos
 }
 
 // ─── Create User ───
-function CreateUserModal({ roles, onClose, onSuccess }: { roles: RoleItem[]; onClose: () => void; onSuccess: () => void }) {
+function CreateUserModal({ roles, isSuperAdminActor, onClose, onSuccess }: { roles: RoleItem[]; isSuperAdminActor: boolean; onClose: () => void; onSuccess: () => void }) {
   const { createUser, loading } = useCreateUser();
   const [form, setForm] = useState({ name: '', email: '', password: '', role: 'guru' });
   const [error, setError] = useState('');
+  const assignableRoles = roles.filter((r) => isSuperAdminActor || r.value !== 'admin');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -797,7 +811,7 @@ function CreateUserModal({ roles, onClose, onSuccess }: { roles: RoleItem[]; onC
         </FormField>
         <FormField label="Role">
           <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} className="modal-input">
-            {roles.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+            {assignableRoles.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
           </select>
         </FormField>
         <div className="flex gap-2 justify-end pt-2">
@@ -812,10 +826,11 @@ function CreateUserModal({ roles, onClose, onSuccess }: { roles: RoleItem[]; onC
 }
 
 // ─── Edit Role ───
-function EditRoleModal({ user, roles, onClose, onSuccess }: { user: UserItem; roles: RoleItem[]; onClose: () => void; onSuccess: () => void }) {
+function EditRoleModal({ user, roles, isSuperAdminActor, onClose, onSuccess }: { user: UserItem; roles: RoleItem[]; isSuperAdminActor: boolean; onClose: () => void; onSuccess: () => void }) {
   const { setRole, loading } = useSetUserRole();
   const [selectedRole, setSelectedRole] = useState(user.role);
   const [error, setError] = useState('');
+  const assignableRoles = roles.filter((r) => isSuperAdminActor || r.value !== 'admin');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -837,7 +852,7 @@ function EditRoleModal({ user, roles, onClose, onSuccess }: { user: UserItem; ro
       <form onSubmit={handleSubmit} className="space-y-4">
         <FormField label="Role Baru">
           <select value={selectedRole} onChange={(e) => setSelectedRole(e.target.value)} className="modal-input">
-            {roles.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+            {assignableRoles.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
           </select>
         </FormField>
         <div className="flex gap-2 justify-end pt-2">
@@ -983,8 +998,8 @@ function UserSessionsModal({ user, onClose }: { user: UserItem; onClose: () => v
     fetchSessions(user.id);
   }, [fetchSessions, user.id]);
 
-  const handleRevoke = async (token: string) => {
-    await revokeSession(token);
+  const handleRevoke = async (sessionId: string) => {
+    await revokeSession(sessionId);
     fetchSessions(user.id);
   };
 
@@ -1017,7 +1032,7 @@ function UserSessionsModal({ user, onClose }: { user: UserItem; onClose: () => v
                   <p className="text-text-secondary truncate max-w-[250px]">{s.userAgent || 'Unknown'}</p>
                   <p className="text-text-secondary">Expires: {new Date(s.expiresAt).toLocaleString('id-ID')}</p>
                 </div>
-                <button onClick={() => handleRevoke(s.token)} className="px-2 py-1 text-red-600 border border-red-200 dark:border-red-800 rounded hover:bg-red-50 dark:hover:bg-red-900/20">
+                <button onClick={() => handleRevoke(s.id)} className="px-2 py-1 text-red-600 border border-red-200 dark:border-red-800 rounded hover:bg-red-50 dark:hover:bg-red-900/20">
                   Revoke
                 </button>
               </div>
@@ -1100,12 +1115,14 @@ function FormField({ label, children }: { label: string; children: React.ReactNo
   );
 }
 
-function ActionButton({ children, title, onClick, className = '' }: { children: React.ReactNode; title: string; onClick: () => void; className?: string }) {
+function ActionButton({ children, title, onClick, disabled = false, className = '' }: { children: React.ReactNode; title: string; onClick: () => void; disabled?: boolean; className?: string }) {
   return (
     <button
+      type="button"
       title={title}
+      disabled={disabled}
       onClick={onClick}
-      className={`p-1.5 rounded-md text-text-secondary hover:bg-gray-100 dark:hover:bg-[#1a1a1a] transition-colors ${className}`}
+      className={`p-1.5 rounded-md text-text-secondary hover:bg-gray-100 dark:hover:bg-[#1a1a1a] transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${className}`}
     >
       {children}
     </button>
@@ -1124,6 +1141,8 @@ const MENU_ICONS: Record<string, React.ReactNode> = Object.fromEntries(
 );
 
 function PermissionsTab() {
+  const { user: currentUser } = useAuth();
+  const isSuperAdminActor = currentUser?.role === 'admin';
   const { roles, fetchRoles } = useRoles();
   const { data, loading, saving, fetchPermissions, updatePermissions } = useRoleMenuPermissions();
   const { saving: userSaving, updateUserPermissions } = useUserMenuPermissions();
@@ -1280,10 +1299,11 @@ function PermissionsTab() {
     }
   };
 
-  // Filtered users for dropdown search
+  // Filtered users for dropdown search (non-Super Admin cannot override Super Admin accounts)
   const filteredUsers = allUsers.filter(u =>
-    u.name?.toLowerCase().includes(userSearch.toLowerCase()) ||
-    u.email?.toLowerCase().includes(userSearch.toLowerCase())
+    (isSuperAdminActor || u.role !== 'admin') &&
+    (u.name?.toLowerCase().includes(userSearch.toLowerCase()) ||
+    u.email?.toLowerCase().includes(userSearch.toLowerCase()))
   );
 
   // Count users with overrides
@@ -1318,7 +1338,7 @@ function PermissionsTab() {
     : (isAdmin ? 'Super Admin memiliki akses ke semua menu (tidak dapat diubah).' : 'Aktifkan/nonaktifkan menu yang tersedia untuk role ini.');
 
   const canToggleRight = activeMode === 'user'
-    ? (selectedUserId && hasUserOverride)
+    ? (selectedUserId && hasUserOverride && (isSuperAdminActor || selectedUser?.role !== 'admin'))
     : !isAdmin;
 
   return (

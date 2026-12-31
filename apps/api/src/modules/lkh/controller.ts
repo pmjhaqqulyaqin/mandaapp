@@ -5,6 +5,7 @@ import sharp from "sharp";
 import { db } from "../../db";
 import { siteSettings, employees } from "../../db/schema";
 import { eq } from "drizzle-orm";
+import { isAdminOrLeadershipRole } from "../auth/middleware";
 import { EmployeeService } from "../employees/service";
 import { logAuditEvent } from "../users/service";
 import { LkhService } from "./service";
@@ -186,7 +187,7 @@ export class LkhController {
       if (!title?.trim() || !uraianFormat?.trim()) {
         return res.status(400).json({ error: "Nama template dan format uraian wajib diisi" });
       }
-      const isAdmin = req.authUser!.role === "admin";
+      const isAdmin = isAdminOrLeadershipRole(req.authUser!.role);
       const employeeId = await resolveActorEmployeeId(req);
       const created = await LkhService.createTemplate(req.authUser!.id, isAdmin, req.body, employeeId);
       res.status(201).json(created);
@@ -197,7 +198,7 @@ export class LkhController {
 
   static async updateTemplate(req: Request, res: Response) {
     try {
-      const isAdmin = req.authUser!.role === "admin";
+      const isAdmin = isAdminOrLeadershipRole(req.authUser!.role);
       const updated = await LkhService.updateTemplate(req.authUser!.id, isAdmin, req.params.id, req.body);
       if (updated === "FORBIDDEN") return res.status(403).json({ error: "Tidak memiliki akses mengubah template ini" });
       if (!updated) return res.status(404).json({ error: "Template tidak ditemukan" });
@@ -209,7 +210,7 @@ export class LkhController {
 
   static async deleteTemplate(req: Request, res: Response) {
     try {
-      const isAdmin = req.authUser!.role === "admin";
+      const isAdmin = isAdminOrLeadershipRole(req.authUser!.role);
       const deleted = await LkhService.deleteTemplate(req.authUser!.id, isAdmin, req.params.id);
       if (deleted === "FORBIDDEN") return res.status(403).json({ error: "Tidak memiliki akses menghapus template ini" });
       if (!deleted) return res.status(404).json({ error: "Template tidak ditemukan" });

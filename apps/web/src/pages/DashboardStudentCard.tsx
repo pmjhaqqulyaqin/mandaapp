@@ -256,7 +256,7 @@ export const DashboardStudentCard = () => {
       : cardSettings.academicYear;
 
   const template = CARD_TEMPLATES[selectedTemplate];
-  const isAdmin = user?.role === 'admin';
+  const isAdmin = ['admin', 'kepala_madrasah', 'wakil_kepala'].includes(user?.role || '');
   const isStaff = Boolean(user?.role && user.role !== 'orang_tua');
   const isTeacher = isStaff && !isAdmin;
 

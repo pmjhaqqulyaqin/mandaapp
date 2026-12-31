@@ -4,6 +4,7 @@ import path from "path";
 import fs from "fs";
 import { SettingsController } from "./controller";
 import { requireStaff } from "../auth/middleware";
+import { requireAnyMenuPermission, requireMenuPermission } from "../users/controller";
 import { apiCache, invalidateCache } from "../../middlewares/cache";
 
 const router = Router();
@@ -41,9 +42,9 @@ router.get("/public", apiCache(300, 'settings'), SettingsController.getPublic);
 router.get("/serve-favicon", SettingsController.serveFavicon);
 router.get("/:group", apiCache(300, 'settings'), SettingsController.getByGroup);
 
-// Protected (staff only)
-router.put("/", requireStaff, SettingsController.bulkUpdate);
-router.post("/upload-logo", requireStaff, upload.single("logo"), SettingsController.uploadLogo);
-router.post("/upload-favicon", requireStaff, upload.single("favicon"), SettingsController.uploadFavicon);
+// Protected (staff with "settings" or "academic-periods" access, checked per payload key inside controller)
+router.put("/", requireStaff, requireAnyMenuPermission(["settings", "academic-periods"]), SettingsController.bulkUpdate);
+router.post("/upload-logo", requireStaff, requireMenuPermission("settings"), upload.single("logo"), SettingsController.uploadLogo);
+router.post("/upload-favicon", requireStaff, requireMenuPermission("settings"), upload.single("favicon"), SettingsController.uploadFavicon);
 
 export const settingsRoutes = router;

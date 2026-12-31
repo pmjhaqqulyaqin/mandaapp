@@ -20,9 +20,8 @@ export const DashboardNews = () => {
   const { user } = useAuth();
   const editor = useRef(null);
   
-  const STAFF_ROLES = ['admin', 'kepala_madrasah', 'wakil_kepala', 'kepala_unit', 'wali_kelas', 'pembina_ekstra', 'guru', 'operator'];
   const AUDIT_ROLES = ['admin', 'kepala_madrasah', 'wakil_kepala'];
-  const canManageNews = STAFF_ROLES.includes(user?.role || '');
+  const canManageNews = Boolean(user?.role && user.role !== 'orang_tua');
   const canSeeAllNews = AUDIT_ROLES.includes(user?.role || '');
 
   const [formData, setFormData] = useState<Partial<NewsItem>>({

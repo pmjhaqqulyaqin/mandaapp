@@ -10,7 +10,7 @@ export const TeacherDutiesWidget: React.FC<{ academicYear: string }> = ({ academ
   // regardless of which academic year they were created under
   const { data: duties, isLoading } = useTeacherDuties();
   const { user } = useAuth();
-  const isAdmin = user?.role === 'admin' || user?.role === 'superadmin' || user?.role === 'kepsek';
+  const isAdmin = ['admin', 'kepala_madrasah', 'wakil_kepala'].includes(user?.role || '');
   
   const [isModalOpen, setIsModalOpen] = useState(false);
 

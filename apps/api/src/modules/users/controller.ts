@@ -4,7 +4,7 @@ import { auth } from "../auth";
 import { fromNodeHeaders } from "better-auth/node";
 import { db } from "../../db";
 import { user, employees, studentProfiles, parentLinks, auditLogs, pages, suratKeluars, suratMasuks, schoolEvents, nisActivityLogs, nisBatches, ppdbTesConfig, classSchedules, session, account, komitePetugasAkses, komitePengaturan, masterRoles, classes, employeeRegistrations, userMenuUsage } from "../../db/schema";
-import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, isNull, or, sql } from "drizzle-orm";
 import { detachEmployeeOwnershipBeforeUserDelete } from "../employees/portability";
 import { SettingsService } from "../settings/service";
 import { decryptPendingSecret, encryptPendingSecret } from "../../lib/crypto";
@@ -53,6 +53,17 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
   operator: ["overview", "academic-periods", "news", "calendar", "teacher-duties", "student-card", "students", "employees", "gallery", "e-office", "ppdb", "penilaian-pmb", "ijazah", "attendance", "presensi-kegiatan", "jurnal", "lkh-generator", "kbm", "subjects", "alumni", "mutasi", "announcements", "downloads", "guru-wali"],
   orang_tua: ["overview", "calendar", "student-card"],
 };
+
+function assertCanManageTargetUser(
+  actorRole: string | undefined,
+  targetRole: string | null | undefined,
+  actionLabel = "mengelola akun Super Admin"
+): string | null {
+  if (targetRole === "admin" && actorRole !== "admin") {
+    return `Akses ditolak: Anda tidak diperbolehkan ${actionLabel}. Hanya Super Admin yang dapat melakukannya.`;
+  }
+  return null;
+}
 
 export async function getAuditLogsHandler(req: Request, res: Response) {
   try {
@@ -170,6 +181,9 @@ export async function updateMasterRoleHandler(req: Request, res: Response) {
     if (!existing) {
       return res.status(404).json({ error: "Jenis tugas tambahan tidak ditemukan." });
     }
+    if (slug === "admin" && req.authUser?.role !== "admin") {
+      return res.status(403).json({ error: "Hanya Super Admin yang dapat mengubah data role Super Admin." });
+    }
 
     const { name, description, color, isExclusive } = req.body;
     const trimmedName = typeof name === "string" ? name.trim() : existing.name;
@@ -235,6 +249,9 @@ export async function deleteMasterRoleHandler(req: Request, res: Response) {
     const [existing] = await db.select().from(masterRoles).where(eq(masterRoles.slug, slug)).limit(1);
     if (!existing) {
       return res.status(404).json({ error: "Jenis tugas tambahan tidak ditemukan." });
+    }
+    if (slug === "admin" && req.authUser?.role !== "admin") {
+      return res.status(403).json({ error: "Hanya Super Admin yang dapat mengubah data role Super Admin." });
     }
     if (existing.isSystem) {
       return res.status(400).json({ error: "Role bawaan sistem tidak dapat dihapus, hanya namanya yang dapat diubah." });
@@ -306,6 +323,20 @@ export async function adminSetUserRoleHandler(req: Request, res: Response) {
     const [targetUser] = await db.select().from(user).where(eq(user.id, targetUserId)).limit(1);
     if (!targetUser) {
       return res.status(404).json({ error: "Pengguna tidak ditemukan." });
+    }
+
+    const escalationError = assertCanManageTargetUser(
+      req.authUser?.role,
+      targetUser.role,
+      "mengubah role akun Super Admin"
+    );
+    if (escalationError) {
+      return res.status(403).json({ error: escalationError });
+    }
+    if (role === "admin" && req.authUser?.role !== "admin") {
+      return res.status(403).json({
+        error: "Akses ditolak: Hanya Super Admin yang dapat menetapkan role Super Admin.",
+      });
     }
 
     const [linkedEmp] = await db
@@ -1536,7 +1567,7 @@ export async function resolveAllowedMenusForUser(userId: string, role: string) {
   return { allowedMenus, hasUserOverride, role };
 }
 
-export function requireMenuPermission(menuKey: string) {
+export function requireAnyMenuPermission(menuKeys: string[]) {
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
       const authUser = req.authUser;
@@ -1547,7 +1578,8 @@ export function requireMenuPermission(menuKey: string) {
         return next();
       }
       const { allowedMenus } = await resolveAllowedMenusForUser(authUser.id, authUser.role);
-      if (!allowedMenus.includes(menuKey)) {
+      const hasAccess = menuKeys.some((key) => allowedMenus.includes(key));
+      if (!hasAccess) {
         return res.status(403).json({ error: "Anda tidak memiliki hak akses untuk mengelola menu ini." });
       }
       return next();
@@ -1556,6 +1588,10 @@ export function requireMenuPermission(menuKey: string) {
       return res.status(500).json({ error: "Gagal memverifikasi hak akses menu." });
     }
   };
+}
+
+export function requireMenuPermission(menuKey: string) {
+  return requireAnyMenuPermission([menuKey]);
 }
 
 export async function getMyMenuPermissionsHandler(req: Request, res: Response) {
@@ -1666,6 +1702,23 @@ export async function updateUserMenuPermissionsHandler(req: Request, res: Respon
       return res.status(400).json({ error: "userId harus disediakan" });
     }
 
+    const [targetUser] = await db
+      .select({ id: user.id, role: user.role })
+      .from(user)
+      .where(eq(user.id, targetUserId))
+      .limit(1);
+    if (!targetUser) {
+      return res.status(404).json({ error: "Pengguna tidak ditemukan" });
+    }
+    const escalationError = assertCanManageTargetUser(
+      req.authUser?.role,
+      targetUser.role,
+      "mengubah hak akses Super Admin"
+    );
+    if (escalationError) {
+      return res.status(403).json({ error: escalationError });
+    }
+
     // Get existing user permissions (sanitized)
     const { userPermissions } = await loadPermissionsState();
 
@@ -1713,8 +1766,28 @@ export async function updateUserMenuPermissionsHandler(req: Request, res: Respon
 export async function deleteUserHandler(req: Request, res: Response) {
   const targetId = req.params.id;
   if (!targetId) return res.status(400).json({ error: "Missing user ID" });
+  if (req.authUser?.id === targetId) {
+    return res.status(400).json({ error: "Tidak dapat menghapus akun Anda sendiri." });
+  }
 
   try {
+    const [targetUser] = await db
+      .select({ id: user.id, role: user.role, email: user.email, name: user.name })
+      .from(user)
+      .where(eq(user.id, targetId))
+      .limit(1);
+    if (!targetUser) {
+      return res.status(404).json({ error: "Pengguna tidak ditemukan." });
+    }
+    const escalationError = assertCanManageTargetUser(
+      req.authUser?.role,
+      targetUser.role,
+      "menghapus akun Super Admin"
+    );
+    if (escalationError) {
+      return res.status(403).json({ error: escalationError });
+    }
+
     // 0. Preserve all employee-owned data (LKH entries/agendas/tasks/schedules/notes/templates/preferences,
     // Komite/KBK officer assignments, PPDB examiner mappings) before deleting the user account
     await detachEmployeeOwnershipBeforeUserDelete(db, targetId);
@@ -1740,13 +1813,521 @@ export async function deleteUserHandler(req: Request, res: Response) {
     await db.delete(account).where(eq(account.userId, targetId));
     await db.delete(user).where(eq(user.id, targetId));
 
-    // Or optionally use auth.api.removeUser if we can pass headers correctly
-    // await auth.api.removeUser({ headers: req.headers as any, body: { userId: targetId } });
+    if (req.authUser) {
+      await logAuditEvent({
+        userId: req.authUser.id,
+        action: "delete_user",
+        targetType: "user",
+        targetId,
+        details: JSON.stringify({ email: targetUser.email, role: targetUser.role }),
+        ipAddress: req.ip || undefined,
+      });
+    }
 
     res.json({ success: true });
   } catch (error: any) {
     console.error("Error deleting user:", error);
     res.status(500).json({ error: "Gagal menghapus pengguna karena masalah database. Detail: " + error.message });
+  }
+}
+
+// ─── Staff-Accessible User Management CRUD (with Anti-Privilege-Escalation) ───
+
+export async function listUsersHandler(req: Request, res: Response) {
+  try {
+    const rawLimit = parseInt(String(req.query.limit || "20"), 10);
+    const rawOffset = parseInt(String(req.query.offset || "0"), 10);
+    const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), 200) : 20;
+    const offset = Number.isFinite(rawOffset) ? Math.max(rawOffset, 0) : 0;
+
+    const searchValue = typeof req.query.searchValue === "string" ? req.query.searchValue.trim() : "";
+    const searchField = typeof req.query.searchField === "string" ? req.query.searchField : "name";
+    const filterField = typeof req.query.filterField === "string" ? req.query.filterField : "";
+    const filterValue = typeof req.query.filterValue === "string" ? req.query.filterValue.trim() : "";
+    const sortBy = typeof req.query.sortBy === "string" ? req.query.sortBy : "createdAt";
+    const sortDirection = req.query.sortDirection === "asc" ? "asc" : "desc";
+
+    const conditions: any[] = [];
+    if (searchValue) {
+      const pattern = `%${searchValue}%`;
+      if (searchField === "email") {
+        conditions.push(ilike(user.email, pattern));
+      } else {
+        conditions.push(or(ilike(user.name, pattern), ilike(user.email, pattern)));
+      }
+    }
+
+    if (filterField && filterValue) {
+      if (filterField === "role") {
+        conditions.push(eq(user.role, filterValue));
+      } else if (filterField === "approvalStatus") {
+        conditions.push(eq(user.approvalStatus, filterValue));
+      }
+    }
+
+    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+
+    const sortColumn =
+      sortBy === "name"
+        ? user.name
+        : sortBy === "email"
+          ? user.email
+          : sortBy === "role"
+            ? user.role
+            : user.createdAt;
+    const orderExpr = sortDirection === "asc" ? asc(sortColumn) : desc(sortColumn);
+
+    const [{ count: totalRaw }] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(user)
+      .where(whereClause);
+
+    const rows = await db
+      .select({
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        approvalStatus: user.approvalStatus,
+        image: user.image,
+        banned: user.banned,
+        banReason: user.banReason,
+        banExpires: user.banExpires,
+        emailVerified: user.emailVerified,
+        createdAt: user.createdAt,
+      })
+      .from(user)
+      .where(whereClause)
+      .orderBy(orderExpr)
+      .limit(limit)
+      .offset(offset);
+
+    res.json({ users: rows, total: totalRaw || 0 });
+  } catch (error) {
+    console.error("Error listing users:", error);
+    res.status(500).json({ error: "Gagal mengambil daftar pengguna." });
+  }
+}
+
+export async function createUserHandler(req: Request, res: Response) {
+  try {
+    const rawEmail = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+    const rawPassword = typeof req.body?.password === "string" ? req.body.password : "";
+    const rawName = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+    const rawRole = typeof req.body?.role === "string" ? req.body.role.trim() : "guru";
+
+    if (!rawEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
+      return res.status(400).json({ error: "Format email tidak valid." });
+    }
+    if (!rawName) {
+      return res.status(400).json({ error: "Nama lengkap wajib diisi." });
+    }
+    if (!rawRole || rawRole === "student") {
+      return res.status(400).json({ error: "Role tidak valid." });
+    }
+    if (rawRole === "admin" && req.authUser?.role !== "admin") {
+      return res.status(403).json({
+        error: "Akses ditolak: Hanya Super Admin yang dapat membuat akun Super Admin.",
+      });
+    }
+
+    const roleMap = await getMasterRolesMap();
+    if (!roleMap.has(rawRole)) {
+      return res.status(400).json({ error: `Role "${rawRole}" tidak ditemukan.` });
+    }
+
+    const ctx = await auth.$context;
+    const minLen = ctx.password.config.minPasswordLength ?? 8;
+    const maxLen = ctx.password.config.maxPasswordLength ?? 128;
+    if (rawPassword.length < minLen) {
+      return res.status(400).json({ error: `Password minimal ${minLen} karakter.` });
+    }
+    if (rawPassword.length > maxLen) {
+      return res.status(400).json({ error: `Password maksimal ${maxLen} karakter.` });
+    }
+
+    const [existing] = await db
+      .select({ id: user.id })
+      .from(user)
+      .where(ilike(user.email, rawEmail))
+      .limit(1);
+    if (existing) {
+      return res.status(409).json({ error: "Email sudah terdaftar. Gunakan email lain." });
+    }
+
+    const createdUser = await ctx.internalAdapter.createUser({
+      email: rawEmail,
+      name: rawName,
+      role: rawRole,
+      emailVerified: false,
+      approvalStatus: "approved",
+    } as any);
+
+    if (!createdUser?.id) {
+      return res.status(500).json({ error: "Gagal membuat pengguna baru." });
+    }
+
+    const hashedPassword = await ctx.password.hash(rawPassword);
+    await ctx.internalAdapter.linkAccount({
+      accountId: createdUser.id,
+      providerId: "credential",
+      password: hashedPassword,
+      userId: createdUser.id,
+    });
+
+    await db
+      .update(user)
+      .set({ role: rawRole, approvalStatus: "approved", updatedAt: new Date() })
+      .where(eq(user.id, createdUser.id));
+
+    if (req.authUser) {
+      await logAuditEvent({
+        userId: req.authUser.id,
+        action: "create_user",
+        targetType: "user",
+        targetId: createdUser.id,
+        details: JSON.stringify({ email: rawEmail, name: rawName, role: rawRole }),
+        ipAddress: req.ip || undefined,
+      });
+    }
+
+    res.status(201).json({
+      user: {
+        id: createdUser.id,
+        name: rawName,
+        email: rawEmail,
+        role: rawRole,
+        approvalStatus: "approved",
+        emailVerified: Boolean(createdUser.emailVerified),
+        createdAt: createdUser.createdAt,
+      },
+    });
+  } catch (error: any) {
+    console.error("Error creating user:", error);
+    res.status(500).json({ error: error?.message || "Gagal membuat akun pengguna." });
+  }
+}
+
+export async function setUserPasswordHandler(req: Request, res: Response) {
+  try {
+    const targetUserId = req.params.id;
+    const newPassword = typeof req.body?.newPassword === "string" ? req.body.newPassword : "";
+    if (!targetUserId) {
+      return res.status(400).json({ error: "User ID wajib diisi." });
+    }
+
+    const [targetUser] = await db
+      .select({ id: user.id, role: user.role, email: user.email })
+      .from(user)
+      .where(eq(user.id, targetUserId))
+      .limit(1);
+    if (!targetUser) {
+      return res.status(404).json({ error: "Pengguna tidak ditemukan." });
+    }
+
+    const escalationError = assertCanManageTargetUser(
+      req.authUser?.role,
+      targetUser.role,
+      "mengubah password akun Super Admin"
+    );
+    if (escalationError) {
+      return res.status(403).json({ error: escalationError });
+    }
+
+    const ctx = await auth.$context;
+    const minLen = ctx.password.config.minPasswordLength ?? 8;
+    const maxLen = ctx.password.config.maxPasswordLength ?? 128;
+    if (newPassword.length < minLen) {
+      return res.status(400).json({ error: `Password minimal ${minLen} karakter.` });
+    }
+    if (newPassword.length > maxLen) {
+      return res.status(400).json({ error: `Password maksimal ${maxLen} karakter.` });
+    }
+
+    const hashedPassword = await ctx.password.hash(newPassword);
+    const [credAccount] = await db
+      .select({ id: account.id })
+      .from(account)
+      .where(and(eq(account.userId, targetUserId), eq(account.providerId, "credential")))
+      .limit(1);
+
+    if (credAccount) {
+      await ctx.internalAdapter.updatePassword(targetUserId, hashedPassword);
+    } else {
+      await ctx.internalAdapter.linkAccount({
+        accountId: targetUserId,
+        providerId: "credential",
+        password: hashedPassword,
+        userId: targetUserId,
+      });
+    }
+
+    if (req.authUser) {
+      await logAuditEvent({
+        userId: req.authUser.id,
+        action: "set_user_password",
+        targetType: "user",
+        targetId: targetUserId,
+        details: JSON.stringify({ email: targetUser.email }),
+        ipAddress: req.ip || undefined,
+      });
+    }
+
+    res.json({ success: true, status: true });
+  } catch (error: any) {
+    console.error("Error setting user password:", error);
+    res.status(500).json({ error: error?.message || "Gagal mereset password pengguna." });
+  }
+}
+
+export async function banUserHandler(req: Request, res: Response) {
+  try {
+    const targetUserId = req.params.id;
+    if (!targetUserId) {
+      return res.status(400).json({ error: "User ID wajib diisi." });
+    }
+    if (req.authUser?.id === targetUserId) {
+      return res.status(400).json({ error: "Tidak dapat memblokir akun Anda sendiri." });
+    }
+
+    const [targetUser] = await db
+      .select({ id: user.id, role: user.role, email: user.email })
+      .from(user)
+      .where(eq(user.id, targetUserId))
+      .limit(1);
+    if (!targetUser) {
+      return res.status(404).json({ error: "Pengguna tidak ditemukan." });
+    }
+
+    const escalationError = assertCanManageTargetUser(
+      req.authUser?.role,
+      targetUser.role,
+      "memblokir akun Super Admin"
+    );
+    if (escalationError) {
+      return res.status(403).json({ error: escalationError });
+    }
+
+    const banReason =
+      typeof req.body?.banReason === "string" && req.body.banReason.trim()
+        ? req.body.banReason.trim()
+        : "Pelanggaran aturan";
+    const expiresSec = Number(req.body?.banExpiresIn);
+    const banExpires =
+      Number.isFinite(expiresSec) && expiresSec > 0
+        ? new Date(Date.now() + expiresSec * 1000)
+        : null;
+
+    await db
+      .update(user)
+      .set({ banned: true, banReason, banExpires, updatedAt: new Date() })
+      .where(eq(user.id, targetUserId));
+
+    await db.delete(session).where(eq(session.userId, targetUserId));
+
+    if (req.authUser) {
+      await logAuditEvent({
+        userId: req.authUser.id,
+        action: "ban_user",
+        targetType: "user",
+        targetId: targetUserId,
+        details: JSON.stringify({ banReason, banExpires }),
+        ipAddress: req.ip || undefined,
+      });
+    }
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error("Error banning user:", error);
+    res.status(500).json({ error: "Gagal memblokir pengguna." });
+  }
+}
+
+export async function unbanUserHandler(req: Request, res: Response) {
+  try {
+    const targetUserId = req.params.id;
+    if (!targetUserId) {
+      return res.status(400).json({ error: "User ID wajib diisi." });
+    }
+
+    const [targetUser] = await db
+      .select({ id: user.id, role: user.role })
+      .from(user)
+      .where(eq(user.id, targetUserId))
+      .limit(1);
+    if (!targetUser) {
+      return res.status(404).json({ error: "Pengguna tidak ditemukan." });
+    }
+
+    const escalationError = assertCanManageTargetUser(
+      req.authUser?.role,
+      targetUser.role,
+      "membuka blokir akun Super Admin"
+    );
+    if (escalationError) {
+      return res.status(403).json({ error: escalationError });
+    }
+
+    await db
+      .update(user)
+      .set({ banned: false, banReason: null, banExpires: null, updatedAt: new Date() })
+      .where(eq(user.id, targetUserId));
+
+    if (req.authUser) {
+      await logAuditEvent({
+        userId: req.authUser.id,
+        action: "unban_user",
+        targetType: "user",
+        targetId: targetUserId,
+        ipAddress: req.ip || undefined,
+      });
+    }
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error("Error unbanning user:", error);
+    res.status(500).json({ error: "Gagal membuka blokir pengguna." });
+  }
+}
+
+export async function listUserSessionsHandler(req: Request, res: Response) {
+  try {
+    const targetUserId = req.params.id;
+    if (!targetUserId) {
+      return res.status(400).json({ error: "User ID wajib diisi." });
+    }
+
+    const [targetUser] = await db
+      .select({ id: user.id, role: user.role })
+      .from(user)
+      .where(eq(user.id, targetUserId))
+      .limit(1);
+    if (!targetUser) {
+      return res.status(404).json({ error: "Pengguna tidak ditemukan." });
+    }
+
+    const escalationError = assertCanManageTargetUser(
+      req.authUser?.role,
+      targetUser.role,
+      "melihat sesi aktif Super Admin"
+    );
+    if (escalationError) {
+      return res.status(403).json({ error: escalationError });
+    }
+
+    const rows = await db
+      .select({
+        id: session.id,
+        userId: session.userId,
+        expiresAt: session.expiresAt,
+        createdAt: session.createdAt,
+        updatedAt: session.updatedAt,
+        ipAddress: session.ipAddress,
+        userAgent: session.userAgent,
+      })
+      .from(session)
+      .where(eq(session.userId, targetUserId))
+      .orderBy(desc(session.createdAt));
+
+    res.json({ sessions: rows });
+  } catch (error) {
+    console.error("Error listing user sessions:", error);
+    res.status(500).json({ error: "Gagal memuat daftar sesi pengguna." });
+  }
+}
+
+export async function revokeSessionByIdHandler(req: Request, res: Response) {
+  try {
+    const sessionId = req.params.sessionId;
+    if (!sessionId) {
+      return res.status(400).json({ error: "Session ID wajib diisi." });
+    }
+
+    const [targetSession] = await db
+      .select({ id: session.id, userId: session.userId })
+      .from(session)
+      .where(eq(session.id, sessionId))
+      .limit(1);
+    if (!targetSession) {
+      return res.status(404).json({ error: "Sesi tidak ditemukan." });
+    }
+
+    const [owner] = await db
+      .select({ role: user.role })
+      .from(user)
+      .where(eq(user.id, targetSession.userId))
+      .limit(1);
+
+    const escalationError = assertCanManageTargetUser(
+      req.authUser?.role,
+      owner?.role,
+      "mencabut sesi akun Super Admin"
+    );
+    if (escalationError) {
+      return res.status(403).json({ error: escalationError });
+    }
+
+    await db.delete(session).where(eq(session.id, sessionId));
+
+    if (req.authUser) {
+      await logAuditEvent({
+        userId: req.authUser.id,
+        action: "revoke_session",
+        targetType: "session",
+        targetId: sessionId,
+        details: JSON.stringify({ targetUserId: targetSession.userId }),
+        ipAddress: req.ip || undefined,
+      });
+    }
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error("Error revoking session:", error);
+    res.status(500).json({ error: "Gagal mencabut sesi." });
+  }
+}
+
+export async function revokeAllUserSessionsHandler(req: Request, res: Response) {
+  try {
+    const targetUserId = req.params.id;
+    if (!targetUserId) {
+      return res.status(400).json({ error: "User ID wajib diisi." });
+    }
+
+    const [targetUser] = await db
+      .select({ id: user.id, role: user.role })
+      .from(user)
+      .where(eq(user.id, targetUserId))
+      .limit(1);
+    if (!targetUser) {
+      return res.status(404).json({ error: "Pengguna tidak ditemukan." });
+    }
+
+    const escalationError = assertCanManageTargetUser(
+      req.authUser?.role,
+      targetUser.role,
+      "mencabut semua sesi akun Super Admin"
+    );
+    if (escalationError) {
+      return res.status(403).json({ error: escalationError });
+    }
+
+    await db.delete(session).where(eq(session.userId, targetUserId));
+
+    if (req.authUser) {
+      await logAuditEvent({
+        userId: req.authUser.id,
+        action: "revoke_all_sessions",
+        targetType: "user",
+        targetId: targetUserId,
+        ipAddress: req.ip || undefined,
+      });
+    }
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error("Error revoking all user sessions:", error);
+    res.status(500).json({ error: "Gagal mencabut semua sesi pengguna." });
   }
 }
 

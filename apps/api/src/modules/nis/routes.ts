@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { NISController } from "./controller";
-import { requireAuth, requireStaff } from "../auth/middleware";
-import { PERIOD_MANAGER_ROLES } from "../academic-periods/service";
+import { requireStaff } from "../auth/middleware";
+import { requireAnyMenuPermission } from "../users/controller";
 import multer from "multer";
 
 const upload = multer({ storage: multer.memoryStorage() });
@@ -15,8 +15,8 @@ router.get("/recent-activity", requireStaff, NISController.getRecentActivity);
 
 // Academic Years
 router.get("/academic-years", requireStaff, NISController.getAcademicYears);
-router.post("/academic-years", requireAuth(PERIOD_MANAGER_ROLES), NISController.createAcademicYear);
-router.put("/academic-years/:id/activate", requireAuth(PERIOD_MANAGER_ROLES), NISController.activateYear);
+router.post("/academic-years", requireStaff, requireAnyMenuPermission(["academic-periods", "nis"]), NISController.createAcademicYear);
+router.put("/academic-years/:id/activate", requireStaff, requireAnyMenuPermission(["academic-periods", "nis"]), NISController.activateYear);
 
 // Students without NIS
 router.get("/students-without-nis", requireStaff, NISController.getStudentsWithoutNIS);
